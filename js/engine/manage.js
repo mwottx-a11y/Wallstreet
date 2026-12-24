@@ -11,9 +11,9 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName } from './valuation.js';
-import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
-import { PTAX, buyingPower, tradeGov, ownBid } from './market.js';
-import { PHASES } from './macro.js';
+import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
+import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
+import { SCAR } from './macro.js';
 import { segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
 import * as L from './legal.js';
@@ -163,22 +163,27 @@ function readPolicy(co, p = {}) {
   const out = { ...co.mg };
   for (const k in DIAL) if (p[k] !== undefined) { const [lo, hi, why] = DIAL[k]; if (typeof p[k] !== 'number' || !(p[k] >= lo && p[k] <= hi)) return { err: why }; out[k] = p[k]; }
   if (p.auto !== undefined) { if (typeof p.auto !== 'boolean') return { err: 'Automatic financing is either on or off.' }; out.auto = p.auto; out.manual = !p.auto; }
+  if (p.stop !== undefined) { if (typeof p.stop !== 'boolean') return { err: 'The cuts either stop by themselves or they do not.' }; out.stop = p.stop; } // stop: cuts end by themselves once no overhead is left to find
   return { mg: out };
 }
-// The expected path: opsWeekly with the noise switched off and the economy decaying toward trend.
-// Commodities revert at their own speed. Cash left after tax, interest and capex is kept on the balance sheet
-// (paying it out moves value, it does not create any), so equity at each horizon is a total return.
+// The expected path: opsWeekly with the noise switched off and the economy decaying toward trend, as anybody could read it from
+// published growth. Commodities, interest rates, what the industry's shares are in fashion for and what investors pay for risk
+// all revert at their own speeds, so today's multiple is not carried forward for ever. Cash left after tax, interest and capex is
+// kept on the balance sheet, earning the short rate (paying it out moves value, it does not create any), so equity at each horizon is a total return.
+const CALM = -.012; // what investors pay for risk, averaged over good years and recessions, on the scale of S.mac.mkt
 export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
-  co = C(S, co); const m = S.mac, Ph = PHASES[m.phase], W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(S, d)));
+  co = C(S, co); const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036), w0 = { ...m };
   const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co); let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
-    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc }, k = capital(base.X, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow);
+    base.X.mac = w0; base.X.ind = { ...S.ind }; for (const s of segs) base.X.ind[s.ind] = { ...S.ind[s.ind], lvl: S.ind[s.ind].lvl * Math.exp(-.7 * t) };
+    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc, sent: co.sent * Math.exp(-TAPE.k * t) }, k = capital(base.X, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow * Math.exp(-DAYS_YR / TAPE.days * t));
     path.push({ y: t, rev, ebitda: e, mgn: e / Math.max(rev, 1e-9), q: sum(segs, (s) => s.q * s.rev) / Math.max(rev, 1e-9), fcf: fq.length ? sum(fq.slice(-4)) * 4 / Math.min(4, fq.length) : fcfRun(S, { ...co, mg }), cum, ev: k.EV, eqv, pps: eqv / co.shares });
   };
   row(0);
   for (let w = 1; w <= Math.round(years * 52); w++) {
-    const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (Ph.gdp * k + .0205 * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
-    bill += cutBill(segs, mg, W, fat); fat = fatStep(co, mg, W, fat, ceo); const lift = runGrowth(mg, ceo);
+    const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (now * k + .0205 * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
+    const fed = Math.max(0, m.neutral + 1.5 * (infl - .02) + .9 * gap) - w0.short; w0.short = Math.max(.0005, w0.short + (Math.abs(fed) < .003 ? 0 : clamp(fed * .3, -.006, .0045)) * 5 / 32); w0.lvlShock *= 1 - .9 * W; w0.vix += (16.5 - w0.vix) * 4 * W; w0.mkt += (CALM + (m.scar || 0) * Math.exp(-SCAR * t) - w0.mkt) * 1.2 * W; w0.gap = gap; w0.infl = infl;
+    if (mg.stop && mg.cost > 0 && fat <= LEAN) mg = { ...mg, cost: 0 }; bill += cutBill(segs, mg, W, fat); fat = fatStep(co, mg, W, fat, ceo); const lift = runGrowth(mg, ceo);
     for (const s of segs) {
       const I = IND[s.ind], x = S.ind[s.ind];
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
@@ -190,7 +195,7 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
     }
     if (w % 13 === 0) { // the same arithmetic as closeQuarter
       const da = Math.min(ppe, sum(segs, (s) => s.rev * IND[s.ind].da) * .1 + ppe / depLife(co.ind) * .15), capex = sum(segs, (s) => s.rev * IND[s.ind].cap) * .25 * mg.capex, dn = (sum(segs, (s) => s.rev * IND[s.ind].nwc) - nwc) * .5;
-      const f = eq - bill - dn - capex - it / 4 - Math.max(0, eq - bill - da - Math.min(it / 4, Math.max(0, eq) * .3)) * TAX; ppe += capex - da; nwc += dn; cum += f; fq.push(f); rq = eq = bill = 0; row(w / 52);
+      const it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(base.X, d))), inc = Math.max(0, co.cash + cum) * cashYield(base.X) / 4, f = eq - bill - dn - capex + inc - it / 4 - Math.max(0, eq - bill - da + inc - Math.min(it / 4, Math.max(0, eq) * .3 + inc)) * TAX; ppe += capex - da; nwc += dn; cum += f; fq.push(f); rq = eq = bill = 0; row(w / 52);
     }
   }
   const at = (y) => path.find((p) => p.y >= y - 1e-9) || path[path.length - 1], v0 = Math.max(path[0].eqv, 1e-6);
@@ -204,14 +209,20 @@ export function overheads(S, co) {
   return { share, pts: share * w, peer: OVERHEAD.base * w, usd: share * w * rev, settle: fatNorm(co) * w, months: (cost) => { let f = share, n = 0; while (f > LEAN && n < 520) { f = fatStep(co, { ...co.mg, cost }, W1, f); n++; } return n >= 520 ? null : Math.round(n * 12 / 52); } };
 }
 const LEAN = .05, W1 = 1 / 52;
+// What a new owner could make of the overheads: the equity gained in three years by cutting at half strength until they are gone, against leaving
+// them alone. {over (as overheads()), worth ($mm, the whole company), months}. Pure, and open to anybody who can read the accounts.
+export function cutCase(S, co) {
+  co = C(S, co); const over = overheads(S, co), mg = { ...co.mg, cost: .5, stop: true }, months = over.months(.5); if (over.share <= LEAN || !['public', 'private'].includes(co.status)) return { over, worth: 0, months: 0 };
+  const at = (x) => project(S, co, { mg: x, years: 3 }).path.at(-1).eqv; return { over, months, worth: Math.max(0, at(mg) - at({ ...co.mg, cost: 0 })) };
+}
 export function previewPolicy(S, co, policy = {}) {
   co = C(S, co); const err = shut(S, co); if (err) return no(err); const R = readPolicy(co, policy); if (R.err) return no(R.err);
   const now = project(S, co), next = project(S, co, { mg: R.mg }), P = pro(S, co, (c) => { c.mg = R.mg; }), who = root(S, policy.as || 'P'), own = interest(S, who, co), warn = [];
   const d = next.rows.map((r, i) => ({ y: r.y, rev: r.rev - now.rows[i].rev, ebitda: r.ebitda - now.rows[i].ebitda, fcf: r.fcf - now.rows[i].fcf, q: r.q - now.rows[i].q, eqv: r.eqv - now.rows[i].eqv, take: (r.eqv - now.rows[i].eqv) * own }));
   const a = d[0], z = d[d.length - 1], verdict = Math.abs(a.eqv) + Math.abs(z.eqv) < P.before.eqv * .002 ? 'No material change to the plan.' : a.fcf > 0 && z.eqv < 0 ? `Milking: ${money(a.fcf)} more free cash flow in year one, ${money(-z.eqv)} less company in year ${z.y}.` : a.fcf < 0 && z.eqv > 0 ? `Growing: ${money(-a.fcf)} less free cash flow in year one, ${money(z.eqv)} more equity value by year ${z.y}.` : z.eqv >= 0 ? `Better on both counts: worth ${money(z.eqv)} more by year ${z.y}.` : `Worse on both counts: worth ${money(-z.eqv)} less by year ${z.y}.`;
   if (R.mg.cost > 0) {
-    const O = overheads(S, co), n = O.months(R.mg.cost); warn.push(O.share < LEAN ? 'There is no overhead left worth the name. Further cuts come out of quality, and the margin they add goes when they stop.' : `Overheads run about ${money(O.usd)} a year above a lean operator's, ${pct(O.pts)} of revenue against a usual ${pct(O.peer)}. ${n == null ? 'At this strength they never quite go.' : `At this strength they are gone in about ${n < 1 ? 'a month' : plural(n, 'month')}, and most of the saving lasts. After that the cuts find the business.`}`);
-    if (R.mg.cost > .5) warn.push('Deep cuts lift margins within a quarter. Left on, they erode quality for years: the margin is on the slide, the quality is in the footnotes.');
+    const O = overheads(S, co), n = O.months(R.mg.cost); warn.push(O.share < LEAN ? `There is no overhead left worth the name. ${R.mg.stop ? 'With the order to stop when it is gone, the cuts would end within the week.' : 'Further cuts come out of quality, and the margin they add goes when they stop.'}` : `Overheads run about ${money(O.usd)} a year above a lean operator's, ${pct(O.pts)} of revenue against a usual ${pct(O.peer)}. ${n == null ? 'At this strength they never quite go.' : `At this strength they are gone in about ${n < 1 ? 'a month' : plural(n, 'month')}, and most of the saving lasts. ${R.mg.stop ? 'The cuts stop there.' : 'After that the cuts find the business.'}`}`);
+    if (R.mg.cost > .5 && !R.mg.stop) warn.push('Deep cuts lift margins within a quarter. Left on, they erode quality for years: the margin is on the slide, the quality is in the footnotes.');
   }
   if (R.mg.capex < .7) warn.push('Spending below maintenance shrinks revenue as well as quality.');
   if (R.mg.manual) { const w = debtsOf(S, co).filter((D) => D.face > 0 && D.mat - S.day < 2 * DAYS_YR); warn.push(`Management will stop refinancing on its own. ${w.length ? `${plural(w.length, 'tranche')} (${money(sum(w, (D) => D.face))}) fall due within two years.` : 'Nothing falls due within two years.'}`); }
@@ -852,11 +863,16 @@ function lean(S, co) {
   if (co.mg.cost < .25 || fatOf(co) > LEAN) { if (co.mg.cost < .05) delete co.lean; return; } if (co.lean) return; co.lean = S.day;
   inbox(S, { from: `Finance director, ${co.name}`, subj: `${co.name}: nothing left to cut`, body: `The programme has done what it can. Overheads are down to ${pct(overheads(S, co).pts)} of revenue, and the next names on the list are people customers ask for. Stop now and most of the saving stays; it creeps back slowly under any management. Carry on and it comes out of the business.`, acts: [{ label: 'Stop the cuts', act: { type: 'mg.policy', co: co.id, cost: 0 }, tone: 'good' }], pause: false, exp: S.day + 60, cos: [co.id], kind: 'policy' });
 }
+// The same moment, when the order was to stop there.
+function enough(S, co) {
+  const O = overheads(S, co); co.mg = { ...co.mg, cost: 0 }; delete co.lean;
+  inbox(S, { from: `Finance director, ${co.name}`, subj: `${co.name}: the cuts are done`, body: `Overheads are down to ${pct(O.pts)} of revenue, against ${pct(O.peer)} at an ordinary company in the trade, and the programme has stopped as you asked. Most of the saving stays. It creeps back slowly under any management, so we may do this again in a few years.`, pause: false, cos: [co.id], kind: 'policy' });
+}
 function daily(S) {
   convertibles(S); if (S.flags.sales?.length) runSales(S); if (S.flags.sweeps?.length) sweeps(S); const k = S.day % DAYS_QTR;
   for (const id of S.order) { const co = S.cos[id]; if (co.rd !== k) continue; if (co.taxDue) settleTaxDue(S, co); if (co.mg.cost > 0 && co.status !== 'dead' && co.status !== 'ch11' && root(S, id) === 'P') lean(S, co); if (!co.mg.manual || co.status === 'dead' || co.status === 'ch11') continue; if (root(S, id) !== 'P') { co.mg.manual = false; co.mg.auto = true; } else treasury(S, co); } // a new owner gets a management that does its job
 }
-function weekly(S) { aiDivest(S); const w = Math.floor((S.day % DAYS_QTR) / 5); for (const id of S.order) { const co = S.cos[id]; if (Math.floor(co.rd / 5) === w && co.status !== 'dead' && independent(S, co)) aiHousekeeping(S, co); } }
+function weekly(S) { aiDivest(S); const w = Math.floor((S.day % DAYS_QTR) / 5); for (const id of S.order) { const co = S.cos[id]; if (co.mg.stop && co.mg.cost > 0 && fatOf(co) <= LEAN && co.ctrl === 'P' && ['public', 'private'].includes(co.status)) enough(S, co); if (Math.floor(co.rd / 5) === w && co.status !== 'dead' && independent(S, co)) aiHousekeeping(S, co); } }
 
 // The preview for any action in this module, by action payload. Returns the shapes documented above.
 const PREVIEWS = { 'mg.policy': previewPolicy, 'mg.dividend': previewDividend, 'mg.recap': previewRecap, 'mg.borrow': previewBorrow, 'mg.repay': previewRepay, 'mg.tenderdebt': previewTender, 'mg.issue': previewIssue, 'mg.buyback': previewBuyback, 'mg.split': previewSplit, 'mg.ceo': searchCeo, 'mg.hire': previewHire, 'mg.auction': (S, co, a) => previewSale(S, co, { ...a, how: 'auction' }), 'mg.sellseg': (S, co, a) => previewSale(S, co, { ...a, how: a.to ? 'direct' : 'quick' }), 'mg.spin': previewSpin, 'mg.ipo': previewIpo, 'mg.liquidate': previewLiquidate, 'mg.fold': previewFold };
