@@ -494,8 +494,8 @@ const lead = (S, coId) => { let b = null, bv = -1; for (const d of S.deals) if (
 function ifDone(S, co, d, base) { // what a share is worth if the deal closes. A partial bid takes some of them and leaves a stub under new management
   const v = offerVal(S, d); if (d.pct === 1) return v; const own = groupStake(S, d.root, co), w = clamp((d.pct - own) / Math.max(.2, (1 - own) * .92), .1, 1); return w * v + (1 - w) * base * .97;
 }
-const ARB = .08; // what the people who hold merger stock want above bills, a year
-const hope = (d) => (d.signed ? .012 : d.hostile ? .035 : .015); // somebody may yet pay more: worth about this much of the offer, on average
+const ARB = .10; // what the people who hold merger stock want above bills, a year
+const hope = (d) => (d.signed ? .008 : d.hostile ? .035 : .015); // somebody may yet pay more: worth about this much of the offer, on average
 function anchored(S, co, d, base) {
   const v = offerVal(S, d), p = clamp(d.odds * (d.signed ? 1 : credence(S, d.root)), .003, .985), T = Math.max(1, closeBy(S, d) - S.day) / DAYS_YR, win = ifDone(S, co, d, base);
   return p * (win * Math.exp(-(yld(S, .25) + ARB) * T) + hope(d) * v) + (1 - p) * base * .985;
@@ -1096,7 +1096,7 @@ function propose(S, A, B, o = {}) { // an AI company works out what it would tak
   return false;
 }
 function boltOns(S) { // healthy companies buy smaller neighbours, faster when money is easy
-  const m = S.mac, p = .20 * clamp(1.5 - .5 * m.cr, .15, 1.15) * (m.phase === 'rec' ? .55 : 1); if (!chance(S, p)) return;
+  const m = S.mac, p = .26 * clamp(1.5 - .5 * m.cr, .15, 1.15) * (m.phase === 'rec' ? .55 : 1); if (!chance(S, p)) return;
   const L = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public'), buyers = shuffle(S, L.filter((A) => sound(S, A))).sort((a, b) => b.ceo.grow + b.sent * .5 - a.ceo.grow - a.sent * .5);
   for (let i = 0; i < Math.min(14, buyers.length); i++) {
     const A = buyers[Math.floor(rnd(S) ** 1.4 * buyers.length)], mc = mcap(A), inds = new Set(A.segs.map((s) => s.ind));
