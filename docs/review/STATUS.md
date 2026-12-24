@@ -5,6 +5,11 @@ An adversarial review logged 80 findings; 79 were confirmed by two skeptics. `fi
 ## Done and merged on this branch
 Round 1 (engine owners and the app shell) and most of round 2 (engine wiring, forecasts, screens). 295 tests, all passing. Every screen loads on a simulated phone in both themes; four random players made about 2,300 taps with no crash and no accounting break.
 
+## Now (24 December)
+- The balance work, the play-by-touch fixes and the reports are merged here. 315 of 319 tests pass. The four that fail came with the balance changes: ch11 'a prepack: ballots first', derivs 'calls gain nothing from their holder's own corner', legal-events 'heat has a curve' and 'strikes and defects' (the last reports more shares held than issued). They are being fixed.
+- `needs-2.md` lists the open engine items. `patches/engine-needs.patch` is applied; `patches/accretion.patch` has to be merged by hand.
+- `dist/` is older than the source.
+
 ## Left from round 2
 - Analytics: relabel default odds as market-implied in reports.js, screener.js and risk.js (finance-5); the earlier known defects in reports, screener and hedge ideas; the `research` report overflows a phone by 12 px.
 - Screens: play every flow end to end by touch and check each promise against the outcome.
