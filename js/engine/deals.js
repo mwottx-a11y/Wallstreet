@@ -17,7 +17,7 @@ import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, reti
 import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
 import { quoteDebt, issueDebt, callCost, effCpn, minCash, TAX } from './company.js';
-import { absorb, exchangeShares, goPrivate, killCompany, sellSegment } from './corp.js';
+import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment } from './corp.js';
 import { genDocs } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
@@ -398,10 +398,13 @@ function vitals(S, co) { // leverage and coverage as a lender would compute them
   const e = estEbitda(co), k = capital(S, co), i = interest(S, co); return { debt: k.D, ebitda: e, lev: e > 0 ? k.D / e : null, int: i, cov: i > .01 ? e / i : null, h: hazard(S, k.V, k.D, k.vol, co.liq), ltv: k.D / Math.max(k.V, 1e-6) };
 }
 
+const sameTrade = (A, B) => B.segs.filter((s) => A.segs.some((t) => t.ind === s.ind)).map((s) => [s.ind, s.rev]);
+const scale = (A, both) => { for (const [ind, rev] of both) { const s = A.segs.find((x) => x.ind === ind); if (s) s.q = clamp(s.q + .05 * rev / s.rev, .03, .98); } }; // scale is worth something: about a twentieth of what was bought
 function together(S, X, A, B, keepB, tranches, out) { // both companies as one borrower, with the new debt in place and the money gone
   const debts = Object.create(X.debts), eq = { ...A.port.eq }; delete eq[B.id];
   const ids = tranches.map((t, i) => { const id = '_f' + i; debts[id] = { id, co: A.id, kind: t.kind, rank: t.rank, face: t.amt, fix: t.fix, cpn: t.q.cpn, claimX: 1, silo: null, guar: null, mat: S.day + t.T * DAYS_YR }; return id; });
-  return [{ ...S, debts }, { ...A, segs: [...A.segs, ...B.segs], port: { ...A.port, eq }, otherL: A.otherL + B.otherL, cash: Math.max(0, A.cash + B.cash - out), debt: [...A.debt, ...keepB, ...ids] }];
+  const J = { segs: [...A.segs.map((s) => ({ ...s })), ...B.segs.map((s) => ({ ...s, silo: null }))] }; mergeSame(J); scale(J, sameTrade(A, B)); // overlapping divisions become one, as they will at the closing
+  return [{ ...S, debts }, { ...A, segs: J.segs, port: { ...A.port, eq }, otherL: A.otherL + B.otherL, cash: Math.max(0, A.cash + B.cash - out), debt: [...A.debt, ...keepB, ...ids] }];
 }
 
 // Sources and uses. Previews, launches and closings all read this one plan, so the money that moves is
@@ -498,10 +501,10 @@ function anchored(S, co, d, base) {
   return p * (win * Math.exp(-(yld(S, .25) + ARB) * T) + hope(d) * v) + (1 - p) * base * .985;
 }
 H.dealPx = (S, co, px) => { if (!co.deal || co.status !== 'public') return px; const d = lead(S, co.id); return d && d.kind !== 'proxy' ? anchored(S, co, d, px) : px; };
-export function dealSpread(S, x) { // {offer, win, px, gross, days, ann, odds, implied, fall, down, ev}
+export function dealSpread(S, x) { // {offer, win, px, gross, days, ann, odds, implied, fall, down, ev, raise}
   const d = typeof x === 'string' ? S.deals.find((y) => y.id === x) : x, co = d && S.cos[d.tgt]; if (!co || d.kind === 'proxy') return null;
   const base = standalone(S, co), v = ifDone(S, co, d, base), days = closeBy(S, d) - S.day, fall = base * .985, gross = v / co.px - 1, down = fall / co.px - 1;
-  return { offer: offerVal(S, d), win: v, px: co.px, gross, days, ann: gross * DAYS_YR / days, odds: d.odds, implied: v > fall ? clamp((co.px - fall) / (v - fall), 0, 1) : null, fall, down, ev: d.odds * (gross + hope(d) * offerVal(S, d) / co.px) + (1 - d.odds) * down };
+  return { offer: offerVal(S, d), win: v, px: co.px, gross, days, ann: gross * DAYS_YR / days, odds: d.odds, implied: v > fall ? clamp((co.px - fall) / (v - fall), 0, 1) : null, fall, down, ev: d.odds * gross + (1 - d.odds) * down, raise: d.odds * hope(d) * offerVal(S, d) / co.px }; // raise: what the chance of a better offer is worth on top of ev. The price already includes it
 }
 function reprice(S, co) { for (let i = 0; i < 2; i++) { for (const x of dealsOn(S, co.id)) if (x.announced) x.odds = dealOdds(S, x); remark(S, co); } } // one bid changes the chances of all the others, on the day and not the day after. Twice, because the odds read the price as well
 function remark(S, co) { if (co.status !== 'public') return; const d = lead(S, co.id); co.deal = d?.id || null; co.dealV = d && d.kind !== 'proxy' ? 1.3 : 0; co.px = H.dealPx(S, co, standalone(S, co)); }
@@ -817,9 +820,9 @@ function closeFull(S, d, P) {
       goPrivate(S, B); B.par = A.id; B.boardBy = null; B.def.pill = 0; refreshControl(S, B);
     } else {
       const p = A.port.eq[B.id], basis = p ? p.cost : 0; if (p) moveShares(S, A.id, B, -p.q, p.cost / p.q, { noTax: true }); // the toehold is cancelled and becomes goodwill
-      const both = B.segs.filter((s) => A.segs.some((t) => t.ind === s.ind)).map((s) => [s.ind, s.rev]);
+      const both = sameTrade(A, B);
       absorb(S, A, B, P.eqv + basis); settleCalled(S, P); spent(S, A.id, P.chute + P.adv); killCompany(S, B, { kind: !d.stock ? 'cash' : d.cash > 0 ? 'mixed' : 'stock', px: v, cash: d.cash, conv: d.stock ? { co: A.id, ratio: d.stock.ratio, cash: d.cash } : null }); heirs(S, B, A);
-      for (const [ind, rev] of both) { const s = A.segs.find((x) => x.ind === ind); if (s) s.q = clamp(s.q + .05 * rev / s.rev, .03, .98); } left = A; // scale is worth something: about a twentieth of what was bought
+      scale(A, both); left = A;
     }
     refreshControl(S, A);
   }
@@ -1114,7 +1117,7 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
 // A private company has no screen to beat, so its buyer pays for the keys but not for the surprise.
-const SHOP = { wait: 130, prem: [.20, .38], closed: [.18, .34], seat: .25, ripe: 1.25 };
+const SHOP = { wait: 130, prem: [.18, .36], closed: [.16, .32], seat: .25, ripe: 1.25 };
 const premium = (co) => (co.status === 'private' ? SHOP.closed : SHOP.prem);
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]
