@@ -19,7 +19,8 @@ Design: `closeDeal()` runs on a cloned capital structure for previews and on the
 - `classesOf(S,co)` → voting classes `[{id,rank,silo,loan,name,inl,doc,docs,ds[],w{eid:votes},wd,tot,aff,face,issued}]`. Class id is `'CA'+rank` for a shared credit agreement, otherwise the debt id.
 - `previewLmt(S,spec)` → `{ok,status,kind,co,spec(normalised, all defaults filled),blocks[],reasons[],capacity,votes,litigation,before,after,evs[3],valueTransfer[],warnings[],moved,eqPct,proceeds,exchanged,forgiven,score,board,msg}`
   - `votes`: `{need,have,odds,classes:[{id,name,inl,face,need,thr,have,max,odds,pass}],table[],worth?}`. `have` is the expected share.
-  - `litigation`: `{merit(plaintiffs' odds),claims:[{claim,merit,text}],exposure($),plaintiffs:[{eid,name,loss}]}`
+  - `litigation`: `{merit(plaintiffs' odds),claims:[{claim,merit,text,how?}],exposure($ they could plead),plaintiffs:[{eid,name,loss}],remedies:[{key:'damages'|'unwound',p,title,text,amt}],yours:{share,amt}|null}`. `remedies` are what a win could mean and how likely each is; `yours` is the player's part of a damages award if the player's paper is in the deal.
+  - `worse`: what the creditors outside the deal lose at the market (the table's losses). `self`: `{paid,worth,dev,minority,dmg,exposed,heat}|null`, a controller lending to its own company.
   - `before`/`after`: `{rows[],debt,cashInt(cash only),interest(incl PIK),cash,liquidity,nextMaturity:{d,id,name,face,yrs}|null,lev,h,imminent,equity,silos[]}`
   - rows: `{id,rank,rankName,name,silo,guar,claimX,face,commit,rec:[stress .65x, market, upside 1.35x],px,val,cpn,pik,mat,stripped,isNew}`
   - `valueTransfer`: `[{key:'part'|'late'|'money'|'out'|'other'|'equity'|'advisers',who,before,after,d,stressBefore,stressAfter,ds,names[]}]`
@@ -38,7 +39,16 @@ Design: `closeDeal()` runs on a cloned capital structure for previews and on the
 - `aiLmt(S,co,{keen=.55,fresh=195})` [mutates] → true if a deal is now, or already, under way. It self-limits to one try per `fresh` days via `co.lmtTry`.
 - `coopStatus(S,coId)` → `{active,pct,majority,lead,exp,members[{eid,name,face,pct}],list[{cls,name,inl,lead,leadName,d,exp,members,pct,majority,blocking}]}`
 - `coopsOf(co)`.
-- `resolveLmtSuit(S,suit,'win'|'lose'|'settle')` [mutates] → `'unwound'|'upheld'|'settled'|null`. Registered as `onSuit('lmt')`. `'win'` means the plaintiffs win.
+- `resolveLmtSuit(S,suit,'win'|'lose'|'settle'|'void',{remedy?,f?})` [mutates] → `'damages'|'unwound'|'upheld'|'settled'|'moot'|'void'|null`. Registered as `onSuit('lmt')`. `'win'` means the plaintiffs win; for an uptier the court then picks damages (55%) or an unwind by `S.rng`. `remedy` and `f` (award as a share of `L.lost`) are for previews and tests.
+- `previewLmtSuit(S,suitId|lmtId,est?)` → null, or the case tried on a copy: `{lmt,suit,co,coName,kind,kindName,seat:'dft'|'plf'|null,issuer,share,lost,claim,est,now,settle,trial[],ev,msg}`.
+  - `now`: `{rows[],co:{debt,interest,cash,equity}|null,you}`. `settle` and each of `trial` add `{key,p,title,text,cash,pays:[{eid,name,amt}],gets:[...],gone[]}`. `p` is null for `settle`; the `p` in `trial` sum to 1 (`damages`, `unwound`, `upheld`).
+  - rows are preview rows plus `was:{name,rank,rankName,face,px}|null` (null: new) and `moved`. `gone` lists tranches that disappear.
+  - `you`: the player's group in this company `{face,val (at market),stress (bad year)|null,eq (shares),cash (change),total,d (change in total against now)}`.
+  - `ev`: probability-weighted `d` over `trial`. `msg` is the whole thing as sentences.
+- `remedies(kind,lost?)`, `worseOff(L)` (works on old saves).
+- `tally(S,L)` → per target class `[{id,name,inl,face,need,have,exp,rows:[{eid,name,pct,signed,exp,state,role,lean,bound}]}]`; `liveOdds(S,L,t?)` → chance of passing from here.
+- `previewSweeten(S,{lmt,fee?,roll?,...})` → `{ok,msg,was,odds,preview}`: the odds now and after, exactly as the action will leave them.
+- `seatCheck(S,{lmt,as?,amt?})` → `{ok,msg,rule,share,take,open,ask,cost,can,odds}`. `ask` is the least new money that buys a seat (0: the votes alone will do; null: none left), `cost` its price in cash, `rule` the reason in words, `odds` the chance the deal closes (not the chance of a seat).
 
 ## SPEC FIELDS
 All optional except `co` and `kind`. An out-of-range value gives `ok:false`.
@@ -55,6 +65,7 @@ All optional except `co` and `kind`. An out-of-range value gives `ok:false`.
 All return `{ok,msg,...}`; `as` is optional everywhere.
 - `lmt.launch {co,kind,...spec,replaces?}`: issuer side. `replaces` = id of the running deal when switching to a rival's offer.
 - `lmt.propose {co,kind,...spec}`: lender side. An uptier needs at least 5% of the first-lien paper. The board may decline, returning `preview`. `commit` defaults to `{as:newMoney}`.
+- `lmt.propose` signs the proposer's own paper into the deal.
 - `lmt.sweeten {lmt,fee?,roll?,ratio?,late?,oid?,backstop?,bump?,eqPct?,cpn?,min?,outs?,lead?}`: `fee` adds to the existing one. Returns `odds,was`.
 - `lmt.drop {lmt}`
 - `lmt.join {lmt,amt}`: returns `amt` accepted, capped at what is open.
@@ -65,8 +76,8 @@ All return `{ok,msg,...}`; `as` is optional everywhere.
 Players may only commit money they control, and cannot sign for others.
 
 ## STATE
-- `S.lmts[] = L {id,co,kind,spec,by,front,d0,exp,early,stage:'soliciting'|'closed'|'failed'|'dropped',done,d1,why,signed{},refused{},tbl{eid:{p,lean,role,bound,pct}},need,have,odds,merit,claims,ids[],silo,ratio,result{raised,rolled,fees,advisers,moved,eqPct,h0,h1,cured,transfer},rival{by,kind,swing,spec,d}|null,suit,plf,lit:null|'pending'|'upheld'|'settled'|'unwound',out{eid:loss},lost,undo,terms,log[{d,t}]}`
-- `co.lmt = [{d,kind,ids,lmt}]`
+- `S.lmts[] = L {id,co,kind,spec,by,front,d0,exp,early,stage:'soliciting'|'closed'|'failed'|'dropped',done,d1,why,signed{},refused{},tbl{eid:{p,lean,role,bound,pct}},need,have,odds,merit,claims,ids[],silo,ratio,result{raised,rolled,fees,advisers,moved,eqPct,h0,h1,cured,transfer},rival{by,kind,swing,spec,d}|null,suit,plf,lit:null|'pending'|'upheld'|'settled'|'unwound'|'damages'|'moot'|'void',res:{how,d,paid,pay{eid:$},get{eid:$},net (player's group),text},out{eid:loss},took{eid:face rolled} (uptier),lost,from (exchange: old rank),undo,terms,log[{d,t}]}`; `result.worse`
+- `co.lmt = [{d,kind,ids,lmt,lit?}]` (`lit` once a court has dealt with it)
 - `co.coops = [{cls,lead,mem,d,exp}]`
 - `co.lmtTry`, `co.coopTry`
 - `co.silos[z] = {id,name,ip,ipPart,d}`
@@ -80,6 +91,7 @@ Players may only commit money they control, and cannot sign for others.
 
 ## KNOWN LIMITATIONS (also in the doc)
 - The new-money tranche keeps its priority when an uptier is unwound, and the extended maturity stays.
+- Lenders do not price the damages they might owe when they decide whether to sign, and the company does not indemnify them.
 - Intercreditor caps on first-lien debt are a warning, not a block.
 - Second-lien holders do not vote on an uptier.
 - A second uptier over existing super-priority debt is barred.
