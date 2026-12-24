@@ -56,3 +56,5 @@ DONE. I wrote one file, /home/user/Wallstreet/js/ui/screens/deals.js (495 lines)
 - A 51% tender has no returns model. It shows the mark-down and value ranges instead.
 - The odds list shows the main hurdles, not a full product.
 - Greenmail offers from a board are still answered in Letters.
+## Added in the play-through round
+- A bid that has been topped no longer shows a spread or odds read from the rival's price, and withdrawing says the stock follows the other offer. A refusal quotes the board's price only when it is above the offer. There is no market-buy button beside your own tender (Rule 14e-5).
