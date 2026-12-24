@@ -56,6 +56,14 @@ is a minimum winning coalition, widened if it looks thin. During the 10-20 day w
 rate that reproduces its probability; opinions refresh weekly, sweeteners at once. A death trap crowds tenders before
 an early date at 60% of the window and pays the rest the late price.
 
+**The count.** `tally()` is the signed share today and `liveOdds()` the chance of passing from here: signatures in hand are certain, each
+unsigned lender has only the days that remain, and the player's own paper counts once it is signed. `L.have` and `L.odds` are struck
+together from these after every signature, refusal, change of terms and day, so no screen can show one without the other. The register is
+read again when a new holder appears on it. `previewSweeten()` gives the odds after better terms by the same count, and the action agrees.
+A lender whose own proposal the board accepts is signed into it, since the board was shown a count that included it; a vote against takes
+it out. `seatCheck()` is the group's admission rule. While the odds are under 85%, or for a holder of 15% or more of the class, 10% of the class
+or 5% of the new money buys a seat; otherwise it takes a quarter of the new money. The letter, the screens and the action all ask it.
+
 **Rivals.** Two days in, the excluded may offer the issuer a cheaper uptier with the seats reversed if they and some unsigned
 invitees can form a majority; otherwise they offer a deal that needs no vote.
 
@@ -66,20 +74,52 @@ that includes the whole group, or is ratable, breaks nothing. Whether such pacts
 ## Litigation
 Claims carry merit from the documents and the facts, combined as `1 - (1 - a)(1 - b/2)(1 - c/2)...`:
 pro rata breach (purchase .18, amended sharing .24, open market .60, or .42 before 2025), implied covenant, fraudulent
-transfer (more if insolvent), stacked baskets, substantially-all collateral above 30% of EV, guarantor release, insiders,
-coercive exit consents. The open-market number follows *Serta* (5th Cir., 31 Dec 2024), which held that a privately
+transfer (more if insolvent; in a double-dip, the guarantee given for less than reasonably equivalent value), stacked
+baskets, substantially-all collateral above 30% of EV, guarantor release, insiders, coercive exit consents. The open-market number follows *Serta* (5th Cir., 31 Dec 2024), which held that a privately
 negotiated exchange was not an open market purchase; the purchase number follows *Mitel* (N.Y. App. Div., same day), which
 upheld one under broader words. Exit consents follow *Katz v. Oak Industries*, 508 A.2d 873 (Del. Ch. 1986) and, for the
 right to payment, *Marblegate*, 846 F.3d 1 (2d Cir. 2017).
 
-Damages are the largest of the loss at market, 60% of the loss in a stressed recovery, and (uptiers) half the distance to
-the seat not offered. Holders offered the same terms as everyone else have none. Outcomes on the capital structure:
+Equitable subordination is not among them: section 510(c) is a bankruptcy remedy, it needs inequitable conduct, and there is no estate yet.
+Extensions, debt-for-equity swaps and buybacks cannot be sued over: they were offered to all and bind only those who signed.
+
+**What is pleaded.** `L.lost` is the largest of the loss at market, 60% of the loss in a stressed recovery, and (uptiers) half the distance to
+the seat not offered. In an uptier it is measured on the loans left in the stub only, because the promise that was broken is in the loan
+agreement: noteholders were promised nothing by it, and lenders who took the later terms gave a release. Holders offered the same terms as
+everyone else have none. It is not what the others lost: that is `L.result.worse`, the sum of the losses in the table of who gained and who
+paid (`worseOff(L)` works on old saves too).
+
+**Who answers.** The company, and in an uptier the lenders who rolled, in proportion to the face they rolled (`L.took`, struck at closing).
+The liability follows the lender and not the paper: selling the new loans changes nothing. A bank that only held the revolver, or only lent
+new money, does not pay. A player who took part is a defendant, is told the share beforehand, and sees the case on the docket, though the
+company speaks for the defence. Payers bear it as a cost of the paper (a loss) and payees book it as a recovery on it (a gain).
+
+**Outcomes** (`L.lit`, with the text in `L.res`):
 - **Upheld.** Nothing moves.
-- **Settled.** Uptier: 70% of the stub rolls to third-out. Otherwise the old lenders get a fee and tighter documents, and a
+- **Settled.** Uptier: 70% of the stub rolls to third-out. Otherwise the old lenders get a fee, cash permitting, and tighter documents, and a
   second dip is cut to half a claim.
+- **Damages** (uptiers only). The lenders who took part pay 36% to 100% of `L.lost` to the lenders left out, 68% on average, in cash through the
+  ledger. The ranking stays. A company that cannot find the cash pays what it has and carries the rest as a liability. This is the
+  Serta outcome after remand (Bankr. S.D. Tex., July 2026: a money judgment against the participating lenders).
 - **Unwound.** Rolled tranches return to first lien, pari, at their original face; covenants are restored; silos collapse; the
-  second dip goes. The new money in an uptier keeps its place, because the defect is in the exchange, not the loan. The
-  extended maturity also stays, which a real court would not promise.
+  second dip goes; exchanged notes go back to the rank they came from at the face they were exchanged into. No cash moves and the award is
+  zero. The new money in an uptier keeps its place, because the defect is in the exchange, not the loan. The extended maturity also stays,
+  which a real court would not promise.
+- **Moot.** The plaintiffs win and the loans have been repaid. **Void.** Struck out undecided.
+
+When both are open to it the court orders damages 55% of the time (`DAMAGES`) and an unwind otherwise, chosen by `S.rng` on the day and not
+before. If the new loans are gone only damages remain. The other deals turn on what the company was allowed to do, so their only remedy is
+the unwind. Chapter 11 stays a suit against the company (the case is void) but does not protect the lenders who took part in an uptier: that
+suit runs on, and money is the only remedy left. Indemnities from the company to those lenders are not modelled, nor does a lender price
+the liability when it decides whether to sign.
+
+`previewLmtSuit(S, suitId)` tries the settlement and each ruling on a copy and returns the tranches, the prices, the cash and the player's
+position before and after. A new suit must be brought within two years: that is the pace of the game, not the law, which allows six for a
+contract in New York.
+
+**Lending to your own company.** A controller who funds the new money himself on terms he wrote gets more than a stranger would. When the loan
+is worth over 15% more than it cost at closing and there are outside holders, their share of the difference goes through `selfDeal()`: heat,
+and probably a fiduciary suit. The preview says so (`self`).
 
 ## Calibration and known simplifications
 - About half of non-player companies that end up in chapter 11 tried a deal first (`TRY`, and the monthly `scan`).
