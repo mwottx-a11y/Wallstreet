@@ -20,10 +20,11 @@ DONE: `/home/user/Wallstreet/js/engine/manage.js` and `/home/user/Wallstreet/tes
 - `snapshot(S,co)` → Snap; `solvency(snap)`; `interest(S,who,co)` → look-through economic share; `restrictedCash(S,co)` → sale proceeds under sweep.
 - `project(S,co,{mg,ceo,years=5})` → `{path:[quarterly {y,rev,ebitda,mgn,q,fcf,cum,ev,eqv,pps}], rows:[same + irr, at y = 1,3,5]}`.
 - `selfDealRisk(dmg,dev)` -> `{heat,p,amt,merit}`: what `selfDeal` will do, for previews to quote.
-- `project` grows revenue with `GROW` from company.js, the constants the engine itself uses.
+- `project` grows revenue with `GROW` from company.js, the constants the engine itself uses. It lets the market's mood, the industry's, order flow and interest rates drift back to normal at the engine's own speeds, reads growth from published figures and not from the hidden phase, and earns the short rate on cash that piles up. Against 60 companies and 11 engine runs of three years it is within 6 points of the median in total return, and within 5 of the Lab's consensus.
 - `mg.policy` bumps the career counter `policy` when the player gives the order.
 - `previewIssue`: the backstop fee in `take` is net of the 37% income tax a person pays on it.
-- `previewPolicy(S,co,policy)` → `{policy, now, next (both project shapes), delta:[{y,rev,ebitda,fcf,q,eqv,take}], verdict(str), take, before, after}`. Takes 3-8 ms.
+- `previewPolicy(S,co,policy)` → `{policy, now, next (both project shapes), delta:[{y,rev,ebitda,fcf,q,eqv,take}], verdict(str), dividend, take, before, after}`. Takes 3-8 ms. `dividend` is null unless the payout ratio changes: `{was, div, move, you}`, the regular dividend before and after, what the news does to the shares the next morning, and the same in dollars for `as`.
+- `overheads(S,co)` → `{share, pts, peer, usd, find, settle, months(cost)}`. `find` is what cuts would find a year before they turned on the business. `cutCase(S,co)` → `{over, worth, months}`: equity gained in three years by half-strength cuts that stop when the overheads are gone. Open to anybody who can read accounts.
 - `previewBorrow`, `previewDividend(S,co,{amt,consent})` and `previewRecap` → `{kind, quote:{cpn,all,spread,fee,T,rank,rankName,fix,lev,secLev,h,rec,straight}|null, conv:{px,shares,dilution,prem,saving}|null, amt, proceeds, fees, redeem, call, pay, dps, docs, consent, mfn:[{id,name,from,to,cost}], legacy:[{id,name,px0,px1}], solvency, take, before, after}`. For `kind:'RCF'` the return is smaller: `{kind:'revolver', existing, amt, fees, take, before, after}`.
 - `previewRepay(S,co,{debt,face})` → `{debt, face, cost, call, converts, saving, docs, take, before, after}`.
 - `previewTender(S,co,{debt,px,max?,tender?})` → `{px, mkt, fair, want, face, cost, gain, tax, saving, prorate, resp:[{id,name,kind,held,face,share}], curve:[9 x {px,face,cost}], docs, take, before, after}`.
@@ -48,7 +49,8 @@ DONE: `/home/user/Wallstreet/js/engine/manage.js` and `/home/user/Wallstreet/tes
 
 ## Actions
 All take `co` and optional `as` unless noted.
-- `mg.policy {capex .4-2, cost 0-1, rnd 0-2, pay 0-1, bb 0-1, lev 0-8, auto:bool}`. Any subset. Changing `pay` resets `co.div`.
+- `mg.policy {capex .4-2, cost 0-1, rnd 0-2, pay 0-1, bb 0-1, lev 0-8, auto:bool, stop:bool}`. Any subset. Changing `pay` resets `co.div`. With `stop` the cuts end by themselves in the week the overheads are gone, and the finance director writes once.
+- The career counter `declared` is bumped by `mg.dividend`, `mg.recap` and an order that raises the regular dividend.
 - `mg.dividend {amt,consent?}`
 - `mg.borrow {kind:'TL'|'NOTE'|'CONV'|'RCF', amt, rank:20|30|40|50, T?, priv?, prem?(CONV .1-.75), replaces?:[ids], consent?}`. RCF draws the revolver, or arranges one if there is none.
 - `mg.recap {same as borrow, except CONV and RCF; pay?}`

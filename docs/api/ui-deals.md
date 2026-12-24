@@ -57,4 +57,5 @@ DONE. I wrote one file, /home/user/Wallstreet/js/ui/screens/deals.js (495 lines)
 - The odds list shows the main hurdles, not a full product.
 - Greenmail offers from a board are still answered in Letters.
 ## Added in the play-through round
+- **What a new owner could do.** The file and the Target step list overheads, parts and a buyer for the whole, each as dollars a share or as the reason there is nothing there. After sets the premium against them (`payback`), and for a 51% bid shows the margin loan and the fall that brings a call. Hunt has a sixth lens, Overheads, and Best ideas ranks on five tests.
 - A bid that has been topped no longer shows a spread or odds read from the rival's price, and withdrawing says the stock follows the other offer. A refusal quotes the board's price only when it is above the offer. There is no market-buy button beside your own tender (Rule 14e-5).
