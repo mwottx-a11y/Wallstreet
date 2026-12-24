@@ -317,14 +317,22 @@ function defendBid(S, e, d, t, r) { // rejections and rival bids are answered by
   if (d.kind !== 'tender' || !(d.exp - S.day < 12) || !(d.odds < .55) || (t.raised || 0) >= 2 || !deals.raiseOffer) return;
   const v = bidPx(S, d), px = sig(v * rrange(S, 1.04, 1.09), 4); if (px > (d.cap ?? walkaway(e, t.base, r)) || !chance(S, .35 + .5 * e.risk)) return; if (deals.raiseOffer(S, d.id, d.px * px / v, { ai: true })?.ok) t.raised = (t.raised || 0) + 1;
 }
+const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1), nerve = (S, e, co, near) => (near ? .32 : .08) * S.diff.ai * (1 - .7 * (e.mood || 0)) * zeal(e, co); // how likely one of them is to answer a bid by the player
+// The chance that at least one of them tops a bid by the player at v a share, by the tests contest() applies. Pure: deals.js quotes it in the odds.
+export function gatecrash(S, co, v, base) {
+  let q = 1; if (co.status !== 'public') return 0; const mc = v * 1.08 * co.shares, D = totalDebt(S, co), gear = clamp((co.v || mc + D) / Math.max(co.px * co.shares, 1e-6), 1, 3.5), r = { ev: mc, D, e: estEbitda(co), cheap: clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -1.2, 1.2) };
+  for (const e of active(S)) { if (!TOPPERS.includes(e.style) || truced(S, e) || dealBy(S, e.id) || v * 1.08 > walkaway(e, base, r)) continue; const a = account(S, e.id); if (mc < a.nw * .012 || mc - debtRoom(r) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) continue; q *= 1 - clamp(nerve(S, e, co, e.ai?.tgt?.co === co.id), 0, 1); }
+  return 1 - q;
+}
+const TOPPERS = ['raider', 'lbo', 'empire', 'heir', 'value'];
 // Topping somebody else's bid, the player's in particular. One decision per bid level, not one a week.
 function contest(S, e, d, t, r, a) {
-  const v = bidPx(S, d); if (!['raider', 'lbo', 'empire', 'heir', 'value'].includes(e.style) || d.kind === 'proxy' || !(v > 0) || d.freeze) return false;
+  const v = bidPx(S, d); if (!TOPPERS.includes(e.style) || d.kind === 'proxy' || !(v > 0) || d.freeze) return false;
   const M = mem(S), key = `${d.id}:${e.id}:${sig(d.px, 5)}`; if (M.topped?.[key]) return !!t; (M.topped ||= {})[key] = S.day;
   const co = S.cos[d.tgt], mine = d.root === 'P', cap = walkaway(e, undisturbed(S, co, d), r || { cheap: 0 }), px = sig(v * rrange(S, 1.05, 1.11), 4), mc = px * co.shares;
   if (co.status !== 'public' || mine && truced(S, e) || px > cap || dealBy(S, e.id) || co.ctrl === d.root || mc < a.nw * .012) return false;
   const ro = r || { ev: mc, D: totalDebt(S, co), e: estEbitda(co) }; if (mc - debtRoom(ro) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) return false;
-  const p = (mine ? (t ? .40 : .15) * S.diff.ai * (1 - .7 * (e.mood || 0)) : t ? .22 : .04) * (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1); if (!chance(S, p)) return false; // those already circling need less persuading
+  if (!chance(S, mine ? nerve(S, e, co, !!t) : (t ? .22 : .04) * zeal(e, co))) return false; // those already circling need less persuading
   if (!launch(S, e, { kind: 'tender', by: e.id, tgt: co.id, px, pct: 1, hostile: false }, cap).ok) return false;
   const B = brain(e); B.tgt = { ...(B.tgt?.co === co.id ? B.tgt : { co: co.id, d0: S.day, goal: 0, base: undisturbed(S, co, d) }), mode: 'bid' }; if (mine) { say(S, e.id, 'outbid', { cos: [co.id], imp: 2 }); nudgeMood(S, e.id, .02); } return true;
 }
