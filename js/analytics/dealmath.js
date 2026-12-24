@@ -6,10 +6,11 @@
 // runs, and bought research only while it is fresh. eyes() is the one place that decides.
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, coRev, trueEbitda, estEbitda, capital, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS } from '../engine/valuation.js';
-import { debtsOf, totalDebt, nameOf, controls, root, pos, groupStake } from '../engine/ledger.js';
-import { quoteDebt, effCpn, callCost, minCash, TAX } from '../engine/company.js';
+import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, trueEbitda, estEbitda, capital, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS } from '../engine/valuation.js';
+import { debtsOf, totalDebt, nameOf, controls, root, pos, groupStake, accrued } from '../engine/ledger.js';
+import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield } from '../engine/company.js';
 import { segBook } from '../engine/corp.js';
+import { depLife } from '../engine/state.js';
 import { futPx } from '../engine/macro.js';
 import { H } from '../engine/hooks.js';
 import * as DEALS from '../engine/deals.js';
@@ -36,6 +37,10 @@ export function bisect(f, lo, hi, n = 60) { // root of a function that changes s
 export const irr = (flows, per = 1) => { const r = bisect((x) => flows.reduce((s, c, i) => s + c / (1 + x) ** (i / per), 0), -.99, 50, 80); return r == null ? null : r; };
 
 // ---------- what the analyst can see ----------
+// Market-implied odds of default within a year: 1 - exp(-h). h is the default intensity that prices the company's
+// debt, a price and not a prophecy, so call the result market-implied wherever it is printed and never print h.
+// Takes a company, or a bare intensity.
+export const pd1 = (x) => (typeof x === 'number' ? 1 - Math.exp(-Math.max(0, x)) : x.status === 'ch11' ? 1 : 1 - Math.exp(-x.h));
 export function eyes(S, co) { // {ebitda, src, kSeg, err}: kSeg rescales divisional margins so that they add up to the estimate
   const raw = sum(co.segs, (s) => s.rev * s.mgn), hq = coRev(co) * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
   if (controls(S, 'P', co.id)) { e = trueEbitda(co); src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est;
@@ -49,18 +54,23 @@ export function ttm(co) { // the last four reported quarters; annualised when th
   t.fcf = t.cfo - t.capex; t.eps = t.ni / co.shares; t.coreEps = t.core / co.shares; return t;
 }
 const mixOf = (co, f) => sum(co.segs, (s) => f(IND[s.ind], s) * s.rev) / Math.max(coRev(co), 1e-9);
+// Annual depreciation at today's plant, by closeQuarter's own formula. The last four quarters mislead for a company that has just bought or sold something.
+const daRun = (co) => sum(co.segs, (s) => s.rev * IND[s.ind].da) * .4 + co.ppe / depLife(co.ind) * .6 + co.intang * .016;
+const incRun = (S, co) => { let i = Math.max(0, co.cash) * cashYield(S); const P = co.port; for (const k in P.gov) i += P.gov[k].q * (S.govs[k]?.cpn || 0); for (const k in P.debt) { const D = S.debts[k]; if (D && !D.pik && S.cos[D.co].status !== 'ch11') i += P.debt[k].q * effCpn(S, D); } for (const k in P.eq) i += P.eq[k].q * (S.cos[k]?.div || 0); return i; };
 const debtInt = (S, co) => sum(debtsOf(S, co), (d) => d.face * effCpn(S, d) + (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) * .005 : 0));
+// Net income as closeQuarter reckons it: interest deductible up to 30% of EBITDA plus interest earned. Losses brought forward are left out, being somebody's good fortune and not the business's.
+const netOf = (e, da, int, inc) => { const pre = e - da - int + inc, tax = Math.max(0, pre + int - Math.min(int, Math.max(0, e) * .3 + Math.max(0, inc))) * TAX; return { pre, tax, ni: pre - tax }; };
 export function facts(S, co) { // the shared fact sheet behind comps, the screener and every report
-  const v = eyes(S, co), t = ttm(co), ds = debtsOf(S, co), rev = coRev(co), mcap = co.px * co.shares, debt = sum(ds, (d) => d.face), debtMkt = sum(ds, (d) => d.face * d.px),
+  const v = eyes(S, co), t = ttm(co), ds = debtsOf(S, co), rev = coRev(co), mcap = co.px * co.shares, debt = sum(ds, (d) => d.face), debtMkt = sum(ds, (d) => d.face * (d.px + accrued(S, d))), // with the interest a buyer would have to pay for
     inv = portMV(S, co) + (H.derivMV?.(S, co) || 0), other = co.otherL || 0;
   // Enterprise value as traded: shares and debt at market, plus other claims, less cash and investments.
-  const ev = mcap + debtMkt + other - co.cash - inv, e = v.ebitda, int = debtInt(S, co), da = t ? t.da : rev * mixOf(co, (I) => I.da), capex = t ? t.capex : rev * mixOf(co, (I) => I.cap),
-    pre = e - da - int + (t?.inc || 0), ni = pre * (1 - (pre > 0 ? TAX : 0)), tax = Math.max(0, pre) * TAX, fcf = e - capex - int - tax;
+  const ev = mcap + debtMkt + other - co.cash - inv, e = v.ebitda, int = debtInt(S, co), da = daRun(co), capex = rev * mixOf(co, (I) => I.cap) * co.mg.capex * (co.liq < .8 ? .6 : 1), inc = incRun(S, co),
+    { ni, tax } = netOf(e, da, int, inc), fcf = e - capex - int - tax + inc;
   const y1 = co.q.length >= 5 ? co.q.at(-5) : null, g = y1 && y1.rev > 0 ? co.q.at(-1).rev / y1.rev - 1 : null, pos1 = (a, b) => (b > 1e-9 ? a / b : null);
   return { id: co.id, name: co.name, ind: co.ind, sec: IND[co.ind].sec, src: v.src, px: co.px, shares: co.shares, mcap, debt, debtMkt, cash: co.cash, inv, other, net: debt - co.cash, ev,
-      rev, ebitda: e, margin: e / Math.max(rev, 1e-9), da, capex, int, ni, eps: ni / co.shares, fcf, growth: g, ttm: t,
+      rev, ebitda: e, margin: e / Math.max(rev, 1e-9), da, capex, int, inc, ni, eps: ni / co.shares, fcf, growth: g, ttm: t,
     evx: pos1(ev, e), evs: pos1(ev, rev), pe: pos1(co.px, ni / co.shares), lev: e > 0 ? debt / e : debt > 1e-6 ? 99 : 0, netLev: e > 0 ? (debt - co.cash) / e : debt > co.cash ? 99 : 0,
-      cov: int > 1e-6 ? e / int : null, fcfy: fcf / Math.max(mcap, 1e-9), divy: co.div / Math.max(co.px, 1e-9), h: co.h, pd: 1 - Math.exp(-co.h), rat: co.rat };
+      cov: int > 1e-6 ? e / int : null, fcfy: fcf / Math.max(mcap, 1e-9), divy: co.div / Math.max(co.px, 1e-9), h: co.h, pd: pd1(co), rat: co.rat };
 }
 
 // ---------- quoting debt that does not exist yet ----------
@@ -93,10 +103,11 @@ function buyoutStack(debt, e) { // loans first, a sliver of second lien, the res
 // ---------- the operating model shared by the buyout and merger pages ----------
 // growth: annual revenue growth (first year; the default fades to industry trend). margin: EBITDA margin
 // reached in year three. save: run-rate savings, half in year one, preceded by a one-off cost of the same size.
-export function baseGrowth(S, co) { const t = mixOf(co, (I) => I.g * .85) + .015, g = facts(S, co).growth; return g == null ? t : .6 * t + .4 * clamp(g, -.12, .22); }
+const trendOf = (co) => mixOf(co, (I) => I.g * GROW.ind) + GROW.infl * .021; // what the engine grows a middling business by, at the inflation it returns to
+export function baseGrowth(S, co) { const t = trendOf(co), g = facts(S, co).growth; return g == null ? t : .6 * t + .4 * clamp(g, -.12, .22); }
 function operate(S, co, N, { growth, margin, save = 0 } = {}) {
-  const v = eyes(S, co), rev0 = coRev(co), m0 = v.ebitda / Math.max(rev0, 1e-9), t = ttm(co), trend = mixOf(co, (I) => I.g * .85) + .015, g0 = growth ?? baseGrowth(S, co),
-    daR = t && t.rev > 0 ? t.da / t.rev : mixOf(co, (I) => I.da), cxR = mixOf(co, (I) => I.cap) * co.mg.capex, nwR = mixOf(co, (I) => I.nwc), rows = []; let rev = rev0;
+  const v = eyes(S, co), rev0 = coRev(co), m0 = v.ebitda / Math.max(rev0, 1e-9), trend = trendOf(co), g0 = growth ?? baseGrowth(S, co),
+    daR = daRun(co) / Math.max(rev0, 1e-9), cxR = mixOf(co, (I) => I.cap) * co.mg.capex, nwR = mixOf(co, (I) => I.nwc), rows = []; let rev = rev0;
   for (let i = 1; i <= N; i++) { const g = growth ?? trend + (g0 - trend) * Math.max(0, 1 - (i - 1) / 4), was = rev; rev *= 1 + g;
     const m = margin == null ? m0 : m0 + (margin - m0) * Math.min(1, i / 3), sv = save * (i === 1 ? .5 : 1);
     rows.push({ i, rev, g, base: rev * m, save: sv, ebitda: rev * m + sv, margin: m, da: rev * daR, capex: rev * cxR, dnwc: (rev - was) * nwR, once: i === 1 ? save : 0 }); }
@@ -111,13 +122,16 @@ function taxOn(e, da, int, box, fees = 0) { // as closeQuarter(): interest deduc
 const LBO_IN = { entryPremium: [-.6, 5], px: [1e-4, 1e6], lev: [0, 15], leverage: [0, 15], exitMultiple: [.5, 80], exitYear: [1, 10], growth: [-.5, 1], margin: [-.5, .95],
     costSave: [0, 1e6], fees: [0, .15], sweep: [0, 1] };
 export const unaffectedPx = (S, co) => (co.deal || co.status === 'private' ? DEALS.unaffected?.(S, co) ?? co.px : co.px);
-function calledDebt(S, co, vPx) { // what a change of control makes the buyer repay, and what the documents let him keep
-  return debtsOf(S, co).filter((D) => D.face > 1e-9).map((D) => { const keep = !!D.docs?.port,
+function calledDebt(S, co, vPx, A = null) { // what a change of control makes the buyer repay, and what the documents let him keep. A: a corporate buyer absorbing the target, whose notes are put only below 101 and only if one of the two is junk
+  return debtsOf(S, co).filter((D) => D.face > 1e-9).map((D) => { const keep = !!D.docs?.port || !!A && D.kind === 'NOTE' && (isIG(co.rat) && isIG(A.rat) || D.px >= 1.01),
         k = D.kind === 'CONV' ? Math.max(1, D.conv ? vPx / D.conv.px : 1) : D.kind === 'NOTE' ? 1.01 : D.kind === 'RCF' ? 1 : 1 + callCost(S, D);
       return { id: D.id, name: D.name, rank: D.rank, face: D.face, px: keep ? 0 : k, cost: keep ? 0 : D.face * k, keep }; });
 }
+// What advisers take on closing: the deal desk's own scale (deals.js), four fifths of it payable at the end.
+const advice = (x) => .8 * (DEALS.advisory ? DEALS.advisory(x) : Math.max(.05, x * clamp(.022 - .004 * Math.log10(Math.max(x, 1)), .003, .02)));
+const chutes = (co, px) => (co.def.chute ? clamp(.006 * px * co.shares * co.def.chute, .2 * co.def.chute, 90) : 0); // golden parachutes, as deals.js pays them
 // o: {entryPremium | px, lev (turns) | tranches:[{name, rank, kind, x (turns) | amt, T, fix, cpn}], exitMultiple, exitYear,
-//     growth, margin, costSave ($m run rate), fees (share of EV), sweep (share of spare cash)}. fast skips the grids.
+//     growth, margin, costSave ($m run rate), fees (share of EV, by default what the deal desk would charge), sweep (share of spare cash)}. fast skips the grids.
 export function lbo(S, coId, o = {}, fast = false) {
   const co = sane(S, coId); if (!co) return gone(S, coId); if (co.status === 'ch11') return bad(`${co.name} is in chapter 11. The court handles exits from here.`);
   const a = gate(o, LBO_IN); if (!a) return bad('Those assumptions are not numbers.');
@@ -125,8 +139,8 @@ export function lbo(S, coId, o = {}, fast = false) {
   const N = Math.round(a.exitYear ?? 5), p0 = unaffectedPx(S, co), px = a.px ?? p0 * (1 + (a.entryPremium ?? .3)), sh = co.shares, inv = portMV(S, co), other = co.otherL || 0,
     refi = calledDebt(S, co, px), D0 = sum(refi, (r) => r.face), keep = refi.filter((r) => r.keep), called = sum(refi, (r) => r.cost), rolled = sum(keep, (r) => r.face);
   const claims = D0 + other - co.cash - inv, eqv = px * sh, evIn = eqv + claims, M0 = evIn / E0, Mt = (p0 * sh + claims) / E0, M1 = a.exitMultiple ?? Math.max(Mt, .5),
-    spare = Math.max(0, co.cash - minCash(co) * 1.5), cash0 = co.cash - spare, advR = a.fees ?? .015, rcf = debtsOf(S, co).find((d) => d.kind === 'RCF'), line = rcf ? rcf.commit : E0 * .6;
-  // the debt package: explicit tranches, a number of turns, or as much as the desk will write less a tenth
+    spare = Math.max(0, co.cash - minCash(co) * 1.5), cash0 = co.cash - spare, advR = a.fees ?? (advice(eqv) + (co.ctrl === 'P' ? 0 : chutes(co, px))) / Math.max(evIn, 1e-9), rcf = debtsOf(S, co).find((d) => d.kind === 'RCF'), line = rcf ? rcf.commit : E0 * .6;
+  // the debt package: explicit tranches, a number of turns, or what the deal desk would propose: 92% of what lenders will write, and at most 72% of the bill
   const custom = Array.isArray(o?.tranches) ? o.tranches : Array.isArray(o?.debt) ? o.debt : null; let list = null, turns = a.lev ?? a.leverage ?? null;
   if (custom) { list = []; for (const t of custom.slice(0, 8)) { const g = gate(t, { x: [0, 15], amt: [0, 1e7], T: [1, 30], cpn: [0, .3], rank: [10, 50], amort: [0, .2] });
       if (!g || (g.x == null && g.amt == null)) return bad('One of the tranches has no size.');
@@ -136,7 +150,7 @@ export function lbo(S, coId, o = {}, fast = false) {
   const post = { ebitda: E0, cash: cash0 }, pack = (x) => quoteStack(S, co, buyoutStack(Math.max(0, x * E0 - rolled), E0), keep.map((r) => r.id), post),
     room = eqv + called + advR * evIn - spare; let maxLev = null;
   if (!custom && turns == null || !fast) { const f = (x) => { const q = pack(x); return q.ok && x * E0 - rolled <= room * .8 ? 1 : -1; }; let lo = 0, hi = 9;
-    if (f(.5) > 0) for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; } maxLev = lo; if (turns == null) turns = lo * .9; }
+    if (f(.5) > 0) for (let i = 0; i < 8; i++) { const m = (lo + hi) / 2; if (f(m) > 0) lo = m; else hi = m; } maxLev = lo; if (turns == null) turns = Math.min(lo * .92, (Math.max(0, room * .72) + rolled) / E0); }
   const Q = custom ? quoteStack(S, co, list, keep.map((r) => r.id), post) : pack(turns);
   if (!custom && maxLev === 0 && turns === 0) Object.assign(Q, { ok: false, why: 'No lender will write a package against this company today, so the model is all equity.' });
   const L = Q.list, raised = sum(L, (t) => t.amt), fin = sum(L, (t) => t.amt * t.fee) + (rcf ? rcf.commit * .005 : 0), adv = Math.max(0, advR * evIn), need = eqv + called + adv + fin,
@@ -155,7 +169,7 @@ export function lbo(S, coId, o = {}, fast = false) {
   const rate = ret(eq1, sponsor), minCov = Math.min(...P.rows.slice(1).map((r) => r.cov)), warn = []; if (Q.why) warn.push(Q.why);
   if (P.broke) warn.push(`The company runs out of money in year ${P.broke}.`); else if (minCov < 1.5) warn.push(`Interest cover falls to ${mult(minCov)}.`);
   if (sponsor / need < .2) warn.push('The equity cheque is thin enough to read through.'); if (eq1 <= 0) warn.push('At exit the lenders own the company in all but name.');
-  const uses = [{ k: 'equity', label: `${num(sh, 1)}m shares at ${fpx(px)}`, amt: eqv }, { k: 'refi', label: 'Repay existing debt', amt: called }, { k: 'adv', label: 'Advisers', amt: adv },
+  const uses = [{ k: 'equity', label: `${num(sh, 1)}m shares at ${fpx(px)}`, amt: eqv }, { k: 'refi', label: 'Repay existing debt', amt: called }, { k: 'adv', label: a.fees == null && co.def.chute && co.ctrl !== 'P' ? 'Advisers and parachutes' : 'Advisers', amt: adv },
       { k: 'fin', label: 'Financing fees', amt: fin }].filter((u) => u.amt > 1e-6),
     sources = [...L.map((t) => ({ k: 'debt', label: t.name, amt: t.amt, x: t.amt / E0, cpn: t.cpn, fix: t.fix, allIn: t.allIn, rank: t.rank })),
       ...(spare > 1e-6 ? [{ k: 'cash', label: `${poss(co.name)} own cash`, amt: spare }] : []), { k: 'sponsor', label: 'Sponsor equity', amt: sponsor }];
@@ -211,51 +225,59 @@ export function lboCandidates(S, n = 20, o = {}) {
 }
 
 // ---------- merger ----------
-const MRG_IN = { px: [1e-4, 1e6], premium: [-.5, 5], cashPct: [0, 1], debtPct: [0, 1], synergies: [-1e6, 1e6], fees: [0, .1] };
+const MRG_IN = { px: [1e-4, 1e6], premium: [-.5, 5], cashPct: [0, 1], debtPct: [0, 1], debt: [0, 1e7], synergies: [-1e6, 1e6], fees: [0, .1] };
+// The two run as one company, as absorb() leaves them: same-industry divisions merge, every extra division costs the
+// group 1.2% of revenue in head office, plant wears at the buyer's rate and goodwill is written down 0.4% a quarter.
+const joined = (A, B) => { const out = []; for (const s of [...A.segs, ...B.segs.map((x) => ({ ...x, silo: null }))]) { const t = !s.silo && out.find((x) => x.ind === s.ind && !x.silo); if (!t) { out.push({ ...s }); continue; }
+    const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; t.rev = w; } return out; };
+// o: {px | premium, cashPct, debtPct (of the price; debt the change of control calls is refinanced on top), debt (total new
+// borrowing in $m, instead of debtPct), synergies ($m a year: nothing in the deal delivers them, so the default is none), fees}
 export function merger(S, acqId, tgtId, o = {}) {
   const A = sane(S, acqId), B = sane(S, tgtId); if (!A || !B) return gone(S, A ? tgtId : acqId); if (A === B) return bad(`${A.name} already owns itself.`);
   if ([A, B].some((c) => c.status === 'ch11')) return bad('One of them is in chapter 11. That is a different sort of merger.'); const a = gate(o, MRG_IN);
   if (!a) return bad('Those terms are not numbers.');
   const fa = facts(S, A), fb = facts(S, B), p0 = unaffectedPx(S, B), px = a.px ?? p0 * (1 + (a.premium ?? .3)), q = Math.max(0, B.shares - pos(S, A.id, B.id)), eqv = q * px,
-    room = Math.max(0, A.cash + B.cash - 2 * minCash(A) - minCash(B)); if (q <= 1e-9) return bad(`${A.name} already owns all of ${B.name}.`);
+    room = Math.max(0, A.cash + B.cash - 2 * minCash(A) - 1.5 * minCash(B)); if (q <= 1e-9) return bad(`${A.name} already owns all of ${B.name}.`);
+  const refi = calledDebt(S, B, px, A), due = refi.filter((r) => !r.keep), called = sum(due, (r) => r.cost), saved = sum(due, (r) => r.face * effCpn(S, S.debts[r.id]));
   let cP = a.cashPct ?? (a.debtPct != null ? 0 : clamp(room / eqv, 0, 1)), dP = a.debtPct ?? 0;
   if (a.cashPct == null && a.debtPct == null) dP = A.status !== 'public' ? 1 - cP : Math.min(1 - cP, Math.max(0, 3 * (fa.ebitda + Math.max(0, fb.ebitda)) - fa.debt - fb.debt) / eqv);
   if (cP + dP > 1) { const k = cP + dP; cP /= k; dP /= k; } const sP = Math.max(0, 1 - cP - dP);
   if (sP > 1e-6 && A.status !== 'public') return bad(`${A.name} is not listed. Its shares are not a currency.`);
-  const cashUse = eqv * cP, amt = eqv * dP, issued = eqv * sP / A.px, fee = (a.fees ?? .01) * eqv,
-    syn = a.synergies ?? Math.max(0, .02 * fb.rev * (A.segs.some((s) => B.segs.some((t) => t.ind === s.ind)) ? 1.5 : .5)), ig = isIG(A.rat);
-  const list = amt < 1e-6 ? [] : ig || amt < 60 ? [{ name: ig ? 'Senior notes' : 'Term loan', kind: ig ? 'NOTE' : 'TL', rank: ig ? RANK.UN : RANK.L1, amt, T: 7,
+  const fee = (a.fees ?? .01) * eqv, amt = a.debt != null && a.debtPct == null ? Math.min(a.debt, eqv * (1 - sP) + called + fee) : eqv * dP + called, issued = eqv * sP / A.px, syn = a.synergies ?? 0, ig = isIG(A.rat);
+  const list = amt < 1e-6 ? [] : ig || amt < 60 ? [{ name: ig ? 'Senior notes' : 'Term loan', kind: ig ? 'NOTE' : 'TL', rank: ig ? RANK.UN : RANK.L1, amt, T: 8,
         fix: ig }] : [{ name: 'Term loan', kind: 'TL', rank: RANK.L1, amt: amt * .6, T: 7, fix: false },
       { name: 'Senior notes', kind: 'NOTE', rank: RANK.UN, amt: amt * .4, T: 8, fix: true }];
-  const Q = quoteStack(S, A, list, [...A.debt, ...B.debt], { segs: [...A.segs, ...B.segs], cash: Math.max(0, A.cash + B.cash - cashUse - fee), otherL: (A.otherL || 0) + (B.otherL || 0),
-        ebitda: fa.ebitda + fb.ebitda }), finFee = sum(Q.list, (t) => t.amt * t.fee), newInt = sum(Q.list, (t) => t.amt * (t.cpn + (t.fix ? 0 : S.mac.short))),
-    idle = Math.max(0, S.mac.short - .004);
+  const segs = joined(A, B), keepB = B.debt.filter((i) => !due.some((r) => r.id === i)), spend = Math.max(0, eqv * (1 - sP) + called + fee - amt);
+  const Q = quoteStack(S, A, list, [...A.debt, ...keepB], { segs, cash: Math.max(0, A.cash + B.cash - spend), otherL: (A.otherL || 0) + (B.otherL || 0), ebitda: fa.ebitda + fb.ebitda }),
+    finFee = sum(Q.list, (t) => t.amt * t.fee), newInt = sum(Q.list, (t) => t.amt * (t.cpn + (t.fix ? 0 : S.mac.short))), cashUse = spend + finFee, lost = cashUse * cashYield(S);
   // the books write intangibles down 0.4% a quarter
   const last = B.q.at(-1), bookB = last ? last.eq : B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL, tangible = bookB - (last ? last.intang : B.intang),
-    goodwill = px * B.shares - tangible, amort = Math.max(0, goodwill - (last ? last.intang : B.intang)) * .016;
-  const ops = [A, B].map((c) => ({ rows: operate(S, c, 3).rows, f: c === A ? fa : fb })),
-    ni = (x, i) => { const r = x.rows[i], p = r.ebitda - r.da - x.f.int + (x.f.ttm?.inc || 0); return p * (1 - (p > 0 ? TAX : 0)); }, sh1 = A.shares + issued, years = [0, 1, 2].map((i) => {
-    const nA = ni(ops[0], i), nB = ni(ops[1], i), s = syn * [.35, .75, 1][i], cost = newInt + (cashUse + fee + finFee) * idle + amort, pf = nA + nB + (s - cost) * (1 - TAX),
-      e0 = nA / A.shares, e1 = pf / sh1; return { i: i + 1, label: `Year ${i + 1}`, niA: nA, niB: nB, syn: s, int: newInt, lost: (cashUse + fee + finFee) * idle, amort, ni: pf, eps0: e0,
-        eps1: e1, acc: e0 > 0 ? e1 / e0 - 1 : null, breakeven: Math.max(0, s + (e0 * sh1 - pf) / (1 - TAX)) }; });
+    goodwill = px * B.shares - tangible, amort = Math.max(0, goodwill - (last ? last.intang : B.intang)) * .016, wear = B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind));
+  const hq = (n) => .012 * Math.max(0, n - 1), over = (ra, rb) => hq(segs.length) * (ra + rb) - hqCost(A) * ra - hqCost(B) * rb;
+  const alone = (r, f) => netOf(r.ebitda, r.da, f.int, f.inc).ni, both = (x, y, s) => netOf(x.ebitda + y.ebitda + s - over(x.rev, y.rev), x.da + y.da + amort + wear, fa.int + fb.int - saved + newInt, fa.inc + fb.inc - lost).ni, sh1 = A.shares + issued;
+  const line1 = (i, x, y, s) => { const nA = alone(x, fa), pf = both(x, y, s), e0 = nA / A.shares, e1 = pf / sh1; return { i, label: i ? `Year ${i}` : 'Today’s run rate', niA: nA, niB: alone(y, fb), syn: s, over: over(x.rev, y.rev), int: newInt - saved, lost, amort: amort + wear, ni: pf,
+      eps0: e0, eps1: e1, acc: e0 > 0 ? e1 / e0 - 1 : null, breakeven: s > 1e-9 || pf < e0 * sh1 ? Math.max(0, bisect((z) => both(x, y, z) - e0 * sh1, 0, Math.max(fa.ebitda + fb.ebitda, 1) * 20, 50) ?? 0) : 0 }; };
+  const ops = [A, B].map((c) => operate(S, c, 3).rows), years = [0, 1, 2].map((i) => line1(i + 1, ops[0][i], ops[1][i], syn * [.35, .75, 1][i])), run = line1(0, fa, fb, 0); // run: no growth and no savings, which is what the deal desk quotes
   const line = (k, label, x, y) => ({ k, label, a: x, b: y, pctA: x + y > 0 ? x / (x + y) : null, pctB: x + y > 0 ? y / (x + y) : null }),
-    contribution = [line('rev', 'Revenue', fa.rev, fb.rev), line('ebitda', 'EBITDA', fa.ebitda, fb.ebitda), line('ni', 'Net income', years[0].niA, years[0].niB),
+    contribution = [line('rev', 'Revenue', fa.rev, fb.rev), line('ebitda', 'EBITDA', fa.ebitda, fb.ebitda), line('ni', 'Net income', run.niA, run.niB),
       line('ev', 'Enterprise value', fa.ev, fb.ev), line('mcap', 'Market value', fa.mcap, p0 * B.shares)], ownB = issued / sh1;
-  const eb = fa.ebitda + fb.ebitda, D1 = fa.debt + fb.debt + amt, lev1 = eb > 0 ? D1 / eb : 99, prem = Math.max(0, px - p0) * q, xm = Math.max(3, Math.min(fa.evx ?? 8, 14)),
+  const eb = fa.ebitda + fb.ebitda - run.over, D1 = fa.debt + fb.debt - sum(due, (r) => r.face) + amt, lev1 = eb > 0 ? D1 / eb : 99, prem = Math.max(0, px - p0) * q, xm = Math.max(3, Math.min(fa.evx ?? 8, 14)),
     synV = syn * xm - Math.abs(syn), anti = DEALS.antitrustRisk?.(S, A.id, B.id) || null, h0 = DEALS.hhi && anti?.ind ? DEALS.hhi(S, anti.ind) : null;
-  const toA = (synV - prem - fee) * (1 - ownB), warn = []; if (cashUse > room + 1e-6) warn.push(`${A.name} and ${B.name} have ${money(room)} between them to spend, not ${money(cashUse)}.`);
+  // what the market takes off for running unlike things together: head office and the discount, by the engine's own valuation
+  const flat = (c) => { const k = eyes(S, c).kSeg; return { ...c, hid: 0, segs: c.segs.map((s) => ({ ...s, mgn: s.mgn * k })) }; }, fA = flat(A), fB = flat(B), overV = fundEV(S, { ...fA, segs: joined(fA, fB) }) - fundEV(S, fA) - fundEV(S, fB);
+  const costs = fee + finFee + called - sum(due, (r) => r.face), toA = (synV + overV - prem - costs) * (1 - ownB), warn = []; if (cashUse > room + 1e-6 + .02 * eqv) warn.push(`${A.name} and ${B.name} have ${money(room)} between them to spend, not ${money(cashUse)}.`);
   if (Q.why) warn.push(`Financing: ${Q.why}`);
   if (anti?.level === 'high') warn.push(`Concentration in ${anti.name} rises ${num(anti.delta)} points to ${num(anti.hhi1)}. The agencies will presume it unlawful.`);
   if (ownB > .5) warn.push(`The sellers would own ${pct(ownB, 0)} of the combined company, which makes it a sale of ${A.name}.`);
   const y1 = years[0], be = years[1].breakeven;
   return { ok: true, acq: A.id, tgt: B.id, names: [A.name, B.name], px, premium: px / p0 - 1, eqv, ev: px * B.shares + fb.debt + fb.other - fb.cash - fb.inv,
       mult: fb.ebitda > 0 ? (px * B.shares + fb.debt + fb.other - fb.cash - fb.inv) / fb.ebitda : null, pe: fb.ni > 0 ? px * B.shares / fb.ni : null, mix: { cash: cP, debt: dP, stock: sP },
-      cash: cashUse, debt: amt, issued, ratio: q > 0 ? issued / q : 0, fees: fee + finFee, tranches: Q.list, financeable: Q.ok, synergies: syn, years, contribution,
+      cash: cashUse, debt: amt, called, refi, issued, ratio: q > 0 ? issued / q : 0, fees: costs, tranches: Q.list, financeable: Q.ok, synergies: syn, years, run, contribution,
       ownership: { a: 1 - ownB, b: ownB }, breakeven: years.map((y) => y.breakeven),
-      leverage: { before: fa.lev, target: fb.lev, after: lev1, net: eb > 0 ? (D1 - Math.max(0, fa.cash + fb.cash - cashUse - fee)) / eb : 99,
-        cov: newInt + fa.int + fb.int > 0 ? eb / (newInt + fa.int + fb.int) : null }, goodwill, amort, antitrust: anti, hhi: h0,
-      value: { premium: prem, synergies: synV, fees: fee, toAcquirer: toA, perShare: toA / A.shares }, warn,
-    msg: y1.acc == null ? `${A.name} has no earnings to dilute.` : `At ${fpx(px)} the deal ${y1.acc >= 0 ? 'adds' : 'takes'} ${pct(Math.abs(y1.acc))} ${y1.acc >= 0 ? 'to' : 'from'} ${poss(A.name)} earnings per share in year one. ${be <= 1e-6 ? 'It needs no synergies, which has never stopped anyone promising them.' : `By year two it needs ${money(be)} of savings to break even, against ${money(syn)} assumed.`}` };
+      leverage: { before: fa.lev, target: fb.lev, after: lev1, net: eb > 0 ? (D1 - Math.max(0, fa.cash + fb.cash - cashUse)) / eb : 99,
+        cov: newInt + fa.int + fb.int - saved > 0 ? eb / (newInt + fa.int + fb.int - saved) : null }, goodwill, amort, overhead: run.over, antitrust: anti, hhi: h0,
+      value: { premium: prem, synergies: synV, overhead: overV, fees: costs, toAcquirer: toA, perShare: toA / A.shares }, warn,
+    msg: y1.acc == null ? `${A.name} has no earnings to dilute.` : `At ${fpx(px)} the deal ${y1.acc >= 0 ? 'adds' : 'takes'} ${pct(Math.abs(y1.acc))} ${y1.acc >= 0 ? 'to' : 'from'} ${poss(A.name)} earnings per share in year one. ${be <= 1e-6 ? 'It needs no savings, which has never stopped anyone promising them.' : `By year two it needs ${money(be)} a year of savings to break even, ${syn > 1e-9 ? `against ${money(syn)} assumed` : 'and none arrive with the closing papers'}.`}` };
 }
 
 // ---------- break-up ----------
@@ -355,7 +377,7 @@ export function distressedCandidates(S, n = 25) { // companies whose creditors s
     const f = facts(S, co), ev = capital(S, co).EV, wf = waterfall(S, co, { ev, cash: Math.min(co.cash, ev * .04), admin: ev * .05 }), fc = fulcrum(wf), F = fc && S.debts[fc.id],
       next = Math.min(...ds.map((d) => d.mat));
     rows.push({ id, name: co.name, ind: co.ind, status: co.status === 'ch11' ? 'Chapter 11' : co.dis ? 'In default' : 'Stressed', debt: f.debt, lev: f.lev, cov: f.cov,
-          pd: co.status === 'ch11' ? 1 : f.pd, minPx: lo.px, minName: lo.name, minId: lo.id, ltv: f.debt / Math.max(ev, 1e-9), fulcrum: F && fc.rec < .995 ? F.name : null,
+          pd: f.pd, minPx: lo.px, minName: lo.name, minId: lo.id, ltv: f.debt / Math.max(ev, 1e-9), fulcrum: F && fc.rec < .995 ? F.name : null,
           fulcrumId: F && fc.rec < .995 ? F.id : null, fulcrumPx: F && fc.rec < .995 ? F.px : null, fulcrumRec: fc?.rec ?? null, next,
           runway: f.fcf < 0 ? (f.cash + sum(ds, (d) => (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) : 0))) / -f.fcf : null, px: co.px, ytm: lo.ytm });
   }
