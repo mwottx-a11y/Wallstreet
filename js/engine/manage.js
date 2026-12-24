@@ -171,6 +171,7 @@ function readPolicy(co, p = {}) {
 // all revert at their own speeds, so today's multiple is not carried forward for ever, and what the accounts know and the market does not is out with the next report. Cash left after tax, interest and capex is
 // kept on the balance sheet, earning the short rate (paying it out moves value, it does not create any), so equity at each horizon is a total return.
 const CALM = -.012; // what investors pay for risk, averaged over good years and recessions, on the scale of S.mac.mkt
+const CATCH = .35; // slack is caught up and overheating is paid for: extra growth, a year, for each point of output missing. Without it a company bought after a crash looked sixteen points worse three years on than it turned out
 export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
   co = C(S, co); const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
   const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
@@ -181,7 +182,7 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
   };
   row(0);
   for (let w = 1; w <= Math.round(years * 52); w++) {
-    const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (now * k + .0205 * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
+    const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (now * k + (.0205 - clamp(gap * CATCH, -.0155, .012)) * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
     const fed = Math.max(0, m.neutral + 1.5 * (infl - .02) + .9 * gap) - w0.short; w0.short = Math.max(.0005, w0.short + (Math.abs(fed) < .003 ? 0 : clamp(fed * .3, -.006, .0045)) * 5 / 32); w0.lvlShock *= 1 - .9 * W; w0.vix += (16.5 - w0.vix) * 4 * W; w0.mkt += (CALM + (m.scar || 0) * Math.exp(-SCAR * t) - w0.mkt) * 1.2 * W; w0.gap = gap; w0.infl = infl;
     if (mg.stop && mg.cost > 0 && fat <= LEAN) mg = { ...mg, cost: 0 }; bill += cutBill(segs, mg, W, fat); fat = fatStep(co, mg, W, fat, ceo); const lift = runGrowth(mg, ceo);
     for (const i in Y.ind) Y.ind[i].m = S.ind[i].m * Math.exp(-.5 * t); for (const c in Y.cmd) Y.cmd[c].x = S.cmd[c].x * Math.exp(-CMD[c].k * t); soak(Y);
