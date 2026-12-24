@@ -12,7 +12,8 @@ import { money, pct, spct, num, mult, shs, sig, clamp, sum, median, fmtDate, fmt
 import { Plate, Portrait, FACES, plural, ordinal, memo, shortDate } from './rivals.js';
 
 const RUNGS = [[0, 'D'], [100, 'CC'], [200, 'CCC'], [300, 'B'], [410, 'BB'], [520, 'BBB'], [630, 'A'], [740, 'AA'], [850, 'AAA']]; // the engine's scale, for the ladder
-const t0 = (S) => S.flags.t0 || 0, goWhere = (w) => (w.screen === 'career' ? G.go('career') : G.go(w.screen, w.params?.co || w.params?.id || null, w.params?.tab ? w.params : null));
+const t0 = (S) => S.flags.t0 || 0, goWhere = (w) => { const p = w.params; return w.screen === 'career' ? G.go('career') : typeof p === 'string' ? G.go(w.screen, p) : G.go(w.screen, p?.co || p?.id || null, p?.tab ? p : null); };
+const waiting = (S) => career.goalState(S).claimable; // rewards to collect. The engine writes S.goals up weekly; this asks what is true now
 export const CSS = `
 .cr-h{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;align-items:center}.cr-h h1{font-size:33px;margin:1px 0 4px}.cr-gr{grid-column:1/-1;display:flex;align-items:baseline;gap:12px;border-top:1px solid var(--board-line);margin-top:12px;padding-top:12px}.cr-gr>b{flex:none;font:640 46px/.9 var(--serif);letter-spacing:-.02em}.cr-gr span{line-height:1.35;font-size:14.5px}.cr-me{border:0;background:none;padding:0;cursor:pointer;border-radius:50%}.cr-f{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.cr-f button{border:0;background:none;padding:0;cursor:pointer;display:grid;place-items:center}
 .cr-ld{grid-column:1/-1;display:flex;gap:3px;margin-top:8px}.cr-ld i{flex:1;font-style:normal;font-size:13px;text-align:center;padding-top:5px;border-top:5px solid var(--board2);color:var(--board-ink2)}.cr-ld i.on{border-color:var(--board-ink)}.cr-ld i.at{color:var(--board-ink);font-weight:680}
@@ -58,13 +59,15 @@ function standing(S) {
 }
 
 // ---------- missions ----------
+// The reward opens a word of advice, and a claimed mission drops to the foot of the list: go with it, once the page has been redrawn.
+const advice = (id) => requestAnimationFrame(() => requestAnimationFrame(() => document.querySelector(`.cr-m[data-m="${id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' })));
 function missions(S) {
   const st = local('career', { tab: 'standing', open: null, tips: {} }), g = career.goalState(S), due = g.missions.filter((m) => m.done && !m.claimed), pot = sum(due, (m) => m.reward.cash), order = [...due, ...g.missions.filter((m) => m.current), ...g.missions.filter((m) => !m.done && !m.current), ...g.missions.filter((m) => m.claimed)], open = st.open ?? (due[0] ? null : g.next);
   const claim = (m) => { const r = G.act({ type: 'goal.claim', id: m.id }, { quiet: true }); if (r.ok) st.tips[m.id] = r.tip; };
   return h('div.col', { style: { maxWidth: '860px' } }, h('div', h('div.row', { style: { justifyContent: 'space-between' } }, h('b', `${g.done} of ${g.total} done`), g.next ? h('span.sm.mut', 'Each pays a little money and a little respect') : h('span.sm.mut', 'There is nothing left to teach you')), meter(g.done / g.total, 'var(--up)')),
-    due.length > 0 && h('section.panel.board', h('div.row', { style: { justifyContent: 'space-between' } }, h('div', h('b', `${plural(due.length, 'reward')} to collect`), h('div.sm.mut', `${money(pot)}, and a word of advice with each`)), btn(`Collect ${money(pot)}`, () => { due.forEach(claim); st.open = due[0].id; G.rerender(); }))),
-    panel(null, h('div', order.map((m) => { const on = open === m.id, tip = m.claimed ? st.tips[m.id] || m.reward.tip : null; return h('div.cr-m', { key: m.id, class: m.claimed && 'done' }, h('button.t', { type: 'button', 'aria-expanded': String(on), onclick: () => { st.open = on ? '' : m.id; G.rerender(); } }, h('span.cr-dot', { class: m.done ? 'ok' : m.current && 'now' }, m.done && ic('check', 15)), h('b', m.title)),
-      h('span.e', m.done && !m.claimed ? btn(money(m.reward.cash), () => { claim(m); st.open = m.id; G.rerender(); }, { c: 'buy xs', aria: `Collect ${money(m.reward.cash)}` }) : m.done ? shortDate(S, m.d ?? S.day) : m.current ? chip('Next', 'warn') : money(m.reward.cash)),
+    due.length > 0 && h('section.panel.board', h('div.row', { style: { justifyContent: 'space-between' } }, h('div', h('b', `${plural(due.length, 'reward')} to collect`), h('div.sm.mut', `${money(pot)}, and a word of advice with each`)), btn(`Collect ${money(pot)}`, () => { due.forEach(claim); st.open = due[0].id; G.rerender(); advice(due[0].id); }))),
+    panel(null, h('div', order.map((m) => { const on = open === m.id, tip = m.claimed ? st.tips[m.id] || m.reward.tip : null; return h('div.cr-m', { key: m.id, 'data-m': m.id, class: m.claimed && 'done' }, h('button.t', { type: 'button', 'aria-expanded': String(on), onclick: () => { st.open = on ? '' : m.id; G.rerender(); } }, h('span.cr-dot', { class: m.done ? 'ok' : m.current && 'now' }, m.done && ic('check', 15)), h('b', m.title)),
+      h('span.e', m.done && !m.claimed ? btn(money(m.reward.cash), () => { claim(m); st.open = m.id; G.rerender(); advice(m.id); }, { c: 'buy xs', aria: `Collect ${money(m.reward.cash)}` }) : m.done ? shortDate(S, m.d ?? S.day) : m.current ? chip('Next', 'warn') : money(m.reward.cash)),
       on && h('div.xp', !m.done && h('p', m.why), m.done && h('p.serif', { style: { fontSize: '16.5px' } }, tip ? `“${tip}”` : 'Collect the reward and the advice comes with it.'), !m.done && h('div.row', btn('Take me there', () => goWhere(m.where), { c: 'pri' }), h('span.sm.mut', `Pays ${money(m.reward.cash)} and ${plural(m.reward.rep, 'point')} of reputation`)))); }))));
 }
 
@@ -119,9 +122,9 @@ function record(S) {
 const inView = () => requestAnimationFrame(() => { const e = document.querySelector('#main .tabs [aria-selected=true]'), t = e?.parentElement; if (t) t.scrollLeft = e.offsetLeft - t.clientWidth / 2 + e.offsetWidth / 2; }); // five tabs do not fit a phone
 const TABS = { standing, missions, medals, certificates, record };
 export default {
-  id: 'career', nav: 'Career', icon: 'trophy', count: (S) => { let n = 0; for (const k in S.goals) if (!S.goals[k].claimed) n++; return n; },
+  id: 'career', nav: 'Career', icon: 'trophy', count: waiting,
   render(p) {
-    const S = G.S, st = local('career', { tab: 'standing', open: null, tips: {} }), who = S.seed + S.opts.name; if (st.who !== who) { st.who = who; st.tips = {}; st.open = null; } const tab = TABS[p] ? p : 'standing'; if (document.getElementById('main')?.firstChild?.__key !== 'career:' + (p || '')) inView(); const due = Object.values(S.goals).filter((g) => !g.claimed).length, own = groupOf(S, 'P').length;
+    const S = G.S, st = local('career', { tab: 'standing', open: null, tips: {} }), who = S.seed + S.opts.name; if (st.who !== who) { st.who = who; st.tips = {}; st.open = null; } const tab = TABS[p] ? p : 'standing'; if (document.getElementById('main')?.firstChild?.__key !== 'career:' + (p || '')) inView(); const due = waiting(S), own = groupOf(S, 'P').length;
     return h('div', h('style', CSS), tabs([['standing', 'Standing'], ['missions', due ? `Missions (${due})` : 'Missions'], ['medals', 'Medals'], ['certificates', own ? `Certificates (${own})` : 'Certificates'], ['record', 'Record']], tab, (v) => G.go('career', v === 'standing' ? null : v)), S.over && tab !== 'record' && h('div.mb', note(h('span', 'This career has ended. ', h('a', { onclick: () => G.go('over') }, 'Read the obituary')), '')), h('div', { key: tab }, TABS[tab](S)));
   },
 };
