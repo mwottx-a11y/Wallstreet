@@ -110,6 +110,11 @@ test('the central case and the median future let the same mood fade', () => { //
   const c = cs[0].id, at = (sent) => F.projectCompany(S, c, { years: 1, overrides: { sent } }).sum.px1; assert.ok(at(.2) > at(0) * 1.1 && at(-.2) < at(0) * .9, 'the sentiment override does something');
 });
 
+test('doubtful names restructure in the simulation about as often as they do in the engine', () => { // measured: 18% a year between 6% and 12% market-implied, 33% between 12% and 25%. It used to say 29% and 58%
+  const w = pub().filter((c) => c.h > .06 && c.h < .25 && !c.dis), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8); const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
+  assert.ok(any > .09 && any < .225, `any ${any}`); assert.ok(court < any * .6, 'most of it out of court'); const deep = structuredClone(S), c = w.sort((a, b) => a.h - b.h).at(-1), D = deep.cos[c.id]; for (const s of D.segs) s.mgn *= .5; const r = F.monteCarlo(deep, c.id, { years: 1, n: 300, seed: 5 }), r0 = F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 }); assert.ok(r.pDefault > r0.pDefault, 'a worse business reaches court more often');
+});
+
 test('Monte Carlo output is well formed, deterministic and quick', () => {
   const a = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), b = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), s = F.monteCarlo(S, safe.id, { n: 1000, seed: 7 }); assert.deepEqual(a.px, b.px); near(a.px.p50[0], S.cos[lbo.id].px, 1e-6, 'starts on the tape');
   for (const f of [a.px, a.ebitda, a.lev]) for (let t = 0; t < f.t.length; t++) for (const [x, y] of [['p5', 'p10'], ['p10', 'p25'], ['p25', 'p50'], ['p50', 'p75'], ['p75', 'p90'], ['p90', 'p95']]) assert.ok(f[x][t] <= f[y][t] + 1e-9);
