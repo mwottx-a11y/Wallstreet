@@ -73,8 +73,8 @@ export function standalone(S, co) { // where the stock would trade if the teleph
 }
 const specFlow = (S, co) => { const T = peek(S, 'stk')[co.id]; let b = 0; for (const r in T) if (T[r].bump) b += T[r].bump * Math.exp(-(S.day - T[r].filed) / 55); return b; };
 export const unaffected = (S, co) => (co.deal || co.status === 'private' ? standalone(S, co) : co.px) * Math.exp(-specFlow(S, co)); // strips out takeover speculation
-export function fairPx(S, co) { // the insiders' view: true run-rate, and only half of the market's mood
-  const k = capital(S, co), EV = fundEV(S, co, true) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + k.inv - co.otherL, .02 * EV);
+export function fairPx(S, co, truth = true) { // the insiders' view: true run-rate, and only half of the market's mood. truth = false: what an outsider's bankers would say
+  const k = capital(S, co), EV = fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + k.inv - co.otherL, .02 * EV);
   return Math.max(equityValue(V, k.D, k.vol), V * .0015) / co.shares;
 }
 const hi52 = (co) => { let h = co.px; for (const p of co.pd) if (p > h) h = p; return h; };
@@ -474,7 +474,7 @@ export function previewDeal(S, spec) {
   const d = q.d, co = S.cos[d.tgt]; if (d.kind === 'proxy') return previewProxy(S, spec);
   const A = S.cos[d.by], P = finPlan(S, d, { max: spec.max !== false }); if (!('uses' in P)) return { ok: false, why: P.why, msg: P.why, warnings: [P.why] };
   d.fin = { debt: P.debt, lev: P.pf.lev1 || 0 }; const v = offerVal(S, d), a = antitrustRisk(S, d.by, d.tgt), bv = boardView(S, d), H0 = d.kind === 'tender' ? tenderOdds(S, d) : needsVote(S, d) ? voteOdds(S, d) : { odds: 1, need: 0, own: groupStake(S, d.root, co), exp: 1, groups: rows(blocs(S, d, 'vote'), co.shares) };
-  const W = [], fair = bv.fair ?? fairPx(S, co), own = groupStake(S, d.root, co), big = eqBig(S, d), acc = accretion(S, d, P), eqAll = v * co.shares, ev = eqAll + sum(debtsOf(S, co), (D) => D.face) - co.cash, e = estEbitda(co);
+  const W = [], fair = d.root === 'P' && co.ctrl !== 'P' ? fairPx(S, co, false) : bv.fair ?? fairPx(S, co), own = groupStake(S, d.root, co), big = eqBig(S, d), acc = accretion(S, d, P), eqAll = v * co.shares, ev = eqAll + sum(debtsOf(S, co), (D) => D.face) - co.cash, e = estEbitda(co);
   if (P.why) W.push(`${P.why}${P.maxDebt ? ` Lenders stop at about ${money(P.maxDebt)}.` : ''}`);
   if (P.gap > 0) W.push(`${nameOf(S, d.by)} can find ${money(P.purse)} and needs ${money(P.cheque)}. The difference is ${money(P.gap)}.`);
   if (P.dent > .5) W.push(`Control is worth a premium to you and nothing to your prime broker. Expect about ${money(P.dent)} to disappear from your account when the remaining shares fall back.`);
@@ -981,7 +981,7 @@ function tick(S, d) {
   if (d.stage === 'close' && S.day >= d.close && (!d.hsr || ['cleared', 'exempt'].includes(d.hsr.status))) { tryClose(S, d); return; }
   if (S.day - d.d0 > 420 && live(S, d)) drop(S, d, 'the outside date passed');
 }
-function daily(S) { filings(S); for (const d of [...S.deals]) if (live(S, d)) tick(S, d); }
+function daily(S) { filings(S); for (const d of [...S.deals]) if (live(S, d)) tick(S, d); for (const m of S.inbox) if (m.deal && !m.done && m.acts?.length && !S.deals.some((d) => d.id === m.deal)) { m.done = true; m.lapsed = true; } }
 function weekly(S) { auctions(S); boltOns(S); }
 
 // ---------- actions ----------

@@ -58,7 +58,7 @@ hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 #rail button .n{margin-left:auto;font-size:12px;font-weight:650;background:#ff5d78;color:#2a0711;border-radius:9px;padding:0 6px;line-height:17px}
 #main{grid-area:main;overflow:auto;padding:18px 20px 60px;scroll-behavior:auto;overscroll-behavior:contain}
 .screen{max-width:1480px;margin:0 auto}
-.head{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}.head h1{flex:1 1 260px}.head .sub{color:var(--ink2);flex-basis:100%;margin-top:-8px;max-width:86ch}
+.head{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin-bottom:14px}.head h1{flex:1 1 260px}.head .sub{color:var(--ink2);flex:1 0 100%;margin-top:-8px;max-width:none}
 
 /* panels and grids */
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
@@ -68,7 +68,7 @@ hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .w3{grid-column:span 3}.w4{grid-column:span 4}.w5{grid-column:span 5}.w6{grid-column:span 6}.w7{grid-column:span 7}.w8{grid-column:span 8}.w9{grid-column:span 9}.w12{grid-column:span 12}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:12px 18px}
 .kpi small{display:block;color:var(--ink2);font-size:13px}.kpi b{font-size:20px;font-weight:620;line-height:1.2}.kpi.big b{font-size:34px;letter-spacing:-.015em}.kpi i{font-style:normal;font-size:13px;display:block}
-.board .kpi small,.board .lg{color:var(--board-ink2)}.board .chart text{fill:var(--board-ink2)}.board .chart{--grid:#1b5054;--axis:#2f6f73;--ink3:#a9cbc6;--panel:var(--board)}.board .up{color:#7fdcd2}.board .down{color:#ffa3b2}
+.board .kpi small,.board .lg{color:var(--board-ink2)}.board .chart text{fill:var(--board-ink2)}.board .chart{--ink:#fbe3d6;--ink2:#a9cbc6;--grid:#1b5054;--axis:#2f6f73;--ink3:#a9cbc6;--panel:var(--board)}.board .up{color:#7fdcd2}.board .down{color:#ffa3b2}
 
 /* tables */
 .scroll{overflow-x:auto;overscroll-behavior-x:contain}
@@ -127,7 +127,7 @@ button,a,input,select,label,.card,.term{-webkit-tap-highlight-color:transparent;
 #top{padding-top:max(8px,env(safe-area-inset-top))}
 
 /* narrow desktop */
-@media(max-width:1180px){.w3{grid-column:span 6}.w4,.w5{grid-column:span 6}.w7,.w8,.w9{grid-column:span 12}#rail{width:58px;padding:8px 7px}#rail button{justify-content:center;padding:10px 0;position:relative}#rail button span,#rail .grp{display:none}#rail button .n{position:absolute;top:2px;right:1px;display:block}}
+@media(max-width:1180px){#rail{width:58px;padding:8px 7px}#rail button{justify-content:center;padding:10px 0;position:relative}#rail button span,#rail .grp{display:none}#rail button .n{position:absolute;top:2px;right:1px;display:block}}
 
 /* phones and side panes: the dock replaces the rail, sheets replace dialogs */
 @media(max-width:820px){

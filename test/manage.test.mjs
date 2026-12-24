@@ -112,8 +112,8 @@ test('reinvesting sale proceeds locks them up until they are spent or swept', ()
 });
 
 test('spin-off: holders receive the child pro rata, books balance, sum of parts beats the whole', () => {
-  const S = world(), co = take(S, conglomerate(S)), seg = co.segs[1], a = { type: 'mg.spin', co: co.id, segs: [seg.id], debt: Math.max(0, seg.rev * seg.mgn), consent: true, name: 'Orphan Industries' }, P = pure(S, () => M.previewAct(S, a)); assert.ok(P.ok, P.why); const mine = pos(S, 'P', co.id), nwc = co.nwc, ppe = co.ppe, oth = co.otherL, cash0 = co.cash, r = go(S, a), N = S.cos[r.newco];
-  assert.equal(N.name, 'Orphan Industries'); assert.equal(N.ctrl, 'P'); near(pos(S, 'P', N.id), mine); near(N.ppe + co.ppe, ppe, 1e-9); near(N.nwc + co.nwc, nwc, 1e-9); near(N.otherL + co.otherL, oth, 1e-9); near(totalDebt(S, N), a.debt, 1e-9); near(co.px, P.after.pps, 1e-6); near(cash0 + a.debt - co.cash - N.cash, co.qx.fee + N.qx.fee, .02); assert.ok(P.sotp.gain > 0); for (let i = 0; i < 70; i++) step(S); clean(S);
+  const S = world(), co = take(S, conglomerate(S)), seg = co.segs[1], a = { type: 'mg.spin', co: co.id, segs: [seg.id], debt: Math.max(0, seg.rev * seg.mgn), consent: true, name: 'Orphan Industries' }, P = pure(S, () => M.previewAct(S, a)); assert.ok(P.ok, P.why); const mine = pos(S, 'P', co.id), nwc = co.nwc, ppe = co.ppe, oth = co.otherL, cash0 = co.cash, fee0 = co.qx.fee, r = go(S, a), N = S.cos[r.newco];
+  assert.equal(N.name, 'Orphan Industries'); assert.equal(N.ctrl, 'P'); near(pos(S, 'P', N.id), mine); near(N.ppe + co.ppe, ppe, 1e-9); near(N.nwc + co.nwc, nwc, 1e-9); near(N.otherL + co.otherL, oth, 1e-9); near(totalDebt(S, N), a.debt, 1e-9); near(co.px, P.after.pps, 1e-6); near(cash0 + a.debt - co.cash - N.cash, co.qx.fee - fee0 + N.qx.fee, .02); assert.ok(P.sotp.gain > 0); for (let i = 0; i < 70; i++) step(S); clean(S);
 });
 
 test('buying a division: refused when low, accepted when high, personal purchases become companies', () => {

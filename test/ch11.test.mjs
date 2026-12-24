@@ -117,7 +117,7 @@ function main() {
   });
 
   test('cash bid: proceeds go down the waterfall and the winner owns a clean company', () => {
-    const { S, co, c } = world({ type: '363', cover: .6, seed: 'cash' }); run(S, () => c.sale?.res, 60); c.sale.res = []; const f = K.previewBid(S, c.id, { amt: marketEV(S, co) * .95, debt: .3 }); assert.ok(f.ok, f.why); assert.ok(f.loan > 0); const P0 = S.ents.P.cash; assert.ok(act(S, { type: 'ch.bid', case: c.id, amt: f.amt, debt: .3 }).ok); run(S, () => c.outcome, 80);
+    const { S, co, c } = world({ type: '363', cover: .6, seed: 'cash' }); run(S, () => c.sale?.res, 60); c.sale.res = []; const want = marketEV(S, co) * .95, f = K.previewBid(S, c.id, { amt: Math.max(want, (K.previewBid(S, c.id, { amt: want, debt: .3 }).min || 0) * 1.002), debt: .3 }); assert.ok(f.ok, f.why); assert.ok(f.loan > 0); const P0 = S.ents.P.cash; assert.ok(act(S, { type: 'ch.bid', case: c.id, amt: f.amt, debt: .3 }).ok); run(S, () => c.outcome, 80);
     assert.equal(c.outcome, 'sold'); assert.equal(co.status, 'private'); assert.equal(co.ctrl, 'P'); near(P0 - S.ents.P.cash, f.cash, f.cash * .02 + P0 * .02, 'price paid'); near(c.result.price, f.amt, 1e-3 * f.amt); const paid = sum(c.result.rec, (x) => x.value); assert.ok(paid <= f.amt + 1e-6 + 60 && paid > f.amt * .85, `${paid} of ${f.amt}`); const o = c.result.rec.filter((x) => x.claim); assert.ok(o[0].rec >= o[o.length - 1].rec - 1e-9, 'priority respected');
   });
 

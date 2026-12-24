@@ -77,7 +77,8 @@ export function money(x, dp) { // $ millions in, compact string out
   if (x == null || !isFinite(x)) return 'n/a';
   const a = Math.abs(x);
   let s;
-  if (a >= 1e6) s = '$' + (a / 1e6).toFixed(dp ?? 2) + 'tn';
+  if (a >= 999.5 && a < 1e3) s = '$1.00bn'; else if (a >= 999995 && a < 1e6) s = '$1.00tn';
+  else if (a >= 1e6) s = '$' + (a / 1e6).toFixed(dp ?? 2) + 'tn';
   else if (a >= 1e3) s = '$' + (a / 1e3).toFixed(dp ?? (a >= 1e5 ? 0 : a >= 1e4 ? 1 : 2)) + 'bn';
   else if (a >= 1) s = '$' + a.toFixed(dp ?? (a >= 100 ? 0 : 1)) + 'm';
   else if (a >= 0.001) s = '$' + (a * 1000).toFixed(0) + 'k';
@@ -91,6 +92,6 @@ export const pct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, (M
 export const spct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : (x > 0 ? '+' : '') + pct(x, dp));
 export const bps = (x) => (x == null || !isFinite(x) ? 'n/a' : num(x * 1e4) + ' bp');
 export const mult = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : num(x, dp) + '\u00d7');
-export const px = (x) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, '$' + comma(Math.abs(x).toFixed(Math.abs(x) < 1 ? 3 : 2))));
+export const px = (x) => (x == null || !isFinite(x) ? 'n/a' : Math.abs(x) < 5e-4 ? '$0' : sgn(x, '$' + comma(Math.abs(x).toFixed(Math.abs(x) < 1 ? 3 : 2))));
 export const cents = (x) => (x == null || !isFinite(x) ? 'n/a' : (x * 100).toFixed(1));  // debt price per 100 of par
 export const shs = (x) => (x == null || !isFinite(x) ? 'n/a' : Math.abs(x) >= 1000 ? num(x / 1000, 2) + 'bn' : Math.abs(x) >= 1 ? num(x, 1) + 'm' : num(x * 1000, 0) + 'k');

@@ -28,7 +28,7 @@ function add(el, kids) { for (const k of kids) { if (k == null || k === false ||
 export const frag = (...k) => { const f = document.createDocumentFragment(); add(f, k); return f; };
 
 export function morph(a, b) { // make a look like b; returns the live node
-  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.__key !== b.__key) { a.replaceWith(b); return b; }
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.__key !== b.__key || !a.__chart !== !b.__chart) { a.replaceWith(b); return b; } // a chart never becomes anything else
   if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return a; }
   if (a.nodeType !== 1) return a;
   for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(name === 'open' && a.nodeName === 'DETAILS')) a.setAttribute(name, value);
@@ -118,10 +118,10 @@ const stack = []; const $ = (id) => document.getElementById(id);
 export const modalOpen = () => stack.length > 0;
 // modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim', onclose?}) — body re-renders with the game
 // Each open sheet owns one history entry, so the phone's back gesture closes it instead of leaving the screen.
-let swallow = 0; const hs = () => history.state?.sheet || 0;
+let swallow = 0; export const backPending = () => swallow > 0; const hs = () => history.state?.sheet || 0;
 export function sheetBack() { if (swallow > 0) { swallow--; return true; } if (stack.length > hs()) { closeModal(false, true); return true; } return false; } // called on popstate; true = handled
 function unwind() { if (hs() > stack.length) { try { swallow++; history.go(stack.length - hs()); setTimeout(() => { swallow = 0; }, 500); } catch { swallow = 0; } } }
-export function modal(m) { stack.push({ ...m, prev: document.activeElement }); try { hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (touch() && !m.keyboard) return; const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
+export function modal(m) { if (phone()) $('toasts').replaceChildren(); stack.push({ ...m, prev: document.activeElement }); try { hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (touch() && !m.keyboard) return; const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
 export function closeModal(all = false, fromBack = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); if (!fromBack) setTimeout(unwind, 0); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); G.rerender(); }
 export function drawModal(fresh = false) {
   const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); if (!m) { el.replaceChildren(); return; }

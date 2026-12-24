@@ -7,6 +7,7 @@ import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl
 import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
 import { refreshLiquidity } from './company.js';
 
+export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
 export const COMM = .0004; // commission and half-spread floor, fraction of notional
 const FLOWV = .0075;
 
@@ -68,7 +69,7 @@ export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allo
   if (q > 0 && !opts.force && cost + fee > buyingPower(S, eid, co) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}, have ${money(buyingPower(S, eid, co))}.` };
   const gain = moveShares(S, eid, co, q, Q.avg); cash(S, eid, -cost - fee, isCo(S, eid) ? 'inv' : 'trade');
   if (co.tf?.d !== S.day) co.tf = { d: S.day, b: 0, s: 0 }; co.tf[q > 0 ? 'b' : 's'] += Math.abs(q);
-  const perm = Math.sign(q) * Q.impact * .75; co.flow += perm; co.px *= Math.exp(perm);
+  const perm = Math.sign(q) * Q.impact * (opts.worked ? WORKED : .75); co.flow += perm; co.px *= Math.exp(perm);
   refreshControl(S, co);
   return { ok: true, q, avg: Q.avg, impact: Q.impact, fee, gain };
 }
@@ -103,7 +104,7 @@ export function ordersDaily(S) {
     if (o.limit && (o.side > 0 ? co.px > o.limit : co.px < o.limit)) continue;
     let q = Math.min(o.q - o.done, co.vol * o.part); if (o.side > 0 && publicFloat(co) < q * 1.02) q = publicFloat(co) * .5; if (o.side < 0 && !o.short) q = Math.min(q, Math.max(0, pos(S, o.eid, o.co)));
     if (q < 1e-7) { drop(o.done ? 'finished early' : 'cancelled'); continue; }
-    const r = tradeEq(S, o.eid, o.co, o.side * q); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
+    const r = tradeEq(S, o.eid, o.co, o.side * q, { worked: true }); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
     o.done += Math.abs(r.q); o.cost += Math.abs(r.q) * r.avg; if (o.done >= o.q * .9999) drop('filled');
   }
 }

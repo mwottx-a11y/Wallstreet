@@ -2,7 +2,7 @@
 import { h, G, local, btn, seg, slider, number, field, kv, chip, note, empty, modal, closeModal, drawModal, confirmBox, FMT, chg, select, term, ic, check } from './kit.js';
 import { seal, portrait } from './art.js';
 import { spark, line } from './charts.js';
-import { quoteEq, buyingPower, account, PTAX } from '../engine/market.js';
+import { quoteEq, buyingPower, account, PTAX, WORKED } from '../engine/market.js';
 import { publicFloat, pos, groupStake, groupOf, nameOf, ent, root, isCo } from '../engine/ledger.js';
 import { RATINGS, rankName, duration } from '../engine/valuation.js';
 import { previewInsider, previewSwing, heatView } from '../engine/legal.js';
@@ -78,7 +78,7 @@ const said = (list) => [...list].sort((a, b) => (b.at === .5) - (a.at === .5)).m
 // each day's slice pays the usual impact, three quarters of which stays in the price and fades with a half-life of eight weeks.
 export function workPath(S, c, side, q, part) {
   const day = Math.max(c.adv * part, 1e-9), n = Math.max(1, Math.ceil(q / day - 1e-9)), Q = quoteEq(S, { ...c, tf: null }, side * Math.min(day, q)), last = q - (n - 1) * day; let flow = 0, cost = 0;
-  for (let d = 0; d < Math.min(n, 1040); d++) { cost += (d === n - 1 ? last : Math.min(day, q)) * Q.avg * Math.exp(flow); flow = (flow + side * Q.impact * .75) * (1 - 1 / 55); }
+  for (let d = 0; d < Math.min(n, 1040); d++) { cost += (d === n - 1 ? last : Math.min(day, q)) * Q.avg * Math.exp(flow); flow = (flow + side * Q.impact * WORKED) * (1 - 1 / 55); }
   return { days: n, avg: cost / Math.min(q, day * 1040), cost, slice: Math.min(day, q) };
 }
 

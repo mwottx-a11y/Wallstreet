@@ -5,7 +5,7 @@ import { groupOf } from '../engine/ledger.js';
 import { fmtDate, fmtQtr, money, spct, px, pct, DAYS_QTR } from '../engine/util.js';
 import { CODEX, codexLookup } from '../data/codex.js';
 import { CMD } from '../data/industries.js';
-import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, table, select, empty, phone, sheetBack, seg } from './kit.js';
+import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, table, select, empty, phone, sheetBack, backPending, seg } from './kit.js';
 import * as store from './store.js';
 import { snd, play } from './sound.js';
 import { sealHtml } from './parts.js';
@@ -16,15 +16,17 @@ const V = (G.view = { id: 'title', p: null, x: null }), T = { speed: 0, acc: 0, 
 G.time = T; G.play = play; G.snd = snd;
 
 // ---------- navigation ----------
-const hashOf = (id, p) => '#' + id + (p ? '-' + String(p).replace(/[^\w]/g, '-') : '');
-G.go = (id, p = null, x = null, push = true) => { if (!SCREENS[id]) id = 'desk'; if (modalOpen()) closeModal(true); V.id = id; V.p = p; V.x = x; hideTip(); const g = GROUP[id]; if (g != null) lastIn[g] = id; const hs = hashOf(id, p); if (push && location.hash !== hs) try { history.state?.sheet ? history.replaceState(null, '', hs) : history.pushState(null, '', hs); } catch { location.hash = hs; } render(true); $('main')?.scrollTo(0, 0); };
+// The address bar follows the screen. If a closing sheet is still unwinding its history entry, wait for it.
+function address() { if (backPending()) return void setTimeout(address, 30); const hs = hashOf(V.id, V.p); if (location.hash !== hs) try { history.state?.sheet ? history.replaceState(null, '', hs) : history.pushState(null, '', hs); } catch { location.hash = hs; } }
+const hashOf = (id, p) => '#' + id + (p && typeof p !== 'object' ? '-' + String(p).replace(/[^\w]/g, '-') : '');
+G.go = (id, p = null, x = null, push = true) => { if (!SCREENS[id]) id = 'desk'; if (modalOpen()) closeModal(true); V.id = id; V.p = p; V.x = x; hideTip(); const g = GROUP[id]; if (g != null) lastIn[g] = id; if (push) address(); render(true); $('main')?.scrollTo(0, 0); };
 const GROUP = {}, lastIn = {}; NAV.forEach(([, ids], i) => ids.forEach((x) => { GROUP[x] = i; })); GROUP.company = 1;
 function fromHash() { if (location.hash === hashOf(V.id, V.p)) return; const m = /^#([a-z]+)(?:-([\w-]+))?$/.exec(location.hash); if (G.S && m && SCREENS[m[1]]) G.go(m[1], m[2] || null, null, false); }
 addEventListener('popstate', () => { if (!sheetBack()) fromHash(); }); addEventListener('hashchange', fromHash);
 
 // ---------- actions ----------
 G.as = () => (G.S.flags.as && (G.S.flags.as === 'P' || G.S.cos[G.S.flags.as]?.ctrl === 'P') ? G.S.flags.as : 'P');
-G.act = (a, o = {}) => { const r = act(G.S, a); if (!o.quiet || !r.ok) toast(r.msg || (r.ok ? 'Done.' : 'That did not work.'), r.ok); play(r.ok ? (o.sound || 'till') : 'thud'); T.dirtySave = true; if (r.nav) G.go(r.nav.view, r.nav.co || r.nav.id || null); else render(); return r; };
+G.act = (a, o = {}) => { const r = act(G.S, a); if (!o.quiet || !r.ok) toast(r.msg || (r.ok ? 'Done.' : 'That did not work.'), r.ok); play(r.ok ? (o.sound || 'till') : 'thud'); T.dirtySave = true; if (r.nav) G.go(r.nav.view, r.nav.co || r.nav.id || null); else { render(); if (modalOpen()) drawModal(); } return r; };
 
 // ---------- the clock ----------
 const PACE = [0, 900, 260, 55]; // ms per trading day

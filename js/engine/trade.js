@@ -76,6 +76,7 @@ export function previewDebt(S, a) { // {as?, debt, face (signed)}. Mirrors trade
   return d > 0 && out.cost > out.bp + 1e-6 ? no(`That needs ${money(out.cost)}, against ${money(out.bp)} of buying power.`, out) : { ...out, ok: true, msg: '' };
 }
 function debtTrade(S, a) {
+  const own = has(S.debts, a.debt) ? S.debts[a.debt] : null; if (own && own.co === a.as) return no('A company buying its own paper is a repurchase, with rules. Use a discounted tender or the liability lab.');
   const p = previewDebt(S, a); if (!p.ok) return no(p.msg); const D = S.debts[a.debt], co = S.cos[D.co], r = tradeDebt(S, a.as, D.id, p.face); if (!r.ok) return no(r.msg); const f = Math.abs(r.q), s = groupHeld(S, a.as, D) / D.face;
   return { ok: true, msg: `${r.q > 0 ? 'Bought' : 'Sold'} ${money(f)} face of ${co.name} ${D.name} at ${cents(r.avg)}, ${r.q > 0 ? `costing ${money(f * r.avg)} and yielding ${pct(debtYield(S, D, r.avg))}` : `raising ${money(f * r.avg)}`}. The group holds ${pct(s)} of the issue.${Math.abs(numOf(a.face)) > f * 1.0001 ? ' That was all there was.' : ''}${say(p.crosses)}`, q: r.q, avg: r.avg, share: s };
 }
