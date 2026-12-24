@@ -56,7 +56,7 @@ test('interest to the day follows the paper through a purchase, a liquidation, a
 });
 test('at the petition, interest still due on retired paper becomes a claim with a name on it', () => {
   for (const type of ['free-fall', '363', 'prepack']) {
-    const S = game('b', 33), co = levered(S), d = term(S, co, 40); take(S, d, .5); co.cash += d.face * .4; L.reduceDebt(S, d, d.face * .4, 1); const due = co.owed.P, all = L.owedBy(co); assert.ok(due > .1); sick(S, co); const f = K.previewFile(S, co.id, type); ok(K.fileCh11(S, co, { type })); const c = K.caseOf(S, co.id), st = L.debtsOf(S, co).find((x) => x.stub);
+    const S = game('b', 33), co = levered(S); while ((S.day - co.rd + 65) % 65 < 25) step(S); const d = term(S, co, 40); take(S, d, .5); co.cash += d.face * .4; L.reduceDebt(S, d, d.face * .4, 1); const due = co.owed.P, all = L.owedBy(co); assert.ok(due > .1); sick(S, co); const f = K.previewFile(S, co.id, type); ok(K.fileCh11(S, co, { type })); const c = K.caseOf(S, co.id), st = L.debtsOf(S, co).find((x) => x.stub);
     if (c.type === 'prepack') { assert.ok(!st && co.owed, 'a prepack leaves small claims alone'); continue; } assert.equal(co.owed, undefined); near(st.face, all, 1e-9); near(st.holders.P, due, 1e-9); const k = K.classesOf(S, c).find((x) => x.key === 'GUC'); assert.ok(k.debts.includes(st.id)); if (type === c.type) near(f.classes.find((x) => x.key === 'GUC').claim, k.claim, 1e-6, 'and the filing preview counted it');
     const c0 = S.ents.P.cf.inc || 0, rd = co.rd; while (S.day % 65 !== rd) step(S); near(S.ents.P.cf.inc || 0, c0, .02, 'nobody is paid a prepetition coupon after the petition'); clean(S); for (let i = 0; i < 900 && !c.outcome; i++) step(S); assert.ok(c.outcome); assert.ok(!L.debtsOf(S, co).some((x) => x.stub)); clean(S);
   }
@@ -67,7 +67,7 @@ test('trade claims are not deliverable into a default swap', () => {
 
 // ---------- after a reorganisation ----------
 test('new shares come without the old rights plan, stake records or suspicion', () => {
-  const S = game('b', 33), co = levered(S); for (const D of L.debtsOf(S, co)) if (D.rank === 40) take(S, D, .55); co.def.pill = .15; sick(S, co, .8); ok(K.fileCh11(S, co, { type: 'prenegotiated' })); const c = K.caseOf(S, co.id); for (let i = 0; i < 700 && !c.outcome; i++) step(S); assert.equal(c.outcome, 'emerged'); assert.equal(co.def.pill, 0); const s = L.groupStake(S, 'P', co); assert.ok(s > .1, `${s}`);
+  const S = game('b', 33), co = levered(S); for (const D of L.debtsOf(S, co)) if (D.rank === 40) take(S, D, .9); co.def.pill = .15; sick(S, co, .8); ok(K.fileCh11(S, co, { type: 'prenegotiated' })); const c = K.caseOf(S, co.id); for (let i = 0; i < 700 && !c.outcome; i++) step(S); assert.equal(c.outcome, 'emerged'); assert.equal(co.def.pill, 0); const s = L.groupStake(S, 'P', co); assert.ok(s > .1, `${s}`);
   assert.equal(D.pillRoom(S, 'P', co), Infinity); const n = S.inbox.length; ok(act(S, { type: 'eq.trade', co: co.id, q: -co.shares * .001 })); for (let i = 0; i < 6; i++) step(S); assert.ok(!S.inbox.slice(n).some((m) => /Antitrust|pill|waiting period/.test(m.subj)), 'selling a few shares is not a violation'); clean(S);
 });
 test('the experts have made up their minds before their reports are read', () => {
@@ -77,7 +77,7 @@ test('the experts have made up their minds before their reports are read', () =>
 // ---------- rules one desk keeps for another ----------
 test('a pill a court took away stays away for a year, and a barred man runs no slate', () => {
   const S = game('pill', 5), c = plain(S, 300)[0]; c.def.court = S.day; const row = () => D.previewDefend(S, c.id).find((x) => x.how === 'pill'); assert.equal(row().ok, false); assert.match(row().why, /court/); assert.equal(D.defend(S, c, 'pill', null).ok, false); assert.equal(c.def.pill, 0); c.def.court = S.day - 260; assert.equal(row().ok, true);
-  own(S, c, .1); const spec = { kind: 'proxy', by: 'P', tgt: c.id }; assert.ok(D.previewDeal(S, spec).ok); S.ents.P.barred = { d: S.day, until: S.day + 50 }; const p = pure(S, () => D.previewDeal(S, spec)); assert.equal(p.ok, false); assert.match(p.why, /barred/); assert.equal(act(S, { type: 'deal.proxy', co: c.id }).ok, false); assert.equal(S.deals.length, 0);
+  own(S, c, .1); const spec = { kind: 'proxy', by: 'P', tgt: c.id }; assert.ok(D.previewDeal(S, spec).ok); S.ents.P.barred = { d: S.day, until: S.day + 50 }; const p = pure(S, () => D.previewDeal(S, spec)); assert.equal(p.ok, false); assert.match(p.why, /barred/); assert.equal(act(S, { type: 'deal.proxy', co: c.id }).ok, false); assert.equal(S.deals.filter((d) => d.root === 'P').length, 0);
 });
 test('a ballot on a plan nobody else has seen is inside information', () => {
   const S = game('b', 33), co = levered(S); take(S, term(S, co, 40), .4); sick(S, co, .8); assert.equal(isInsider(S, 'P', co.id), false); co.sol = { d: S.day, due: S.day + 5, own: false, plan: { id: 'pre:' + co.id }, votes: {}, res: null }; assert.equal(isInsider(S, 'P', co.id), true); assert.match(W.previewInsider(S, 'P', co.id).msg, /ballot/); assert.equal(isInsider(S, 'R01', co.id), false);

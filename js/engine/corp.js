@@ -6,6 +6,7 @@ import { H } from './hooks.js';
 import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed } from './ledger.js';
 import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
 import { makeCompany, depLife, newSeg } from './state.js';
+import { fatOf, mixFat } from './company.js';
 
 export function newTicker(S, name) {
   const w = name.toUpperCase().replace(/[^A-Z ]/g, '').split(/\s+/).filter((x) => !['THE', 'OF', 'AND', 'INC', 'CORP'].includes(x)), all = w.join('');
@@ -25,7 +26,7 @@ export function sellSegment(S, from, segId, to, price, feePct = .012) {
   const b = segBook(from, seg); from.segs = from.segs.filter((s) => s !== seg);
   from.ppe -= b.ppe; from.nwc -= b.nwc; from.intang -= b.intang; seg.silo = null;
   cash(S, from.id, price, 'ma'); cash(S, from.id, -price * feePct, 'fee'); from.qx.fee += price * feePct; from.qx.one += price - b.book; from.qx.dg = (from.qx.dg || 0) + price - b.book;
-  if (to) { const T = S.cos[to]; T.segs.push(seg); T.ppe += b.ppe; T.nwc += b.nwc; T.intang += Math.max(0, price - b.ppe - b.nwc); mergeSame(T); cash(S, to, -price, 'ma'); }
+  if (to) { const T = S.cos[to]; T.fat = mixFat(T, [seg], fatOf(from)); T.segs.push(seg); T.ppe += b.ppe; T.nwc += b.nwc; T.intang += Math.max(0, price - b.ppe - b.nwc); mergeSame(T); cash(S, to, -price, 'ma'); }
   if (!from.segs.some((s) => s.ind === from.ind)) from.ind = [...from.segs].sort((x, y) => y.rev - x.rev)[0].ind;
   return { seg, gain: price - b.book };
 }
@@ -43,7 +44,7 @@ export function killCompany(S, co, info = {}) {
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
 export function absorb(S, A, B, paid) {
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
-  for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
+  A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
   A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
   A.nwc += B.nwc; A.ppe += B.ppe; A.intang += Math.max(0, B.intang + paid - bookB); A.otherL += B.otherL; A.nol += B.nol * .6; // section 382 haircut
   for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
@@ -70,7 +71,7 @@ export function spinOff(S, co, segIds, { name, ticker, debt = 0, cashIn = 0, ceo
   const segs = co.segs.filter((s) => segIds.includes(s.id)); if (!segs.length || segs.length === co.segs.length) return null;
   const b = segs.map((s) => segBook(co, s)), lead = [...segs].sort((x, y) => y.rev - x.rev)[0]; name ||= lead.name.replace(/ (division|group|unit)$/i, '') + ' Corp.';
   co.segs = co.segs.filter((s) => !segs.includes(s)); for (const s of segs) s.silo = null;
-  const N = makeCompany(S, { id: ticker || newTicker(S, name), name, ind: lead.ind, segs, hq: co.hq, desc: `Spun out of ${co.name}.`, otherL: co.otherL * .15, cash: 0, ceo });
+  const N = makeCompany(S, { id: ticker || newTicker(S, name), name, ind: lead.ind, segs, hq: co.hq, desc: `Spun out of ${co.name}.`, otherL: co.otherL * .15, cash: 0, ceo, fat: fatOf(co), lax: co.lax || 0 });
   N.ppe = sum(b, (x) => x.ppe); N.nwc = sum(b, (x) => x.nwc); N.intang = sum(b, (x) => x.intang); co.ppe -= N.ppe; co.nwc -= N.nwc; co.intang -= N.intang; co.otherL *= .85;
   if (cashIn) { cash(S, co.id, -cashIn, 'ma'); cash(S, N.id, cashIn, 'eqiss'); }
   N.sent = co.sent * .5; N.shares = co.shares; N.parent = co.id; return N; // caller may add debt to N, then call distributeSpin

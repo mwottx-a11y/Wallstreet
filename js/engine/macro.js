@@ -14,6 +14,7 @@ export const PHASES = {
   rec: { name: 'Recession', gdp: -.026, cr: .85, mkt: -.26, mean: .85 },
   recov: { name: 'Recovery', gdp: .036, cr: .15, mkt: -.02, mean: 1.3 },
 };
+export const SCAR = .15; // a crash leaves people asking to be paid more for owning shares, long after the recession it came with. How fast they forget, a year
 const NEXT = { exp: 'late', late: 'rec', rec: 'recov', recov: 'exp' };
 
 export function setPhase(S, p) { const m = S.mac; m.phase = p; m.phaseDay = S.day; if (p === 'rec') news(S, 'recession_start', {}, { imp: 3 }); if (p === 'recov') news(S, 'recession_end', {}, { imp: 3 }); if (p === 'exp') news(S, 'expansion', {}, { imp: 2 }); }
@@ -24,7 +25,8 @@ export function macroDaily(S) {
   const z = rndn(S), z2 = rndn(S), vf = m.vix / 17, sm = .115 * vf;
   let shock = 0;
   if (chance(S, .0022 * vf)) { shock = -(.02 + .035 * rnd(S)) * vf ** .5; } // air pocket
-  const dm = 1.6 * (P.mkt - m.mkt) * DT + sm * SD * z + shock;
+  if (m.scar) m.scar = Math.abs(m.scar) < .002 ? 0 : m.scar * (1 - SCAR * DT);
+  const dm = 1.6 * (P.mkt + (m.phase === 'rec' ? 0 : m.scar || 0) - m.mkt) * DT + sm * SD * z + shock;
   m.mkt = clamp(m.mkt + dm, -1.0, .55); m.dm = dm;
   m.vix = clamp(m.vix * Math.exp(4.0 * Math.log((m.phase === 'rec' ? 25 : m.phase === 'late' ? 18.5 : 15.5) / m.vix) * DT + .85 * SD * (-.72 * z + .69 * z2) - shock * 5.5), 9, 92);
   // credit conditions follow the market with a lag, and have a life of their own

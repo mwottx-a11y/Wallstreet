@@ -3,6 +3,8 @@ import { COMPANIES } from '../data/companies.js';
 import { RAIDERS, FUNDS, FIRST, LAST, CEO_TRAITS } from '../data/people.js';
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { hash, rnd, rndn, rrange, rint, chance, pick, pickW, shuffle, clamp, sig, sum, DAYS_YR, DAYS_QTR } from './util.js';
+import { OVERHEAD, OUTLOOK, fatNorm } from './company.js';
+import { TAPE } from './market.js';
 import { newPort, addDebt, moveShares, refreshControl, ent, uid, publicFloat } from './ledger.js';
 import { segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx } from './valuation.js';
 
@@ -13,7 +15,7 @@ export const SCENARIOS = {
   modern: { name: 'Present day', start: '2026-01-05', blurb: 'Money costs something again. Private credit is everywhere, documents are loose, and a wall of maturities is coming due.', short: .0375, neutral: .031, tp: .012, infl: .026, gap: .004, phase: 'exp', cr: 0, mkt: .05, loose: .65, levX: 1.05 },
   binge: { name: 'Cov-lite binge', start: '2021-01-04', blurb: 'Zero rates, record leverage, no covenants anywhere. Everyone is a genius. Inflation has not been mentioned at dinner.', short: .001, neutral: .024, tp: .010, infl: .017, gap: -.015, phase: 'recov', cr: -.2, mkt: .14, loose: .9, levX: 1.25, inflShock: .05 },
   junk: { name: 'Junk bond summer', start: '1987-01-05', blurb: 'High yields, sleepy boards, conglomerates trading for less than their parts. The tender offer is a contact sport.', short: .061, neutral: .055, tp: .015, infl: .032, gap: .006, phase: 'late', cr: -.1, mkt: .02, loose: .35, levX: .8, crash: true },
-  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.045, phase: 'rec', cr: .85, mkt: -.30, loose: .5, levX: 1.3, wall: .4 }, // wall: how much of the time left to maturity weak companies still have when the player arrives (see prologue.js)
+  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.037, phase: 'rec', cr: .85, mkt: -.22, loose: .5, levX: .96, scar: -.34, wall: .42 }, // scar: how much more people want for owning shares after what they have just seen (macro.js SCAR). wall: how much of the time left to maturity weak companies still have when the player arrives (see prologue.js)
 };
 export const DIFFICULTY = {
   heir: { name: 'Heir', cash: 1000, ai: .7, heat: .6, blurb: 'A billion dollars and a surname. Regulators assume it was an accident.' },
@@ -32,7 +34,7 @@ export const personName = (S) => pick(S, FIRST) + ' ' + pick(S, LAST);
 export const newCeo = (S) => { const t = pick(S, CEO_TRAITS); return { name: personName(S), trait: t.id, skill: clamp(t.skill * .7 + rndn(S) * .3, -1, 1), cost: t.cost, grow: t.grow, loyal: t.loyal, since: S.day }; };
 export function newSeg(S, ind, name, rev, q) {
   const I = IND[ind];
-  return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * .015 + (q - .5) * .03, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08)), silo: null };
+  return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * I.vol * OUTLOOK.sd / Math.sqrt(2 * OUTLOOK.k) + (q - .5) * OUTLOOK.pull, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08)), silo: null };
 }
 const CO_DEFAULTS = () => ({
   status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, wk: 0, ci: 0 },
@@ -56,6 +58,7 @@ export function makeCompany(S, spec) {
   co.mg = { capex: 1, cost: 0, rnd: 1, pay: clamp(.45 - I.g * 4 + (co.segs[0].q - .5) * .2, 0, .75), bb: rrange(S, 0, .6), lev: clamp(I.lev * levMult(spec.lev ?? .5) * .92, .2, 7.5), auto: true };
   if (['BIOT', 'INET', 'SOFT', 'SEMI'].includes(co.ind) && chance(S, .7)) co.mg.pay = 0;
   const ev = fundEV(S, co), fcf = e * .45;
+  co.lax = spec.lax ?? lax(S, co.tag); co.fat = spec.fat ?? fatNorm(co);
   co.intang = Math.max(0, ev * rrange(S, .15, .45) - co.ppe * .15);
   co.unenc = rrange(S, .04, .14);
   S.cos[co.id] = co; if (!S.order.includes(co.id)) S.order.push(co.id);
@@ -99,6 +102,8 @@ export function assignLenders(S, kind, face, dist = 0) {
   return out;
 }
 
+// Some houses are simply better upholstered than others: founding families, conglomerates nobody has visited, the walking dead.
+const lax = (S, tag) => clamp(rndn(S) * .045 + ({ family: .035, zombie: .05, activist: .04, lbo: -.04 }[tag] || 0), -.10, .2);
 const levMult = (l) => .15 + 1.75 * l + Math.max(0, l - .68) * 4.2; // the top third of the scale is properly over-levered
 function initialDebt(S, co, lev) {
   const e = Math.max(trueEbitda(co), coRev(co) * .02), I = IND[co.ind], ev = marketEV(S, co);
@@ -167,7 +172,8 @@ export function newGame(opts = {}) {
     const extra = c.seg || [], w0 = 1 - sum(extra, (s) => s.w);
     const segs = [newSeg(S, c.i, c.core || I.name, rev * w0, clamp(c.q + rndn(S) * .06, .05, .97)), ...extra.map((s) => newSeg(S, s.i, s.n, rev * s.w, clamp(c.q + rndn(S) * .18, .05, .95)))];
     const co = makeCompany(S, { id: c.t, name: c.n, ind: c.i, hq: c.hq, founded: c.y, desc: c.d, tag: c.tag, ip: c.ip, segs, lev: c.lev });
-    co.sent = rndn(S) * IND[c.i].vol * .55; co.hid = rndn(S) * .05;
+    for (const s of co.segs) s.mgn = Math.max(.01, s.mgn + IND[s.ind].mgn * (OVERHEAD.base - co.fat));
+    co.sent = rndn(S) * IND[c.i].vol * TAPE.sent / Math.sqrt(2 * TAPE.k); co.hid = rndn(S) * .05;
     initialDebt(S, co, c.lev);
     seedPrice(S, co); setCoupons(S, co);
     // vintage: strike debt a little below today's price for weak credits
