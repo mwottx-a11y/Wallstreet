@@ -392,8 +392,8 @@ function describe(k, t, ev, p) {
 // it will be before the ballots go out, and the votes and section 1129 run at nine equally likely values.
 const ARITH = ['short', 'over', 'discrim', 'apr'], QN = [-1.593, -.967, -.589, -.282, 0, .282, .589, .967, 1.593]; // objections that amending to the court's number cures; midpoints of nine equal slices of a normal
 const DRIFT = .0165;       // standard deviation of a debtor's value over a day, in logs, measured over some 200 cases. The slide in ahead() is from the same runs
-function calendar(S, c) { // trading days until ballots go out, and until they are counted
-  const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, ct.day - S.day]; if (vt) return [vt.day - S.day, vt.day - S.day + 23 * pc];
+function calendar(S, c, draft = false) { // trading days until ballots go out, and until they are counted. draft: a plan not yet on file, whose filing may push the dates back (see filePlan)
+  const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, Math.max(ct.day - S.day, draft ? 14 : 0)]; if (vt && !(draft && vt.day < S.day + 8)) return [vt.day - S.day, vt.day - S.day + 23 * pc];
   const d = (c.id == null || S.day - c.d0 >= 25 ? 0 : Math.max(2, 26 - (S.day - c.d0))) + Math.round((c.fails ? 14 : 27) * pc); return [d, d + 23 * pc]; // the same rounding as at(), so that filing a plan does not move its hearing
 }
 export function ahead(S, c, days, m = 1) { // the estate that many days on, if nothing surprising happens and value moves by a factor m. A shallow copy, for looking at
@@ -419,7 +419,7 @@ function passes(S, c, p, keep = null) { // chance that the plan passes at the va
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
   if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(odds, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
-  const [dv, dh] = calendar(S, c), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, sd = (d, k) => Math.sqrt(DRIFT * DRIFT * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
+  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, sd = (d, k) => Math.sqrt(DRIFT * DRIFT * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
   for (const z of QN) {
     const m = Math.exp(z * s), W = ahead(S, c, dh, m), r = passes(W, c, q); odds += r.ok / 9; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
     if (again && r.soft > .02) { if (am == null) { am = 0; const W0 = ahead(S, c, dh), a = { ...conform(W0, { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y of [-1.28, 0, 1.28]) am += passes(ahead(S, c, dh + 13, Math.exp(y * sd(13, true))), c, a).ok / 3; } odds += r.soft * am / 9; } // counsel may amend once to the court's number and ask again

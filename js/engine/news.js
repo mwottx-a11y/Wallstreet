@@ -18,13 +18,14 @@ export function fillTpl(str, tok) { return str.replace(/\{(\w+)\}/g, (m, k) => (
 export const fits = (t, facts = {}) => !t.if || Object.keys(t.if).every((k) => (Array.isArray(t.if[k]) ? t.if[k].includes(facts[k]) : t.if[k] === facts[k]));
 const TYPES = ['prepack', 'prenegotiated', 'free-fall', '363']; // chapter 11 cases may say {type: 'prepack'} or {prepack: true}
 export function templates(key, facts = {}) { const type = facts.type ?? TYPES.find((t) => facts[t] === true), f = type ? { ...facts, type } : facts; return (HEADLINES[key] || []).filter((t) => fits(t, f)); }
+const dots = (t) => t.replace(/([^.])\.\.(?!\.)/g, '$1.'); // a firm called Something & Co. at the end of a sentence
 export function news(S, key, tok = {}, opts = {}) {
   let hl = opts.hl, body = opts.body || '';
   if (!hl) {
     const pool = templates(key, opts.facts), t = pool.length ? pick(S, pool) : { h: key.replace(/_/g, ' ') + (tok.co ? ': {co}' : ''), b: '' };
     hl = fillTpl(t.h, tok); body = fillTpl(t.b || '', tok);
   }
-  hl = hl.charAt(0).toUpperCase() + hl.slice(1);
+  hl = dots(hl.charAt(0).toUpperCase() + hl.slice(1)); body = dots(body);
   const n = { id: uid(S, 'n'), d: S.day, key, hl, body, cos: opts.cos || [], imp: opts.imp ?? 1, tone: opts.tone ?? TONE[key] ?? 0 };
   S.news.push(n); if (S.news.length > 900) S.news.splice(0, S.news.length - 900);
   return n;
@@ -33,7 +34,7 @@ export function news(S, key, tok = {}, opts = {}) {
 // A letter that needs (or merits) the player's attention. acts: [{label, act:{type,...}, tone?}]
 // exp: day after which `def` (an action or null) is applied automatically. pause: stop the clock.
 export function inbox(S, m) {
-  const x = { id: uid(S, 'm'), d: S.day, from: 'Counsel', subj: '', body: '', acts: [], exp: null, def: null, pause: true, read: false, done: false, cos: [], ...m };
+  const x = { id: uid(S, 'm'), d: S.day, from: 'Counsel', subj: '', body: '', acts: [], exp: null, def: null, pause: true, read: false, done: false, cos: [], ...m }; x.subj = dots(x.subj); x.body = dots(x.body);
   S.inbox.push(x); if (S.inbox.length > 300) S.inbox.splice(0, S.inbox.length - 300);
   return x;
 }

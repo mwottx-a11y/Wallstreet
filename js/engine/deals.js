@@ -1030,6 +1030,7 @@ function flipIn(S, co, r) {
   const k = n0 / co.shares; co.px *= k; co.div = sig(co.div * k, 3); for (const D of debtsOf(S, co)) if (D.conv) D.conv.px *= k; refreshControl(S, co); seen(S, co, r); const x = mem(S).stk[co.id][r], s1 = groupStake(S, r, co); if (x) x.gf = Math.max(co.def.pill, s1);
   news(S, 'pill_trip', {}, { hl: `${nameOf(S, r)} swallows the ${co.name} pill`, body: `Rights triggered at ${fpct(co.def.pill, 0)} gave every other holder a free share for each one owned. A stake of ${fpct(s0)} became ${fpct(s1)} overnight. It is believed to be the most expensive rounding error of the year.`, cos: [co.id], imp: 3, tone: -1 }); return { s0, s1, k };
 }
+const cured = (S, id) => { for (const m of S.inbox) if (!m.done && m.acts?.some((a) => a.act?.type === 'deal.cure' && a.act.co === id)) Object.assign(m, { done: true, lapsed: true, result: 'Overtaken by events.' }); };
 function filings(S) {
   const M = mem(S);
   for (const id in M.stk) {
@@ -1038,10 +1039,10 @@ function filings(S) {
       const x = T[r], s = groupStake(S, r, co), e = S.ents[r], nm = nameOf(S, r), big = s * co.shares * co.px > 400 ? 2 : 1;
       if (x.gf && s < x.gf) x.gf = s;
       if (x.trip) {
-        const lim = trigger(co, x), over = (s - lim) * co.shares; if (over <= 1e-6 || !co.def.pill || welcome(S, co, r, x)) { delete x.trip; delete x.warn; }
+        const lim = trigger(co, x), over = (s - lim) * co.shares; if (over <= 1e-6 || !co.def.pill || welcome(S, co, r, x)) { delete x.trip; delete x.warn; if (r === 'P') cured(S, id); }
         else if (r !== 'P') { tradeEq(S, biggest(S, co, r), co.id, -over * 1.02, { force: true }); delete x.trip; } // professionals have someone whose job is to notice
         else if (!x.warn) { x.warn = true; if (!S.flags.prologue) inbox(S, { from: FIRMS.law[hash(id) % FIRMS.law.length], subj: `You have crossed the ${co.name} pill`, kind: 'deal', cos: [id], exp: x.trip, body: `Your group holds ${fpct(s)} of ${co.name}, and the rights plan triggers at ${fpct(lim)}. Get back under the line in three trading days by selling ${sig(over, 3)}m shares and the board will call it inadvertent. Otherwise every other holder receives a free share for each one owned, your stake falls to ${fpct(s / (2 - s))}, and its value by ${fpct(1 - 1 / (2 - s), 0)}.`, acts: [{ label: `Sell ${sig(over * 1.02, 3)}m shares`, tone: 'good', act: { type: 'deal.cure', co: id } }] }); }
-        else if (S.day >= x.trip) { const f = flipIn(S, co, r); delete x.warn; inbox(S, { from: FIRMS.law[hash(id) % FIRMS.law.length], subj: `The ${co.name} pill has gone off`, kind: 'deal', cos: [id], body: `Your ${fpct(f.s0)} is now ${fpct(f.s1)}, and each share is worth ${fpct(f.k, 0)} of what it was. In twenty years of practice we have only read about this.` }); continue; }
+        else if (S.day >= x.trip) { const f = flipIn(S, co, r); delete x.warn; cured(S, id); inbox(S, { from: FIRMS.law[hash(id) % FIRMS.law.length], subj: `The ${co.name} pill has gone off`, kind: 'deal', cos: [id], body: `Your ${fpct(f.s0)} is now ${fpct(f.s1)}, and each share is worth ${fpct(f.k, 0)} of what it was. In twenty years of practice we have only read about this.` }); continue; }
       }
       if (x.due && S.day >= x.due) {
         x.due = null; if (s < RULES.own5) { delete T[r]; continue; } x.filed = S.day; x.s = s; const rep = e ? (r === 'P' ? (e.rep ?? 50) / 100 : REP[e.style] ?? .4) : .45, cred = M.cred[r] ?? 1, held = co.ctrl && co.ctrl !== r && groupStake(S, co.ctrl, co) > .5;
