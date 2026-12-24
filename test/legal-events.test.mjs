@@ -46,8 +46,8 @@ test('every company event applies cleanly and moves the price the right way at o
 test('repricing is idempotent', () => { const S = run(game('rp'), 20), id = plain(S)[2].id; V.reprice(S, [id]); const a = JSON.stringify(S); V.reprice(S, [id]); assert.equal(JSON.stringify(S), a); });
 
 test('results are in the price on the day they are published', () => {
-  const S = run(game('day'), 40); let seen = 0;
-  for (let d = 0; d < 65; d++) { step(S); for (const c of pubs(S, (x) => S.day % 65 === x.rd && !x.deal)) { const p = c.px; V.reprice(S, [c.id]); near(c.px / p, 1, 1e-9, c.id); seen++; } } assert.ok(seen > 200);
+  const S = run(game('day'), 40); let seen = 0; // a strike goes on costing money after the bell, so companies with one are left out
+  for (let d = 0; d < 65; d++) { step(S); for (const c of pubs(S, (x) => S.day % 65 === x.rd && !x.deal && !S.flags.evt?.strikes[x.id])) { const p = c.px; V.reprice(S, [c.id]); near(c.px / p, 1, 1e-9, c.id); seen++; } } assert.ok(seen > 200);
 });
 
 test('a civil suit moves money from defendant to plaintiff and nowhere else', () => {
@@ -94,7 +94,7 @@ test('buying for yourself before your own company bids is noticed', () => {
   S.day++; S.deals.push({ id: 'dX', kind: 'tender', by: a.id, root: 'P', tgt: b.id, d0: S.day, px: b.px * 1.4, stage: 'x', board: 'pending' }); L.default.daily(S); const t = S.flags.law.tr[0]; assert.ok(t.fr && t.sev > .9 && t.ev <= S.day + 2); b.px *= 1.35; S.day += 2; L.default.daily(S); assert.ok(S.ents.P.susp.some((x) => x.why[0] === 'deal'));
 });
 
-const inquiry = (S, o = {}, heat = 65) => { const e = S.ents.P, c = plain(S, 800)[3]; e.susp = [{ d: S.day, co: c.id, name: c.name, sd: 1, amt: 60, profit: 12, r: .2, sev: .95, why: ['tip'], pts: 20 }]; e.heat = heat; let g = 0; while (!S.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 200) { e.heat = heat; S.day += 5; L.default.weekly(S); } return Object.assign(S.suits.find((s) => s.kind === 'sec' && s.dft === 'P'), o); };
+const inquiry = (S, o = {}, heat = 65) => { const e = S.ents.P, c = plain(S, 800)[3]; e.susp = [{ d: S.day, co: c.id, name: c.name, sd: 1, amt: 60, profit: 12, r: .2, sev: .95, why: ['tip'], pts: 20 }]; e.heat = heat; let g = 0; while (!S.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 200) { e.heat = heat; S.day += 5; for (const x of e.susp) x.d = S.day; L.default.weekly(S); } return Object.assign(S.suits.find((s) => s.kind === 'sec' && s.dft === 'P'), o); };
 test('the Commission: inquiry, co-operation, notice, settlement', () => {
   const S = run(game('sec'), 10), base = audit(S); S.ents.P.cash = 400; const s = inquiry(S); assert.equal(s.stage, 'inquiry'); assert.equal(s.disg, 12); assert.ok(S.inbox.some((m) => m.kind === 'sec' && m.acts.some((a) => a.act.type === 'law.cooperate')));
   assert.equal(act(S, { type: 'law.settle', suit: s.id, amt: 5 }).ok, false); assert.equal(act(game('calm'), { type: 'law.cooperate' }).ok, false, 'nothing to confess'); const ask0 = L.suitView(S, s.id).ask, pc = pure(S, () => L.previewCooperate(S), 'previewCooperate'); const c0 = S.ents.P.cash; assert.ok(act(S, { type: 'law.cooperate' }).ok); near(c0 - S.ents.P.cash, pc.cost, 1e-9); assert.ok(L.suitView(S, s.id).ask < ask0); assert.equal(act(S, { type: 'law.cooperate' }).ok, false);

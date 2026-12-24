@@ -5,10 +5,11 @@ import deals, * as D from '../js/engine/deals.js';
 import { H } from '../js/engine/hooks.js';
 import { moveShares, cash, pos, groupStake, publicFloat, refreshControl, totalDebt } from '../js/engine/ledger.js';
 import { netWorth, placeOrder } from '../js/engine/market.js';
+import { sig } from '../js/engine/util.js';
 
 // One world, copied for every test. deals.daily(S) advances only this module, so any cash that moves
 // between two snapshots was moved by a deal.
-const base = (() => { const S = newGame({ seed: 'deal-room', years: 0 }); for (let i = 0; i < 7; i++) step(S); S.inbox = []; S.ents.P.cash = 30000; return JSON.stringify(S); })();
+const base = (() => { const S = newGame({ seed: 'deal-room', years: 0 }); for (let i = 0; i < 7; i++) step(S); for (const d of [...S.deals]) D.dropDeal(S, d.id, 'not part of the test'); S.flags.ma.past = []; S.inbox = []; S.ents.P.cash = 30000; return JSON.stringify(S); })(); // a week is long enough for somebody else to have bid for something
 const world = () => JSON.parse(base);
 const near = (a, b, tol = 1e-6, msg = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${msg} ${a} vs ${b}`);
 const clean = (S) => assert.deepEqual(audit(S), []);
@@ -49,7 +50,7 @@ test('cash is conserved to the cent when the target has no debt', () => {
 });
 
 test('a stock merger issues exactly the exchange ratio and defers the gain', () => {
-  const S = world(), A = plain(S, 4000, 40000)[1], B = plain(S, 200, mc(A) * .3)[0]; noFees(B); A.cash += 4000; buy(S, 'P', B, B.shares * .04); const sh = A.shares, own = pos(S, 'P', B.id), day = S.ents.P.port.eq[B.id].day, ratio = B.px * 1.3 / A.px, tax = { ...S.ents.P.tax }, cost = S.ents.P.port.eq[B.id].cost;
+  const S = world(), A = plain(S, 4000, 40000)[1], B = plain(S, 200, mc(A) * .3)[0]; noFees(B); A.cash += 4000; buy(S, 'P', B, B.shares * .04); const sh = A.shares, own = pos(S, 'P', B.id), day = S.ents.P.port.eq[B.id].day, ratio = sig(B.px * 1.3, 6) / A.px, tax = { ...S.ents.P.tax }, cost = S.ents.P.port.eq[B.id].cost;
   const n = B.shares, x = settle(S, { kind: 'merger', by: A.id, tgt: B.id, px: B.px * 1.3, mix: { cash: 0 } });
   near(A.shares - sh, n * ratio, 1e-6, 'issued'); near(pos(S, 'P', A.id), own * ratio, 1e-6, 'player receives'); assert.equal(S.ents.P.tax.st, tax.st); near(S.ents.P.port.eq[A.id].cost, cost, 1e-6); assert.equal(S.ents.P.port.eq[A.id].day, day); assert.equal(x.P.eqCash, 0);
   assert.equal(B.status, 'dead'); clean(S);
