@@ -29,6 +29,10 @@ const dent = (S, d, why) => (Career.addRep ? Career.addRep(S, d, why) : (S.ents.
 // ---------- parties ----------
 const PARTY = { PUB: 'Shareholders', SEC: 'The Commission', ST: 'Dispersed holders' };
 const party = (S, id) => PARTY[id] || nameOf(S, id);
+// Who is on that side of this case. PUB pays and collects for everybody without an account of their own, a supplier as well as the shareholders, so
+// a suit brought by somebody in particular says so in s.who. Saves from before that carry it in the title.
+const inSuit = (S, s, seat) => (seat === 'plf' && ['PUB', 'ST'].includes(s.plf) ? s.who || (s.kind === 'claim' && s.title.includes(' v. ') ? s.title.split(' v. ')[0] : 0) || party(S, s.plf) : party(S, s[seat]));
+const wants = (S, s) => `${inSuit(S, s, 'plf')} ${!['PUB', 'ST'].includes(s.plf) || /^An? /.test(inSuit(S, s, 'plf')) ? 'wants' : 'want'}`;
 const ours = (S, id) => id === 'P' || S.cos[id]?.ctrl === 'P';
 const leads = (S, s) => (ours(S, s.dft) ? 'dft' : ours(S, s.plf) ? 'plf' : null); // which table the player speaks for
 // ...and which one the player sits at. s.also names those who joined a side without leading it: co-plaintiffs, and lenders sued with their borrower.
@@ -61,7 +65,7 @@ export function fileSuit(S, { kind = 'claim', plf, dft, co = null, amt = 0, meri
   }
   if (quiet || own || kind === 'sec') return s;
   if (loud || seatOf(S, s) || amt > 60 || (D && amt > .06 * mcap(D))) news(S, 'lawsuit', { co: party(S, dft), amt: money(amt) }, { cos: s.co ? [s.co] : [], imp: seatOf(S, s) || amt > 600 ? 2 : 1, facts: { firm: !!D, cls: kind === 'class' } });
-  if (seatOf(S, s) === 'dft') inbox(S, { from: 'Counsel', subj: `Served: ${s.title}`, body: `${party(S, plf)} want${plf === 'PUB' || plf === 'ST' ? '' : 's'} ${money(amt)} from ${dft === 'P' ? 'you' : party(S, dft)}. ${view(S, s).advice} Judge ${s.judge} has the case and expects to hear it within ${Math.round((s.due - S.day) / 21)} months.`, kind: 'suit', cos: s.co ? [s.co] : [], pause: dft === 'P' });
+  if (seatOf(S, s) === 'dft') inbox(S, { from: 'Counsel', subj: `Served: ${s.title}`, body: `${wants(S, s)} ${money(amt)} from ${dft === 'P' ? 'you' : party(S, dft)}. ${view(S, s).advice} Judge ${s.judge} has the case and expects to hear it within ${Math.round((s.due - S.day) / 21)} months.`, kind: 'suit', cos: s.co ? [s.co] : [], pause: dft === 'P' });
   return s;
 }
 const release = (S, s) => { const D = S.cos[s.dft]; if (D && s.res) { const r = Math.min(s.res, D.otherL); D.otherL -= r; D.legal = Math.max(0, (D.legal || 0) - s.res); D.qx.one += r; } s.res = 0; };
@@ -130,18 +134,20 @@ function booksResolver(S, s, outcome) {
 const noise = (s, k) => (hash(s.id + k) % 1000) / 1000 - .5; // each side's private misreading of the merits: fixed for the life of the case
 const read = (s, k, w) => clamp(s.merit + noise(s, k) * w * Math.min(1, 4 * s.merit * (1 - s.merit)), .005, .97); // in proportion to how arguable the case is: nobody overestimates a hopeless one by much
 const burn = (s) => clamp(.02 + .0012 * (s.size ?? s.amt), .02, 3);        // monthly legal cost per side
+export const monthlyBill = (amt) => burn({ amt });                         // the same, for a claim not yet filed
 const feesLeft = (S, s) => burn(s) * Math.max(0, s.due - S.day) / MONTH;
 function reservation(S, s, seat) { // the most a defendant will pay, or the least a plaintiff will take
   const ev = read(s, seat, .24) * s.amt * MEAN;
   return Math.max(0, seat === 'dft' ? ev * 1.08 + feesLeft(S, s) : ev * .9 - feesLeft(S, s));
 }
 const accept = (x) => (x >= 1.12 ? 1 : x <= .45 ? 0 : 1 / (1 + Math.exp(-(x - .97) * 14)));
-// What the player's counsel would say. Pure; safe for the UI. `est` is counsel's guess at the odds.
+// What the player's counsel would say. Pure; safe for the UI. `est` is counsel's guess at the odds. A figure quoted before the complaint was filed
+// (s.quoted, and L.merit for a deal among lenders) stands: no evidence has come in since that would change it.
 function view(S, s) {
-  const seat = seatOf(S, s), est = read(s, 'counsel', .16), look = LOOKS?.[s.kind]?.stake?.(S, s, est), ev = look ? look.ev : est * s.amt * MEAN, sec = s.kind === 'sec';
+  const seat = seatOf(S, s), est = s.quoted ?? (s.kind === 'lmt' ? s.merit : read(s, 'counsel', .16)), look = LOOKS?.[s.kind]?.stake?.(S, s, est), ev = look ? look.ev : est * s.amt * MEAN, sec = s.kind === 'sec';
   const word = est > .7 ? 'strong' : est > .5 ? 'better than even' : est > .3 ? 'arguable' : 'thin';
   const lo = Math.max(0, ev * .85 - feesLeft(S, s)), hi = ev * 1.1 + feesLeft(S, s);
-  return { id: s.id, title: s.title, kind: s.kind, status: s.status, stage: s.stage, seat, plf: s.plf, dft: s.dft, plfName: party(S, s.plf), dftName: party(S, s.dft), co: s.co, amt: s.amt, est, ev, lo, hi, leads: !!leads(S, s), closed: closedAs(s), burn: burn(s), days: Math.max(0, s.due - S.day), d0: s.d0, due: s.due, judge: s.judge, offer: s.offer, spent: s.spent, award: s.award, d1: s.d1, ask: sec && s.status === 'open' ? commissionAsk(S, s) : null, coop: !!s.coop,
+  return { id: s.id, title: s.title, kind: s.kind, status: s.status, stage: s.stage, seat, plf: s.plf, dft: s.dft, plfName: inSuit(S, s, 'plf'), dftName: party(S, s.dft), co: s.co, amt: s.amt, est, ev, lo, hi, leads: !!leads(S, s), closed: closedAs(s), burn: burn(s), days: Math.max(0, s.due - S.day), d0: s.d0, due: s.due, judge: s.judge, offer: s.offer, spent: s.spent, award: s.award, d1: s.d1, ask: sec && s.status === 'open' ? commissionAsk(S, s) : null, coop: !!s.coop,
     advice: sec ? secAdvice(S, s, est) : look ? `Counsel calls the claim ${word}: about ${pct(est, 0)} to succeed. ${look.note} It costs ${money(burn(s))} a month to ${seat === 'plf' ? 'press' : 'defend'}.` : `Counsel calls the claim ${word}: about ${pct(est, 0)} to succeed, ${s.amt > 0 ? `worth ${money(ev)} on paper and` : 'costing'} ${money(burn(s))} a month to ${seat === 'plf' ? 'press' : 'defend'}.` };
 }
 // How a closed matter ended, ready to print. `amt` is null when no money moved, so that nothing says 'paid' unless something was.
@@ -168,7 +174,7 @@ export function previewSettle(S, { suit, amt } = {}) {
   if (!s.auto) return { ok: false, msg: 'This one will be decided, not discussed.' };
   if (!s.cash) { // the kind says what its terms are, tried out on a copy: `deal` is ready to print
     const deal = LOOKS?.[s.kind]?.terms?.(S, s.id, v.est) ?? null, base = { seat, amt: 0, terms: true, ev: v.ev, est: v.est, offer: s.offer, deal };
-    if (!leads(S, s)) return { ...base, ok: false, odds: 0, msg: `${party(S, s[seat])} speaks for your side of this one, and will decide when to settle.` };
+    if (!leads(S, s)) return { ...base, ok: false, odds: 0, msg: `${inSuit(S, s, seat)} speaks for your side of this one, and will decide when to settle.` };
     const odds = s.offer ? 1 : clamp(seat === 'dft' ? 1.15 - v.est : .2 + v.est, .05, .95) * .85 ** (s.asks2 || 0); return { ...base, ok: true, odds, msg: `${deal ? deal.msg : 'Settlement here means terms rather than a cheque.'} ${s.offer ? 'They have offered to settle.' : `${pct(odds, 0)} that they agree to settle.`}` };
   }
   if (amt == null && s.offer) amt = s.offer.amt; if (!num(amt) || amt < 0) return { ok: false, msg: 'Name a sum in millions.' };
@@ -180,7 +186,7 @@ export function previewSettle(S, { suit, amt } = {}) {
 function settle(S, { suit, amt }) {
   const s = S.suits.find((x) => x.id === suit), q = previewSettle(S, { suit, amt }); if (!q.ok) return q;
   if (q.odds < 1 && s.tried != null && S.day - s.tried < 10) return { ok: false, msg: 'They have your last number and are still laughing at it. Try again in a week or two.' };
-  if (q.odds < 1 && !chance(S, q.odds)) { s.tried = S.day; s.asks2 = (s.asks2 || 0) + 1; return { ok: true, settled: false, msg: `${party(S, s[other(q.seat)])} declined${s.cash ? ' ' + money(q.amt) : ''}. The letter was brief.` }; }
+  if (q.odds < 1 && !chance(S, q.odds)) { s.tried = S.day; s.asks2 = (s.asks2 || 0) + 1; return { ok: true, settled: false, msg: `${inSuit(S, s, other(q.seat))} declined${s.cash ? ' ' + money(q.amt) : ''}. The letter was brief.` }; }
   if (s.kind === 'sec') { sanction(S, s, 'settle', q.amt); return { ok: true, settled: true, msg: `Settled with the Commission for ${money(q.amt)}, admitting nothing and denying nothing, at some length.` }; }
   close(S, s, 'settle', q.amt); return { ok: true, settled: true, msg: `${s.title} is settled ${s.cash ? `for ${money(q.amt)}` : 'on terms'}. Both sides are described as satisfied.` };
 }
@@ -206,7 +212,7 @@ function bargain(S, s) { // weekly: offers to the player, quiet settlements amon
 }
 function offerLetter(S, s, says) {
   const amt = s.offer.amt, deal = s.cash ? null : LOOKS?.[s.kind]?.terms?.(S, s.id, view(S, s).est), label = s.cash ? `Settle for ${money(amt)}` : deal ? 'Settle on these terms' : 'Settle on terms';
-  inbox(S, { from: 'Opposing counsel', subj: `Without prejudice: ${s.title}`, body: `${party(S, s[s.offer.from])} ${says}. ${deal ? deal.msg : `The claim is ${money(s.amt)}. ${view(S, s).advice}`} The offer lapses in three weeks and will be denied thereafter.`,
+  inbox(S, { from: 'Opposing counsel', subj: `Without prejudice: ${s.title}`, body: `${inSuit(S, s, s.offer.from)} ${says}. ${deal ? deal.msg : `The claim is ${money(s.amt)}. ${view(S, s).advice}`} The offer lapses in three weeks and will be denied thereafter.`,
     acts: [{ label, act: { type: 'law.settle', suit: s.id, amt }, tone: 'good' }, { label: 'See them in court', act: { type: 'law.fight', suit: s.id } }], exp: s.offer.exp, def: null, pause: true, kind: 'settle', cos: s.co ? [s.co] : [], ref: s.id });
 }
 
@@ -263,7 +269,7 @@ const refused = (d) => d.board === 'against' && d.kind !== 'proxy';
 function sue(S, a) {
   const q = previewSue(S, a); if (!q.ok) return q;
   cash(S, 'P', -q.fee, 'fee');
-  const s = fileSuit(S, { kind: a.kind, plf: 'P', dft: q.dft, co: coOf(S, a.eid || a.co)?.id || null, amt: q.claim, merit: Math.max(.005, q.est + (hash(`${a.kind}${q.dft}${S.day}m`) % 1000 / 1000 - .5) * .16 * Math.min(1, 4 * q.est * (1 - q.est))), days: q.days, money: q.claim > 0, ...(a.kind === 'refused' ? { auto: false, size: q.size } : {}), title: a.kind === 'books' ? `Demand to inspect the books of ${S.cos[q.dft].name}` : null });
+  const s = fileSuit(S, { kind: a.kind, plf: 'P', dft: q.dft, co: coOf(S, a.eid || a.co)?.id || null, amt: q.claim, merit: Math.max(.005, q.est + (hash(`${a.kind}${q.dft}${S.day}m`) % 1000 / 1000 - .5) * .16 * Math.min(1, 4 * q.est * (1 - q.est))), days: q.days, money: q.claim > 0, quoted: q.est, ...(a.kind === 'refused' ? { auto: false, size: q.size } : {}), title: a.kind === 'books' ? `Demand to inspect the books of ${S.cos[q.dft].name}` : null });
   if (!s) return { ok: false, msg: 'The clerk returned the papers.' };
   (law(S).sued ||= {})[`${a.kind}:${a.eid || a.co}`] = S.day; if (a.kind === 'rival') sour(S, q.dft, -.2, 'Sued by you');
   return { ok: true, suit: s.id, msg: `Filed: ${s.title}. Judge ${s.judge} will hear it. You plead ${q.grounds.join(', ')}.` };
@@ -359,7 +365,9 @@ function secAdvice(S, s, est) {
   if (s.stage === 'inquiry') return `Counsel rates the file ${est > .6 ? 'uncomfortable' : est > .4 ? 'debatable' : 'weak'}. Co-operating costs money and candour now, and buys a discount later.`;
   return `The staff would settle for ${money(commissionAsk(S, s))}${s.hot ? `, ${barFor(S, s, 'settle') / DAYS_YR} year${barFor(S, s, 'settle') === DAYS_YR ? '' : 's'} off other people's boards and a three-year order, the file being the size it is` : ''}. A loss at trial means up to ${money(s.disg + s.pen * 3)}${criminal(S, s) ? ', a bar from other people\'s boards, and a referral to prosecutors, who have a building of their own' : ' and a bar from other people\'s boards'}. Counsel puts their case at ${pct(est, 0)}.`;
 }
-const topReason = (S, e) => { const r = (e.heatLog || []).filter((x) => x.amt > 0 && x.why && S.day - x.d < 520).sort((a, b) => b.amt - a.amt)[0]?.why || null; return r && r.charAt(0).toLowerCase() + r.slice(1); }; // what the file is mostly about, when it is not about trades
+// Reasons are logged as they come, some as deeds and some as things. In a sentence they all have to stand as things.
+const thing = (w) => (/^holds /.test(w) ? `holding ${w.slice(6)}` : /^(announced|bought|breached|manufactured|surfaced|traded) /.test(w) ? `having ${w}` : /^(off-market loan|affiliate block) /.test(w) ? `an ${w}` : w);
+const topReason = (S, e) => { const r = (e.heatLog || []).filter((x) => x.amt > 0 && x.why && S.day - x.d < 520).sort((a, b) => b.amt - a.amt)[0]?.why || null; return r && thing(r.charAt(0).toLowerCase() + r.slice(1)); }; // what the file is mostly about, when it is not about trades
 function openInquiry(S, eid) {
   const e = S.ents[eid], ev = (e.susp || []).filter((x) => S.day - x.d < 520 && !x.used).sort((a, b) => b.pts - a.pts), top = ev[0], nw = Math.max(1, netWorth(S, eid));
   const disg = sig(sum(ev, (x) => x.profit), 4), sev = top?.sev || .2; let co = top?.co;

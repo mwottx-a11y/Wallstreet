@@ -192,3 +192,15 @@ test('strikes and defects at companies the player runs come with a choice', () =
 test('shocks reach the tape the same day', () => {
   const S = run(game('geo'), 20), i0 = S.idx, v = S.mac.vix, g = V.geoShock(S); assert.ok(S.idx < i0 && S.mac.vix > v && S.cmd[g.cmd].shock > 0); const e = V.industryEvent(S, 'AIRL'); assert.equal(e.ind, 'AIRL'); assert.ok(S.ind.AIRL.m !== 0); assert.ok(Number.isFinite(netWorth(S, 'P'))); cash(S, 'P', 0); clean(S, audit(game('geo')));
 });
+
+test('letters name the plaintiff who sued, and reasons read as things', () => {
+  const S = run(game('ask'), 5), c = plain(S, 400, 3000).find((x) => publicFloat(x) > x.shares * .7); buy(S, c, .6); assert.equal(c.ctrl, 'P'); const letter = () => S.inbox.at(-1).body;
+  for (const [who, says] of [['A supplier', /^A supplier wants \$/], ['Former partners', /^Former partners want \$/], ['Two states and a county', /^Two states and a county want \$/], [null, /^Shareholders want \$/]]) { const s = L.fileSuit(S, { kind: 'claim', plf: 'PUB', dft: c.id, amt: 4, merit: .4, ...(who ? { who, title: `${who} v. ${c.name}` } : {}) }); assert.match(letter(), says); assert.equal(L.suitView(S, s.id).plfName, who || 'Shareholders'); if (who) { delete s.who; assert.equal(L.suitView(S, s.id).plfName, who, 'a save from before s.who reads it from the title'); } }
+  for (let i = 0; i < 40; i++) { S.day++; L.default.weekly(S); } const offers = S.inbox.filter((m) => m.kind === 'settle'); assert.ok(offers.length); assert.ok(offers.some((m) => /^(A supplier|Former partners|Two states and a county) will take/.test(m.body)));
+  for (const [why, reads] of [['bought Great Western Tractor during an antitrust waiting period', /beginning with having bought/], ['holds 41% of the Copper contract', /beginning with holding 41%/], ['Self-dealing at Acme', /beginning with self-dealing/], ['affiliate block in Acme at 9% below the market', /beginning with an affiliate block/]]) { const J = JSON.stringify(S); let U, g, r = 0; do { U = JSON.parse(J); U.rng += 7919 * r; U.ents.P.susp = []; U.ents.P.heatLog = []; U.ents.P.heat = 0; L.addHeat(U, 'P', 60, why); g = 0; while (!U.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 90) { U.ents.P.heat = 60; U.day += 5; L.default.weekly(U); } } while (g > 90 && ++r < 9); assert.match(U.inbox.find((x) => x.subj.startsWith('Informal inquiry')).body, reads); }
+});
+
+test('counsel does not change the odds between the quote and the docket', () => {
+  const S = run(game('ask'), 5); S.ents.P.cash = 500; for (const c of plain(S, 400, 3000).filter((x) => publicFloat(x) > x.shares * .5).slice(0, 4)) { buy(S, c, .03); const q = pure(S, () => L.previewSue(S, { kind: 'books', co: c.id }), 'previewSue'); assert.ok(q.ok, q.msg); const r = act(S, { type: 'law.sue', kind: 'books', co: c.id }); assert.ok(r.ok, r.msg); assert.equal(L.suitView(S, r.suit).est, q.est); }
+  const c = plain(S, 400, 3000)[0], s = L.fileSuit(S, { kind: 'lmt', plf: 'P', dft: c.id, amt: 10, merit: .19, title: 'x v. y' }); assert.equal(L.suitView(S, s.id).est, .19); assert.equal(L.monthlyBill(10), L.suitView(S, s.id).burn);
+});
