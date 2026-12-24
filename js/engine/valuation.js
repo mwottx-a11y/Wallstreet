@@ -81,14 +81,17 @@ export function hazard(S, V, D, vol, liqRatio = 2) { // annual risk-neutral defa
 // Pays each creditor from the value available to it, in order:
 //   1. unrestricted-subsidiary silos pay their own lenders first; the remainder flows up
 //   2. chapter 11 administrative costs and DIP loans
-//   3. secured debt by lien rank out of encumbered value
-//   4. unencumbered value (and any surplus collateral) shared pari passu by general unsecured
-//      claims: senior notes, trade and other liabilities, and secured deficiency claims
-//   5. subordinated debt, then equity
+//   3. secured debt by lien rank out of encumbered value; a junior DIP's superpriority claim (364(c)(1))
+//      is then made whole from unencumbered value before anybody unsecured sees it
+//   4. unencumbered value (and any surplus collateral) shared pari passu by every unsecured claim: senior
+//      notes, subordinated notes, trade and other liabilities, and secured deficiency claims
+//   5. contractual turnover (510(a)): what subordinated debt collected in step 4 goes to the senior *funded*
+//      debt until that is whole. Trade was never promised anything, so it keeps its share and no more
+//   6. recharacterised insider loans (rank 60), which stand behind every creditor; then equity
 // A tranche with claimX = 2 (a double-dip) asserts two claims but can never recover more than par.
 // A silo tranche with `guar` also asserts its full claim against the main group at that rank.
-export const RANK = { DIP: 0, SP1: 10, SP2: 12, SP3: 14, L1: 20, L2: 30, UN: 40, SUB: 50 };
-export const rankName = (r) => (r < 10 ? 'DIP' : r < 12 ? 'Super-priority first-out' : r < 14 ? 'Super-priority second-out' : r < 20 ? 'Super-priority third-out' : r < 30 ? 'First lien' : r < 40 ? 'Second lien' : r < 50 ? 'Senior unsecured' : 'Subordinated');
+export const RANK = { DIP: 0, SP1: 10, SP2: 12, SP3: 14, L1: 20, L2: 30, UN: 40, SUB: 50, INS: 60 };
+export const rankName = (r) => (r < 10 ? 'DIP' : r < 12 ? 'Super-priority first-out' : r < 14 ? 'Super-priority second-out' : r < 20 ? 'Super-priority third-out' : r < 30 ? 'First lien' : r < 40 ? 'Second lien' : r < 50 ? 'Senior unsecured' : r < 60 ? 'Subordinated' : 'Recharacterised insider');
 function fill(pool, cl) { // cl: [{w: claim weight, cap, got}] — pro rata by weight, capped, surplus recycled
   let left = pool;
   for (let i = 0; i < 8 && left > 1e-9; i++) {
@@ -107,7 +110,7 @@ export function siloShare(S, co) { // fraction of total EV sitting in each silo
 export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other = null, unenc = null, accrued = 0 } = {}) {
   const ds = debts || co.debt.map((i) => S.debts[i]).filter((d) => d && d.face > 0), sh = siloShare(S, co), rows = [];
   let main = Math.max(0, ev);
-  for (const d of ds) rows.push({ id: d.id, name: d.name, rank: d.rank, silo: d.silo, face: d.face * (1 + accrued), got: 0, w: d.face * (d.claimX || 1), cap: d.face * (1 + accrued), guar: d.guar });
+  for (const d of ds) rows.push({ id: d.id, name: d.name, rank: d.rank, silo: d.silo, face: d.face * (1 + accrued), got: 0, w: d.face * (d.claimX || 1), cap: d.face * (1 + accrued), guar: d.guar, dip: d.kind === 'DIP', tc: !!d.tc });
   for (const id in sh) {
     const v = Math.max(0, ev) * sh[id]; main -= v; let left = v;
     const mine = rows.filter((r) => r.silo === id).sort((a, b) => a.rank - b.rank);
@@ -122,12 +125,14 @@ export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other 
   const dip = fill(main, cl.filter((c) => c.rank < 10)); main = dip;
   let enc = sec.length ? main * (1 - u) : 0, free = main - enc;
   for (const rk of [...new Set(sec.filter((c) => c.rank >= 10).map((c) => c.rank))].sort((a, b) => a - b)) enc = fill(enc, sec.filter((c) => c.rank === rk));
-  free += enc;
+  free += enc; free = fill(free, cl.filter((c) => c.r.dip && c.rank >= 10));
   const oth = { w: other ?? co.otherL ?? 0, cap: other ?? co.otherL ?? 0, got: 0 };
-  const uns = [oth];
-  for (const c of cl) if (c.rank < 50) { const w = c.rank >= 40 ? c.w : Math.max(0, c.w - c.got); if (w > 1e-9 && c.cap - c.got > 1e-9) { c.w = w; uns.push(c); } }
+  const uns = [oth], subs = [];
+  for (const c of cl) if (c.rank < 60) { const w = c.rank >= 40 ? c.w : Math.max(0, c.w - c.got); if (w > 1e-9 && c.cap - c.got > 1e-9) { c.w = w; uns.push(c); if (c.rank >= 50) subs.push(c); } }
   free = fill(free, uns);
-  free = fill(free, cl.filter((c) => c.rank >= 50));
+  let held = 0; for (const c of subs) held += c.got;
+  if (held > 1e-9) { const left = fill(held, uns.filter((c) => c !== oth && c.rank < 50 && !c.r.tc)); for (const c of subs) c.got *= left / held; }
+  free = fill(free, cl.filter((c) => c.rank >= 60));
   for (const c of cl) c.r.got += c.got;
   const byId = {}; for (const r of rows) { r.rec = r.face > 0 ? clamp(r.got / r.face, 0, 1) : 0; byId[r.id] = r.rec; }
   return { rows: rows.sort((a, b) => a.rank - b.rank), rec: byId, eq: Math.max(0, free), guc: oth.cap > 0 ? oth.got / oth.cap : null, admin: adm };

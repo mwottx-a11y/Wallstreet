@@ -5,16 +5,26 @@ applies comes from. Written for readers who have sat through a confirmation hear
 
 ## Three functions carry the law
 - **`dist(S, c, V)`** asks the core `waterfall()` what each class is *entitled* to if the business is worth V. It
-  sees the actual structure: DIP, super-priority tiers, silos with structural seniority, double-dip claims,
-  unencumbered value, and deficiency claims sharing with the notes. Three court-made adjustments sit on top: a
-  junior DIP's superpriority claim reaches unencumbered value first; `c.pot` is a carve-out the secured lenders
-  conceded in a settlement; `c.av` is avoidance recoveries, which are nobody's collateral.
+  sees the actual structure: DIP (a junior one's superpriority claim reaches unencumbered value first),
+  super-priority tiers, silos with structural seniority, double-dip claims, unencumbered value, deficiency claims
+  sharing with the notes, and contractual turnover. Two court-made adjustments sit on top: `c.pot` is a carve-out
+  the secured lenders conceded in a settlement, paid for by the lenders who made it (`c.pots`); `c.av` is
+  avoidance recoveries, which are nobody's collateral. The fulcrum is read before any carve-out.
 - **`evalPlan(S, c, plan, V)`** asks what a plan *gives* each class at V. Share counts are fixed at plan value, so
   a higher court value enriches whoever took equity. That is why valuation is worth fighting about.
 - **`planTests(...)`** compares the two under section 1129 and returns numbered objections.
 
 At plan value the recoveries add up exactly: value to classes + backstop fee + DIP + exit costs + assumed trade =
 enterprise value + cash + investments. The tests hold it to one part in a million.
+
+## Subordination
+Contractually subordinated debt (rank 50) is one more unsecured claim against the estate. It shares pari passu with
+senior notes, trade and deficiency claims, and then turns what it received over to the senior *funded* debt until
+that is whole (section 510(a)). Trade is no party to the agreement and collects no windfall from it. Absolute
+priority and unfair discrimination treat trade and subordinated debt as claims of equal rank whose recoveries
+differ for a legal reason. A plan is held to the agreement within the ordinary tolerances; *In re Tribune*, 972
+F.3d 228 (3d Cir. 2020), would give a court more room in a cramdown than the engine does. An insider loan that is
+recharacterised or equitably subordinated goes to rank 60, behind every creditor.
 
 ## Classes and votes
 One class per lien rank; silo lenders and double-dip claims are classified separately because their rights differ;
@@ -23,7 +33,7 @@ trade is assumed and paid in the ordinary course (critical vendors, cure costs) 
 Acceptance is section 1126(c): two thirds in amount and more than half in number *of those voting*. Funds vote one by
 one, comparing the plan with what they think litigation yields at their own idea of value (juniors are optimists, CLOs
 dislike shares, litigious funds dislike everything). Dispersed holders turn out at 55%, trade at 40%. The player's group
-votes as one holder; silence is not a vote. Unimpaired classes are deemed to accept, classes that get nothing to reject.
+votes as one holder; silence is not a vote. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
 
 ## Confirmation
 | Test | In the engine |
@@ -37,13 +47,56 @@ votes as one holder; silence is not a vote. Unimpaired classes are deemed to acc
 | Unfair discrimination | recoveries of equal rank differ by more than ten points beyond what their legal rights explain (after Markell) |
 | New value | the old owner may buy in, but under exclusivity the stake must be exposed to other bidders (*LaSalle*), and not underpriced. A rival bids for the *same* stake at a higher price; the owner may leave a maximum |
 
+**Conforming.** A plan from counsel's template carries `auto`, `basis` and perhaps `tpl`: it is struck at the court's own finding
+once there is one, and redrawn at current value and cash before the ballots go out. New money the player offered stays
+at the amount offered. A plan drawn by hand, or struck at a value somebody chose, goes to the vote as drawn.
+
+**Odds.** `planOdds` tests the plan at the hearing, not today: expected cash (quarterly earnings, working capital coming
+back from vendors, fees), the early slide in the business, counsel's conforming redraft, and nine equally likely values
+(1.65% a day of drift, plus 3% while the court has not found a number). At each, every combination of uncertain class
+votes is run through section 1129, and one amendment to the court's number is allowed where only arithmetic fails.
+`band` is the range of court values at which the plan more likely than not passes. For a prepack still being balloted the
+odds are the chance that the ballots carry and the hearing then goes well.
+
+Measured on 223 plans in three worlds (counsel's standard plan, an owner's new-value plan, plans drawn by hand, prepacks
+at the petition, and unattended cases), the odds shown when the plan went on file against what the court then did:
+
+| Shown | n | Average shown | Confirmed |
+|---|---|---|---|
+| under 10% | 32 | 3% | 9% |
+| 10-25% | 23 | 16% | 26% |
+| 25-50% | 30 | 38% | 43% |
+| 50-70% | 51 | 60% | 59% |
+| 70-85% | 35 | 78% | 74% |
+| over 85% | 52 | 92% | 100% |
+
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
 AI debtor goes back to choosing between a sale and chapter 7; three failures always mean an auction.
 
 ## The calendar (trading days; the judge's pace scales it)
-Prepack 30-50. Section 363 sale 50-75. Prenegotiated 85-130. Free-fall 160-350. Exclusivity 87 days (120 calendar) with
-extensions, never past eighteen months. The committee has 55 days (75 calendar) to challenge. At 560 days the court orders
+Prepack 30-50, after a week of balloting that ends before the petition. Section 363 sale 50-75. Prenegotiated 85-130. Free-fall 160-350. Exclusivity 87 days (120 calendar) with
+extensions, never past eighteen months. The committee has 55 days (75 calendar) to challenge the prepetition lenders' liens
+and claims, which is all the challenge period protects. Preferences and fraudulent transfers may be sued on for two years
+from the petition (546(a)), or until a plan releases them. At 560 days the court orders
 a sale; at 760 it converts. No case waits for ever.
+
+## Prepackaged cases
+Section 1126(b) lets a debtor solicit before it files. `ch.file {kind:'prepack'}` therefore sends ballots, not a
+petition: `co.sol` holds the plan for five trading days, funds and dispersed holders vote at the count, and the player's
+ballot is whatever was cast by then. The owner is shown the count and pays nothing until a second `ch.file`. If the
+plan does not carry, nothing is filed. A board the player does not control does the same when the player holds a
+voting class, and files by itself: a prepack if the votes are there, a prenegotiated case if not. The petition carries
+the votes (`plan.sealed`), the stage is `hearing`, and one combined hearing follows in 28 to 36 days, times the judge's
+pace. The court then finds its own value, so a dissenting class can still win; an amendment has to be solicited again.
+A count goes stale after twenty trading days, and the same creditors will not be asked twice in a quarter.
+
+## Involuntary petitions
+Section 303(b): with twelve or more eligible holders, three must petition, on at least $21,050 of unsecured claims in
+all. A secured creditor counts for its deficiency. A player with 10% of the unsecured claims is taken to find two
+co-petitioners without trouble; a smaller holder asks the six largest unsecured funds, each of which signs or not
+according to its temperament (`previewInvoluntary` gives the names and the odds). If two do not sign the petition is
+dismissed, the player pays the company's costs (303(i)) and some reputation, and may not try again for a quarter.
+Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule is the model's, not the Code's.
 
 ## What happens in between
 - **DIP.** Incumbent first lien lenders offer defensively, with a roll-up and tight milestones; outsiders offer junior money, or
@@ -51,16 +104,25 @@ a sale; at 760 it converts. No case waits for ever.
   fees. An owner's loan to its own debtor must match the outside offers.
 - **Committee.** Largest unsecured holders plus trade. An owner is not eligible. A member who trades is removed, disgorges, and
   is reported to the SEC module.
-- **Challenges.** Lien perfection (544(a)); liability-management deals within two years; dividends and recaps within two years
-  (548) or four (544(b)), with the 546(e) safe harbour discounting anything paid to the public; recharacterisation of owner loans;
-  preferences (547). Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall;
-  the rest are paid in cash by the defendant, who may be the player.
+- **Challenges.** The claims belong to the estate; the debtor declines to bring them and the court grants the committee
+  standing (*Cybergenics*, 330 F.3d 548 (3d Cir. 2003)). Lien perfection (544(a)); a drop-down or pari-plus within two years, as a
+  constructive fraudulent transfer (548, 544(b)), whose lenders keep a lien for the value they gave (548(c)) and so come back as
+  first lien; liens given to old notes in an exchange inside ninety days, as a preference (547); dividends and recaps within two
+  years (548) or four (544(b)), claimed from whoever held the shares when they were paid (550), with the 546(e) safe harbour discounting
+  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547). Uptiers and double-dips are absent on
+  purpose: they rearrange lenders among themselves, the sacred-rights claim is the excluded lender's own (*Caplin v. Marine
+  Midland*, 406 U.S. 416 (1972)), and lmt.js tries it. A lien, transfer or insider claim is valued at what other unsecured creditors
+  would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
+  is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
+  paid in cash by the defendant, who may be the player.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
 - **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. Credit bids run to the face of the
-  top secured class (plus cash for the DIP, fees and any carve-out) and need more than half the class to direct the agent.
+  top secured class (plus cash for the DIP, fees and any carve-out) and need more than half the class to direct the agent. The bidder
+  writes no cheque: an exit loan at the company pays the DIP, the fees and any pot, juniors get the pot and avoidance money only, and the
+  whole class shares the equity after a 6% management plan. `previewBid` shows the plan `closeSale` runs.
   Break-up fees do not attach to credit bids.
-- **Emergence.** Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
+- **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
   break in the price history. Warrants settle net in shares and carry no Black-Scholes protection.
@@ -75,6 +137,7 @@ in one day, about three weeks after conversion.
 
 ## Before court
 `H.onDistress` belongs here. AI companies try one liability-management deal per eighteen months, then forbearance if equity is
-clearly in the money, then file after a short grace period; boards that are badly underwater file ahead of a maturity or, now
+clearly in the money, then file within about a month; boards that are badly underwater file ahead of a maturity or, now
 and then, without one. The player gets a letter with the real options and, after a payment default, twenty-two trading days.
-After that the creditors file, and choose the court.
+For missed interest that is the thirty-day cure period in the documents. Unpaid principal has no grace period: the default is
+immediate, and the same twenty-two days are what creditors need to organise. After that they file, in a court nobody chose.
