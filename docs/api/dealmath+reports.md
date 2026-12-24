@@ -2,7 +2,7 @@ ANALYTICS MODULE: DONE
 Files: /home/user/Wallstreet/js/analytics/dealmath.js, reports.js, screener.js, and /home/user/Wallstreet/test/analytics.test.mjs.
 
 **Testing**
-- 18/18 tests pass, in about 6 s.
+- `test/analytics.test.mjs`: 25 tests, about 45 s. One runs every report in four situations: day one with nothing, a raider with companies and derivatives, a company in chapter 11 beside an exchange out for signatures, and a player with less than nothing.
 - I ran about 2,700 reports on each of 8 multi-year worlds (all four scenarios, 3-6 years, audit clean). None threw, mutated S or returned a non-finite value.
 - I also ran every report on days 0, 3, 43, 260 and 261.
 - After that sweep I made two small changes to reports.js (forecast workaround, below). I re-ran the tests and two of the eight worlds. A last rename of format names in screener.js got the unit tests only.
@@ -11,7 +11,7 @@ The module is read-only: no actions, no inbox or news kinds. Failures return `{o
 
 ## reports.js
 
-**`REPORTS`** (35): `[{id, name, group, blurb, params, run(S, params)}]`. `GROUPS = ['Yours','Company','Deals','Credit','Markets','Street']`.
+**`REPORTS`** (36): `[{id, name, group, blurb, params, run(S, params)}]`. `GROUPS = ['Yours','Company','Deals','Credit','Markets','Street']`.
 - Param: `{key, type, label, options?, min?, max?, step?, def}`, where type is `company|industry|commodity|raider|debt|account|select|number|pct|money`.
 - `def` may be a value or a function `(S, chosenSoFar)`, and `options` may be a function. Use the helpers rather than reading them directly.
 
@@ -26,6 +26,8 @@ The module is read-only: no actions, no inbox or news kinds. Failures return `{o
 **Report shape**: `{ok, id, title, asof (formatted string), day (int), params (resolved), summary, kpis, sections, msg?}`
 - A refusal has `ok:false`, a `msg` equal to `summary`, and empty kpis and sections.
 - `kpis`: 2-6 of `{label, value: string, delta?: string, tone?: 'up'|'down'|'warn'|'mut'}`.
+- A report body may return `act`, one plain sentence on what the figures are for. It is printed as the last section, a `text` headed `What to do about it`. Only `risk` (when nothing applies) and `distressed`, which has its own `How to use this`, may lack one.
+- The player is `you` in sentences and `You` in tables, bars and kpis, whatever name was typed at the start. Nothing is printed as minus nought.
 - Every section has `{title, kind, note?}` plus chart fields that match ui/charts.js specs:
 
 | kind | fields |
@@ -45,6 +47,14 @@ The module is read-only: no actions, no inbox or news kinds. Failures return `{o
 - Kit's `table()` uses `k`, not `key`, so map it.
 - Every fmt exists in kit `FMT`: money pct spct px num n1 n2 mult bps cents date my text. Cells are raw or null.
 
+**What the figures mean**
+- Net worth, accrued tax and the portfolio bridge are `account()`'s own, interest earned and not yet paid included. The last point of `performance` is today's account, not last week's.
+- Default odds are always `pd1()` and always called market-implied. Forecast futures count what happens; the two are not expected to agree.
+- In chapter 11 `capital`, `credit` and `distressed` use the case page's waterfall (`ch11.dist` at `viewEV(..., 'market')`), `projection`, `lbo` and `relval` refuse, and `wall` leaves the company out.
+- `documents` has one column per document as `lmt.classesOf` groups them, with that module's votes and basket EBITDA (`docRead`), so its room equals `docCheck`'s.
+- `breakups`, `lboscreen` and `distressed` count the whole market; `n` only limits the names printed.
+- An exchange out for signatures (`lmtActive`) is mentioned in research, credit, capital and documents.
+
 **Report ids and params**
 - Yours: morning · portfolio {eid, window: w|m|q|h} · performance · outlook {eid, years, scenario} · risk {eid} · tax · empire
 - Company: research {co} · statements {co, period: y|q} · comps {co} · dcf {co, scenario, growth, wacc} · projection {co, years, scenario} · owners {co}
@@ -63,8 +73,9 @@ Run reports on demand and memoise by day and params, never per tick.
 ## dealmath.js
 
 **Company facts**
+- `pd1(co | h)` → market-implied odds of default within a year, `1 - exp(-h)`, and 1 for a company in chapter 11. The only way to print `co.h`.
 - `eyes(S, co)` → `{ebitda, src, kSeg, err}`. This is the only place that decides estimate or truth: true for player-controlled companies, fresh bought research if held, otherwise `estEbitda`.
-- `facts(S, co)` → id, name, ind, sec, src, px, shares, mcap, debt, debtMkt, cash, inv, other, net, ev, rev, ebitda, margin, da, capex, int, ni, eps, fcf, growth, ttm, evx, evs, pe, lev, netLev, cov, fcfy, divy, h, pd, rat. `ev` is shares and debt at market plus other claims, less cash and investments. `lev` 99 means no EBITDA.
+- `facts(S, co)` → id, name, ind, sec, src, px, shares, mcap, debt, debtMkt, cash, inv, other, net, ev, rev, ebitda, margin, da, capex, int, ni, eps, fcf, growth, ttm, evx, evs, pe, lev, netLev, cov, fcfy, divy, h, pd, rat. Never print `h`; `pd` is `pd1`. `ev` is shares and debt at market plus other claims, less cash and investments. `lev` 99 means no EBITDA.
 - `ttm(co)` → last four quarters, or null.
 
 **`lbo(S, coId, o, fast=false)`**
@@ -86,12 +97,12 @@ Run reports on demand and memoise by day and params, never per tick.
 - `rows`: `[{id,name,kind,rank,rankName,silo,face,commit,px,mv,ytm,spread,cpn,fix,cur,mat,yrs,pik,conv,rat,rating,from,lev,netLev,create,ltv,rec,holders (top 5)}]`
 - `curve`: `{x:[EV], series:[{id,name,rank,y: recovery,v: $}], equity, fulcrum:[id|null]}`
 - `breaks`: `[{id,name,starts,full,xStarts,xFull}]`
-- `row.rec` is recovery at the lower EV a default would bring; `now.rec` is recovery at today's EV.
+- `row.rec` is recovery at the lower EV a default would bring; `now.rec` is recovery at today's EV. `court: true` in chapter 11, where both `now` and `curve` come from the case's own waterfall and `drawn` does nothing.
 
 **Rankings (arrays)**: `lboCandidates(S, n, o)`, `breakupCandidates(S, n)`, `distressedCandidates(S, n)`, `precedents(S, ind, n)`, `capArbScan(S, n)`.
 
 **Arbitrage**
-- `riskArb(S)` → `[{id,co,name,by,byName,kind,stage,hostile,cashPct,offer,px,gross,days,ann,breakPx,down,implied,odds,edge,ev,hedge,verdict}]`
+- `riskArb(S)` → `[{id,co,name,by,byName,kind,stage,hostile,cashPct,offer,px,gross,days,ann,breakPx,down,implied,odds,edge,ev,hedge,yours,verdict}]`. `yours` marks the player's own bids, which are not arbitrage
 - `capArb(S, coId, notional=10)` → `{equity, cds, gap, rel, bonds:[{id,name,rank,px,z,fair,cheap,basis,rec,yrs}], h, hedge:{notional,shares,value,cs01}, side, carry, grid:[{x,eq,cds,net}], legs:[{label,act}], msg}`
 
 **Rates and futures**
@@ -112,6 +123,7 @@ Run reports on demand and memoise by day and params, never per tick.
 - Ownership: float top fam raid open short pill stag you
 - Tape: r1m r3m r1y offhi vol beta listed ipo
 - Label: secn ind status ctrl
+- `r1y` accepts 48 weeks or more, and `growth` and `egrow` annualise the pace so far until there are five quarters, so that `momentum` and `cheap` work on the day a career opens. `angels` and `busted` need time, and their blurbs say so.
 
 **Functions**
 - `metric(S, co|id)` → all fields; `metric(S, co, fieldId)` → one value or null.
@@ -123,7 +135,7 @@ Run reports on demand and memoise by day and params, never per tick.
 
 ## Limitations
 - LBO: interest is on opening balances. The exit multiple defaults to today's, not the one just paid.
-- Merger: target debt is assumed at existing coupons, although a real deal may call some of it.
+- Merger: debt that the change of control calls is refinanced at the desk's price; the rest keeps its coupons. Savings are never assumed, because nothing in a deal delivers them. Checked against 17 deals run to closing: year-one accretion within 2 points on average.
 - `lboCandidates` skips companies with a pending deal, a majority owner or a rating of AA or better.
 - House view: over the next 200 days, Buy beat Avoid by 25-35 points on average in all four worlds I checked. That comes from public data only and follows from sentiment reverting to the mean. The average listed company also rose 22-39% in those runs, which may be worth a calibration look.
 

@@ -15,10 +15,11 @@ import { futPx } from '../engine/macro.js';
 import { H } from '../engine/hooks.js';
 import * as DEALS from '../engine/deals.js';
 import * as DV from '../engine/derivs.js';
+import * as CH from '../engine/ch11.js';
 
 // ---------- small tools ----------
 const bad = (msg) => ({ ok: false, msg });
-export const poss = (n) => n + (/s$/i.test(n) ? '’' : '’s');
+export const poss = (n) => (/['’]s$/i.test(n) ? n : n + (/s$/i.test(n) ? '’' : '’s')); // Cap'n Halibut's is already as possessive as it can be
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
 const sane = (S, id) => { const co = own(S.cos, id); return co && co.status !== 'dead' ? co : null; };
 const gone = (S, id) => bad(own(S.cos, id) ? `${S.cos[id].name} no longer exists, which simplifies the analysis.` : 'No such company.');
@@ -320,7 +321,7 @@ export function precedents(S, ind = null, n = 12) { // closed deals, with multip
 }
 export function comps(S, coId, n = 10) {
   const co = sane(S, coId); if (!co) return gone(S, coId); const f = facts(S, co), sz = (x) => Math.abs(Math.log(Math.max(x.px * x.shares, .1) / Math.max(f.mcap, .1))),
-    pool = S.order.map((i) => S.cos[i]).filter((c) => c !== co && c.status === 'public' && c.q.length), k = clamp(Math.round(+n) || 10, 3, 30);
+    pool = S.order.map((i) => S.cos[i]).filter((c) => c !== co && c.status === 'public'), k = clamp(Math.round(+n) || 10, 3, 30);
   let set = pool.filter((c) => c.ind === co.ind).sort(by(sz)).slice(0, k), wide = false;
   if (set.length < 4) { wide = true; set = set.concat(pool.filter((c) => c.ind !== co.ind && IND[c.ind].sec === IND[co.ind].sec).sort(by(sz)).slice(0, 6 - set.length)); }
   const rows = set.map((c) => facts(S, c)), KEYS = [['evx', 'EV / EBITDA', 'mult', -1], ['evs', 'EV / revenue', 'mult', -1], ['pe', 'P/E', 'mult', -1], ['growth', 'Growth', 'pct', 1],
@@ -328,7 +329,7 @@ export function comps(S, coId, n = 10) {
   const stats = KEYS.map(([key, label, fmt, good]) => { const v = rows.map((r) => r[key]).filter((x) => x != null && Number.isFinite(x) && x < 90), x = f[key];
       return { key, label, fmt, good, n: v.length, co: x ?? null, lo: quantile(v, .25), mid: v.length ? median(v) : null, hi: quantile(v, .75), rank: x == null ? null : pctRank(v, x) }; }),
     st = Object.fromEntries(stats.map((s) => [s.key, s]));
-  const eqOf = (ev) => Math.max(0, ev - f.debtMkt - f.other + f.cash + f.inv) / co.shares,
+  const eqOf = (ev) => Math.max(0, ev - Math.max(f.debt, f.debtMkt) - f.other + f.cash + f.inv) / co.shares, // creditors are owed par, whatever their paper trades at
     imp = (label, s, base, fn) => (s?.mid != null && base > 0 ? { label, lo: fn(s.lo * base), mid: fn(s.mid * base), hi: fn(s.hi * base) } : null), P = precedents(S, co.ind, 8),
     px = P.map((p) => p.evx).filter((x) => x != null && x > 0 && x < 40), pr = px.length >= 2 ? { lo: quantile(px, .25), mid: median(px), hi: quantile(px, .75) } : null;
   const implied = [imp('EV / EBITDA', st.evx, f.ebitda, eqOf), imp('EV / revenue', st.evs, f.rev * clamp(f.margin / Math.max(st.margin.mid ?? f.margin, .02), .4, 1.6), eqOf),
@@ -343,19 +344,26 @@ export function comps(S, coId, n = 10) {
 // ---------- capital structure ----------
 const NOTCH = (rank, R) => (R > .9 ? (rank < 40 ? -2 : -1) : R > .7 ? -1 : R > .3 ? 0 : R > .1 ? 1 : 2); // recovery notching around the corporate rating
 export const trancheRating = (co, D) => (co.status === 'ch11' ? 20 : clamp(co.rat + (isIG(co.rat) ? Math.min(0, NOTCH(D.rank, D.rec)) * .5 : NOTCH(D.rank, D.rec)), 0, 19) | 0);
+// Who gets what at a given enterprise value. Outside court: 5% to the professionals and only the cash that would survive the fall.
+// In chapter 11 the case page's own arithmetic: its fees, its claims, all the cash in the estate. -> v => {rec: {debt: share of face}, eq, guc, rows}
+function divide(S, co, live = debtsOf(S, co).filter((d) => d.face > 1e-9)) {
+  const c = co.status === 'ch11' ? CH.caseOf?.(S, co.id) : null; if (!c) return (v) => waterfall(S, co, { ev: v, cash: Math.min(co.cash, v * .04), admin: v * .05, debts: live });
+  const cs = CH.classesOf(S, c), rows0 = live.map((d) => ({ id: d.id, name: d.name, rank: d.kind === 'DIP' ? 0 : d.rank, k: cs.find((k) => k.debts.includes(d.id)) })).sort((a, b) => a.rank - b.rank);
+  return (v) => { const x = CH.dist(S, c, v, { cs }), rows = rows0.map((r) => ({ id: r.id, name: r.name, rank: r.rank, rec: r.k?.claim > 0 ? clamp(x[r.k.key] / r.k.claim, 0, 1) : 0 })), g = cs.find((k) => k.key === 'GUC'); return { rows, rec: Object.fromEntries(rows.map((r) => [r.id, r.rec])), eq: x.EQ, guc: g?.claim > 0 ? clamp(x.GUC / g.claim, 0, 1) : null }; };
+}
 export function capTable(S, coId, o = {}) { // o.drawn: share of the revolver assumed drawn by the time it matters
   const co = sane(S, coId); if (!co) return gone(S, coId); const a = gate(o, { drawn: [0, 1], points: [8, 80], top: [.2, 6] }); if (!a) return bad('Those assumptions are not numbers.');
-  const f = facts(S, co), e = f.ebitda, ev = capital(S, co).EV, ds = debtsOf(S, co).map((d) => (d.kind === 'RCF' && a.drawn ? { ...d,
+  const f = facts(S, co), e = f.ebitda, ev = capital(S, co).EV, ch = co.status === 'ch11', ds = debtsOf(S, co).map((d) => (d.kind === 'RCF' && a.drawn && !ch ? { ...d,
           face: Math.max(d.face, d.commit * a.drawn) } : d)).sort((x, y) => x.rank - y.rank || x.mat - y.mat), D = sum(ds, (d) => d.face), x = (v) => (e > 0 ? v / e : null);
   let cum = 0, cumM = 0;
   const rows = ds.map((d) => { const from = cum; cum += d.face; cumM += d.face * d.px; const T = (d.mat - S.day) / DAYS_YR;
       return { id: d.id, name: d.name, kind: d.kind, rank: d.rank, rankName: d.silo ? `${rankName(d.rank)}, ring-fenced subsidiary` : rankName(d.rank), silo: d.silo || null, face: d.face,
           commit: d.kind === 'RCF' ? d.commit : null, px: d.px, mv: d.face * d.px, ytm: d.ytm ?? debtYield(S, d), spread: d.face > 0 ? spreadOf(S, d) : null, cpn: d.cpn, fix: d.fix,
-          cur: d.fix ? d.cpn : S.mac.short + d.cpn, mat: d.mat, yrs: T, pik: !!d.pik, conv: d.conv?.px || null, rat: trancheRating(co, d), rating: RATINGS[trancheRating(co, d)],
+          cur: d.fix ? d.cpn : S.mac.short + d.cpn, mat: d.mat, yrs: T, pik: !!d.pik, conv: d.conv?.px || null, rat: trancheRating(co, d), rating: d.kind === 'DIP' ? 'Not rated' : RATINGS[trancheRating(co, d)],
           from: x(from), lev: x(cum), netLev: x(cum - f.cash), create: x(cumM - f.cash), ltv: cum / Math.max(ev + f.cash + f.inv, 1e-9), rec: d.rec,
           holders: Object.keys(d.holders).map((k) => ({ id: k, name: k === 'ST' ? 'Dispersed holders' : nameOf(S, k), face: d.holders[k], pct: d.face > 0 ? d.holders[k] / d.face : 0,
             you: root(S, k) === 'P' })).sort(by((h) => -h.face)).slice(0, 5) }; });
-  const live = ds.filter((d) => d.face > 1e-9), at = (v) => waterfall(S, co, { ev: v, cash: Math.min(co.cash, v * .04), admin: v * .05, debts: live }), n = Math.round(a.points ?? 33),
+  const live = ds.filter((d) => d.face > 1e-9), at = divide(S, co, live), n = Math.round(a.points ?? 33),
     top = Math.max(ev, D + f.other, 1) * (a.top ?? 1.4), curve = { x: [], series: live.map((d) => ({ id: d.id, name: d.name, rank: d.rank, y: [], v: [] })), equity: [], fulcrum: [] };
   for (let i = 0; i < n; i++) { const v = top * i / (n - 1), w = at(v); curve.x.push(v);
     for (const s of curve.series) { const r = w.rec[s.id] ?? 0; s.y.push(r); s.v.push(r * live.find((d) => d.id === s.id).face); } curve.equity.push(w.eq);
@@ -364,20 +372,20 @@ export function capTable(S, coId, o = {}) { // o.drawn: share of the revolver as
           starts: bisect((v) => (at(v).rec[d.id] > .02 ? 1 : -1), top * 1e-4, top * 3, 40), full: bisect((v) => (at(v).rec[d.id] >= .995 ? 1 : -1), top * 1e-4, top * 3, 40) }));
   for (const b of breaks) { b.xStarts = b.starts == null ? null : x(b.starts); b.xFull = b.full == null ? null : x(b.full); }
   const need = breaks.some((b) => b.full == null) ? null : Math.max(0, ...breaks.map((b) => b.full)), secured = sum(live.filter((d) => d.rank < 40), (d) => d.face);
-  return { ok: true, co: co.id, name: co.name, src: f.src, ebitda: e, ev, evMkt: f.ev, debt: D, cash: f.cash, inv: f.inv, other: f.other, mcap: f.mcap,
+  return { ok: true, co: co.id, name: co.name, court: ch, src: f.src, ebitda: e, ev, evMkt: f.ev, debt: D, cash: f.cash, inv: f.inv, other: f.other, mcap: f.mcap,
       liquidity: f.cash + sum(ds, (d) => (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) : 0)), lev: x(D), secLev: x(secured), cov: f.cov, rows, curve, breaks,
       now: { rec: w0.rec, fulcrum: fc && fc.rec < .995 ? fc.id : null, equity: w0.eq, guc: w0.guc }, fulcrum: fc && fc.rec < .995 ? { id: fc.id, name: fc.name, rec: fc.rec } : null,
-    msg: !live.length ? `${co.name} owes nobody anything worth restructuring.` : fc && fc.rec < .995 ? `At ${money(ev)} value breaks in the ${fc.name}, which would recover ${pct(fc.rec, 0)}. ${co.status === 'ch11' ? 'Those holders will be the shareholders shortly.' : 'Whoever owns that owns the conversation.'}` : `At ${money(ev)} every lender is covered${e > 0 ? `, ${mult(D / e)} of debt against ${mult(ev / e)} of value` : ''}. ${need == null ? '' : `The enterprise would have to lose ${pct(1 - Math.min(1, need / Math.max(ev, 1e-9)), 0)} of its value before anyone needed a lawyer.`}` };
+    msg: !live.length ? `${co.name} owes nobody anything worth restructuring.` : fc && fc.rec < .995 ? `At ${money(ev)} value breaks in the ${fc.name}, which would recover ${pct(fc.rec, 0)}. ${co.status === 'ch11' ? 'Under most plans those holders become the shareholders.' : 'Whoever owns that owns the conversation.'}` : ch ? `At ${money(ev)} every lender is covered and something is left over, which is rare in chapter 11 and tends to bring out the old shareholders.` : `At ${money(ev)} every lender is covered${e > 0 ? `, ${mult(D / e)} of debt against ${mult(ev / e)} of value` : ''}. ${need == null ? '' : `The enterprise would have to lose ${pct(1 - Math.min(1, need / Math.max(ev, 1e-9)), 0)} of its value before anyone needed a lawyer.`}` };
 }
 export function distressedCandidates(S, n = 25) { // companies whose creditors should be reading their documents
   const rows = [];
   for (const id of S.order) {
     const co = S.cos[id]; if (co.status === 'dead') continue; const ds = debtsOf(S, co).filter((d) => d.face > .5); if (!ds.length) continue;
     const lo = ds.reduce((m, d) => (d.px < m.px ? d : m)); if (co.status !== 'ch11' && co.h < .06 && lo.px > .8 && !co.dis) continue;
-    const f = facts(S, co), ev = capital(S, co).EV, wf = waterfall(S, co, { ev, cash: Math.min(co.cash, ev * .04), admin: ev * .05 }), fc = fulcrum(wf), F = fc && S.debts[fc.id],
+    const f = facts(S, co), ev = capital(S, co).EV, wf = divide(S, co)(ev), fc = fulcrum(wf), F = fc && S.debts[fc.id],
       next = Math.min(...ds.map((d) => d.mat));
     rows.push({ id, name: co.name, ind: co.ind, status: co.status === 'ch11' ? 'Chapter 11' : co.dis ? 'In default' : 'Stressed', debt: f.debt, lev: f.lev, cov: f.cov,
-          pd: f.pd, minPx: lo.px, minName: lo.name, minId: lo.id, ltv: f.debt / Math.max(ev, 1e-9), fulcrum: F && fc.rec < .995 ? F.name : null,
+          pd: f.pd, minPx: lo.px, minName: lo.name, minId: lo.id, ltv: f.debt / Math.max(ev + f.cash + f.inv, 1e-9), fulcrum: F && fc.rec < .995 ? F.name : null,
           fulcrumId: F && fc.rec < .995 ? F.id : null, fulcrumPx: F && fc.rec < .995 ? F.px : null, fulcrumRec: fc?.rec ?? null, next,
           runway: f.fcf < 0 ? (f.cash + sum(ds, (d) => (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) : 0))) / -f.fcf : null, px: co.px, ytm: lo.ytm });
   }
@@ -393,7 +401,7 @@ export function riskArb(S) { // every announced bid: what the market pays you to
             down: fall / co.px - 1, ev: d.odds * g + (1 - d.odds) * (fall / co.px - 1) }; })();
     return { id: d.id, co: d.tgt, name: co.name, by: d.by, byName: nameOf(S, d.by), kind: d.kind, stage: d.stage, hostile: !!d.hostile, cashPct: d.mixc ?? 1, offer: q.offer, px: co.px,
         gross: q.gross, days: q.days, ann: q.ann, breakPx: q.fall, down: q.down, implied: q.implied, odds: q.odds, edge: q.implied == null ? null : q.odds - q.implied, ev: q.ev,
-        hedge: d.stock ? { co: d.stock.co, ratio: d.stock.ratio } : null, verdict: q.ev > .02 ? 'Paid to wait' : q.ev < -.01 ? 'Paid to leave' : 'Fairly priced' };
+        hedge: d.stock ? { co: d.stock.co, ratio: d.stock.ratio } : null, yours: root(S, d.by) === 'P', verdict: root(S, d.by) === 'P' ? 'Your own bid' : q.ev > .02 ? 'Paid to wait' : q.ev < -.01 ? 'Paid to leave' : 'Fairly priced' };
   }).sort(by((r) => -r.ev));
 }
 
@@ -402,7 +410,7 @@ export function riskArb(S) { // every announced bid: what the market pays you to
 // structural model turns the first two into a five-year spread; each bond is held against the spread its own
 // recovery and liquidity deserve. The hedge ratio is the stock that offsets the protection for a small move.
 export function capArb(S, coId, notional = 10) {
-  const co = sane(S, coId); if (!co) return gone(S, coId); if (co.status !== 'public') return bad(`${co.name} has no traded shares to compare with its debt.`);
+  const co = sane(S, coId); if (!co) return gone(S, coId); if (co.status === 'ch11') return bad(`${co.name} is in chapter 11. The swaps have settled and the shares are waiting for a plan, so there is nothing left to compare.`); if (co.status !== 'public') return bad(`${co.name} has no traded shares to compare with its debt.`);
   const k = capital(S, co), T = 5, n = clamp(+notional || 10, .1, 1e5); if (k.D < 5) return bad(`${co.name} owes too little for anyone to have an opinion about it.`);
   const spreadAt = (h) => DV.cdsSpread?.({ ...S, cos: Object.assign(Object.create(S.cos), { [co.id]: { ...co, h } }) }, co.id, T) ?? h * .6, E = co.px * co.shares,
     V = bisect((v) => equityValue(v, k.D, k.vol) - E, k.D * .02, (k.V + E + k.D) * 3) ?? k.V, hE = hazard(S, V, k.D, k.vol, co.liq), sE = spreadAt(hE), sC = spreadAt(co.h);
@@ -427,7 +435,7 @@ export function capArbScan(S, n = 15) { // widest disagreements first
   const rows = []; for (const id of S.order) { const co = S.cos[id]; if (co.status !== 'public' || co.deal || co.dis || co.h > .6 || totalDebt(S, co) < 100) continue;
     const r = capArb(S, id); if (r.ok) rows.push({ id, name: co.name, equity: r.equity, cds: r.cds, gap: r.gap, rel: r.rel, cheap: r.bonds[0]?.cheap ?? null, bond: r.bonds[0]?.name ?? null,
           view: r.side > 0 ? 'Buy protection, buy stock' : r.side < 0 ? 'Sell protection, short stock' : 'Fair' }); }
-  return rows.sort(by((r) => -Math.abs(r.gap) * Math.min(1, Math.abs(r.rel)))).slice(0, n);
+  return rows.sort(by((r) => -Math.abs(r.gap) * Math.min(1, Math.abs(r.rel)) - (r.view === 'Fair' ? 0 : 100))).slice(0, n); // a trade before a rounding error, however wide
 }
 
 // ---------- bonds ----------
@@ -479,7 +487,7 @@ export function curveTrades(S) {
           view: w == null ? (c > 0 ? 'Owning the middle pays you to wait' : 'Owning the middle costs money to hold') : w > .75 ? 'The middle is cheap: buy it against the wings' : w < .25 ? 'The middle is dear: sell it against the wings' : 'The middle is about where it belongs' }; });
   const best = pts.filter((p) => p.T >= 1).reduce((m, p) => (p.cr / p.dur > m.cr / m.dur ? p : m)), slope = y(10) - y(2);
   return { ok: true, points: pts, slopes, flies, best: best.T, forwards: [0, .25, .5, 1, 1.5, 2, 3, 4, 5, 7, 9].map((T) => ({ T, short: fwdShort(S, T), y10: fwd(T || 1e-6, 10) })),
-      msg: `The curve runs from ${pct(y(.25), 2)} at three months to ${pct(y(10), 2)} at ten years. ${slope < -.001 ? 'It is inverted, which has an excellent record and a poor sense of timing.' : slope < .004 ? 'It is nearly flat, so nobody is paid to wait.' : 'It slopes upward, as the textbooks insist.'} The best carry for the risk is at ${best.label}.` };
+      msg: `The curve runs from ${pct(y(.25), 2)} at three months to ${pct(y(10), 2)} at ten years. ${slope < -.001 ? 'It is inverted, which has an excellent record and a poor sense of timing.' : slope < .004 ? 'It is nearly flat, so nobody is paid to wait.' : 'It slopes upward, as the textbooks insist.'} ${best.cr > 0 ? `The best carry for the risk is at ${best.T} year${best.T > 1 ? 's' : ''}.` : `Every maturity costs money to hold at this policy rate, and ${best.T} years costs least for the risk.`}` };
 }
 
 // ---------- futures curves ----------

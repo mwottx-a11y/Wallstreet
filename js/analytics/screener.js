@@ -11,6 +11,7 @@ import { eyes, facts } from './dealmath.js';
 
 // ---------- ingredients ----------
 export const ret = (a, n) => { const b = a[a.length - 1 - n]; return a.length > n && b > 0 ? a[a.length - 1] / b - 1 : null; }; // change over n observations
+export const yearRet = (a) => (a.length >= 48 ? ret(a, Math.min(52, a.length - 1)) : null); // a year of weekly prices. The career opens on the fifty-second, one short of a full year
 const logs = (a, n) => { const k = Math.min(n, a.length - 1), o = []; for (let i = a.length - k; i < a.length; i++) o.push(Math.log(a[i] / a[i - 1])); return o; };
 export function volOf(co, n = 65) { const r = logs(co.pd, n); if (r.length < 20) return null; const m = sum(r) / r.length;
   return Math.sqrt(sum(r, (x) => (x - m) ** 2) / (r.length - 1) * DAYS_YR); }
@@ -55,6 +56,8 @@ export function industryStats(S) {
 const F = (id, group, label, fmt, get, tip = '') => ({ id, group, label, fmt, get, tip });
 const live = (S, co) => debtsOf(S, co).filter((d) => d.face > .01), pos = (a, b) => (b > 1e-9 ? a / b : null),
   soon = (S, co, days) => sum(live(S, co), (d) => (d.mat - S.day <= days ? d.face : 0));
+// Growth on the year before; until there are five quarters to compare, the pace since the first of them, annualised.
+const pace = (co, k) => { const q = co.q, n = q.length, a = q[0], z = q[n - 1]; return n >= 5 ? yoy(co, k) : n >= 3 && a[k] > 0 && z[k] > 0 ? (z[k] / a[k]) ** (4 / (n - 1)) - 1 : null; };
 const yoy = (co, k) => { const q = co.q, a = q.at(-1), b = q.length >= 5 ? q.at(-5) : null; return b && b[k] > 0 ? a[k] / b[k] - 1 : null; };
 const hi = (co) => Math.max(co.px, ...co.pw.slice(-52)), bool = (v) => (v ? 1 : 0);
 export const FIELDS = [
@@ -72,8 +75,8 @@ export const FIELDS = [
     F('ncav', 'Valuation', 'Net current assets / price', 'pct', (S, co) => (co.cash + (co.q.at(-1)?.invst || 0) + co.nwc - sum(live(S, co),
           (d) => d.face) - co.otherL) / Math.max(co.px * co.shares, 1e-9), 'Graham’s test: above 100% and the business is free'),
     F('cashmc', 'Valuation', 'Cash / market value', 'pct', (S, co, x) => (x.f.cash + x.f.inv) / Math.max(x.f.mcap, 1e-9), 'Cash and marketable investments'),
-  F('growth', 'Quality', 'Revenue growth', 'pct', (S, co, x) => x.f.growth, 'Last reported quarter on the year before'),
-    F('egrow', 'Quality', 'EBITDA growth', 'pct', (S, co) => yoy(co, 'ebitda')), F('margin', 'Quality', 'EBITDA margin', 'pct', (S, co, x) => x.f.margin),
+  F('growth', 'Quality', 'Revenue growth', 'pct', (S, co, x) => x.f.growth ?? pace(co, 'rev'), 'Last reported quarter on the year before. In the first year, the pace so far, annualised'),
+    F('egrow', 'Quality', 'EBITDA growth', 'pct', (S, co) => pace(co, 'ebitda')), F('margin', 'Quality', 'EBITDA margin', 'pct', (S, co, x) => x.f.margin),
     F('mgnd', 'Quality', 'Margin against industry', 'pct', (S, co, x) => { const m = industryStats(S)[co.ind]?.margin; return m == null ? null : x.f.margin - m; },
       'Points above or below the industry median'),
   F('roic', 'Quality', 'Return on capital', 'pct', (S, co, x) => { const z = co.q.at(-1); return z ? pos((x.f.ebitda - x.f.da) * (1 - TAX), z.nwc + z.ppe + z.intang) : null; }),
@@ -92,7 +95,7 @@ export const FIELDS = [
   F('rat', 'Credit', 'Rating', 'rating', (S, co) => co.rat, 'Stored as a notch: 0 is AAA, 9 is BBB-, 20 is D'),
     F('drift', 'Credit', 'Notches lost in a year', 'num', (S, co) => (co.q.length >= 5 ? co.rat - co.q.at(-5).rat : null)),
     F('fell', 'Credit', 'Fallen angel', 'yes', (S, co) => bool(!isIG(co.rat) && co.q.slice(-9).some((q) => isIG(q.rat))), 'Investment grade within the last two years, and not now'),
-    F('pd', 'Credit', 'Default odds, one year', 'pct', (S, co, x) => x.f.pd), F('cds', 'Credit', 'Default swap, five years', 'bps', (S, co) => DV.cdsSpread?.(S, co.id, 5) ?? null),
+    F('pd', 'Credit', 'Market-implied default odds', 'pct', (S, co, x) => x.f.pd, 'Within a year, as the price of its debt implies. A price, not a prophecy'), F('cds', 'Credit', 'Default swap, five years', 'bps', (S, co) => DV.cdsSpread?.(S, co.id, 5) ?? null),
     F('spread', 'Credit', 'Widest spread', 'bps', (S, co) => { const d = live(S, co); return d.length ? Math.max(...d.map((z) => spreadOf(S, z))) : null; }),
     F('minpx', 'Credit', 'Cheapest debt, price', 'cents', (S, co) => { const d = live(S, co); return d.length ? Math.min(...d.map((z) => z.px)) : null; }),
   F('loose', 'Credit', 'Document looseness', 'n1', (S, co) => docScore(leadDoc(S, co)), '0 to 10. Ten means the borrower’s counsel typed it'),
@@ -105,7 +108,7 @@ export const FIELDS = [
     F('pill', 'Ownership', 'Poison pill at', 'pct', (S, co) => co.def.pill || 0), F('stag', 'Ownership', 'Staggered board', 'yes', (S, co) => bool(co.def.stag)),
     F('you', 'Ownership', 'Your stake', 'pct', (S, co) => groupStake(S, 'P', co)),
   F('r1m', 'Tape', 'One month', 'pct', (S, co) => ret(co.pd, 21)), F('r3m', 'Tape', 'Three months', 'pct', (S, co) => ret(co.pd, 65)),
-    F('r1y', 'Tape', 'One year', 'pct', (S, co) => ret(co.pw, 52)), F('offhi', 'Tape', 'Below 52-week high', 'pct', (S, co) => 1 - co.px / hi(co)),
+    F('r1y', 'Tape', 'One year', 'pct', (S, co) => yearRet(co.pw)), F('offhi', 'Tape', 'Below 52-week high', 'pct', (S, co) => 1 - co.px / hi(co)),
     F('vol', 'Tape', 'Volatility', 'pct', (S, co) => volOf(co), 'Annualised, last quarter'), F('beta', 'Tape', 'Beta', 'n2', (S, co) => betaOf(S, co)),
     F('listed', 'Tape', 'Years listed', 'n1', (S, co) => (co.born > 0 ? (S.day - co.born) / DAYS_YR : null), 'Only for companies floated since the records begin'),
     F('ipo', 'Tape', 'Since flotation', 'pct', (S, co) => (co.born > 0 && co.pd.length ? co.px / (S.day - co.born < co.pd.length + 5 ? co.pd[0] : co.pw[0] ?? co.pd[0]) - 1 : null)),
@@ -175,14 +178,14 @@ export const PRESETS = [
       ['evx', 'fcfy', 'open']),
   P('conglom', 'Conglomerate discounts', 'Two or more businesses worth over a fifth more apart. Head office is on a high floor.', [w('nseg', '>=', 2), w('parts', '>', .2)], '-parts',
       ['evx', 'nseg', 'ctrl', 'lev']),
-  P('angels', 'Fallen angels', 'Investment grade within two years and not now. Funds that must sell have sold.', [w('fell', '=', 1)], '-debt', ['rat', 'drift', 'cds', 'lev', 'minpx']),
+  P('angels', 'Fallen angels', 'Investment grade within two years and not now. Funds that must sell have sold. The list fills as the agencies cut, so in good years it is short.', [w('fell', '=', 1)], '-debt', ['rat', 'drift', 'cds', 'lev', 'minpx']),
   P('loose', 'Loose documents, tight money', 'Stressed borrowers whose lenders gave away the drafting. Expect an exchange offer, and not for everyone.',
       [w('pd', '>', .025), w('loose', '>', 5), w('debt', '>', 100)], '-loose', ['lev', 'minpx', 'head', 'wall', 'rat'], 'all'),
   P('income', 'Dividend machines', 'A yield above three per cent, paid out of cash rather than hope.', [w('divy', '>', .03), w('cover', '>', 1.4), w('lev', '<', 3.5)], '-divy',
       ['cover', 'fcfy', 'growth', 'lev']),
   P('momentum', 'Momentum', 'Up a fifth in a year, up again this quarter, and near the high. Nobody asks why until it stops.', [w('r1y', '>', .2), w('r3m', '>', .05), w('offhi', '<', .08)],
       '-r1y', ['r1m', 'evx', 'rel', 'growth']),
-  P('busted', 'Busted flotations', 'Listed within four years and well under water. The prospectus mentioned this, on page 41.', [w('listed', '<', 4), w('ipo', '<', -.2)], 'ipo',
+  P('busted', 'Busted flotations', 'Listed within four years and a fifth or more under water. The prospectus mentioned this, on page 41. Early in a career there are few: a flotation needs time to disappoint.', [w('listed', '<', 4), w('ipo', '<', -.2)], 'ipo',
       ['listed', 'cashmc', 'evs', 'growth']),
   P('family', 'Family-controlled', 'The founders kept a tenth or more, and the portrait. Price is only part of the conversation.', [w('fam', '>', .1)], '-fam',
       ['evx', 'rel', 'float', 'open']),

@@ -1,11 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { newGame, step, act, audit } from '../js/engine/index.js';
-import { transferShares, debtsOf, totalDebt, groupOf, pos } from '../js/engine/ledger.js';
+import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
+import { transferShares, debtsOf, totalDebt, groupOf, pos, cash, nameOf } from '../js/engine/ledger.js';
 import { estEbitda, trueEbitda, debtYield, yld } from '../js/engine/valuation.js';
 import { account, accruedTax } from '../js/engine/market.js';
 import * as DV from '../js/engine/derivs.js';
+import * as LMT from '../js/engine/lmt.js';
+import * as CH from '../js/engine/ch11.js';
+import { money } from '../js/engine/util.js';
 import * as M from '../js/analytics/dealmath.js';
 import * as Q from '../js/analytics/screener.js';
 import * as R from '../js/analytics/reports.js';
@@ -200,7 +203,7 @@ test('empire: gross is yours plus theirs, and loans inside the family vanish', (
   if (r.ok) { assert.deepEqual(audit(X), []); near(get(X, 'Outside debt').gross, get(S, 'Outside debt').gross, 1e-6, 'an intercompany loan is not outside debt'); }
 });
 test('tax: the bill matches the ledger, and harvesting never costs money', () => {
-  const x = R.runReport(S, 'tax'), t = x.sections[0].rows; near(t.at(-1).tax, accruedTax(S, 'P'), 1e-9); near(t.slice(0, -1).reduce((s, r) => s + (r.tax || 0), 0), t.at(-1).tax, 1e-9);
+  const x = R.runReport(S, 'tax'), t = x.sections[0].rows; near(t.at(-1).tax, account(S, 'P').tax, 1e-9, 'the bill includes tax on interest earned and not yet paid'); assert.ok(t.at(-1).tax >= accruedTax(S, 'P') - 1e-9); near(t.slice(0, -1).reduce((s, r) => s + (r.tax || 0), 0), t.at(-1).tax, 1e-9);
   const u = x.sections.find((s) => s.title === 'Unrealised').rows; for (const r of u) if (r.pnl < 0) assert.ok(r.tax <= 1e-9); else assert.ok(r.tax >= -1e-9);
 });
 
@@ -221,4 +224,53 @@ test('screener: filters filter, sorts sort, presets work', () => {
   assert.equal(JSON.stringify(S) === before, true);
   const X = structuredClone(S); X.day++; X.cos[large[0].id].px *= 2; assert.notEqual(Q.metric(X, large[0].id, 'evx'), Q.metric(S, large[0].id, 'evx'),
       'nothing is remembered from yesterday');
+});
+
+// ---------- four situations ----------
+// Day one with nothing; the working fixture above; a company in chapter 11 beside one with an exchange out for signatures; and a player with less than nothing.
+let worlds = null; const four = () => { if (worlds) return worlds;
+  const D1 = newGame({ seed: 'day one', difficulty: 'intern', years: 10 }), C = structuredClone(S), c = C.cos[owing.filter((x) => !groupOf(S, 'P').includes(x.id) && x.status === 'public' && !x.deal).sort((a, b) => b.h - a.h)[0].id];
+  for (const i of c.debt) if (C.debts[i].face > 20 && C.debts[i].kind !== 'RCF') { act(C, { type: 'debt.trade', debt: i, face: 5 }); break; } CH.fileCh11(C, c, {}); assert.equal(c.status, 'ch11');
+  let out = null; for (const x of owing.filter((x) => x.id !== c.id && !groupOf(S, 'P').includes(x.id))) { const b = LMT.bestLmt(C, x.id)?.[0]; if (!b) continue; const r = LMT.launchLmt(C, { ...(b.spec || b), days: 15 }); if (r?.ok && LMT.lmtActive(C, x.id)) { out = x.id; break; } } assert.ok(out, 'an exchange is out');
+  const R0 = newGame({ seed: 'ruin', difficulty: 'partner', years: 10 }); for (let i = 0; i < 40; i++) step(R0); cash(R0, 'P', -(account(R0, 'P').nw + 7), 'other');
+  return worlds = { D1, C, R0, c: c.id, out };
+};
+test('every report in four situations: true, addressed to you, and with something to do about it', () => {
+  const W = four(); assert.ok(account(W.R0, 'P').nw < 0);
+  for (const [k, X] of [['day one', W.D1], ['raider', S], ['court', W.C], ['ruined', W.R0]]) { const was = JSON.stringify(X), me = X.ents.P.name;
+    for (const r of R.REPORTS) for (const p of k === 'court' && r.params.some((d) => d.key === 'co') ? [{}, { co: W.c }, { co: W.out }] : [{}]) {
+      const x = R.runReport(X, r.id, p), at = `${k}/${r.id}/${p.co || ''}`, copy = JSON.stringify([x.title, x.summary, x.kpis, x.sections.map((s) => [s.title, s.note, s.text, s.empty])]);
+      assert.ok(!/undefined|NaN|\[object|Infinity|null (is|are|of)/.test(copy), at); assert.ok(!copy.includes(me), `${at} calls you by name`); assert.ok(!/[−+]\$?0(\.0+)?(%| bp|×|")/.test(copy), `${at}: minus nought ${copy.match(/.{30}[−+]\$?0(\.0+)?(%| bp|×|").{5}/)?.[0]}`);
+      for (const s of x.sections) if (s.kind === 'table') { for (const row of s.rows) for (const c of s.cols) assert.notEqual(row[c.key], me, `${at}/${s.title}`); assert.ok(s.rows.length || typeof s.empty === 'string', `${at}/${s.title} is empty and does not say why`); }
+      if (/[Dd]efault odds|odds of default|chance of default/.test(copy)) assert.match(copy, /[Mm]arket-implied|priced for|implies/, `${at}: whose odds`); if (x.ok && !['risk', 'distressed'].includes(r.id)) assert.equal(x.sections.at(-1).title, 'What to do about it', at); }
+    assert.ok(JSON.stringify(X) === was, `${k}: a report changed the state`); }
+  assert.match(R.runReport(W.R0, 'risk').msg, /debt/); assert.match(R.runReport(W.D1, 'morning').summary, /Nothing has traded/); assert.match(R.runReport(W.D1, 'calendar').summary, /Nobody has reported/);
+  assert.equal(R.runReport(W.C, 'projection', { co: W.c }).ok, false); for (const id of ['research', 'credit', 'capital', 'documents']) assert.match(JSON.stringify(R.runReport(W.C, id, { co: W.out })), /out for signatures|offering its lenders/, id);
+});
+test('net worth and tax are the account’s own, interest earned and unpaid included', () => {
+  const A1 = account(S, 'P'); assert.ok(A1.accr > 0, 'the fixture holds bonds that accrue'); const w = sect('portfolio', 'Where the money'); near(w.items.at(-1).v, A1.nw, 1e-9); near(w.items.find((i) => /not yet paid/.test(i.label)).v, A1.accr, 1e-9);
+  const p = R.runReport(S, 'performance'); near(p.sections[0].series[0].y.at(-1) / 100 * S.hist.nw[S.hist.d.length - p.sections[0].x.length + (p.sections[0].x.at(-1) === S.hist.d.at(-1) ? 0 : 1)], A1.nw, 1e-6 * A1.nw, 'the last point is today');
+  const say = (id) => R.runReport(S, id).summary; assert.ok(say('portfolio').includes(money(A1.nw)) && say('performance').includes(money(A1.nw))); assert.ok(R.runReport(S, 'tax').kpis[0].value === money(A1.tax));
+});
+test('chapter 11: recoveries are the case page’s own, and nobody is told the odds of what has happened', () => {
+  const W = four(), k = CH.caseOf(W.C, W.c), V = CH.viewEV(W.C, k, 'market'), T = M.capTable(W.C, W.c); assert.ok(T.court && T.rows.length);
+  for (const r of T.rows) if (r.face > 0) near(T.now.rec[r.id], Math.min(1, CH.recovery(W.C, k, r.id, V)), 1e-9, r.name); const cr = R.runReport(W.C, 'credit', { co: W.c }); assert.ok(cr.kpis.some((x) => x.value === 'In default') && !cr.sections.some((s) => s.title === 'Covenant'));
+  for (const r of R.runReport(W.C, 'wall').sections.filter((s) => s.kind === 'table').flatMap((s) => s.rows)) assert.notEqual(r.id, W.c, 'the stay is in force'); assert.equal(R.runReport(W.C, 'relval', { co: W.c }).ok, false);
+});
+test('documents: baskets and votes are the ones the exchange desk uses', () => {
+  for (const c of owing.filter((x) => debtsOf(S, x).length > 2).slice(0, 12)) { const x = R.runReport(S, 'documents', { co: c.id }), K = LMT.classesOf(S, c), lead = K.find((q) => !q.silo) || K[0], E = LMT.docRead(S, c).find((q) => q.id === lead.id).ebitda;
+    const cols = x.sections.find((s) => s.title === 'Clause by clause').cols; assert.equal(cols.length - 1, Math.min(6, K.length), 'one column a document'); assert.equal(x.kpis.find((q) => q.label === 'Can leave the group').value, lead.docs.stripped ? 'Anything' : money(lead.docs.unsub * E), c.id);
+    const v = x.sections.find((s) => s.title.startsWith('Who votes')).rows; for (const r of v.slice(0, 3)) { const id = Object.keys(lead.w).find((i) => (i === 'P' ? 'You' : nameOf(S, i)) === r.name); near(r.pct, lead.w[id] / lead.tot, 1e-9, r.name); } }
+});
+test('screens count everybody, not only the names printed', () => {
+  const n = M.breakupCandidates(S, 999).filter((r) => r.upside > .15).length; assert.equal(R.runReport(S, 'breakups', { n: 5 }).kpis[0].value, String(n)); assert.equal(R.runReport(S, 'breakups', { n: 5 }).sections.find((s) => s.title === 'Ranked').rows.length, Math.min(5, M.breakupCandidates(S, 999).length));
+  assert.equal(R.runReport(S, 'distressed', { n: 5 }).kpis[0].value, String(M.distressedCandidates(S, 999).length)); for (const r of M.distressedCandidates(S, 9)) near(r.ltv, R.runReport(S, 'capital', { co: r.id }).ok ? M.capTable(S, r.id).debt / (M.capTable(S, r.id).ev + M.capTable(S, r.id).cash + M.capTable(S, r.id).inv) : r.ltv, 1e-9);
+});
+test('house screens work on the day a career opens', () => {
+  const X = startGame({ seed: 'opening', scenario: 'modern', difficulty: 'partner', years: 10 }); assert.equal(X.day, 260); for (const id of ['momentum', 'cheap', 'bait', 'conglom', 'buyout', 'income']) assert.ok(Q.runPreset(X, id).total > 0, id);
+  for (const id of ['angels', 'busted']) assert.ok(/fills|time/.test(Q.preset(id).blurb), `${id} says when it applies`); assert.match(Q.field('pd').label, /implied/); assert.ok(Q.metric(X, X.order[0], 'r1y') != null);
+});
+test('a merger is worth to the buyer what its steps add up to', () => {
+  for (const [a, b, o] of [[large[1], large[40], { cashPct: .2, debtPct: .3 }], [large[2], large[30], { cashPct: 1, debtPct: 0 }]]) { const x = R.runReport(S, 'merger', { acq: a.id, tgt: b.id, cash: o.cashPct, debt: o.debtPct }), w = x.sections.find((s) => s.kind === 'waterfall'), v = M.merger(S, a.id, b.id, { ...o, premium: .3 }).value;
+    near(w.items.slice(0, -1).reduce((s, i) => s + i.v, 0), w.items.at(-1).v, 1e-6 * (1 + Math.abs(v.toAcquirer))); near(w.items.at(-1).v, v.toAcquirer, 1e-6 * (1 + Math.abs(v.toAcquirer))); }
 });

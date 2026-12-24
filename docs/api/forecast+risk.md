@@ -69,7 +69,7 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 - `stressAll(S, eid)` -> `{rows:[{id,label,pnl,pct,nw1,excess1,breaks,call,worst}],worst}`
 - `marginBreak(S, eid)` -> `{now,called,rows:[{id,label,at|null,fmt,text}]}`; ok:false for companies
 - `corrMatrix(S, ids|null, window=130)`: ids are tickers, commodity ids or 'idx' -> `{ids,labels,n,m[][],vol[],avg,cells[{x,y,v}]}`
-- `hedgeIdeas(S, eid)` -> `{ideas:[{id,factor,title,why,unit,before,after,cost,margin,carry?,blocked?,act}]}`. act is ready for act(), including `as`. `blocked` means the desk refused, with the reason.
+- `hedgeIdeas(S, eid)` -> `{ideas:[{id,factor,title,why,unit,before,after,cost,margin,carry?,blocked?,act}]}`. act is ready for act(), including `as`. `blocked` means the desk refused, with the reason. Option hedges are cut to the largest size `previewOpt` accepts, so position limits, insider rules and margin are already in the size, the cost and `after`; `why` says when that is less than the hedge asked for.
 
 ## Calibration
 - Not fitted: the engine's own equations at monthly steps. Checked against 30 two-year forward runs of the full engine (3 starting states): price percentiles close to uniform, chapter 11 frequency 0.3-0.8% simulated vs 0.04-0.5% actual.

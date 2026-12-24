@@ -162,3 +162,14 @@ test('margin break point is where it says it is', () => {
 test('hedge ideas execute and shrink what they aim at', () => {
   const H0 = R.hedgeIdeas(S, 'P'), X0 = R.exposures(S, 'P'); assert.ok(H0.ideas.length >= 2); for (const h of H0.ideas) { if (h.blocked) continue; const Y = structuredClone(S), r = act(Y, h.act); assert.ok(r.ok, `${h.title}: ${r.msg}`); assert.deepEqual(audit(Y), []); const a = X0.factors.find((f) => f.id === h.factor); if (!a || h.factor === 'vix') continue; const b = R.exposures(Y, 'P').factors.find((f) => f.id === h.factor); assert.ok(Math.abs(b.pnl) < Math.abs(a.pnl) * .85, `${h.id}: ${a.pnl} to ${b.pnl}`); }
 });
+
+test('a hedge too big for the position limits is cut to them, and the cost quoted is the cost paid', () => {
+  const X = structuredClone(S); X.ents.P.cash += 3e5; for (const c of pub().sort((a, b) => b.px * b.shares - a.px * a.shares).slice(0, 14)) tradeEq(X, 'P', c.id, c.shares * .045);
+  const H = R.hedgeIdeas(X, 'P'), h = H.ideas.find((i) => i.id === 'idx-opt'); assert.ok(h && !h.blocked && /position limits/.test(h.why), h?.why); assert.ok(h.act.q > 1e5 && Math.abs(h.after) > Math.abs(h.before) * .5, 'half could not be done');
+  for (const i of H.ideas.filter((z) => z.act.type.startsWith('opt.'))) { const Y = structuredClone(X), r = act(Y, i.act); assert.equal(r.ok, !i.blocked, `${i.title}: ${r.msg}`); if (r.ok) near(r.cost, i.cost, 1e-6 * Math.abs(i.cost) + 1e-9, i.id); }
+});
+
+test('the player is addressed as you, and default odds are the market’s', () => {
+  assert.match(R.varModel(S, 'P').msg, /^One day in twenty, you lose/); assert.ok(!R.varModel(S, 'P').msg.includes(S.ents.P.name));
+  const Y = structuredClone(S), id = junk[0].co; for (const s of ['hard', 'crunch', 'stagflation']) for (const b of R.stress(Y, 'P', s).breaks) if (b.what === 'distress') { const n = b.label.match(/rise from ([\d.]+)% to ([\d.]+)%/); assert.match(b.label, /market-implied/); assert.ok(+n[2] <= 100); near(+n[1] / 100, 1 - Math.exp(-S.cos[b.who].h), 6e-4); } assert.ok(id);
+});
