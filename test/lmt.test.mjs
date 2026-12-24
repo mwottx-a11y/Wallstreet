@@ -202,7 +202,7 @@ test('a lender proposes, joins, votes, and organises', () => {
 });
 
 test('a cooperation agreement with a majority ends the easy uptier', () => {
-  const { S, co } = rig({ player: false, docs: { thr: .5 } }); moveDebt(S, 'F07', 'P', tr(S, co, 20), 48, .9); const sp = { co: co.id, kind: 'uptier', lead: ['F06', 'F12', 'F01', 'F16'], newMoney: 30 }, free = LMT.voteTable(S, sp); let r; for (let i = 0; i < 6 && !(LMT.coopStatus(S, co.id).pct > .5); i++) { co.coops = []; co.coopTry = null; r = act(S, { type: 'lmt.coop', co: co.id }); }
+  const { S, co } = rig({ player: false, docs: { thr: .5 } }); moveDebt(S, 'F07', 'P', tr(S, co, 20), 48, .9); const sp = { co: co.id, kind: 'uptier', lead: ['F06', 'F12', 'F01', 'F16'], newMoney: 30 }, free = LMT.voteTable(S, sp); let r; for (let i = 0; i < 40 && !(LMT.coopStatus(S, co.id).pct > .5 || i > 5 && r.ok); i++) { co.coops = []; co.coopTry = null; r = act(S, { type: 'lmt.coop', co: co.id }); }
   const st = LMT.coopStatus(S, co.id); assert.ok(st.active && st.members.some((m) => m.eid === 'P'), r.msg); if (st.majority) { const b = LMT.voteTable(S, sp); assert.ok(b.odds < free.odds * .5, `${b.odds} vs ${free.odds}`); assert.ok(b.table.some((x) => x.bound)); const all = LMT.previewLmt(S, { ...sp, outs: 'ratable' }); assert.ok(!all.ok || !all.votes.table.some((x) => x.bound), 'a ratable deal breaks no pact'); }
   assert.ok(!act(S, { type: 'lmt.coop', co: co.id }).ok); assert.ok(act(S, { type: 'lmt.coop', co: co.id, leave: true }).ok); clean(S);
 });

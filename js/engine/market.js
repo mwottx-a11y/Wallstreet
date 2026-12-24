@@ -5,11 +5,13 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls, accrued, accruedTo } from './ledger.js';
 import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
-import { refreshLiquidity } from './company.js';
+import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
 export const COMM = .0004; // commission and half-spread floor, fraction of notional
-const FLOWV = .0075;
+// How far a price strays from the business. Sentiment is a share of industry volatility a year and fades at k a year;
+// order flow is a daily amount with a memory of `days`.
+export const TAPE = { sent: .28, k: .5, flow: .002, thin: 1.3, days: 55 };
 
 // ---------- daily marks ----------
 export function priceCompany(S, co) {
@@ -21,18 +23,18 @@ export function priceCompany(S, co) {
   const wk = S.day % 5 === co.rd % 5; if (wk) refreshLiquidity(S, co);
   co.h = hazard(S, k.V, k.D, k.vol, co.liq);
   const E = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015), I = IND[co.ind];
-  co.flow = co.flow * (1 - 1 / 55) + (co.status === 'public' ? rndn(S) * FLOWV * (co.small ? 1.5 : 1) : 0);
+  co.flow = co.flow * (1 - 1 / TAPE.days) + (co.status === 'public' ? rndn(S) * TAPE.flow * (co.small ? TAPE.thin : 1) : 0);
   let p = E / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
   co.p0 = co.px; co.px = Math.max(.01, p);
   if (wk || root(S, co.id) === 'P' || co.h > .12) repriceDebt(S, co, k);
 }
-export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - 1.05 * d) + .62 * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
+export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - TAPE.k * d) + TAPE.sent * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
 
 export function marketDaily(S) {
   let num = 0, den = 0;
   for (const id of S.order) {
     const co = S.cos[id]; if (co.status === 'dead') continue;
-    if (co.status !== 'ch11') sentDaily(S, co);
+    outlookDaily(S, co); if (co.status !== 'ch11') sentDaily(S, co);
     const c0 = co.px * co.shares, p0 = co.px; priceCompany(S, co);
     if (co.status === 'public') { num += c0 * (co.px / p0 - 1); den += c0; }
     const vol = co.adv = co.adv * .97 + .03 * publicFloat(co) * .0052 * (1 + Math.min(6, Math.abs(co.px / p0 - 1) * 30)) * (1 + Math.min(2, co.dealV || 0));
@@ -48,13 +50,15 @@ export function marketDaily(S) {
 export const cap = (co) => co.px * co.shares;
 // Price concession after x shares have changed hands in one direction today. Cumulative within the
 // day, so slicing an order into crumbs before lunch costs the same as sending it whole.
-const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
+// A stock with an agreed price on it trades like a bill, with arbitrageurs on both sides: the likelier the deal, the calmer.
+const pinned = (S, co) => { const d = co.deal && S.deals.find((x) => x.id === co.deal); return d && d.kind !== 'proxy' && d.odds > 0 ? 1 - .75 * Math.min(1, d.odds) : 1; };
+const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR) * pinned(S, co), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
 const today = (S, co, buy) => (co.tf?.d === S.day ? (buy ? co.tf.b : co.tf.s) : 0);
 export function impact(S, co, q) { const b = q > 0, x = today(S, co, b); return clamp(conc(S, co, x + Math.abs(q), b) - conc(S, co, x, b), 0, .65); } // extra concession for the next q shares
 // Most of the concession fades. What stays on the screen after the order is done: the move a ticket or a toast should quote.
 export const moved = (im, side = 1, worked = false) => Math.exp(Math.sign(side) * im * (worked ? WORKED : .75)) - 1;
 export function quoteEq(S, co, q) {
-  const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = co.small ? .004 : .0012;
+  const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = (co.small ? .004 : .0012) * pinned(S, co);
   // average along the path from x to x+n, measured from the current price, which already carries the lasting part of x
   const avg = co.px * (1 + d * (im * .62 + clamp(conc(S, co, x, b), 0, .65) * .25 + sp));
   return { avg, impact: im, notional: n * avg, fee: n * avg * COMM, days: n / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) };

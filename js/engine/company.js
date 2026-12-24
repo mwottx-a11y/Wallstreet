@@ -6,36 +6,58 @@ import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx
 import { H } from './hooks.js';
 import { news } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue } from './valuation.js';
+import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 
 export const TAX = .25;
 // Shared with the forecasting code so that projections and the engine cannot drift apart.
 export const GROW = { ind: .75, infl: .62 }; // pass-through of industry growth and inflation into revenue
 export const LEND = { cap: .125, capPriv: .145, ltv: .85, ltvPriv: .80 }; // the most a lender will charge, and lend against
+// How a business answers to the people running it. Overhead is measured as a share of the industry's normal margin.
+//   base   what an ordinary company carries beyond what a lean one would      squeeze  extra margin while cuts are under way: hiring frozen, bills late
+//   trim   how fast a full-strength programme removes it, a year               creep    how fast it grows back towards what this management lives with
+//   lead   how fast a management that lives with less gets there unasked      flesh    quality lost a year to cuts that find overhead
+//   bone   and to cuts that find none                                         bill     severance and leases, per dollar of yearly saving
+export const OVERHEAD = { base: .12, squeeze: .06, trim: 1.1, creep: .12, lead: .35, flesh: .03, bone: .13, bill: .8 };
+export const SKILL = .05; // margin that comes with an able chief executive
+export const OUTLOOK = { sd: .25, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
 const W = 1 / 52;
+export const fatOf = (co) => co.fat ?? OVERHEAD.base; // saves from before overhead was counted carry the ordinary amount
+export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .09 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (co.segs.length - 1) + (co.lax || 0), .01, .4); // what this management would settle at
+export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
+export const cutBill = (segs, mg, dt, fat) => (mg.cost > 0 ? OVERHEAD.bill * mg.cost * OVERHEAD.trim * fat * dt * sum(segs, (s) => s.rev * IND[s.ind].mgn) : 0); // what a programme costs while it runs
+export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
+export const wound = (fat) => OVERHEAD.flesh + OVERHEAD.bone * Math.max(0, 1 - fat / OVERHEAD.base); // quality a full-strength programme costs in a year
+export const drift = (q, mg, ceo, fat) => (mg.capex - 1) * .035 + (mg.rnd - 1) * .05 + ceo.skill * .012 - mg.cost * wound(fat) + (.5 - q) * .03; // quality, per year
+export const runMargin = (I, q, tide, mg, ceo, fat) => I.mgn * (.72 + .56 * q) * (1 + tide + ceo.skill * SKILL) + I.mgn * (OVERHEAD.base - fat + mg.cost * OVERHEAD.squeeze) - (mg.rnd - 1) * .02; // tide: the economy's part. Commodities come on top
+export const runGrowth = (mg, ceo) => { const cx = mg.capex - 1; return cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - mg.cost * .018; };
 
 // ---------- weekly operations ----------
 export function opsWeekly(S, co) {
   const m = S.mac, g = co.mg, ceo = co.ceo; let rev = 0, e = 0;
-  const infl = clamp(m.infl, -.02, .1), cx = g.capex - 1, cut = g.cost, bust = co.status === 'ch11' ? 1 : 0;
+  const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, bill = cutBill(co.segs, g, W, fatOf(co)), fat = co.fat = fatStep(co, g, W), lift = runGrowth(g, ceo);
   for (const s of co.segs) {
     const I = IND[s.ind], x = S.ind[s.ind], z = rndn(S), z2 = rndn(S), idio = (.10 + I.vol * .26 + (1 - s.q) * .05) * Math.sqrt(W);
-    const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - cut * .018 - bust * .09;
+    const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + lift - bust * .09;
     s.rev *= Math.max(.9, 1 + grow * W + z * idio * .35);
-    s.g += -s.g * .45 * W + ((s.q - .5) * .028) * .45 * W + rndn(S) * .012 * Math.sqrt(W);
+    s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W; // the news in it arrives daily: outlookDaily
     let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x; cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
-    const t = I.mgn * (.72 + .56 * s.q) * (1 + I.cyc * m.gap * 5.5 + x.m * .6 + ceo.skill * .05) + cmd + cut * I.mgn * .20 + (g.rnd - 1) * -.02 - bust * I.mgn * .12;
+    const t = runMargin(I, s.q, I.cyc * m.gap * 5.5 + x.m * .6, g, ceo, fat) + cmd - bust * I.mgn * .12;
     const dn = I.mgn * .30 * idio * z2;
     s.mgn += (t - s.mgn) * .055 + dn; s.mgn = clamp(s.mgn, -.5, .82);
-    s.q = clamp(s.q + (cx * .035 + (g.rnd - 1) * .05 + ceo.skill * .012 - cut * .085 - bust * .04 + (.5 - s.q) * .03) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
+    s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
     co.hid += (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co)));
     rev += s.rev * W; e += s.rev * s.mgn * W;
   }
+  if (bill > 0) { cash(S, co.id, -bill, 'ops'); co.qx.one -= bill; }
   co.hid = clamp(co.hid * .985, -.45, .45);
   e -= rev * hqCost(co);
   co.ac.rev += rev; co.ac.ebitda += e; co.ac.wk++;
 }
+
+// Contracts won and lost, products that catch on: what the market expects a business to grow by moves every day, the price
+// moves with it (valuation.js segMult), and the revenue follows over the next few years.
+export function outlookDaily(S, co) { for (const s of co.segs) s.g += OUTLOOK.sd * IND[s.ind].vol * Math.sqrt(1 / DAYS_YR) * rndn(S); }
 
 // ---------- borrowing ----------
 const swp = (S, T) => yld(S, T * .55) * .5 + yld(S, T) * .5;
@@ -50,7 +72,7 @@ export function quoteDebt(S, co, spec) {
   const h = hazard(S, V1, D1, k.vol, Math.max(co.liq, use === 'cash' && amt > old * 1.05 ? 1.2 : co.liq));
   const wf = waterfall(S, co, { ev: defaultEV(k.EV, D1, V1), cash: 0, admin: k.EV * .03, debts: [...keep, nd] }), R = wf.rec._new ?? .4;
   const e = estEbitda(co), lev = D1 / Math.max(e, 1e-6), secLev = sum([...keep, nd].filter((d) => d.rank < 40), (d) => d.face) / Math.max(e, 1e-6);
-  const r = yld(S, T) + (rank < 40 ? .0045 : .006) * S.mac.cr + (co.small ? .006 : 0) + (spec.priv ? .018 : 0), a = annuity(r + h, T);
+  const r = yld(S, T) + (rank < 40 ? .0045 : .006) * S.mac.cr + (co.small ? .006 : 0) + (spec.priv ? .018 : 0) + toll(S, h, R), a = annuity(r + h, T);
   let all = (1 - Math.exp(-(r + h) * T) - Math.min(R, 1) * h * a) / a + .0015;
   const cpn = spec.fix === false ? Math.ceil((all - swp(S, T)) * 800) / 800 : Math.ceil(all * 800) / 800;
   let why = null; const cap = spec.priv ? LEND.capPriv : LEND.cap;
