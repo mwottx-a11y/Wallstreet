@@ -96,6 +96,7 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 | monteCarlo 2000 x 3y | about 120 ms |
 | riskReport | about 140 ms |
 | monteCarloPortfolio | about 550 ms (280 ms at lower load) |
+| monteCarloPortfolio, five years, about eleven companies | 0.7 to 1.3 s, and 1.3 to 1.9 s the first time (1.4 to 2.2 and 2.7 to 3.5 before the inner loops were given flat arrays) |
 
 First calls are 2-6x slower while the JIT warms up (monteCarlo about 400 ms, monteCarloPortfolio about 1.3 s). Use a spinner or defer them.
 
