@@ -70,7 +70,7 @@ const EVENTS = {
   contract_win: { base: 1.6, w: { AERO: 2.2, MACH: 1.5, SOFT: 1.4, SEMI: 1.3, TRAN: 1.1, TELE: .7, MEDD: 1, BLDG: 1.1, CHEM: .8, PACK: .9, AUTO: 1.1, HOSP: .6, OILG: .5, PIPE: .8, MINE: .6, UTIL: .5, MDIA: .8, INET: .6, AGRI: .7, FOOD: .5 }, run(S, co, seg, x) {
     const add = seg.rev * rrange(S, .015, .038) * x; hit(seg, { rev: add / seg.rev, g: .004 * x }); return { amt: money(sig(add * rint(S, 4, 7), 2)) }; } },
   plant_fire: { base: .6, w: { CHEM: 2, PIPE: 1.8, MINE: 1.5, PACK: 1.5, FOOD: 1.1, AUTO: 1, MACH: 1, SEMI: .8, AERO: .8, AGRI: 1.2, OILG: 1.1, UTIL: .9, HOUS: .8, BLDG: .8, APPR: .4 }, run(S, co, seg, x) {
-    const dmg = sig(Math.min(co.ppe * .25, seg.rev * rrange(S, .02, .055) * x), 2), lost = seg.rev * .026 * x; co.ppe -= dmg; charge(S, co, dmg * .4, .5); // insurance rebuilds the rest, eventually
+    const dmg = sig(Math.min(co.ppe * .25, seg.rev * rrange(S, .02, .055) * x), 2), lost = seg.rev * .026 * x; charge(S, co, dmg * .4, .5); // the insurer pays for 60% of the rebuilding and this is the rest, so the plant keeps its book value
     seg.rev -= lost; hit(seg, { mgn: -.025 * x }); heal(S, co, seg, lost * .85); return { amt: money(Math.max(dmg, .1)), city: cityOf(co) }; } },
   lawsuit: { base: .9, w: { '*': .8, PHRM: 1.6, CHEM: 1.4, MEDD: 1.4, HOSP: 1.3, BANK: 1.2, INSR: 1.1, TELE: 1, INET: 1.3, HOUS: 1.1, OILG: 1 }, run(S, co, seg, x) {
     const amt = sig(Math.max(1, Math.min(seg.rev * rrange(S, .025, .10) * x, mcap(co) * .4)), 2), who = pick(S, ['former partners', 'a class of customers', 'a supplier', 'two states and a county', 'a competitor with a patent']);

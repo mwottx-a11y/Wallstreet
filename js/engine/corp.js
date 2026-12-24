@@ -3,7 +3,7 @@
 import { IND } from '../data/industries.js';
 import { rnd, rndn, rrange, chance, clamp, sig, sum, hash } from './util.js';
 import { H } from './hooks.js';
-import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity } from './ledger.js';
+import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed } from './ledger.js';
 import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
 import { makeCompany, depLife, newSeg } from './state.js';
 
@@ -33,7 +33,7 @@ export function sellSegment(S, from, segId, to, price, feePct = .012) {
 // settle consideration first (cashOutEquity, share exchange, reduceDebt...).
 export function killCompany(S, co, info = {}) {
   H.onDelist?.(S, co, info);
-  wipeEquity(S, co); for (const d of debtsOf(S, co)) removeDebt(S, d);
+  if (co.owed) payOwed(S, co, clamp(co.cash / owedBy(co), 0, 1)); wipeEquity(S, co); for (const d of debtsOf(S, co)) removeDebt(S, d);
   for (const k of Object.keys(co.port.eq)) { const t = S.cos[k]; if (t) { moveShares(S, co.id, t, -co.port.eq[k].q, t.px, { noTax: true }); } }
   for (const k of Object.keys(co.port.debt)) moveDebt(S, co.id, 'ST', S.debts[k], co.port.debt[k].q, S.debts[k].px, { noTax: true });
   co.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
@@ -47,10 +47,12 @@ export function absorb(S, A, B, paid) {
   A.nwc += B.nwc; A.ppe += B.ppe; A.intang += Math.max(0, B.intang + paid - bookB); A.otherL += B.otherL; A.nol += B.nol * .6; // section 382 haircut
   for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
   for (const k of Object.keys(B.port.eq)) { const t = S.cos[k], p = B.port.eq[k]; if (!t) continue; const q = p.q, c = t === A ? 0 : t.px; moveShares(S, B.id, t, -q, c, { noTax: true }); if (t === A) A.shares -= q; else moveShares(S, A.id, t, q, t.px); }
-  for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true }); }
+  for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true, flat: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true, flat: true }); }
   for (const k in B.port.gov) { const p = B.port.gov[k], t = A.port.gov[k]; if (t) { t.q += p.q; t.cost += p.cost; } else A.port.gov[k] = p; }
   for (const k of ['fut', 'opt', 'swp']) A.port[k].push(...B.port[k]); B.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
-  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda;
+  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda; A.ac.ci = (A.ac.ci || 0) + (B.ac.ci || 0);
+  for (const id of S.order) { const c = S.cos[id], x = c.owed?.[B.id]; if (x) { const { [B.id]: _, ...o } = c.owed; c.owed = { ...o, [A.id]: (o[A.id] || 0) + x }; } } // interest due to B is now due to A, and what B owed A owes
+  if (B.owed) { const o = { ...A.owed }; for (const k in B.owed) o[k] = (o[k] || 0) + B.owed[k]; A.owed = o; delete B.owed; } if (A.owed?.[A.id]) { const { [A.id]: _, ...o } = A.owed; A.owed = o; }
 }
 export function mergeSame(co) { // combine same-industry divisions, revenue-weighted
   const out = []; for (const s of co.segs) { const t = out.find((x) => x.ind === s.ind && !x.silo && !s.silo); if (!t) { out.push(s); continue; } const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (s.rev > t.rev) t.name = s.name; t.rev = w; } co.segs = out;

@@ -5,7 +5,7 @@ import { CEO_TRAITS } from '../data/people.js';
 import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx, DAYS_YR, DAYS_QTR, fmtQtr } from './util.js';
 import { H } from './hooks.js';
 import { news } from './news.js';
-import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, moveShares } from './ledger.js';
+import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
 import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 
@@ -39,7 +39,8 @@ export function opsWeekly(S, co) {
 
 // ---------- borrowing ----------
 const swp = (S, T) => yld(S, T * .55) * .5 + yld(S, T) * .5;
-export const effCpn = (S, D) => (D.fix ? D.cpn : S.mac.short + D.cpn);
+export const effCpn = cpnOf;
+export const cashYield = (S) => Math.max(0, S.mac.short - .004); // what a treasurer earns on the company's cash, credited daily by sim.js
 // Price a hypothetical new tranche given the capital structure that would result.
 // spec: {kind, rank, amt, T (years), fix, replaces:[debtIds], use:'cash'|'out', silo, priv}
 export function quoteDebt(S, co, spec) {
@@ -89,15 +90,17 @@ export function refreshLiquidity(S, co) { // coverage of the next year's needs b
 
 // ---------- quarterly close ----------
 export function closeQuarter(S, co) {
-  const A = co.ac, k = A.wk > 0 ? 13 / A.wk : 1, rev = A.rev * k, ebitda = A.ebitda * k, cons = ebitda * 0 + estEbitda(co) / 4;
+  const A = co.ac, k = A.wk > 0 ? 13 / A.wk : 1, rev = A.rev * k, ebitda = A.ebitda * k, sup = Math.exp(co.hid);
+  const est = ebitda > 0 ? ebitda / sup : ebitda / (2 - sup); // the estimate that makes the reported surprise exactly what the headline and the price say it was
   const ds = debtsOf(S, co), q0 = co.q[co.q.length - 1];
   const da = Math.min(co.ppe, sum(co.segs, (s) => s.rev * IND[s.ind].da) * .25 * .4 + co.ppe / depLife(co.ind) * .25 * .6) + co.intang * .004;
-  // interest
-  let int = 0, pik = 0; const due = [];
-  for (const D of ds) { const c = D.face * effCpn(S, D) / 4 + (D.kind === 'RCF' ? Math.max(0, D.commit - D.face) * .00125 : 0); int += c; if (D.pik) pik += c; due.push([D, c]); }
-  const intInc = Math.max(0, co.cash) * Math.max(0, S.mac.short - .004) / 4;
+  // interest, for the days each tranche has been outstanding since it was last paid
+  let int = 0, pik = 0; const due = [], stub = owedBy(co);
+  for (const D of ds) { const c = D.face * effCpn(S, D) * Math.max(0, S.day - paidTo(S, D, DAYS_QTR)) / DAYS_YR + (D.kind === 'RCF' ? Math.max(0, D.commit - D.face) * .00125 : 0); int += c; if (D.pik) pik += c; due.push([D, c]); }
+  const intInc = A.ci ?? Math.max(0, co.cash) * cashYield(S) * A.wk / 52;
   const st = co.status === 'ch11';
   if (st) { int = 0; pik = 0; for (const x of due) { if (x[0].rank < 10) int += x[1]; else x[1] = 0; } } // automatic stay: only the DIP is current
+  int += stub; // interest on paper redeemed or exchanged during the quarter
   // tax: 80% NOL limit, 163(j)-style cap on interest at 30% of EBITDA, dividends-received deduction
   const dedInt = Math.min(int, Math.max(0, ebitda) * .30 + intInc + co.qx.int), ebt = ebitda - da - int + intInc + co.qx.int + co.qx.div + co.qx.inv + co.qx.one - co.qx.fee;
   const base = ebt + (int - dedInt) - co.qx.div * .5; let taxable = base;
@@ -109,26 +112,29 @@ export function closeQuarter(S, co) {
   cash(S, co.id, ebitda - dn + intInc, 'ops'); cash(S, co.id, -tax, 'tax'); cash(S, co.id, -capex, 'capex');
   co.ppe += capex - Math.min(co.ppe, da - co.intang * .004); co.intang *= .996;
   let missed = 0;
+  if (stub > 0) { if (co.cash < stub) for (const R of ds) if (R.kind === 'RCF' && !st && co.cash < stub + minCash(co)) drawDebt(S, R, stub + minCash(co) - co.cash); const f = clamp(co.cash / stub, 0, 1); missed += stub * (1 - f); payOwed(S, co, f); }
   for (const [D, c] of due) {
-    if (c <= 0) continue;
+    D.ad = S.day; if (c <= 0) continue; // missed interest is an arrear from here on, tracked in co.dis.arr
     if (D.pik) { const f = 1 + c / Math.max(D.face, 1e-9); for (const h in D.holders) { D.holders[h] *= f; const p = ent(S, h)?.port.debt[D.id]; if (p) { p.q = D.holders[h]; } } D.face *= f; continue; }
     if (co.cash < c) for (const R of ds) if (R.kind === 'RCF' && co.cash < c + minCash(co)) drawDebt(S, R, c + minCash(co) - co.cash);
     if (co.cash < c - 1e-6) { missed += c; continue; }
     cash(S, co.id, -c, 'int'); payHolders(S, D, c);
   }
   const lastEps = q0?.eps;
-  const rec = { d: S.day, rev, ebitda, est: cons, da, int, inc: intInc + co.qx.int + co.qx.div, gain: co.qx.inv, one: co.qx.one - co.qx.fee, ebt, tax, ni, sh: co.shares, eps: ni / co.shares, capex, dnwc: dn, segs: co.segs.map((s) => ({ n: s.name, i: s.ind, rev: sig(s.rev / 4, 4), e: sig(s.rev * s.mgn / 4, 4) })) };
+  const rec = { d: S.day, rev, ebitda, est, da, int, inc: intInc + co.qx.int + co.qx.div, gain: co.qx.inv, one: co.qx.one - co.qx.fee, ebt, tax, ni, sh: co.shares, eps: ni / co.shares, capex, dnwc: dn, segs: co.segs.map((s) => ({ n: s.name, i: s.ind, rev: sig(s.rev / 4, 4), e: sig(s.rev * s.mgn / 4, 4) })) };
   // surprise: what the market believed versus what happened. The reveal *is* the price reaction.
   const surp = co.hid; co.hid = rndn(S) * .012;
-  if (co.status !== 'ch11') { if (!co.mg.manual) financing(S, co, missed); else if (missed) distress(S, co, 'missed'); }
+  const qx0 = { ...co.qx }; // whatever financing() now spends on fees belongs to the next quarter's income statement, and its tax
+  if (co.status !== 'ch11') { if (!co.mg.manual) financing(S, co, missed); else if (missed) distress(S, co, 'missed', missed); }
   if (co.cash < 0 && co.status !== 'ch11' && co.status !== 'dead') for (const R of debtsOf(S, co)) if (R.kind === 'RCF' && co.cash < 0) drawDebt(S, R, minCash(co) - co.cash);
   // book it
   const f = co.cf; Object.assign(rec, { cfo: (f.ops || 0) + (f.tax || 0) + (f.int || 0) + (f.fee || 0), cfx: f.capex || 0, acq: f.ma || 0, inv: f.inv || 0, div: f.div || 0, bb: f.bb || 0, eqi: f.eqiss || 0, dbt: f.debt || 0, oth: f.other || 0 });
-  const D1 = totalDebt(S, co), iv = portMV(S, co);
-  Object.assign(rec, { cash: co.cash, nwc: co.nwc, ppe: co.ppe, intang: co.intang, invst: iv, debt: D1, otherL: co.otherL, eq: co.cash + co.nwc + co.ppe + co.intang + iv - D1 - co.otherL, px: co.px, rat: co.rat });
+  const D1 = totalDebt(S, co), iv = portMV(S, co), next = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; for (const kk in co.qx) next[kk] = co.qx[kk] - (qx0[kk] || 0);
+  const pre = next.fee - next.one; // paid at the close, expensed next quarter: a prepayment until then
+  Object.assign(rec, { cash: co.cash, nwc: co.nwc + pre, ppe: co.ppe, intang: co.intang, invst: iv, debt: D1, otherL: co.otherL, eq: co.cash + co.nwc + pre + co.ppe + co.intang + iv - D1 - co.otherL, px: co.px, rat: co.rat });
   for (const kk in rec) if (typeof rec[kk] === 'number' && kk !== 'd' && kk !== 'rat') rec[kk] = sig(rec[kk], 6);
   co.q.push(rec); if (co.q.length > 44) co.q.shift();
-  co.cf = {}; co.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; co.ac = { rev: 0, ebitda: 0, wk: 0 };
+  co.cf = {}; co.qx = next; co.ac = { rev: 0, ebitda: 0, wk: 0, ci: 0 };
   // ratings move a notch at a time
   if (co.status !== 'ch11') {
     const t = shadowNotch(S, co), was = co.rat, mv = Math.abs(t - was) > 1 || chance(S, .35) ? Math.sign(t - was) * (Math.abs(t - was) > 5 ? 2 : 1) : 0;
@@ -145,9 +151,10 @@ export function closeQuarter(S, co) {
 }
 
 // ---------- routine management ----------
-export function distress(S, co, why) { // idempotent: starts (or continues) a grace period
+export function distress(S, co, why, unpaid = 0) { // idempotent: starts (or continues) a grace period
   if (co.status === 'ch11' || co.status === 'dead') return;
-  if (!co.dis) { co.dis = { d: S.day, why }; if (why === 'missed') news(S, 'missed_coupon', { co: co.name, amt: money(totalDebt(S, co)) }, { cos: [co.id], imp: 2 }); }
+  if (co.dis && unpaid > 0) co.dis.arr = (co.dis.arr || 0) + unpaid;
+  if (!co.dis) { co.dis = { d: S.day, why, ...(unpaid > 0 ? { arr: unpaid } : {}) }; if (why === 'missed') news(S, 'missed_coupon', { co: co.name, amt: money(totalDebt(S, co)) }, { cos: [co.id], imp: 2 }); }
   if (H.onDistress) H.onDistress(S, co, why); else fallbackRestructure(S, co);
 }
 export function financing(S, co, missed = 0) {
@@ -158,7 +165,7 @@ export function financing(S, co, missed = 0) {
     let need = mc * 2 - co.cash; if (rcf) need -= drawDebt(S, rcf, need);
     if (co.cash < mc) raiseEmergency(S, co, mc * 3 - co.cash);
   }
-  if (missed > 0 || co.cash < 0) return distress(S, co, 'missed');
+  if (missed > 0 || co.cash < 0) return distress(S, co, 'missed', missed);
   if (co.dis && co.cash > mc && !ds.some((d) => d.mat - S.day < 65)) co.dis = null;
   // 2. mandatory amortisation
   for (const D of ds) if (D.amort && D.face > 0 && co.cash > D.face * D.amort / 4 + mc) reduceDebt(S, D, D.face * D.amort / 4, 1);
@@ -182,9 +189,12 @@ export function financing(S, co, missed = 0) {
   else if (last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0 }); }
   if (co.div > 0) payDividend(S, co, co.div / 4);
   // 6. surplus: paydown when over target, buybacks when under. Healthy, under-levered companies re-lever.
-  const e = Math.max(estEbitda(co), .01), lev = totalDebt(S, co) / e, spare = co.cash - reserve * 1.3;
+  // Loans inside their call protection are left alone, and a stressed company keeps cash against what falls due within
+  // two years: a rescue loan that repaid itself at par the next quarter was never a rescue.
+  const due = co.h > .03 ? sum(debtsOf(S, co), (d) => (d.mat - S.day < DAYS_YR * 2 ? d.face : 0)) : 0;
+  const e = Math.max(estEbitda(co), .01), lev = totalDebt(S, co) / e, spare = co.cash - reserve * 1.3 - due;
   if (spare > coRev(co) * .01) {
-    if (lev > co.mg.lev * 1.1 || co.h > .03) { let x = spare * .7; for (const D of debtsOf(S, co).filter((d) => d.kind === 'TL').sort((a, b) => effCpn(S, b) - effCpn(S, a))) { if (x <= 0) break; x -= reduceDebt(S, D, x, 1); } }
+    if (lev > co.mg.lev * 1.1 || co.h > .03) { let x = spare * .7; for (const D of debtsOf(S, co).filter((d) => d.kind === 'TL' && S.day >= d.callDay).sort((a, b) => effCpn(S, b) - effCpn(S, a))) { if (x <= 0) break; const p = 1 + callCost(S, D); x -= reduceDebt(S, D, x / p, p) * p; } }
     else if (co.mg.bb > .05 && co.status === 'public' && !co.deal) { const amt = Math.min(spare * co.mg.bb, co.px * publicFloat(co) * .025); buyback(S, co, amt); }
   }
   const lbo = co.tag === 'lbo';

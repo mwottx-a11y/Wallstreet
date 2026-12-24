@@ -3,7 +3,7 @@ import { IND } from '../data/industries.js';
 import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
-import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls } from './ledger.js';
+import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls, accrued, accruedTo } from './ledger.js';
 import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
 import { refreshLiquidity } from './company.js';
 
@@ -51,6 +51,8 @@ export const cap = (co) => co.px * co.shares;
 const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
 const today = (S, co, buy) => (co.tf?.d === S.day ? (buy ? co.tf.b : co.tf.s) : 0);
 export function impact(S, co, q) { const b = q > 0, x = today(S, co, b); return clamp(conc(S, co, x + Math.abs(q), b) - conc(S, co, x, b), 0, .65); } // extra concession for the next q shares
+// Most of the concession fades. What stays on the screen after the order is done: the move a ticket or a toast should quote.
+export const moved = (im, side = 1, worked = false) => Math.exp(Math.sign(side) * im * (worked ? WORKED : .75)) - 1;
 export function quoteEq(S, co, q) {
   const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = co.small ? .004 : .0012;
   // average along the path from x to x+n, measured from the current price, which already carries the lasting part of x
@@ -69,23 +71,29 @@ export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allo
   if (q > 0 && !opts.force && cost + fee > buyingPower(S, eid, co) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}, have ${money(buyingPower(S, eid, co))}.` };
   const gain = moveShares(S, eid, co, q, Q.avg); cash(S, eid, -cost - fee, isCo(S, eid) ? 'inv' : 'trade');
   if (co.tf?.d !== S.day) co.tf = { d: S.day, b: 0, s: 0 }; co.tf[q > 0 ? 'b' : 's'] += Math.abs(q);
-  const perm = Math.sign(q) * Q.impact * (opts.worked ? WORKED : .75); co.flow += perm; co.px *= Math.exp(perm);
+  const mv = moved(Q.impact, q, opts.worked); co.flow += Math.log1p(mv); co.px *= 1 + mv;
   refreshControl(S, co);
-  return { ok: true, q, avg: Q.avg, impact: Q.impact, fee, gain };
+  return { ok: true, q, avg: Q.avg, impact: Q.impact, moved: mv, fee, gain };
 }
-export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy
+// A bidder may not sell into the price its own offer made. Returns the open offer eid's group has announced for a
+// company, or null if there is none or a rival has topped it, because taking the other side's money is legitimate.
+export function ownBid(S, eid, coId) {
+  const on = S.deals.filter((d) => d.tgt === coId && d.kind !== 'proxy' && d.announced !== false), g = root(S, eid), v = (d) => (d.cash || 0) + (d.stock ? d.stock.ratio * (S.cos[d.stock.co]?.px || 0) : 0) || d.px || 0;
+  const mine = on.filter((d) => d.root === g).sort((a, b) => v(b) - v(a))[0]; return mine && !on.some((d) => d.root !== g && v(d) > v(mine)) ? mine : null;
+}
+export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy. avg is the clean price; moveDebt settles ai, the accrued interest that goes with it
   const D = S.debts[debtId], e = ent(S, eid); if (!D || !e || !face) return { ok: false, msg: 'No such bond.' };
   const co = S.cos[D.co], ds = clamp(.0015 + (1 - Math.min(D.px, 1)) * .03 + (D.face < 200 ? .004 : 0), .001, .03);
   if (D.kind === 'RCF') return { ok: false, msg: 'Revolver commitments do not trade.' };
   if (face > 0) {
     const forSale = sum(Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')), (k) => D.holders[k] * (k === 'ST' ? .85 : .55)); face = Math.min(face, forSale); if (face < 1e-6) return { ok: false, msg: 'No one is offering.' };
-    const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), cost = face * avg; if (!opts.force && cost > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}.` };
+    const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), ai = accrued(S, D), cost = face * avg; if (!opts.force && cost + face * ai > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost + face * ai)}.` };
     let left = face; const src = Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')).sort((a, b) => (a === 'ST' ? -1 : b === 'ST' ? 1 : D.holders[b] - D.holders[a]));
     for (const k of src) { const f = Math.min(left, D.holders[k] * (k === 'ST' ? .85 : .55)); if (f <= 0) continue; moveDebt(S, k, eid, D, f, avg); if (ent(S, k)) cash(S, k, f * avg, 'trade'); left -= f; if (left < 1e-9) break; }
-    cash(S, eid, -cost, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 + .06 * frac; return { ok: true, q: face, avg };
+    cash(S, eid, -cost, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 + .06 * frac; return { ok: true, q: face, avg, ai: face * ai };
   }
   face = Math.min(-face, D.holders[eid] || 0); if (face <= 0) return { ok: false, msg: 'You do not own that.' };
-  const frac = face / D.face, avg = D.px * (1 - ds - .12 * frac); moveDebt(S, eid, 'ST', D, face, avg); cash(S, eid, face * avg, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 - .05 * frac; return { ok: true, q: -face, avg };
+  const frac = face / D.face, avg = D.px * (1 - ds - .12 * frac), ai = accrued(S, D); moveDebt(S, eid, 'ST', D, face, avg); cash(S, eid, face * avg, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 - .05 * frac; return { ok: true, q: -face, avg, ai: face * ai };
 }
 export function tradeGov(S, eid, id, face) {
   const g = S.govs[id], e = ent(S, eid); if (!g || !e || !face) return { ok: false, msg: 'No such issue.' };
@@ -101,7 +109,7 @@ export function ordersDaily(S) {
   for (const o of [...S.orders]) {
     const co = S.cos[o.co], drop = (why) => { S.orders = S.orders.filter((x) => x !== o); o.end = why; if (o.eid === 'P' || root(S, o.eid) === 'P') S.log.push({ d: S.day, t: `${o.side > 0 ? 'Buy' : 'Sell'} order in ${co?.name || o.co} ${why}: ${sig(o.done, 4)}m of ${sig(o.q, 4)}m shares at ${o.done ? fpx(o.cost / o.done) : 'n/a'}.` }); };
     if (!co || co.status === 'dead' || co.status === 'private') { drop('cancelled'); continue; } if (S.day > o.exp) { drop('expired'); continue; }
-    if (o.limit && (o.side > 0 ? co.px > o.limit : co.px < o.limit)) continue;
+    if (o.limit && (o.side > 0 ? co.px > o.limit : co.px < o.limit) || o.side < 0 && ownBid(S, o.eid, o.co)) continue; // a sell order waits while its owner is bidding for the company
     let q = Math.min(o.q - o.done, co.vol * o.part); if (o.side > 0 && publicFloat(co) < q * 1.02) q = publicFloat(co) * .5; if (o.side < 0 && !o.short) q = Math.min(q, Math.max(0, pos(S, o.eid, o.co)));
     if (q < 1e-7) { drop(o.done ? 'finished early' : 'cancelled'); continue; }
     const r = tradeEq(S, o.eid, o.co, o.side * q, { worked: true }); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
@@ -121,9 +129,9 @@ export function account(S, eid) { // snapshot: assets, loan, requirement, excess
   for (const k in P.eq) { const co = S.cos[k]; if (!co) continue; const v = P.eq[k].q * co.px; if (v >= 0) eqL += v; else eqS += v; req += Math.abs(v) * eqReq(S, co, P.eq[k].q); }
   for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const v = P.debt[k].q * D.px; debt += v; req += v * debtReq(S, D); }
   for (const k in P.gov) { const g = S.govs[k]; if (!g) continue; const v = P.gov[k].q * g.px; gov += v; req += v * clamp(.01 + g.T * .0025, .01, .08); }
-  const deriv = H.derivMV?.(S, e) || 0, dreq = H.derivMargin?.(S, e) || 0, tax = accruedTax(S, eid); req += dreq;
+  const accr = accruedTo(S, eid), deriv = H.derivMV?.(S, e) || 0, dreq = H.derivMargin?.(S, e) || 0, tax = accruedTax(S, eid, accr); req += dreq; debt += accr; // interest earned but not yet paid is an asset, and is taxed like the coupon it will become
   const equity = e.cash + eqL + eqS + debt + gov + deriv;
-  return { cash: e.cash, eqL, eqS, debt, gov, deriv, dreq, equity, req, excess: equity - req - tax, tax, nw: equity - tax, loan: Math.max(0, -e.cash) };
+  return { cash: e.cash, eqL, eqS, debt, accr, gov, deriv, dreq, equity, req, excess: equity - req - tax, tax, nw: equity - tax, loan: Math.max(0, -e.cash) };
 }
 export const netWorth = (S, eid) => account(S, eid).nw;
 export function buyingPower(S, eid, asset = null) {
@@ -136,9 +144,9 @@ export function buyingPower(S, eid, asset = null) {
 }
 // ---------- personal tax ----------
 export const PTAX = { st: .37, lt: .20, ord: .37, div: .20 };
-export function accruedTax(S, eid) { const t = ent(S, eid)?.tax; if (!t) return 0; let st = t.st, lt = t.lt - (t.carry || 0); if (st < 0) { lt += st; st = 0; } else if (lt < 0) { st += lt; lt = 0; } return Math.max(0, st) * PTAX.st + Math.max(0, lt) * PTAX.lt + Math.max(0, t.ord) * PTAX.ord + Math.max(0, t.div) * PTAX.div; }
-export function settleTax(S, eid) { // annual, on the last trading day of the year
-  const e = ent(S, eid), t = e.tax, due = accruedTax(S, eid), net = t.st + t.lt - (t.carry || 0); if (due > 0) cash(S, eid, -due, 'tax'); t.paid += due; e.tax = { st: 0, lt: 0, ord: 0, div: 0, carry: net < 0 ? -net : 0, paid: t.paid, last: due }; return due;
+export function accruedTax(S, eid, more = 0) { const t = ent(S, eid)?.tax; if (!t) return 0; let st = t.st, lt = t.lt - (t.carry || 0); if (st < 0) { lt += st; st = 0; } else if (lt < 0) { st += lt; lt = 0; } return Math.max(0, st) * PTAX.st + Math.max(0, lt) * PTAX.lt + Math.max(0, t.ord + more) * PTAX.ord + Math.max(0, t.div) * PTAX.div; }
+export function settleTax(S, eid) { // annual, on the last trading day of the year. Losses carry forward, and so does investment interest beyond investment income (section 163(d)), which includes accrued interest bought with a bond
+  const e = ent(S, eid), t = e.tax, due = accruedTax(S, eid), net = t.st + t.lt - (t.carry || 0); if (due > 0) cash(S, eid, -due, 'tax'); t.paid += due; e.tax = { st: 0, lt: 0, ord: Math.min(0, t.ord), div: 0, carry: net < 0 ? -net : 0, paid: t.paid, last: due }; return due;
 }
 export function carryDaily(S, eid) { // interest on cash balances, stock borrow
   const e = ent(S, eid); if (e.kind === 'credit' || e.kind === 'block') return; const s = S.mac.short, d = 1 / DAYS_YR;

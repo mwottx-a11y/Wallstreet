@@ -1,0 +1,136 @@
+// Money that must not come from nowhere: interest by the day, for lenders and borrowers alike; results that agree
+// with their own headlines; blocks, bids and forced sales that cannot be played against their own price impact.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
+import * as L from '../js/engine/ledger.js';
+import * as T from '../js/engine/trade.js';
+import { account, netWorth, moved, ownBid, tradeDebt, settleTax, ordersDaily } from '../js/engine/market.js';
+import { closeQuarter, financing, minCash, effCpn, cashYield } from '../js/engine/company.js';
+import { newGov, priceGovs } from '../js/engine/state.js';
+import { absorb } from '../js/engine/corp.js';
+import { companyEvent } from '../js/engine/events.js';
+import { surprise } from '../js/analytics/screener.js';
+import { H } from '../js/engine/hooks.js';
+
+const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
+const game = (seed = 'm', days = 0, o = {}) => { const S = newGame({ seed, difficulty: 'heir', years: 0, ...o }); for (let i = 0; i < days; i++) step(S); return S; };
+const pub = (S) => S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.deal && !c.dis);
+const ok = (r) => { assert.equal(r.ok, true, r.msg); assert.ok(!/undefined|NaN/.test(r.msg), r.msg); return r; };
+const clean = (S) => assert.deepEqual(audit(S), []);
+const term = (S, c) => L.debtsOf(S, c).filter((d) => d.kind !== 'RCF' && d.face > 1);
+const bond = (S, f = () => true) => { for (const c of pub(S)) for (const d of term(S, c)) if (d.face > 200 && c.h < .01 && (d.holders.ST || 0) > 20 && c.rd !== S.day % 65 && f(d, c)) return d; };
+const own = (S, c, f = .6) => { L.transferShares(S, 'PUB', 'P', c, Math.min(c.shares * f, L.publicFloat(c)), c.px); return c; };
+
+// ---------- interest ----------
+test('Treasuries pay by the day, so the day before a coupon is worth no more than any other', () => {
+  const S = game('gov', 129), g = Object.values(S.govs).find((x) => x.bench === '10-Year Note'); ok(act(S, { type: 'gov.trade', gov: g.id, face: 2000 }));
+  const P = S.ents.P, inc = P.cf.inc || 0, log = S.log.length; step(S); step(S); near((P.cf.inc || 0) - inc, 2000 * g.cpn * 2 / 260, 1e-9, 'two days of coupon over the old coupon date'); assert.ok(S.log.slice(log).every((x) => !/coupon|Treasur/i.test(x.t)), 'and no line in the log for it'); near(P.tax.ord, P.cf.inc + (P.cf.int || 0), 1e-9, 'taxed as interest'); clean(S);
+  const Z = structuredClone(S), z = Z.govs[g.id]; delete z.cd; const i0 = Z.ents.P.cf.inc, last = Z.day - (130 - (z.mat - Z.day) % 130) % 130; step(Z); near(Z.ents.P.cf.inc - i0, 2000 * z.cpn * (Z.day - Math.max(z.issued, last)) / 260, 1e-9, 'an old save is paid from its last half-yearly coupon'); step(Z); near(Z.ents.P.cf.inc - i0, 2000 * z.cpn * (Z.day - Math.max(z.issued, last)) / 260, 1e-9);
+});
+
+test('a bond trades with accrued interest, and owning it over the coupon date earns only the days', () => {
+  const S = game('acc', 40), d = bond(S, (x, c) => (c.rd - S.day % 65 + 65) % 65 === 5), c = S.cos[d.co], P = S.ents.P, days = S.day - L.paidTo(S, d);
+  near(L.accrued(S, d), effCpn(S, d) * days / 260, 1e-12); assert.equal(days, 60); const J = JSON.stringify(S), p = T.previewDebt(S, { debt: d.id, face: 5 }); assert.equal(JSON.stringify(S), J); near(p.accr, 5 * L.accrued(S, d), 1e-12);
+  const cash = P.cash, nw = netWorth(S, 'P'), r = ok(act(S, { type: 'debt.trade', debt: d.id, face: 5 })); near(cash - P.cash, p.cost, 1e-9, 'the preview is the cash'); assert.match(r.msg, /accrued interest/); near(netWorth(S, 'P'), nw - 5 * (r.avg - d.px), 1e-9, 'accrued interest bought is not a loss');
+  while (S.day % 65 !== c.rd) step(S); near(P.cf.inc, 5 * effCpn(S, d) * 5 / 260, 5e-4, 'five days, not a quarter'); near(L.accrued(S, d), 0, 1e-12); clean(S);
+  const S2 = game('acc', 40), D2 = S2.debts[d.id], n0 = S2.ents.P.cash; ok(act(S2, { type: 'debt.trade', debt: d.id, face: 5 })); const s = ok(act(S2, { type: 'debt.trade', debt: d.id, face: -5 })); near(S2.ents.P.cf.inc, 0, 1e-12); assert.ok(S2.ents.P.cash < n0); assert.ok(s.accr > 0); assert.ok(D2.holders.P == null); clean(S2);
+});
+
+test('a quarter end moves no net worth, for the holder or across the tax year', () => {
+  const S = game('qe', 30), d = bond(S, (x, c) => !c.div), c = S.cos[d.co], P = S.ents.P; ok(act(S, { type: 'debt.trade', debt: d.id, face: 8 })); S.day += (c.rd - S.day % 65 + 65) % 65 || 65; c.mg.manual = true; const w = netWorth(S, 'P'), px = d.px; closeQuarter(S, c); d.px = px; near(netWorth(S, 'P'), w, 1e-9);
+  const Z = game('qe', 30), z = Z.debts[d.id]; ok(act(Z, { type: 'debt.trade', debt: z.id, face: 8 })); const ord = Z.ents.P.tax.ord; Z.ents.P.tax.ord = -1; const n = netWorth(Z, 'P'); settleTax(Z, 'P'); assert.equal(Z.ents.P.tax.ord, -1, 'interest paid away before the year end offsets the coupon after it'); near(netWorth(Z, 'P'), n, 1e-9); assert.ok(Number.isFinite(ord));
+});
+
+test('a loan drawn for forty days costs forty days, wherever the quarter ends', () => {
+  const S = game('rcf', 10), c = pub(S).find((x) => { const r = L.debtsOf(S, x).find((d) => d.kind === 'RCF'); return r && r.commit > 50 && r.face < 1e-6 && (x.rd - 10 + 65) % 65 > 50 && x.h < .01; }), R = L.debtsOf(S, c).find((d) => d.kind === 'RCF'), amt = R.commit * .8, Z = structuredClone(S), z = Z.cos[c.id];
+  L.drawDebt(S, R, amt); assert.equal(R.ad, S.day); for (const X of [S, Z]) X.day += 20; L.drawDebt(S, R, R.commit * .2); near(L.accrued(S, R) * R.face, amt * effCpn(S, R) * 20 / 260, 1e-9, 'a second draw does not age the first'); for (const X of [S, Z]) X.day += 20; const want = effCpn(S, R) * (amt * 40 + R.commit * .2 * 20) / 260; L.reduceDebt(S, R, R.face, 1); near(L.owedBy(c), want, 1e-9); const lent = (X) => Object.values(X.ents).reduce((t, e) => t + e.cash, 0); near(lent(S), lent(Z), 1e-6);
+  for (const [X, x] of [[S, c], [Z, z]]) { X.day += (x.rd - X.day % 65 + 65) % 65; x.mg.manual = true; } const a = closeQuarter(S, c), b = closeQuarter(Z, z); near(a.int - b.int, want, 2e-4 * a.int + 1e-6, 'charged'); assert.equal(c.owed, undefined); near(lent(S) - lent(Z), want, 1e-6, 'and paid out'); clean(S);
+});
+
+test('interest on exchanged paper is still owed, follows the issuer into a merger, and costs its holder nothing', () => {
+  const S = game('xch', 30), d = bond(S), c = S.cos[d.co]; ok(act(S, { type: 'debt.trade', debt: d.id, face: 10 })); const w = netWorth(S, 'P'), f = d.holders.P, ai = f * L.accrued(S, d); assert.ok(ai > 0);
+  const X = { ...S, cos: { ...S.cos, [c.id]: { ...c } } }, D = { ...d, holders: { ...d.holders } }, before = JSON.stringify(c.owed); X.debts = { ...S.debts, [d.id]: D }; X.ents = { ...S.ents, P: structuredClone(S.ents.P) }; L.moveDebt(X, 'P', null, D, f, 1, { noTax: true }); assert.equal(JSON.stringify(c.owed), before, 'a preview on shallow copies leaves the original alone');
+  L.moveDebt(S, 'P', null, d, f, d.px, { noTax: true }); d.face -= f; const N = L.addDebt(S, c, { kind: 'NOTE', name: 'New Notes', face: f, holders: { P: f }, px: d.px, cpn: d.cpn }); near(L.accrued(S, N), 0, 0); near(netWorth(S, 'P'), w, 1e-9); near(c.owed.P, ai, 1e-12); clean(S);
+  const A = pub(S).find((x) => x.id !== c.id && x.ind !== c.ind); absorb(S, A, c, c.px * c.shares); near(A.owed.P, ai, 1e-12); assert.equal(c.owed, undefined);
+  const e = bond(S), k = L.accrued(S, e); assert.ok(k > 0); S.cos[e.co].dis = { d: S.day, why: 'missed', arr: 1 }; assert.equal(L.accrued(S, e), 0, 'paper in default trades flat');
+});
+
+test('company cash earns by the day: lending it to a subsidiary overnight earns nothing extra', () => {
+  const S = game('park', 20), c = own(S, pub(S).find((x) => !x.ctrl && x.px * x.shares < 400 && L.publicFloat(x) > x.shares * .7 && x.cash > 3)); c.mg.manual = true; while (S.day % 65 !== (c.rd + 64) % 65) step(S); const Z = structuredClone(S), g = L.groupStake(S, 'P', c), a0 = c.ac.ci;
+  const r = ok(act(S, { type: 'cap.loan', from: 'P', to: c.id, amt: 200, rate: 0 })); step(S); step(Z); ok(act(S, { type: 'cap.repay', debt: r.debt })); const x = c.q.at(-1), z = Z.cos[c.id].q.at(-1); assert.equal(x.d, S.day); near(x.inc - z.inc, 200 * cashYield(S) / 260, 2e-3, 'one day of it'); assert.ok(a0 > 0 && g > .5);
+});
+
+test('saves from before interest ran by the day still load and pay about a quarter', () => {
+  const S = game('old', 50); for (const i in S.debts) delete S.debts[i].ad; for (const i in S.cos) { delete S.cos[i].ac.ci; } for (const i in S.govs) delete S.govs[i].cd; const Z = JSON.parse(JSON.stringify(S)); for (let i = 0; i < 66; i++) { step(Z); step(S); } clean(Z);
+  let n = 0; for (const id of Z.order) { const q = Z.cos[id].q.at(-1), p = S.cos[id].q.at(-1); if (!q || q.d !== p.d) continue; n++; near(q.int, p.int, .05 * p.int + .02, id); near(q.inc, p.inc, .05 * p.inc + .05, id); } assert.ok(n > 250, `${n}`);
+});
+
+// ---------- results ----------
+test('the estimate on file is the one the headline was written about', () => {
+  const S = game('est', 0), was = H.onReport, seen = []; H.onReport = (X, c, q, s) => { was?.(X, c, q, s); seen.push([q, s]); }; try { for (let i = 0; i < 80; i++) step(S); } finally { H.onReport = was; }
+  assert.ok(seen.length > 250); const c = pub(S)[60], q0 = closeQuarter(S, Object.assign(c, { ac: { rev: 50, ebitda: -9, wk: 13, ci: 0 }, hid: .1 })); near(surprise(q0), Math.exp(.1) - 1, 1e-4, 'a loss smaller than feared'); for (const [q, s] of seen) if (Math.abs(q.est) > 1e-3) near(surprise(q), Math.exp(s) - 1, 2e-4, `ebitda ${q.ebitda} est ${q.est}`);
+});
+
+test('refinancing fees paid at the close are expensed next quarter, and book equity rolls forward throughout', () => {
+  const S = game('fee', 5), c = pub(S).find((x) => x.h < .008 && !x.ctrl && x.nol === 0 && term(S, x).some((d) => d.face > 100 && d.mat - S.day > 900) && !Object.keys(x.port.eq).length), d = term(S, c).find((x) => x.face > 100 && x.mat - S.day > 900); c.cash = minCash(c) * 2; c.div = 0; const next = () => { S.day += (c.rd - S.day % 65 + 65) % 65 || 65; c.ac.wk = 13; return closeQuarter(S, c); };
+  next(); d.mat = S.day + 65 + 200; c.cash = Math.min(c.cash, d.face * .5); const p = next(); const fee = c.qx.fee; assert.ok(fee > .1, `refinanced for ${fee}`); assert.ok(!S.debts[d.id] || S.debts[d.id].mat > S.day + 300); const q = next(); assert.ok(q.one <= -fee + 1e-4, `${q.one} includes ${fee}`); near(q.eq - p.eq, q.ni + q.eqi + q.bb + q.div, 2e-3 * Math.max(1, Math.abs(q.eq)), 'roll-forward');
+});
+
+test('a plant fire costs what it charges', () => {
+  const S = game('fire', 6), c = pub(S).find((x) => x.ind === 'CHEM' && x.ppe > 50), ppe = c.ppe, book = c.cash - c.otherL, one = c.qx.one; assert.ok(companyEvent(S, c, 'plant_fire', 1)); assert.equal(c.ppe, ppe); assert.ok(c.qx.one < one); near(c.cash - c.otherL - book, c.qx.one - one, 1e-9);
+});
+
+test('new bills are priced off the curve on the day they are issued', () => {
+  const S = game('bill', 3); for (const [T1, n] of [[.25, '3-Month Bill'], [1, '1-Year Bill'], [10, '10-Year Note']]) { const g = newGov(S, T1, n), px = g.px; priceGovs(S); assert.equal(g.px, px); if (T1 <= 1) assert.ok(px < 1 && px > .9); }
+  for (let i = S.day; i < 65; i++) step(S); const g = Object.values(S.govs).filter((x) => x.bench === '1-Year Bill').at(-1), w = netWorth(S, 'P'); assert.equal(g.issued, 65); ok(act(S, { type: 'gov.trade', gov: g.id, face: 900 })); step(S); near(netWorth(S, 'P'), w, 3, 'nothing is lost overnight');
+});
+
+// ---------- price impact ----------
+test('the toast and the ticket quote the move that stays on the screen', () => {
+  const S = game('mv', 4), c = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 900)[3], p = T.previewEq(S, { co: c.id, q: c.shares * .04 }), px = c.px, r = ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .04 })); near(c.px / px - 1, p.moved, 1e-12); near(r.moved, p.moved, 1e-12); assert.ok(r.msg.includes(`moving the price ${(p.moved * 100).toFixed(1)}%`), r.msg); near(moved(.1, -1), Math.exp(-.075) - 1, 1e-12); assert.ok(p.moved < p.impact);
+});
+
+test('control bought this morning is not worth more to a sponsor this afternoon', () => {
+  const S0 = game('flip', 8); S0.ents.P.cash = 1e5; const J = JSON.stringify(S0); let n = 0; for (const c0 of pub(S0).filter((c) => !c.ctrl && !c.def.pill && L.publicFloat(c) > c.shares * .53 && c.h < .12 && c.px * c.shares > 100 && c.px * c.shares < 4000).slice(0, 12)) {
+    const S = JSON.parse(J), c = S.cos[c0.id], b = act(S, { type: 'eq.trade', co: c.id, q: c.shares * .505 }); if (!b.ok) continue; n++; const q = L.pos(S, 'P', c.id);
+    for (const to of ['SPN', ...Object.keys(S.ents).filter((k) => S.ents[k].kind === 'raider'), ...S.order.filter((i) => S.cos[i].ind === c.ind && i !== c.id && S.cos[i].status === 'public')]) { const Q = T.quoteBlock(S, { co: c.id, to, q, eid: 'P' }); if (Q.ok) assert.ok(Q.px <= b.avg * 1.0001, `${c.id} to ${to}: ${Q.px} for ${b.avg}`); }
+  } assert.ok(n > 6);
+  const S = JSON.parse(J), c = S.cos[pub(S0).find((x) => !x.ctrl && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .7).id]; own(S, c, .6); const p = S.ents.P.port.eq[c.id]; p.day = S.day - 200; const Q = T.quoteBlock(S, { co: c.id, to: 'SPN', q: p.q }); if (Q.ok) assert.ok(Q.prem > .05, 'patient owners still get a control premium');
+});
+
+test('a raider who names a price sounds like a buyer, and one who names an ask sounds like a seller', () => {
+  const S = game('talk', 8); let buys = 0, sells = 0; for (const c of pub(S).slice(0, 60)) for (const k of Object.keys(S.ents).filter((x) => S.ents[x].kind === 'raider')) {
+    const s = c.holders[k] && T.quoteBlock(S, { co: c.id, from: k, q: c.holders[k] * .5 }); if (s?.ok) { sells++; assert.notEqual(s.line, s.haggle); }
+    if (c.ctrl || L.publicFloat(c) < c.shares * .1) continue; const Z = S; if (!L.pos(Z, 'P', c.id)) L.transferShares(Z, 'PUB', 'P', c, c.shares * .001, c.px); const b = T.quoteBlock(Z, { co: c.id, to: k, q: c.shares * .001 }); if (b.ok) { buys++; assert.doesNotMatch(b.line, /light|short|error|insult|horseshoes|reserve|wide|brother|visit|worth more/i, b.line); }
+  } assert.ok(buys > 5 && sells > 0, `${buys} ${sells}`);
+});
+
+test('transfers inside a group are done near the market', () => {
+  const S = game('aff', 6), [a, b] = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .7 && x.cash > 5); own(S, a); own(S, b, .1); const q = Math.min(L.pos(S, 'P', b.id), a.cash * .3 / b.px), J = JSON.stringify(S);
+  for (const f of [20, 1.06, .9]) { const r = act(S, { type: 'block.buy', as: a.id, co: b.id, from: 'P', q, px: b.px * f }); assert.equal(r.ok, false); assert.match(r.msg, /five per cent/); } assert.equal(JSON.stringify(S), J); ok(act(S, { type: 'block.buy', as: a.id, co: b.id, from: 'P', q })); clean(S);
+});
+
+test('a bidder may not sell into its own bid, unless somebody has topped it', () => {
+  const S = game('bid', 12, { difficulty: 'heir' }), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.px * x.shares > 150 && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .8 && x.h < .02); ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .04 })); const o = ok(act(S, { type: 'eq.order', co: c.id, side: 'sell', q: c.shares * .01, part: .5 })), have = L.pos(S, 'P', c.id);
+  const r = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === r.id); d.announced = true; assert.equal(ownBid(S, 'P', c.id), d); const J = JSON.stringify(S), no = (a) => { const x = act(S, a); assert.equal(x.ok, false, a.type); assert.match(x.msg, /own offer/); };
+  no({ type: 'eq.trade', co: c.id, q: -have }); no({ type: 'eq.trade', co: c.id, q: -have * 3 }); no({ type: 'eq.order', co: c.id, side: 'sell', q: have * .5 }); no({ type: 'block.sell', co: c.id, to: 'SPN', q: have }); no({ type: 'swp.open', kind: 'trs', side: 'short', co: c.id, q: c.shares * .01, T: 1 }); assert.equal(T.previewEq(S, { co: c.id, q: -have }).ok, false); assert.equal(JSON.stringify(S), J); ordersDaily(S); assert.equal(L.pos(S, 'P', c.id), have, 'the worked order waits'); assert.ok(S.orders.some((x) => x.id === o.id));
+  S.deals.push({ ...structuredClone(d), id: 'rival', by: 'R01', root: 'R01', px: d.px * 1.1, cash: (d.cash || d.px) * 1.1 }); assert.equal(ownBid(S, 'P', c.id), null); ok(act(S, { type: 'eq.trade', co: c.id, q: -have * .1 })); S.deals = S.deals.filter((x) => x.id !== 'rival'); no({ type: 'eq.trade', co: c.id, q: -have * .1 }); ok(act(S, { type: 'deal.drop', deal: d.id })); ok(act(S, { type: 'eq.trade', co: c.id, q: -have * .1 })); clean(S);
+});
+
+test('a day trade in futures counts as having done it', () => {
+  const S = game('fut', 3), F = 'CL', exp = S.day - S.day % 65 + 64; assert.ok(!S.flags.ev?.fut); ok(act(S, { type: 'fut.trade', c: F, exp, q: 20 })); ok(act(S, { type: 'fut.trade', c: F, exp, q: -20 })); assert.equal(S.ents.P.port.fut.length, 0); assert.ok(S.flags.ev.fut > 0);
+});
+
+// ---------- routine financing and the flood ----------
+test('spare cash does not repay a loan inside its call protection, and a stressed company keeps what it will soon owe', () => {
+  const S = game('swp', 6), c = pub(S).find((x) => term(S, x).some((d) => d.kind === 'TL' && d.mat - S.day > 700) && !term(S, x).some((d) => d.mat - S.day < 700) && x.h < .02), old = term(S, c).find((d) => d.kind === 'TL'); c.mg.lev = 0; c.div = 0; c.cash = minCash(c) * 9 + old.face * .5; c.cf = {}; old.amort = 0; old.callDay = 0; old.callPrem = 0;
+  const N = L.addDebt(S, c, { kind: 'TL', name: 'Rescue Loan', rank: 20, face: old.face * .3, fix: false, cpn: .12, mat: S.day + 1300, callDay: S.day + 260, callPrem: .03, holders: { ST: old.face * .3 } }), Z = structuredClone(S), z = Z.cos[c.id], n = N.face, f = old.face; financing(S, c); assert.equal(N.face, n); assert.ok(old.face < f, 'the callable loan is swept as before');
+  z.h = .08; Z.debts[old.id].mat = Z.day + 500; const cash = z.cash; financing(Z, z); assert.equal(Z.debts[old.id].face, f); near(z.cash, cash, 1e-6, 'held against the maturity');
+});
+
+test('After the flood opens on a wall of maturities, correctly labelled', () => {
+  const S = startGame({ seed: 'flood', scenario: 'bust', difficulty: 'partner' }); clean(S); const y0 = +S.start.slice(0, 4), D = Object.values(S.debts).filter((d) => d.face > 0 && d.kind !== 'RCF'), soon = new Set(D.filter((d) => d.mat - S.day < 260).map((d) => d.co)); assert.ok(soon.size >= 15, `${soon.size} companies owe something within the year`);
+  for (const d of D) { const m = d.name.match(/due (\d{4})$/); if (m) assert.equal(+m[1], y0 + Math.floor(d.mat / 260), d.name); assert.ok(d.mat > S.day && d.callDay <= Math.max(d.mat, d.callDay * (S.cos[d.co].h <= .03))); assert.ok(d.px > 0 && d.px < 6); }
+  const J = JSON.stringify(S); assert.equal(JSON.stringify(JSON.parse(J)), J); step(S); clean(S);
+});

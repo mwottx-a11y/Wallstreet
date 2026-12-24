@@ -13,7 +13,7 @@ export const SCENARIOS = {
   modern: { name: 'Present day', start: '2026-01-05', blurb: 'Money costs something again. Private credit is everywhere, documents are loose, and a wall of maturities is coming due.', short: .0375, neutral: .031, tp: .012, infl: .026, gap: .004, phase: 'exp', cr: 0, mkt: .05, loose: .65, levX: 1.05 },
   binge: { name: 'Cov-lite binge', start: '2021-01-04', blurb: 'Zero rates, record leverage, no covenants anywhere. Everyone is a genius. Inflation has not been mentioned at dinner.', short: .001, neutral: .024, tp: .010, infl: .017, gap: -.015, phase: 'recov', cr: -.2, mkt: .14, loose: .9, levX: 1.25, inflShock: .05 },
   junk: { name: 'Junk bond summer', start: '1987-01-05', blurb: 'High yields, sleepy boards, conglomerates trading for less than their parts. The tender offer is a contact sport.', short: .061, neutral: .055, tp: .015, infl: .032, gap: .006, phase: 'late', cr: -.1, mkt: .02, loose: .35, levX: .8, crash: true },
-  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.045, phase: 'rec', cr: .85, mkt: -.30, loose: .5, levX: 1.3 },
+  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.045, phase: 'rec', cr: .85, mkt: -.30, loose: .5, levX: 1.3, wall: .4 }, // wall: how much of the time left to maturity weak companies still have when the player arrives (see prologue.js)
 };
 export const DIFFICULTY = {
   heir: { name: 'Heir', cash: 1000, ai: .7, heat: .6, blurb: 'A billion dollars and a surname. Regulators assume it was an accident.' },
@@ -35,7 +35,7 @@ export function newSeg(S, ind, name, rev, q) {
   return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * .015 + (q - .5) * .03, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08)), silo: null };
 }
 const CO_DEFAULTS = () => ({
-  status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, wk: 0 },
+  status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, wk: 0, ci: 0 },
   flow: 0, sent: 0, hid: 0, h: .01, liq: 3, silos: {}, debt: [], otherL: 0, nol: 0, unenc: .08, div: 0,
   ctrl: null, ctrlDay: 0, boardBy: null, par: null, def: { pill: 0, stag: false, chute: 0 }, dis: null, deal: null,
   mg: { capex: 1, cost: 0, rnd: 1, pay: .3, bb: .3, lev: 2, auto: true }, q: [], pd: [], pw: [], legal: 0, small: false,
@@ -109,7 +109,7 @@ function initialDebt(S, co, lev) {
     const docs = genDocs(S, co, kind, o.docs); if (docs.cov) docs.cov.max = sig(Math.max(D / e * 1.35 + .6, 3.5), 2);
     const dist = clamp((D / Math.max(ev, 1) - .6) * 2.2, 0, 1);
     const holders = kind === 'RCF' ? {} : assignLenders(S, kind, face, dist);
-    return addDebt(S, co, { kind, name, rank, face, mat, docs, holders, fix: kind === 'NOTE' || kind === 'CONV', amort: kind === 'TL' ? .01 : 0, callDay: S.day + (kind === 'NOTE' ? 390 : 0), callPrem: kind === 'NOTE' ? .03 : .0, ...(kind === 'RCF' ? { commit: o.commit, lenders: assignLenders(S, 'RCF', o.commit) } : {}), ...o.d });
+    return addDebt(S, co, { kind, name, rank, face, mat, docs, holders, fix: kind === 'NOTE' || kind === 'CONV', amort: kind === 'TL' ? .01 : 0, callDay: S.day + (kind === 'NOTE' ? 390 : 0), callPrem: kind === 'NOTE' ? .03 : .0, ad: co.rd ? S.day + co.rd - DAYS_QTR : S.day, ...(kind === 'RCF' ? { commit: o.commit, lenders: assignLenders(S, 'RCF', o.commit) } : {}), ...o.d });
   };
   const rcf = Math.max(e * .8, coRev(co) * .04), rm = Y(1.4, 4.8);
   mk('RCF', `Revolver due ${yr(rm)}`, RANK.L1, 0, rm, { commit: sig(rcf, 3) });
@@ -195,7 +195,7 @@ export function newGame(opts = {}) {
 }
 export function newGov(S, T, n) {
   const mat = S.day + Math.round(T * DAYS_YR), cpn = T <= 1 ? 0 : Math.round(yld(S, T) * 800) / 800, id = uid(S, 'G');
-  S.govs[id] = { id, name: `${T <= 1 ? '' : (cpn * 100).toFixed(3) + '% '}${n}`, bench: n, T, cpn, mat, issued: S.day, px: 1, y: yld(S, T) }; return S.govs[id];
+  S.govs[id] = { id, name: `${T <= 1 ? '' : (cpn * 100).toFixed(3) + '% '}${n}`, bench: n, T, cpn, mat, issued: S.day, cd: S.day, px: 1, y: yld(S, T) }; priceGovs(S); return S.govs[id]; // struck off the curve, so that a bill bought on its issue day costs what it is worth
 }
 export function priceGovs(S) {
   for (const id in S.govs) { const g = S.govs[id], T = Math.max((g.mat - S.day) / DAYS_YR, .001), y = yld(S, T); g.y = y; g.px = g.cpn * (1 - Math.exp(-y * T)) / Math.max(y, 1e-6) + Math.exp(-y * T); }
