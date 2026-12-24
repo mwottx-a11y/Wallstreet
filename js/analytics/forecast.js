@@ -475,7 +475,7 @@ export function solve(f, target, lo, hi, { tol = 1e-7, steps = 24 } = {}) {
 // more than the company may simply file (ch11.js strategic, the same odds). A company that cannot pay or refinance is not automatically dead
 // either: RESCUE holds the odds that a first and a second failure end in an extension, with debt barely
 // smaller and the shares still alive. The rest go to court, where the common gets absolute-priority value.
-// DEAL and RESCUE were fitted to thirty-nine two-year runs of the full engine, some 1,600 company-years of doubtful names (docs/api).
+// DEAL and RESCUE were fitted to 39 two-year runs of the full engine and checked on 18 more (docs/api).
 // Companies the player runs get none of this: those decisions are the player's, and until one is made failure means court.
 const RESCUE = [.5, .4], DEAL = (h) => .5 * Math.exp(-6 * (h - .07)), PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
 // A price that the model cannot account for (a bid on the table, a print it has not caught up with) wears off as order flow does.

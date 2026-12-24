@@ -74,16 +74,16 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 ## Calibration
 - Company mood (`co.sent`) and order flow fade at the engine's rates in `projectCompany` and in `monteCarlo`, so the central case and the median future agree: within a few per cent at three years for sound companies, where one out of favour used to differ by a fifth and a levered one by half.
 - Otherwise not fitted: the engine's own equations at monthly steps. Checked against 30 two-year forward runs of the full engine (3 starting states): price percentiles close to uniform, chapter 11 frequency 0.3-0.8% simulated vs 0.04-0.5% actual.
-- Exchanges and court. `DEAL(h)`, the share of attempted exchanges that close (half at the threshold, fewer the worse the credit), and `RESCUE`, the odds that a first and a second failure end in an extension, were fitted to 39 two-year runs of the engine from 13 starting states (8 Present day, 5 After the flood), about 1,800 runs of a doubtful company. Re-estimate them if lmt.js or ch11.js behaviour changes. They are zero when H.onDistress is unset.
+- Exchanges and court. `DEAL(h)`, the share of attempted exchanges that close (half at the threshold, fewer the worse the credit), and `RESCUE`, the odds that a first and a second failure end in an extension, were fitted to 39 two-year runs of the engine from 13 starting states and checked on 18 runs from six fresh ones. The table pools all 57 (12 Present day and 7 After the flood starts, 2,466 two-year runs of a company with market-implied odds over 3%). Re-estimate them if lmt.js or ch11.js behaviour changes. They are zero when H.onDistress is unset.
 
 | Market-implied odds, a year | Any restructuring in year 1: model, engine | Court in year 1 | Any by year 2 | Court by year 2 |
 |---|---|---|---|---|
-| 3% to 6% | 5%, 9% | 1%, 0% | 12%, 14% | 2%, 3% |
-| 6% to 12% | 18%, 18% | 2%, 1% | 31%, 33% | 7%, 5% |
-| 12% to 25% | 34%, 33% | 8%, 6% | 50%, 46% | 16%, 17% |
-| over 25% | 64%, 58% | 35%, 34% | 83%, 75% | 48%, 47% |
+| 3% to 6% | 6%, 9% | 1%, 1% | 13%, 15% | 2%, 3% |
+| 6% to 12% | 19%, 19% | 2%, 1% | 31%, 34% | 7%, 6% |
+| 12% to 25% | 36%, 34% | 9%, 8% | 53%, 51% | 18%, 20% |
+| over 25% | 64%, 56% | 35%, 32% | 83%, 72% | 48%, 46% |
 
-  So a stressed name does restructure about twice as often as its market-implied default odds. The two count different things: most of the restructurings are exchanges, in which lenders lose little and the shares survive, and the price of debt charges only for losses. The model used to overstate the weakest names by half.
+  So a stressed name does restructure about twice as often as its market-implied default odds. The two count different things: most of the restructurings are exchanges, in which lenders lose little and the shares survive, and the price of debt charges only for losses. The model used to overstate the middle rows by half (29% and 58% in year 1). It still counts too many extensions for the weakest names.
 - Macro means and spreads match the engine in most checks; recession odds are roughly calibrated.
 
 ## Speed (warm, with other agents loading the machine)
