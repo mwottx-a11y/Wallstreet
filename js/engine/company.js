@@ -20,11 +20,12 @@ export const LEND = { cap: .125, capPriv: .145, ltv: .85, ltvPriv: .80 }; // the
 //   bone   and to cuts that find none                                         skill    margin that comes with an able chief executive
 export const OVERHEAD = { base: .15, squeeze: .08, trim: 1.1, creep: .12, lead: .35, flesh: .03, bone: .13 };
 export const SKILL = .05;
-export const OUTLOOK = { sd: .22, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
+export const OUTLOOK = { sd: .25, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
 const W = 1 / 52;
 export const fatOf = (co) => co.fat ?? OVERHEAD.base; // saves from before overhead was counted carry the ordinary amount
-export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .14 * ceo.skill - .05 * ceo.cost + .04 * (co.segs.length - 1) + (co.lax || 0), .01, .5); // what this management would settle at
+export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .14 * (ceo.skill || 0) - .05 * (ceo.cost || 0) + .04 * (co.segs.length - 1) + (co.lax || 0), .01, .5); // what this management would settle at
 export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
+export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
 export const wound = (fat) => OVERHEAD.flesh + OVERHEAD.bone * Math.max(0, 1 - fat / OVERHEAD.base); // quality a full-strength programme costs in a year
 export const drift = (q, mg, ceo, fat) => (mg.capex - 1) * .035 + (mg.rnd - 1) * .05 + ceo.skill * .012 - mg.cost * wound(fat) + (.5 - q) * .03; // quality, per year
 export const runMargin = (I, q, tide, mg, ceo, fat) => I.mgn * (.72 + .56 * q) * (1 + tide + ceo.skill * SKILL) + I.mgn * (OVERHEAD.base - fat + mg.cost * OVERHEAD.squeeze) - (mg.rnd - 1) * .02; // tide: the economy's part. Commodities come on top

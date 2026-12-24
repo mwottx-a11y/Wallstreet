@@ -50,7 +50,9 @@ export function marketDaily(S) {
 export const cap = (co) => co.px * co.shares;
 // Price concession after x shares have changed hands in one direction today. Cumulative within the
 // day, so slicing an order into crumbs before lunch costs the same as sending it whole.
-const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
+// A stock with an agreed price on it trades like a bill, with arbitrageurs on both sides: the likelier the deal, the calmer.
+const pinned = (S, co) => { const d = co.deal && S.deals.find((x) => x.id === co.deal); return d && d.kind !== 'proxy' && d.odds > 0 ? 1 - .75 * Math.min(1, d.odds) : 1; };
+const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR) * pinned(S, co), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
 const today = (S, co, buy) => (co.tf?.d === S.day ? (buy ? co.tf.b : co.tf.s) : 0);
 export function impact(S, co, q) { const b = q > 0, x = today(S, co, b); return clamp(conc(S, co, x + Math.abs(q), b) - conc(S, co, x, b), 0, .65); } // extra concession for the next q shares
 // Most of the concession fades. What stays on the screen after the order is done: the move a ticket or a toast should quote.

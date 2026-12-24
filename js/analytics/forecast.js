@@ -539,7 +539,7 @@ function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, detail = true } = 
         const s = sg[j], I = s.I, q = zi + j * 4; const gx = (I.g * GROW.ind + infl * GROW.infl + I.cyc * gdp * 1.6 + s.D.g[p + 1] + sgG[j] + dg) * dt + s.sr * z1 * Z[q], r = rv[j] *= 1 + gx;
         let cmd = 0; for (let a = 0; a < s.cm.length; a++) { const x = s.cm[a][p + 1], b = s.cb[a]; cmd += b * (b > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); }
         const tg = runMargin(I, sq[j], I.cyc * gap + s.D.m[p + 1] * .6, mg, co.ceo, fats[t + 1]) + cmd - (st ? I.mgn * .12 : 0);
-        mgn[j] = clamp(tg + (mgn[j] - tg) * am1 + s.sm * z1 * Z[q + 1], -.5, .82); const gt = (sq[j] - .5) * OUTLOOK.pull; sgG[j] = gt + (sgG[j] - gt) * aG + sG * z1 * Z[q + 2]; sq[j] = clamp(sq[j] + drift(sq[j], mg, co.ceo, fats[t + 1]) * dt + sQ * z1 * Z[q + 3], .03, .98);
+        mgn[j] = clamp(tg + (mgn[j] - tg) * am1 + s.sm * z1 * Z[q + 1], -.5, .82); const gt = (sq[j] - .5) * OUTLOOK.pull; sgG[j] = gt + (sgG[j] - gt) * aG + sG * I.vol * z1 * Z[q + 2]; sq[j] = clamp(sq[j] + drift(sq[j], mg, co.ceo, fats[t + 1]) * dt + sQ * z1 * Z[q + 3], .03, .98);
         rm += r; em += r * mgn[j];
       }
       revA += rm; ebA += em - rm * hq; sent = sent * aS + sS * sv * z1 * Z[zi + ns * 4]; flow = flow * aF + sF * z1 * Z[zi + ns * 4 + 1];

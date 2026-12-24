@@ -1085,7 +1085,7 @@ function propose(S, A, B, o = {}) { // an AI company works out what it would tak
   return false;
 }
 function boltOns(S) { // healthy companies buy smaller neighbours, faster when money is easy
-  const m = S.mac, p = .085 * clamp(1.5 - .5 * m.cr, .15, 1.15) * (m.phase === 'rec' ? .55 : 1); if (!chance(S, p)) return;
+  const m = S.mac, p = .13 * clamp(1.5 - .5 * m.cr, .15, 1.15) * (m.phase === 'rec' ? .55 : 1); if (!chance(S, p)) return;
   const L = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public'), buyers = shuffle(S, L.filter((A) => sound(S, A))).sort((a, b) => b.ceo.grow + b.sent * .5 - a.ceo.grow - a.sent * .5);
   for (let i = 0; i < Math.min(14, buyers.length); i++) {
     const A = buyers[Math.floor(rnd(S) ** 1.4 * buyers.length)], mc = mcap(A), inds = new Set(A.segs.map((s) => s.ind));

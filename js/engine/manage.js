@@ -196,12 +196,23 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
   const at = (y) => path.find((p) => p.y >= y - 1e-9) || path[path.length - 1], v0 = Math.max(path[0].eqv, 1e-6);
   return { path, rows: [1, 3, 5].filter((y) => y <= years).map((y) => { const r = at(y); return { ...r, y, irr: Math.pow(Math.max(r.eqv, 1e-6) / v0, 1 / y) - 1 }; }) };
 }
+// What a company spends on running itself beyond what a lean operator in its trade would, read off its accounts, so anybody
+// may look: {share (of the usual margin), pts and peer (shares of revenue), usd (a year), settle (pts this management drifts towards), months(cost)}
+// months: how long cuts at that strength go on finding overhead before they start to find the business.
+export function overheads(S, co) {
+  co = C(S, co); const rev = coRev(co), w = sum(co.segs, (s) => s.rev * IND[s.ind].mgn) / Math.max(rev, 1e-9), share = fatOf(co);
+  return { share, pts: share * w, peer: OVERHEAD.base * w, usd: share * w * rev, settle: fatNorm(co) * w, months: (cost) => { let f = share, n = 0; while (f > LEAN && n < 520) { f = fatStep(co, { ...co.mg, cost }, W1, f); n++; } return n >= 520 ? null : Math.round(n * 12 / 52); } };
+}
+const LEAN = .05, W1 = 1 / 52;
 export function previewPolicy(S, co, policy = {}) {
   co = C(S, co); const err = shut(S, co); if (err) return no(err); const R = readPolicy(co, policy); if (R.err) return no(R.err);
   const now = project(S, co), next = project(S, co, { mg: R.mg }), P = pro(S, co, (c) => { c.mg = R.mg; }), who = root(S, policy.as || 'P'), own = interest(S, who, co), warn = [];
   const d = next.rows.map((r, i) => ({ y: r.y, rev: r.rev - now.rows[i].rev, ebitda: r.ebitda - now.rows[i].ebitda, fcf: r.fcf - now.rows[i].fcf, q: r.q - now.rows[i].q, eqv: r.eqv - now.rows[i].eqv, take: (r.eqv - now.rows[i].eqv) * own }));
   const a = d[0], z = d[d.length - 1], verdict = Math.abs(a.eqv) + Math.abs(z.eqv) < P.before.eqv * .002 ? 'No material change to the plan.' : a.fcf > 0 && z.eqv < 0 ? `Milking: ${money(a.fcf)} more free cash flow in year one, ${money(-z.eqv)} less company in year ${z.y}.` : a.fcf < 0 && z.eqv > 0 ? `Growing: ${money(-a.fcf)} less free cash flow in year one, ${money(z.eqv)} more equity value by year ${z.y}.` : z.eqv >= 0 ? `Better on both counts: worth ${money(z.eqv)} more by year ${z.y}.` : `Worse on both counts: worth ${money(-z.eqv)} less by year ${z.y}.`;
-  if (R.mg.cost > .5) warn.push('Deep cost cuts lift margins within a quarter and erode quality for years. The margin is on the slide; the quality is in the footnotes.');
+  if (R.mg.cost > 0) {
+    const O = overheads(S, co), n = O.months(R.mg.cost); warn.push(O.share < LEAN ? 'There is no overhead left worth the name. Further cuts come out of quality, and the margin they add goes when they stop.' : `Overheads run about ${money(O.usd)} a year above a lean operator's, ${pct(O.pts)} of revenue against a usual ${pct(O.peer)}. ${n == null ? 'At this strength they never quite go.' : `At this strength they are gone in about ${n < 1 ? 'a month' : plural(n, 'month')}, and most of the saving lasts. After that the cuts find the business.`}`);
+    if (R.mg.cost > .5) warn.push('Deep cuts lift margins within a quarter. Left on, they erode quality for years: the margin is on the slide, the quality is in the footnotes.');
+  }
   if (R.mg.capex < .7) warn.push('Spending below maintenance shrinks revenue as well as quality.');
   if (R.mg.manual) { const w = debtsOf(S, co).filter((D) => D.face > 0 && D.mat - S.day < 2 * DAYS_YR); warn.push(`Management will stop refinancing on its own. ${w.length ? `${plural(w.length, 'tranche')} (${money(sum(w, (D) => D.face))}) fall due within two years.` : 'Nothing falls due within two years.'}`); }
   if (R.mg.lev > IND[co.ind].lev * 1.8 && R.mg.auto) warn.push(`A target of ${mult(R.mg.lev)} is well above what ${IND[co.ind].name.toLowerCase()} usually carries (${mult(IND[co.ind].lev)}).`);
@@ -614,7 +625,7 @@ export function closeSale(S, co, segId, buyer, price, { lever = 0, name = null, 
   const bk = segBook(co, seg), tax = saleTax(co, price - bk.book), net = price * .988 - tax, sw = sweepTest(S, co, net), r = sellSegment(S, co, segId, T ? T.id : null, price); if (T) { tuckIn(T); mark(S, T); }
   else if (has(S.ents, buyer)) {
     const nm = clean(name, childName(S, co, seg)), eq = price * (1 - lever) + floatOf(seg);
-    N = makeCompany(S, { id: newTicker(S, nm), name: nm, ind: seg.ind, segs: [seg], hq: co.hq, desc: `Formerly a division of ${co.name}. Bought by ${nameOf(S, buyer)}.`, otherL: 0, cash: 0, tag: null }); Object.assign(N, { status: 'private', shares: 0, px: 10, p0: 10, adv: .001, vol: 0, ppe: bk.ppe, nwc: bk.nwc, intang: Math.max(0, price - bk.ppe - bk.nwc), rat: 13, parent: co.id });
+    N = makeCompany(S, { id: newTicker(S, nm), name: nm, ind: seg.ind, segs: [seg], hq: co.hq, desc: `Formerly a division of ${co.name}. Bought by ${nameOf(S, buyer)}.`, otherL: 0, cash: 0, tag: null, fat: fatOf(co), lax: co.lax || 0 }); Object.assign(N, { status: 'private', shares: 0, px: 10, p0: 10, adv: .001, vol: 0, ppe: bk.ppe, nwc: bk.nwc, intang: Math.max(0, price - bk.ppe - bk.nwc), rat: 13, parent: co.id });
     issueShares(S, N, sig(eq / 10, 6), 10, buyer); if (lever > 0) { const sp = divLoan(price, lever); issueDebt(S, N, { ...sp, force: true }, quoteDebt(S, N, sp)); } cash(S, N.id, -price, 'ma'); settleNew(S, N); mark(S, N);
   }
   if (tax > 0) { co.otherL += tax; co.taxDue = (co.taxDue || 0) + tax; }
@@ -762,7 +773,7 @@ export function previewStartup(S, a = {}) { // {ind, amt, name?, as: person or c
 }
 function runStartup(S, a) {
   const P = previewStartup(S, a); if (!P.ok) return no(P.why); const I = IND[P.ind], o = pickW(S, LOTTERY, (x) => x.p), nm = clean(a.name, EV.newName?.(S, I.id) || `${pick(S, LAST)} ${I.name.split(' ')[0]}`), seg = { ...newSeg(S, I.id, I.name, P.rev0, .5), ...infantSeg(I.id, P.rev0, rrange(S, ...o.q), rrange(S, ...o.g)) }; seg.id = uid(S, 's');
-  const N = makeCompany(S, { id: newTicker(S, nm), name: nm, ind: I.id, segs: [seg], desc: `Founded by ${nameOf(S, a.as)} with ${money(a.amt)} and a slide deck.`, otherL: 0, cash: 0 }); Object.assign(N, { status: 'private', shares: 0, px: 10, p0: 10, adv: .001, vol: 0, ppe: a.amt * .25, intang: a.amt * .20, nwc: 0, rat: 15, startup: S.day }); N.mg.pay = N.mg.bb = 0; N.def = { pill: 0, stag: false, chute: 0 };
+  const N = makeCompany(S, { id: newTicker(S, nm), name: nm, ind: I.id, segs: [seg], desc: `Founded by ${nameOf(S, a.as)} with ${money(a.amt)} and a slide deck.`, otherL: 0, cash: 0, fat: OVERHEAD.base, lax: 0 }); Object.assign(N, { status: 'private', shares: 0, px: 10, p0: 10, adv: .001, vol: 0, ppe: a.amt * .25, intang: a.amt * .20, nwc: 0, rat: 15, startup: S.day }); N.mg.pay = N.mg.bb = 0; N.def = { pill: 0, stag: false, chute: 0 };
   issueShares(S, N, a.amt / 10, 10, a.as); cash(S, N.id, -a.amt * .45, 'capex'); settleNew(S, N); mark(S, N); if (S.cos[a.as]) useProceeds(S, S.cos[a.as], a.amt);
   return { ok: true, msg: `${N.name} opens its doors with ${money(a.amt)}, ${money(P.rev0)} of revenue in prospect, and a mission statement.`, newco: N.id };
 }
@@ -831,9 +842,14 @@ function settleTaxDue(S, co) { // the close that just ran paid the tax on this q
   const q = co.q[co.q.length - 1], x = Math.min(co.taxDue, co.otherL); co.otherL -= x; co.taxDue = 0; if (q && q.d === S.day) { q.otherL -= x; q.eq += x; }
 }
 
+// The finance director writes when a programme has run out of things to find, once per programme.
+function lean(S, co) {
+  if (co.mg.cost < .25 || fatOf(co) > LEAN) { if (co.mg.cost < .05) delete co.lean; return; } if (co.lean) return; co.lean = S.day;
+  inbox(S, { from: `Finance director, ${co.name}`, subj: `${co.name}: nothing left to cut`, body: `The programme has done what it can. Overheads are down to ${pct(overheads(S, co).pts)} of revenue, and the next names on the list are people customers ask for. Stop now and most of the saving stays; it creeps back slowly under any management. Carry on and it comes out of the business.`, acts: [{ label: 'Stop the cuts', act: { type: 'mg.policy', co: co.id, cost: 0 }, tone: 'good' }], pause: false, exp: S.day + 60, cos: [co.id], kind: 'policy' });
+}
 function daily(S) {
   convertibles(S); if (S.flags.sales?.length) runSales(S); if (S.flags.sweeps?.length) sweeps(S); const k = S.day % DAYS_QTR;
-  for (const id of S.order) { const co = S.cos[id]; if (co.rd !== k) continue; if (co.taxDue) settleTaxDue(S, co); if (!co.mg.manual || co.status === 'dead' || co.status === 'ch11') continue; if (root(S, id) !== 'P') { co.mg.manual = false; co.mg.auto = true; } else treasury(S, co); } // a new owner gets a management that does its job
+  for (const id of S.order) { const co = S.cos[id]; if (co.rd !== k) continue; if (co.taxDue) settleTaxDue(S, co); if (co.mg.cost > 0 && co.status !== 'dead' && co.status !== 'ch11' && root(S, id) === 'P') lean(S, co); if (!co.mg.manual || co.status === 'dead' || co.status === 'ch11') continue; if (root(S, id) !== 'P') { co.mg.manual = false; co.mg.auto = true; } else treasury(S, co); } // a new owner gets a management that does its job
 }
 function weekly(S) { aiDivest(S); const w = Math.floor((S.day % DAYS_QTR) / 5); for (const id of S.order) { const co = S.cos[id]; if (Math.floor(co.rd / 5) === w && co.status !== 'dead' && independent(S, co)) aiHousekeeping(S, co); } }
 
