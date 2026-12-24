@@ -355,7 +355,7 @@ export function projectCompany(S, coId, opts = {}) {
         rev += s.rev * W; eb += s.rev * s.mgn * W; segR[j][0] += s.rev * W; segR[j][1] += s.rev * s.mgn * W;
       });
     }
-    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); // day: the close inside this quarter C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0);
+    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0); // day: the close inside this quarter
     const inv0 = rows.at(-1).invst; if (Object.keys(C.port.eq).length || Object.keys(C.port.debt).length) { remark(S, V, [...Object.keys(C.port.eq), ...Object.keys(C.port.debt).map((i) => S.debts[i]?.co)].filter((x) => x && x !== coId)); bind(V); }
     const R = { i: q, t: q / 4, d: V.day, label: fmtQtr(S, V.day - 1), rev, ebitda: eb, margin: eb / Math.max(rev, 1e-9) }, st = co.status === 'ch11'; hist.push(eb);
     // income statement

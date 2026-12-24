@@ -104,6 +104,12 @@ test('projection centre agrees with the engine run forward', { timeout: 120000 }
   const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]; assert.ok(N > 150); assert.ok(lo / N < .27 && hi / N < .27, `tails: ${lo / N} below p10, ${hi / N} above p90`); assert.ok(mid / N > .32 && mid / N < .72, `middle half holds ${mid / N}`); near(med(m), med(e), .15, 'median return');
 });
 
+test('the central case and the median future let the same mood fade', () => { // a company bought cheap on bad feeling: one said $23 in three years and the other $43
+  const X = structuredClone(S), cs = pub().filter((c) => c.h < .01 && c.px > 3).slice(0, 12); cs.forEach((c, i) => { X.cos[c.id].sent = i % 2 ? .35 : -.35; }); const off = cs.map((c) => { const p = F.projectCompany(X, c.id, { years: 3 }), m = F.monteCarlo(X, c.id, { years: 3, n: 300 }); return Math.log(p.sum.px1 / m.median); });
+  const mid = (k) => { const a = off.filter((_, i) => i % 2 === k).sort((x, y) => x - y); return (a[2] + a[3]) / 2; }; near(mid(0), 0, .07, 'out of favour'); near(mid(1), 0, .07, 'in favour');
+  const c = cs[0].id, at = (sent) => F.projectCompany(S, c, { years: 1, overrides: { sent } }).sum.px1; assert.ok(at(.2) > at(0) * 1.1 && at(-.2) < at(0) * .9, 'the sentiment override does something');
+});
+
 test('Monte Carlo output is well formed, deterministic and quick', () => {
   const a = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), b = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), s = F.monteCarlo(S, safe.id, { n: 1000, seed: 7 }); assert.deepEqual(a.px, b.px); near(a.px.p50[0], S.cos[lbo.id].px, 1e-6, 'starts on the tape');
   for (const f of [a.px, a.ebitda, a.lev]) for (let t = 0; t < f.t.length; t++) for (const [x, y] of [['p5', 'p10'], ['p10', 'p25'], ['p25', 'p50'], ['p50', 'p75'], ['p75', 'p90'], ['p90', 'p95']]) assert.ok(f[x][t] <= f[y][t] + 1e-9);
