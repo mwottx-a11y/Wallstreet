@@ -15,7 +15,7 @@ export const SCENARIOS = {
   modern: { name: 'Present day', start: '2026-01-05', blurb: 'Money costs something again. Private credit is everywhere, documents are loose, and a wall of maturities is coming due.', short: .0375, neutral: .031, tp: .012, infl: .026, gap: .004, phase: 'exp', cr: 0, mkt: .05, loose: .65, levX: 1.05 },
   binge: { name: 'Cov-lite binge', start: '2021-01-04', blurb: 'Zero rates, record leverage, no covenants anywhere. Everyone is a genius. Inflation has not been mentioned at dinner.', short: .001, neutral: .024, tp: .010, infl: .017, gap: -.015, phase: 'recov', cr: -.2, mkt: .14, loose: .9, levX: 1.25, inflShock: .05 },
   junk: { name: 'Junk bond summer', start: '1987-01-05', blurb: 'High yields, sleepy boards, conglomerates trading for less than their parts. The tender offer is a contact sport.', short: .061, neutral: .055, tp: .015, infl: .032, gap: .006, phase: 'late', cr: -.1, mkt: .02, loose: .35, levX: .8, crash: true },
-  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.040, phase: 'rec', cr: .85, mkt: -.15, loose: .5, levX: 1.3, scar: -.08, wall: .4 }, // scar: how much more people want for owning shares after what they have just seen (macro.js SCAR). wall: how much of the time left to maturity weak companies still have when the player arrives (see prologue.js)
+  bust: { name: 'After the flood', start: '2009-01-05', blurb: 'Credit has seized, equities are on their backs, and half the high-yield index is hiring advisers. Bring cash.', short: .003, neutral: .026, tp: .018, infl: .008, gap: -.037, phase: 'rec', cr: .85, mkt: -.12, loose: .5, levX: 1.25, scar: -.08, wall: .42 }, // scar: how much more people want for owning shares after what they have just seen (macro.js SCAR). wall: how much of the time left to maturity weak companies still have when the player arrives (see prologue.js)
 };
 export const DIFFICULTY = {
   heir: { name: 'Heir', cash: 1000, ai: .7, heat: .6, blurb: 'A billion dollars and a surname. Regulators assume it was an accident.' },
@@ -103,7 +103,7 @@ export function assignLenders(S, kind, face, dist = 0) {
 }
 
 // Some houses are simply better upholstered than others: founding families, conglomerates nobody has visited, the walking dead.
-const lax = (S, tag) => clamp(rndn(S) * .07 + ({ family: .05, zombie: .08, activist: .06, lbo: -.05 }[tag] || 0), -.12, .25);
+const lax = (S, tag) => clamp(rndn(S) * .055 + ({ family: .035, zombie: .05, activist: .04, lbo: -.04 }[tag] || 0), -.10, .2);
 const levMult = (l) => .15 + 1.75 * l + Math.max(0, l - .68) * 4.2; // the top third of the scale is properly over-levered
 function initialDebt(S, co, lev) {
   const e = Math.max(trueEbitda(co), coRev(co) * .02), I = IND[co.ind], ev = marketEV(S, co);

@@ -11,7 +11,7 @@ export const WORKED = .16; // lasting share of impact when an order is spread th
 export const COMM = .0004; // commission and half-spread floor, fraction of notional
 // How far a price strays from the business. Sentiment is a share of industry volatility a year and fades at k a year;
 // order flow is a daily amount with a memory of `days`.
-export const TAPE = { sent: .26, k: .5, flow: .003, thin: 1.3, days: 55 };
+export const TAPE = { sent: .28, k: .5, flow: .003, thin: 1.3, days: 55 };
 
 // ---------- daily marks ----------
 export function priceCompany(S, co) {
@@ -58,7 +58,7 @@ export function impact(S, co, q) { const b = q > 0, x = today(S, co, b); return 
 // Most of the concession fades. What stays on the screen after the order is done: the move a ticket or a toast should quote.
 export const moved = (im, side = 1, worked = false) => Math.exp(Math.sign(side) * im * (worked ? WORKED : .75)) - 1;
 export function quoteEq(S, co, q) {
-  const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = co.small ? .004 : .0012;
+  const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = (co.small ? .004 : .0012) * pinned(S, co);
   // average along the path from x to x+n, measured from the current price, which already carries the lasting part of x
   const avg = co.px * (1 + d * (im * .62 + clamp(conc(S, co, x, b), 0, .65) * .25 + sp));
   return { avg, impact: im, notional: n * avg, fee: n * avg * COMM, days: n / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) };

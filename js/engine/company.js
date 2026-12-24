@@ -17,14 +17,15 @@ export const LEND = { cap: .125, capPriv: .145, ltv: .85, ltvPriv: .80 }; // the
 //   base   what an ordinary company carries beyond what a lean one would      squeeze  extra margin while cuts are under way: hiring frozen, bills late
 //   trim   how fast a full-strength programme removes it, a year               creep    how fast it grows back towards what this management lives with
 //   lead   how fast a management that lives with less gets there unasked      flesh    quality lost a year to cuts that find overhead
-//   bone   and to cuts that find none                                         skill    margin that comes with an able chief executive
-export const OVERHEAD = { base: .15, squeeze: .08, trim: 1.1, creep: .12, lead: .35, flesh: .03, bone: .13 };
-export const SKILL = .05;
+//   bone   and to cuts that find none                                         bill     severance and leases, per dollar of yearly saving
+export const OVERHEAD = { base: .12, squeeze: .06, trim: 1.1, creep: .12, lead: .35, flesh: .03, bone: .13, bill: .8 };
+export const SKILL = .05; // margin that comes with an able chief executive
 export const OUTLOOK = { sd: .25, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
 const W = 1 / 52;
 export const fatOf = (co) => co.fat ?? OVERHEAD.base; // saves from before overhead was counted carry the ordinary amount
-export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .14 * (ceo.skill || 0) - .05 * (ceo.cost || 0) + .04 * (co.segs.length - 1) + (co.lax || 0), .01, .5); // what this management would settle at
+export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .10 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (co.segs.length - 1) + (co.lax || 0), .01, .4); // what this management would settle at
 export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
+export const cutBill = (segs, mg, dt, fat) => (mg.cost > 0 ? OVERHEAD.bill * mg.cost * OVERHEAD.trim * fat * dt * sum(segs, (s) => s.rev * IND[s.ind].mgn) : 0); // what a programme costs while it runs
 export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
 export const wound = (fat) => OVERHEAD.flesh + OVERHEAD.bone * Math.max(0, 1 - fat / OVERHEAD.base); // quality a full-strength programme costs in a year
 export const drift = (q, mg, ceo, fat) => (mg.capex - 1) * .035 + (mg.rnd - 1) * .05 + ceo.skill * .012 - mg.cost * wound(fat) + (.5 - q) * .03; // quality, per year
@@ -34,7 +35,7 @@ export const runGrowth = (mg, ceo) => { const cx = mg.capex - 1; return cx * (cx
 // ---------- weekly operations ----------
 export function opsWeekly(S, co) {
   const m = S.mac, g = co.mg, ceo = co.ceo; let rev = 0, e = 0;
-  const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, fat = co.fat = fatStep(co, g, W), lift = runGrowth(g, ceo);
+  const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, bill = cutBill(co.segs, g, W, fatOf(co)), fat = co.fat = fatStep(co, g, W), lift = runGrowth(g, ceo);
   for (const s of co.segs) {
     const I = IND[s.ind], x = S.ind[s.ind], z = rndn(S), z2 = rndn(S), idio = (.10 + I.vol * .26 + (1 - s.q) * .05) * Math.sqrt(W);
     const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + lift - bust * .09;
@@ -48,6 +49,7 @@ export function opsWeekly(S, co) {
     co.hid += (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co)));
     rev += s.rev * W; e += s.rev * s.mgn * W;
   }
+  if (bill > 0) { cash(S, co.id, -bill, 'ops'); co.qx.one -= bill; }
   co.hid = clamp(co.hid * .985, -.45, .45);
   e -= rev * hqCost(co);
   co.ac.rev += rev; co.ac.ebitda += e; co.ac.wk++;
