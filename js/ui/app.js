@@ -24,7 +24,7 @@ addEventListener('popstate', () => { if (!sheetBack()) fromHash(); }); addEventL
 
 // ---------- actions ----------
 G.as = () => (G.S.flags.as && (G.S.flags.as === 'P' || G.S.cos[G.S.flags.as]?.ctrl === 'P') ? G.S.flags.as : 'P');
-G.act = (a, o = {}) => { const r = act(G.S, a); if (!o.quiet || !r.ok) toast(r.msg || (r.ok ? 'Done.' : 'That did not work.'), r.ok); play(r.ok ? (o.sound || 'till') : 'thud'); T.dirtySave = true; render(); return r; };
+G.act = (a, o = {}) => { const r = act(G.S, a); if (!o.quiet || !r.ok) toast(r.msg || (r.ok ? 'Done.' : 'That did not work.'), r.ok); play(r.ok ? (o.sound || 'till') : 'thud'); T.dirtySave = true; if (r.nav) G.go(r.nav.view, r.nav.co || r.nav.id || null); else render(); return r; };
 
 // ---------- the clock ----------
 const PACE = [0, 900, 260, 55]; // ms per trading day

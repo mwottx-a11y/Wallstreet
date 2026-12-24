@@ -715,7 +715,7 @@ function doSpin(S, co, P, boss) {
   if (P._.cs.needed) payConsents(S, co, P._.cs); if (P.solvency.grade !== 'sound') recordFT(S, co, P.child.eqv, 'spinoff', boss, P.solvency.grade);
   const px0 = co.px, N = spinOff(S, co, P._.ids, { name: P.name, cashIn: P.seedCash }); N.boardBy = co.boardBy; N.status = co.status; cash(S, co.id, -P.costs, 'fee'); co.qx.fee += P.costs;
   if (P.debt > 0) { N.liq = 3; N.px = N.p0 = 1; issueDebt(S, N, { ...P._.sp, force: true }, { ...quoteDebt(S, N, P._.sp) }); const up = N.cash - P.seedCash; cash(S, N.id, -up, 'ma'); cash(S, co.id, up, 'ma'); }
-  distributeSpin(S, co, N); mark(S, N); mark(S, co); const f = clamp(1 - N.px / Math.max(px0, .01), .05, 1); co.pd = co.pd.map((x) => sig(x * f, 5)); co.pw = co.pw.map((x) => sig(x * f, 5)); // charts are quoted ex-distribution, as real ones are
+  distributeSpin(S, co, N); mark(S, N); mark(S, co); const f = clamp(co.px / Math.max(px0, .01), .05, 1); co.pd = co.pd.map((x) => sig(x * f, 5)); co.pw = co.pw.map((x) => sig(x * f, 5)); // charts are quoted ex-distribution, as real ones are
   S.flags.sales = (S.flags.sales || []).filter((x) => !(x.co === co.id && P._.ids.includes(x.seg))); if (co.status === 'public') news(S, 'spinoff', { co: co.name, ceo: co.ceo.name, amt: money(N.px * N.shares) }, { cos: [co.id, N.id], imp: Math.max(1, bigness(S, co)) }); return N;
 }
 function runSpin(S, a) {

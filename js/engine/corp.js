@@ -42,7 +42,7 @@ export function killCompany(S, co, info = {}) {
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
 export function absorb(S, A, B, paid) {
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
-  for (const s of B.segs) { s.silo = null; A.segs.push(s); } mergeSame(A);
+  for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
   A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
   A.nwc += B.nwc; A.ppe += B.ppe; A.intang += Math.max(0, B.intang + paid - bookB); A.otherL += B.otherL; A.nol += B.nol * .6; // section 382 haircut
   for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
