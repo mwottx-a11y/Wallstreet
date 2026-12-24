@@ -65,10 +65,11 @@ const log = (S, c, t) => { c.log.push({ d: S.day, t }); if (c.log.length > 60) c
 export const newsFacts = (c) => ({ type: c.type, rsa: !!c.rsa, balked: !!c.balked, invol: c.by === 'creditors', dip: !!c.dip, prime: !!c.dip?.prime, roll: (c.dip?.roll || 0) > 0, ucc: !!c.ucc });
 function wire(S, c, key, tok = {}, o = {}) { return news(S, key, { co: c.name, city: c.court.city, ...tok }, { cos: [c.co], imp: impOf(c), ...o, facts: { ...newsFacts(c), ...o.facts } }); }
 function at(S, c, days, ev, label, arg = null) { // the docket: every pending event is a deadline the player can see
-  c.deadlines = c.deadlines.filter((x) => x.ev !== ev || ev === 'lit' || ev === 'setl');
+  c.deadlines = c.deadlines.filter((x) => x.ev !== ev || ['lit', 'setl', 'r9019'].includes(ev));
   c.deadlines.push({ day: S.day + Math.max(1, Math.round(days)), label, ev, arg }); c.deadlines.sort((a, b) => a.day - b.day); c.next = c.deadlines[0].day;
 }
 const bidderName = (S, c, b) => { const t = b.by === 'LENDERS' && secTop(S, c), h = t && topHolder(S, t); return h ? nameOf(S, h) : b.name; }; // a headline names whoever leads the lender group
+const many = (b) => b.by === 'LENDERS'; // a lender group takes a plural verb. A person called The Player does not
 const strike = (c, ...evs) => { c.deadlines = c.deadlines.filter((x) => !evs.includes(x.ev)); };
 const pending = (c, ev) => c.deadlines.find((x) => x.ev === ev);
 
@@ -153,7 +154,7 @@ export function liquidation(S, co) {
   return { gross, trustee: gross * .06 + .1, net: gross * .94, rows };
 }
 export const liquidationValue = (S, co) => { co = typeof co === 'string' ? S.cos[co] : co; return co && co.status !== 'dead' ? liquidation(S, co).gross : 0; };
-const dist7 = (S, c, cs) => { const co = S.cos[c.co], L = liquidation(S, co); return dist(S, c, L.gross, { cs, admin: L.trustee, pot: 0, other: co.otherL || 0 }); };
+const dist7 = (S, c, cs, o = {}) => { const co = S.cos[c.co], L = liquidation(S, co); return dist(S, c, L.gross, { cs, admin: L.trustee, other: co.otherL || 0, ...o }); }; // a settlement the judge has approved binds the trustee as well, so c.pot counts here too
 export function fulcrumOf(S, c, V = viewEV(S, c)) { // the class where value runs out
   const cs = classesOf(S, c).filter((k) => k.key !== 'DIP' && k.key !== 'EQ'), r = recs(cs, dist(S, c, V, { pot: 0 })); // before any carve-out: a gift from the seniors does not make them the fulcrum
   return (cs.find((k) => r[k.key] < .995 && r[k.key] > .02) || cs.find((k) => r[k.key] < .995) || { key: 'EQ' }).key;
@@ -262,7 +263,7 @@ function opinion(S, c, p, k, cs, cache) {
 export function tally(S, c, p, k, cs = classesOf(S, c), rng = null, cache = {}) {
   const t = p.tr[k.key]; if (!t) return null;
   const pid = p.id || 'draft', ev0 = cache.own ||= evalPlan(S, c, p, p.ev, cs), v0 = ev0.cls[k.key].value;
-  if (k.key === 'EQ') return v0 > 1e-6 ? { deemed: null, accept: true, prob: .9, yesA: 1, noA: 0, yesN: 1, noN: 0, pA: 1, pN: 1, rows: [], outside: false } : { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
+  if (k.key === 'EQ') return v0 > 1e-6 ? { deemed: null, accept: true, prob: 1, yesA: 1, noA: 0, yesN: 1, noN: 0, pA: 1, pN: 1, rows: [], outside: false } : { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
   if (!impaired(k, t)) return { deemed: 'accept', accept: true, prob: 1, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 1, pN: 1, rows: [], outside: false };
   if (v0 <= k.claim * 1e-5) return { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
   const op = opinion(S, c, p, k, cs, cache), hold = {}, rows = []; let st = k.other;
@@ -396,14 +397,25 @@ function calendar(S, c, draft = false) { // trading days until ballots go out, a
   const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, Math.max(ct.day - S.day, draft ? 14 : 0)]; if (vt && !(draft && vt.day < S.day + 8)) return [vt.day - S.day, vt.day - S.day + 23 * pc];
   const d = (c.id == null || S.day - c.d0 >= 25 ? 0 : Math.max(2, 26 - (S.day - c.d0))) + Math.round((c.fails ? 14 : 27) * pc); return [d, d + 23 * pc]; // the same rounding as at(), so that filing a plan does not move its hearing
 }
+function quarter(co, e, it, nwc) { // [cash, working capital] one close brings: a quarter's earnings e, less interest it, tax, investment and what customers and vendors owe each other
+  const dn = (sum(co.segs, (s) => s.rev * IND[s.ind].nwc) - nwc) * .5, tx = Math.max(0, e - it - co.ppe * .02); return [e - it - dn - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * .25 * co.mg.capex * (co.liq < .8 ? .6 : 1) - tx * TAX * (co.nol > tx ? .2 : 1), dn];
+}
 export function ahead(S, c, days, m = 1) { // the estate that many days on, if nothing surprising happens and value moves by a factor m. A shallow copy, for looking at
   const co = S.cos[c.co]; let cash = co.cash, nwc = co.nwc; const sent = co.sent, e = estEbitda(co) / 4, wk = Math.floor(days / 5), it = sum(debtsOf(S, co), (D) => (D.kind === 'DIP' ? D.face * effCpn(S, D) / 4 : 0));
   for (let d = S.day + 1; d <= S.day + days; d++) if (d % 65 === co.rd) { // a quarter closes: earnings arrive, and so does what vendors were holding
-    const dn = (sum(co.segs, (s) => s.rev * IND[s.ind].nwc) - nwc) * .5, tx = Math.max(0, e - it - co.ppe * .02); nwc += dn; cash += e - it - dn - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * .25 * co.mg.capex * (co.liq < .8 ? .6 : 1) - tx * TAX * (co.nol > tx ? .2 : 1);
+    const [x, dn] = quarter(co, e, it, nwc); nwc += dn; cash += x;
   }
   cash -= feeRun(c, base(S, c)) * 12 / 52 * wk; const run = Math.max(0, S.day - c.d0) / 5; // the first shock to sentiment wears off while customers drift away, fastest at the start
   const f = m * Math.exp(-.13 * Math.pow(.945, run) * (1 - Math.pow(.945, wk)) - .0017 * wk), v0 = marketEV(S, co), q = { ...co, cash, nwc, segs: co.segs.map((s) => ({ ...s, mgn: s.mgn > 0 ? s.mgn * f : s.mgn })) }; q.sent = sent * Math.pow(.985, wk); // value moves because earnings do, so leverage and interest cover move with it
   q.sent += Math.log(v0 * Math.exp(q.sent - co.sent) * f / Math.max(marketEV(S, q), 1e-9)); return { ...S, cos: { ...S.cos, [co.id]: q } };
+}
+// Ballots on a prepack are counted a week after they go out, on that day's value and that day's cash. So the chance that they carry is averaged
+// over what a week does to a company in this state: about 1.4% a day either way, some of its gloom lifting, and, if a quarter closes in
+// between, the coupons paid and results that move the price by another 5%. Measured over some 700 weeks; the odds, over 1,500 counts.
+function carryOdds(S, c, p) {
+  const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = .014 * .014 * n;
+  for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += .0023; }
+  return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes({ ...S, cos: { ...S.cos, [co.id]: { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) } } }, c, p, []).ok; }) / QN.length);
 }
 // Counsel's drafts are conformed to current value and cash before the ballots go out. Terms the player chose stay as chosen.
 const conform = (S, c, p, ev = null) => { if (!p.auto) return p; const by = c.valuation?.kc ? 'court' : p.basis, q = { ...planTemplate(S, c, p.tpl || (p.basis === 'ucc' ? 'ucc' : 'debtor'), { ...p.auto, ev: ev ?? viewEV(S, c, by) }), id: p.id, by: p.by, as: p.as, d: p.d, live: p.live, auto: p.auto, basis: p.basis }; if (p.tpl) q.tpl = p.tpl; if (p.nv) q.nv = { ...p.nv }; return q; };
@@ -418,7 +430,7 @@ function passes(S, c, p, keep = null) { // chance that the plan passes at the va
   return { ok, soft };
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
-  if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(odds, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
+  if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; const W = sum(sets, (x) => x.w); for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(W > 0 ? odds / W * carryOdds(S, c, p) : 0, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
   const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, sd = (d, k) => Math.sqrt(DRIFT * DRIFT * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
   for (const z of QN) {
     const m = Math.exp(z * s), W = ahead(S, c, dh, m), r = passes(W, c, q); odds += r.ok / 9; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
@@ -445,13 +457,13 @@ export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan:
   else if (sol && !sol.res) why = `Ballots on the prepackaged plan are out until ${fmtDate(S, sol.due)}. Nothing is filed before they are counted.`;
   else if (sol && !sol.res.ok) why = `The ballots came back short. ${sol.res.why || 'No impaired class accepted.'} File without a prepackaged plan.`;
   else if (own?.err) why = own.err;
-  else if (supp && !sol && !(t.ok && t.accepted.length)) why = own ? `The impaired creditors would not sign that. ${t.issues[0]?.t || ''}`.trim() : 'There is no plan the impaired creditors would sign today. File without one.';
+  else if (supp && !sol && !(t.ok && t.accepted.length)) why = own ? `The impaired creditors would not sign that. ${t.issues[0]?.t || ''}`.trim() : `There is no plan the impaired creditors would sign today. ${t.issues[0]?.t ? `${t.issues[0].t} ` : ''}File without one.`;
   else if (type === 'prepack' && !sol && S.day - (co.solDay ?? -999) < 65) why = 'These creditors were balloted a few weeks ago. They remember how it went.';
   const T = TYPES[type] || TYPES['free-fall'];
   return {
     ok: !why, why, type, typeLabel: T.label, solicits: type === 'prepack' && !sol, solicitation: sol ? solView(S, co) : null, ev: V, debt: D, liq: liquidation(S, S.cos[coId]).gross, months: T.months, fees: feeRun(c, V) * (T.months[0] + T.months[1]) / 2 + succFee(c), dip: dipNeed(S, c), fulcrum: fulcrumOf(S, c, V), equity: d.EQ, plan: p,
     classes: cs.filter((x) => x.key !== 'DIP').map((x) => ({ key: x.key, n: x.n, name: x.name, claim: x.claim, rec: x.key === 'EQ' ? null : r[x.key], value: d[x.key], floor: x.claim ? l7[x.key] / x.claim : 0 })),
-    carry: type === 'prepack' && !sol && !why ? passes(S, c, p, []).ok : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
+    carry: type === 'prepack' && !sol && !why ? carryOdds(S, c, p) : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
   };
 }
 const TYPES = { prepack: { months: [1.5, 2.5], label: 'Prepackaged' }, prenegotiated: { months: [4, 6], label: 'Prenegotiated' }, 363: { months: [3, 4], label: 'Section 363 sale' }, 'free-fall': { months: [9, 18], label: 'Free-fall' } };
@@ -497,9 +509,7 @@ export function fileCh11(S, co, o = {}) {
     else if (type === 'prenegotiated') at(S, c, rint(S, 38, 52) * pc, 'plan', 'Plan and disclosure statement due');
     else at(S, c, rint(S, 105, 145) * pc, 'path', 'Debtor to choose between a plan and a sale');
   }
-  petitionLetter(S, c); const rt = type === 'prepack' && c.plans[0].rights, have = rt && stakeOf(S, c).claims[rt.to]; if (have) { // the vote is over but the subscription is not
-    const k = classesOf(S, c).find((q) => q.key === rt.to), amt = have / k.claim * rt.amt; letter(S, c, 'rights', { tag: 'vote', subj: `Shares on offer in ${c.name}`, body: `The prepackaged plan lets ${k.name.toLowerCase()} buy ${money(rt.amt)} of new shares at a ${pct(rt.disc, 0)} discount to plan value. Your part is ${money(amt)}. If you say nothing the backstop party takes it, and thanks you.`, acts: [{ label: `Take up ${money(amt)}`, act: { type: 'ch.rights', case: c.id, yes: true }, tone: 'good' }, { label: 'Decline', act: { type: 'ch.rights', case: c.id, yes: false } }], exp: pending(c, 'count').day });
-  }
+  petitionLetter(S, c); const rt = type === 'prepack' && c.plans[0].rights; if (rt && stakeOf(S, c).claims[rt.to]) rightsLetter(S, c, c.plans[0], classesOf(S, c), 'rights'); // the vote is over but the subscription is not
   return ok(`${co.name} has filed for chapter 11 in ${j.city}. ${j.name} presiding.`, { case: c.id });
 }
 
@@ -526,7 +536,10 @@ function solicit(S, co, o = {}) {
 export const petition = (S, co, o) => (o.type === 'prepack' && canVote(S, co) ? solicit(S, co, o) : fileCh11(S, co, o)); // a board you do not control asks for your vote before it files
 function solDaily(S, co) { // true while the ballots are out or the count is fresh
   const s = co.sol, P = root(S, co.id) === 'P'; if (!s) return false;
-  if (s.own !== P || S.day > s.due + STALE) { delete co.sol; for (const m of S.inbox) if (['sol', 'solres'].includes(m.tag) && m.co === co.id && !m.done) Object.assign(m, { done: true, lapsed: true, result: s.own !== P ? 'The company has changed hands, and its new owner has other plans.' : 'The ballots went stale.' }); return false; }
+  if (s.own !== P || S.day > s.due + STALE) {
+    delete co.sol; for (const m of S.inbox) if (['sol', 'solres'].includes(m.tag) && m.co === co.id && !m.done) Object.assign(m, { done: true, lapsed: true, result: s.own !== P ? 'The company has changed hands, and its new owner has other plans.' : 'The ballots went stale.' });
+    if (s.own !== P) { const by = co.ctrl ? nameOf(S, co.ctrl) : null, x = Object.values(co.holders).length ? groupStake(S, 'P', co) : 0; inbox(S, { from: COUNSEL, cos: [co.id], co: co.id, kind: 'ch11', tag: 'solend', subj: `${co.name}: the ballots count for nothing`, body: P ? `You took control of ${co.name} while its board was collecting votes on a prepackaged plan. The board that asked has gone, so the ballots are void and nothing will be filed on them. What happens next is your decision.` : `You no longer control ${co.name}: you hold ${pct(x)} of the shares${by ? `, and ${by} has the board` : ', and that is not a majority'}. The prepackaged plan was yours to propose, so it goes with the control. ${s.res ? 'The votes were counted and will not be used.' : 'The ballots will not be counted.'} Nothing has been filed.` }); } return false;
+  }
   if (!s.res && S.day >= s.due) {
     s.res = seal(S, co, s.plan, s.votes); s.res.own = !s.auto; for (const m of S.inbox) if (m.tag === 'sol' && m.co === co.id && !m.done) Object.assign(m, { done: true, lapsed: true });
     if (!s.own) { const r = s.res; fileCh11(S, co, { type: 'prepack', sealed: r, city: s.city, why: s.why }); return true; }
@@ -589,6 +602,17 @@ function dipOffers(S, c) {
   return out;
 }
 const dipScore = (S, c, o) => o.spread + o.fee + .035 * o.roll + (o.mile < 90 ? .015 : 0) + (o.amt < c.need * .8 ? .10 * (1 - o.amt / c.need) : 0) + (o.prime && o.contested ? .05 : 0); // all-in cost, in rate terms, as the debtor's adviser would add it up
+// What new DIP money does to everyone else, assuming it is spent keeping the business alive: dist() rerun with the loan, and any roll-up, in
+// place. dip and dip7 are what the new lender collects per dollar at market value and in a chapter 7. Lending behind the first lien is not
+// lending last: the loan's superpriority claim reaches value no lien covers before anybody unsecured does (364(c)(1)).
+export function dipEffect(S, c, o) {
+  const co = S.cos[c.co], cs = classesOf(S, c), b = dist(S, c, base(S, c), { cs }), top = secTop(S, c), ds = debtsOf(S, co).filter((D) => D.face > 0).map((D) => ({ ...D })); let want = Math.min(o.roll || 0, c.court.judge.roll) * o.amt, rolled = 0;
+  for (const i of top?.debts || []) { const D = ds.find((x) => x.id === i), f = Math.min(want, D.face); D.face -= f; want -= f; rolled += f; } const more = [['_n', o.amt, 0], ['_r', rolled, 1]].filter((x) => x[1] > 0);
+  for (const [id, face, k] of more) ds.push({ id, kind: 'DIP', rank: o.prime ? k : 25, face, silo: null }); const c2 = cs.map((k) => ({ ...k, debts: [...k.debts], claim: k.key === top?.key ? k.claim - rolled : k.claim })); let dip = c2.find((k) => k.key === 'DIP');
+  if (!dip) c2.unshift(dip = { key: 'DIP', n: 0, rank: 0, silo: null, name: 'DIP', debts: [], claim: 0, other: 0 }); for (const [id, face] of more) { dip.debts.push(id); dip.claim += face; }
+  const debts = ds.filter((D) => D.face > 1e-9), a = dist(S, c, base(S, c), { cs: c2, debts }), a7 = dist7(S, c, c2, { debts });
+  return { rolled, dip: a.DIP / dip.claim, dip7: a7.DIP / dip.claim, rows: cs.filter((k) => k.key !== 'DIP').map((k) => { const q = c2.find((x) => x.key === k.key); return { key: k.key, name: k.name, rank: k.rank, before: k.key === 'EQ' ? b.EQ : b[k.key] / k.claim, after: k.key === 'EQ' ? a.EQ : q.claim > 1e-9 ? a[k.key] / q.claim : 1 }; }) };
+}
 function trimDip(c, o) { // what the judge will sign
   const q = { ...o }, notes = [], j = c.court.judge;
   if (q.roll > j.roll) { notes.push(`roll-up cut from ${q.roll}:1 to ${j.roll}:1`); q.roll = j.roll; } if (q.spread > .13) { notes.push('margin cut to 1,300 bp'); q.spread = .13; } if (q.fee > .05) { notes.push('fees cut to 5%'); q.fee = .05; } if (q.mile < 60) { notes.push('milestones stretched to sixty trading days'); q.mile = 60; }
@@ -606,8 +630,8 @@ export function previewDip(S, caseId, t = {}) { // a would-be lender's view of i
   if (!why && q.roll > 0) { const m = top ? sum(top.debts, (i) => S.debts[i].holders[as] || 0) / amt : 0; if (m < 1e-6) { q.roll = 0; notes.push('nothing to roll up: you hold no first lien debt'); } else if (q.roll > m) { q.roll = sig(m, 3); notes.push('roll-up limited to what you hold'); } }
   const sc = dipScore(S, c, { ...q, contested: !consent }), best = Math.min(...c.offers.filter((x) => x.by !== as).map((x) => dipScore(S, c, x)), 9), y = S.mac.short + q.spread + q.fee;
   if (!why && c.owner === 'P' && sc > best + .01) why = 'You are lending to your own company, so the court applies heightened scrutiny. Your terms have to match the outside offers, and do not.';
-  const L = liquidationValue(S, S.cos[c.co]), ahead = q.prime ? 0 : sum(classesOf(S, c).filter((k) => k.rank >= 10 && k.rank < 25), (k) => k.claim);
-  return { ok: !why, why, terms: q, notes, floor: clamp((L - ahead) / (amt * (1 + q.roll)), 0, 1), need: c.need, consent, cover, score: sc, best, wins: sc <= best + 1e-9, yield: y, income: amt * (q.spread + S.mac.short + q.fee), rolled: q.roll * amt, offers: c.offers.map((x) => ({ ...x, score: dipScore(S, c, x) })) };
+  const fx = dipEffect(S, c, q);
+  return { ok: !why, why, terms: q, notes, floor: fx.dip7, covered: fx.dip, need: c.need, consent, cover, score: sc, best, wins: sc <= best + 1e-9, yield: y, income: amt * (q.spread + S.mac.short + q.fee), rolled: q.roll * amt, offers: c.offers.map((x) => ({ ...x, score: dipScore(S, c, x) })) };
 }
 function fundDip(S, c, o) {
   const co = S.cos[c.co], { o: q, notes } = trimDip(c, o), hold = {}; for (const k in q.lenders) { hold[k] = q.amt * q.lenders[k]; cash(S, k, -hold[k], catFor(S, k)); }
@@ -696,7 +720,8 @@ function claimValue(S, c, i) { // what everybody else unsecured would gain at to
   if (ids.length) { l = l.map((k) => { const mv = k.debts.filter((x) => ids.includes(x)); return mv.length ? { ...k, debts: k.debts.filter((x) => !mv.includes(x)), claim: k.claim - sum(mv, (x) => S.debts[x].face) } : k; }).filter((k) => k.key === 'EQ' || k.claim > 1e-9); l.push({ key: 'DEF', rank: 98, silo: null, name: '', debts: ids.filter((x) => S.debts[x]), claim: 1, other: 0 }); }
   return Math.max(0, U(i.kind === 'lien' ? { unenc: Math.min(.7, (co.unenc || .08) + i.amt) } : { debts: undone(S, co, i) }) - U({}));
 }
-const revalue = (S, c) => { for (const i of c.challenge?.items || []) if (i.st === 'open') i.val = sig(claimValue(S, c, i), 4); };   // a lien claim is worth what the structure says today, so it moves until it is filed
+const valOf = (S, c, i) => (i.st === 'open' ? sig(claimValue(S, c, i), 4) : i.val);             // a lien claim is worth what the structure says today, so it moves until it is filed
+const revalue = (S, c) => { for (const i of c.challenge?.items || []) i.val = valOf(S, c, i); };
 function buildChallenge(S, c) {
   const co = S.cos[c.co], floor = .002 * c.D0, items = [], j = c.court.judge, top = secTop(S, c), cost = (v) => sig(clamp(v * .05, .1, .004 * c.D0 + .3), 2);
   const add = (kind, x) => { const p = clamp(x.p + j.chal, .02, .9); items.push({ id: 'c' + (items.length + 1), kind, st: 'open', amt: 0, def: null, res: null, ...x, p, merit: sig(clamp(p + rndn(S) * .10, .03, .92), 2), val: sig(x.val, 4), cost: cost(x.val) }); };
@@ -729,6 +754,14 @@ const defends = (S, c, it) => (it.def ? mine(S, it.def) : it.ids ? sum(it.ids, (
 const lastDay = (S, c, i) => (i.kind === 'lien' || i.kind === 'lmt' ? pending(c, 'chal')?.day ?? null : i.kind === 'insider' ? c.d0 + 760 : c.d0 + LOOKBACK); // the challenge period protects prepetition lenders; avoidance claims have section 546(a)'s two years
 const cantSue = (S, c, i) => (i.st !== 'open' ? 'That one is already filed, settled or lost.' : !(lastDay(S, c, i) >= S.day) ? (i.kind === 'lien' || i.kind === 'lmt' ? 'The challenge period for the lenders’ liens has closed.' : 'Section 546 gives the estate two years, and they are up.') : null);
 const fairDeal = (it) => it.p * .75 + it.merit * .25;                                   // where rational parties meet
+// What the other side would really sign at is theirs to know: anywhere from 12% under the fair figure to 12% over it, fixed for the life of
+// the claim except that every refusal hardens them by a tenth. An offer narrows the range and so does a refusal: i.span is what the letters
+// so far have given away, in units of the fair figure.
+const SPAN = [.88, 1.12], HARD = .9, fairOf = (S, c, i) => Math.max(1e-9, valOf(S, c, i) * fairDeal(i)), spanOf = (i) => i.span || SPAN, harder = (side) => (side === 'defendant' ? 1 / HARD : HARD), limitOf = (c, i, side) => lerp(SPAN[0], SPAN[1], hash(`${c.id}|${i.id}|limit`) % 1000 / 999) * harder(side) ** (i.no || 0);
+const talkOdds = (i, x, side) => { const [lo, hi] = spanOf(i), w = Math.max(hi - lo, 1e-6); return clamp(side === 'defendant' ? (x - lo) / w : (hi - x) / w, 0, 1); }, at80 = (i, side) => { const [lo, hi] = spanOf(i); return side === 'defendant' ? lo + .8 * (hi - lo) : hi - .8 * (hi - lo); };
+// Whoever signs, it binds the estate only when the judge approves it, on twenty-one days' notice (Rules 9019(a) and 2002(a)(3)). The test is
+// whether it falls below the lowest point in the range of reasonableness, so nearly every bargain passes. A giveaway does not.
+const NOTICE = 15, blessing = (S, c, i, amt) => (i.floor && amt <= i.floor * 1.05 ? .02 : clamp(ncdf((amt / fairOf(S, c, i) - .45) / .12), .02, .98));
 function investigate(S, c) { // committee counsel's report: file, or let it go
   if (!c.challenge) return; revalue(S, c); const list = c.challenge.items.filter((i) => i.st === 'open' && i.val > .01), worth = list.filter((i) => i.merit * i.val > i.cost * 1.6);
   if (c.ucc?.player && list.length) letter(S, c, 'inv', {
@@ -744,26 +777,47 @@ function fileItem(S, c, it) { // the complaint; a settlement window follows, the
   log(S, c, `Committee challenge filed: ${it.title}.`);
   at(S, c, rint(S, 18, 26), 'setl', `Settlement talks: ${KIND[it.kind]}`, it.id); at(S, c, rint(S, 58, 85) * c.court.judge.pace, 'lit', `Trial: ${KIND[it.kind]}`, it.id);
   if (defends(S, c, it)) {
-    const x = sig(it.val * fairDeal(it) * 1.05, 3);
+    const q = previewSettle(S, c.id, it.id), x = q.ask, both = c.ucc?.player;
     letter(S, c, 'def' + it.id, {
       tag: 'def' + it.id, subj: `The ${c.name} committee is suing ${it.def ? 'you' : 'your lien group'}`,
-      body: `${it.title}. ${it.law}. The committee values it at ${money(it.val)} and we would put their chances at ${pct(it.merit, 0)}.\n\nA settlement near ${money(x)} would probably be approved. ${it.def ? 'It would be paid in cash to the estate.' : it.ids ? 'It would come out of those lenders’ recovery, not your pocket directly.' : 'It would come out of the first lien’s recovery, not your pocket directly.'} Or we can go to trial and find out.`,
-      acts: [{ label: `Settle for ${money(x)}`, act: { type: 'ch.settle', case: c.id, item: it.id, amt: x } }, { label: 'Fight it', act: { type: 'ch.settle', case: c.id, item: it.id, amt: 0 }, tone: 'bad' }], exp: S.day + 18
+      body: `${it.title}. ${it.law}. The committee values it at ${money(it.val)} and we would put their chances at ${pct(it.merit, 0)}.${both ? ' You sit on that committee, so the other members decide this one and you leave the room.' : ''}\n\nWe think they would sign at ${money(x)}, about ${pct(q.odds, 0)} of the time, and the judge would then have to approve it on twenty-one days’ notice. ${it.def ? 'It would be paid in cash to the estate.' : it.ids ? 'It would come out of those lenders’ recovery, not your pocket directly.' : 'It would come out of the first lien’s recovery, not your pocket directly.'} Or we can go to trial and find out.`,
+      acts: [{ label: `Offer ${money(x)}`, act: { type: 'ch.settle', case: c.id, item: it.id, amt: x } }, { label: 'Fight it', act: { type: 'ch.settle', case: c.id, item: it.id, amt: 0 }, tone: 'bad' }], exp: S.day + 18
     });
   }
 }
 const KIND = { lien: 'lien challenge', lmt: 'liability-management challenge', ft: 'fraudulent-transfer claim', insider: 'insider claim', pref: 'preference claims' };
-function settleItem(S, c, it, amt) { // Rule 9019: above the lowest point in the range of reasonableness
-  it.st = 'settled'; it.res = amt; collect(S, c, it, amt); shut(S, c, 'def' + it.id); c.deadlines = c.deadlines.filter((x) => x.arg !== it.id);
+function offerItem(S, c, it) { // the defendants write to the committee first, and low
+  const f = fairOf(S, c, it), can = it.def && entity(S, it.def) ? avail(S, it.def) : 1e9, want = limitOf(c, it, 'committee') * rrange(S, .76, .95) * f, x = sig(Math.min(want, can), 3), all = want > can, [lo, hi] = spanOf(it); if (!(x > 0)) return; it.offer = { amt: x, d: S.day, exp: S.day + 8 };
+  if (!all) it.span = [Math.max(lo, x / f / .95), Math.min(hi, x / f / .76)]; if (all || it.span[1] - it.span[0] < .005) it.span = [x / f, Math.max(hi, x / f + .005)];
+  const q = previewSettle(S, c.id, it.id, sig(Math.max(at80(it, 'committee') * f, x * 1.03), 3)), tr = c.deadlines.find((d) => d.ev === 'lit' && d.arg === it.id), who = it.def ? it.defName : it.defName.charAt(0).toLowerCase() + it.defName.slice(1);
+  letter(S, c, null, {
+    tag: 'off' + it.id, subj: `An offer to the ${c.name} committee: ${money(x)}`,
+    body: `${it.title}. ${cap1(who)} ${it.def ? 'offers' : 'offer'} ${money(x)} to end it, ${carved(S, it) ? 'out of their own recovery and set aside for unsecured creditors' : 'in cash, to the estate'}. The claim is ${money(it.val)} and counsel puts it at ${pct(it.merit, 0)}, so on average a trial is worth ${money(it.merit * it.val)}${tr ? `. It is listed for ${fmtDate(S, tr.day)}` : ''}.\n\n${all ? 'It is everything they have.' : `They may go higher. Counsel would answer with ${money(q.amt)}, and thinks they take it ${pct(q.odds, 0)} of the time. If they do not, their offer goes with it, and the next will be lower.`}\n\nWhatever is signed goes to ${c.court.judge.name} under Rule 9019, on twenty-one days’ notice. The offer lapses on ${fmtDate(S, it.offer.exp)}.`,
+    acts: [{ label: `Accept ${money(x)}`, act: { type: 'ch.settle', case: c.id, item: it.id, amt: x }, tone: 'good' }, ...(all ? [] : [{ label: `Counter at ${money(q.amt)}`, act: { type: 'ch.settle', case: c.id, item: it.id, amt: q.amt } }]), { label: 'Refuse, and try it', act: { type: 'ch.settle', case: c.id, item: it.id, amt: 0 }, tone: 'bad' }], exp: it.offer.exp
+  });
+}
+const carved = (S, i) => i.kind === 'lien' || i.kind === 'lmt' || (i.kind === 'insider' && S.debts[i.debt]?.rank < 40); // paid out of collateral, not by cheque
+function agreeItem(S, c, it, amt) { // signed, and on its way to the judge. The trial waits for the ruling
+  it.val = valOf(S, c, it); const tr = c.deadlines.find((x) => x.ev === 'lit' && x.arg === it.id); it.deal = { amt, d: S.day, was: it.st, left: tr ? Math.max(5, tr.day - S.day) : null, ok: blessing(S, c, it, amt) }; it.st = 'agreed'; delete it.offer; shut(S, c, 'def' + it.id); shut(S, c, 'off' + it.id);
+  c.deadlines = c.deadlines.filter((x) => x.arg !== it.id); at(S, c, NOTICE, 'r9019', `Settlement hearing (Rule 9019): ${KIND[it.kind]}`, it.id); log(S, c, `${cap1(KIND[it.kind])}: a settlement at ${money(amt)} is signed and noticed for approval.`);
+}
+function hearDeal(S, c, it) { // the motion to approve. A bargain the judge will not bless leaves the parties where they were
+  const { amt, left, was, ok: p } = it.deal, poor = it.def && entity(S, it.def) && avail(S, it.def) < amt - 1e-6, fine = !poor && chance(S, p), told = c.ucc?.player || defends(S, c, it); c.deadlines = c.deadlines.filter((x) => x.arg !== it.id); it.st = was; delete it.deal;
+  if (fine) settleItem(S, c, it, amt); else { it.tried = S.day; if (left != null) at(S, c, left, 'lit', `Trial: ${KIND[it.kind]}`, it.id); if (!poor) it.floor = amt; log(S, c, poor ? `${it.defName} could not find the ${money(amt)} it had agreed to pay. The ${KIND[it.kind]} goes on.` : `The court declines to approve ${money(amt)} for the ${KIND[it.kind]}: below the lowest point in the range of reasonableness.`); }
+  if (told) letter(S, c, null, { pause: false, subj: `${c.name}: settlement ${fine ? 'approved' : 'not approved'}`, body: fine ? `${c.court.judge.name} approved ${money(amt)} for the ${KIND[it.kind]} as fair and equitable. ${carved(S, it) ? 'It is set aside for unsecured creditors out of the defendants’ recovery.' : 'The estate has been paid.'} Everyone who attended has a release.` : `${poor ? `${it.defName} did not have the ${money(amt)}.` : `${c.court.judge.name} thought ${money(amt)} too little for a claim of ${money(it.val)}, and said the committee had a duty to ask for more.`} ${left != null ? 'The claim goes back on the trial list.' : 'The claim has not been filed yet, and still can be.'}` });
+}
+const hearDeals = (S, c) => { for (const i of c.challenge?.items || []) if (i.st === 'agreed') hearDeal(S, c, i); }; // a motion still pending is heard with whatever ends the case
+function settleItem(S, c, it, amt) {
+  it.st = 'settled'; it.res = amt; collect(S, c, it, amt); shut(S, c, 'def' + it.id); shut(S, c, 'off' + it.id); c.deadlines = c.deadlines.filter((x) => x.arg !== it.id);
   wire(S, c, 'ch11_settle', {}, { hl: `${c.name} committee settles for ${money(amt)}`, body: `The ${KIND[it.kind]} ${it.kind === 'pref' ? 'are' : 'is'} resolved with ${money(amt)} set aside for unsecured creditors. The court found it fair, equitable and the end of the matter.`, imp: Math.max(1, impOf(c) - 1) });
   log(S, c, `${cap1(KIND[it.kind])} settled: ${money(amt)} for unsecured creditors.`);
 }
 function collect(S, c, it, amt) {
-  if (it.kind === 'lien' || it.kind === 'lmt' || (it.kind === 'insider' && S.debts[it.debt]?.rank < 40)) { c.pot = (c.pot || 0) + amt; const ids = it.ids || (it.debt ? [it.debt] : null); if (ids) (c.pots ||= []).push({ amt, ids }); return; } // a carve-out from collateral, not a cheque
+  if (carved(S, it)) { c.pot = (c.pot || 0) + amt; const ids = it.ids || (it.debt ? [it.debt] : null); if (ids) (c.pots ||= []).push({ amt, ids }); return; } // a carve-out from collateral, not a cheque
   if (it.def && entity(S, it.def)) cash(S, it.def, -amt, isCo(S, it.def) ? 'other' : 'deal'); cash(S, c.co, amt, 'other'); c.av = (c.av || 0) + amt;
 }
 function tryItem(S, c, it) { // judgment
-  const co = S.cos[c.co], won = chance(S, it.p); it.st = won ? 'won' : 'lost'; shut(S, c, 'def' + it.id);
+  const co = S.cos[c.co], won = chance(S, it.p); it.st = won ? 'won' : 'lost'; delete it.offer; shut(S, c, 'def' + it.id); shut(S, c, 'off' + it.id);
   if (won) {
     if (it.kind === 'lien') co.unenc = Math.min(.7, (co.unenc ?? .08) + it.amt);
     else if (it.kind === 'lmt') for (const D of debtsOf(S, co)) { // only what was challenged is undone. New money in an uptier keeps its place, as docs/LMT_MODEL.md says
@@ -806,7 +860,11 @@ const EV = {
     if (n) at(S, c, Math.max(1, c.d0 + LOOKBACK - S.day), 'sol', 'Avoidance claims expire (section 546)');
   },
   sol(S, c) { let n = 0; for (const i of c.challenge?.items || []) if (i.st === 'open' && (i.kind === 'ft' || i.kind === 'pref')) { i.st = 'lapsed'; n++; } if (n) log(S, c, 'Two years have passed since the petition. Avoidance claims not yet filed are lost.'); },
-  setl(S, c, id) { const i = c.challenge?.items.find((x) => x.id === id); if (i?.st === 'filed' && !defends(S, c, i) && !c.ucc?.player && chance(S, .72)) settleItem(S, c, i, sig(i.val * clamp(fairDeal(i) * rrange(S, .8, 1.15), .05, .9), 3)); },
+  setl(S, c, id) { // the parties meet. Who answers for the committee decides who is written to
+    const i = c.challenge?.items.find((x) => x.id === id); if (i?.st !== 'filed' || defends(S, c, i)) return;
+    if (c.ucc?.player) { if (!i.offer) offerItem(S, c, i); } else if (chance(S, .72)) settleItem(S, c, i, sig(i.val * clamp(fairDeal(i) * rrange(S, .8, 1.15), .05, .9), 3));
+  },
+  r9019(S, c, id) { const i = c.challenge?.items.find((x) => x.id === id); if (i?.st === 'agreed') hearDeal(S, c, i); },
   lit(S, c, id) { const i = c.challenge?.items.find((x) => x.id === id); if (i?.st === 'filed') tryItem(S, c, i); },
   excl(S, c) { // section 1121: 120 days, extendable for cause, never beyond eighteen months
     if (c.excl.ended) return; if (['plan', 'vote', 'hearing', 'sale'].includes(c.stage)) return at(S, c, 40, 'excl', 'Exclusivity ends');
@@ -823,7 +881,7 @@ const EV = {
       });
       return;
     }
-    if (c.owner !== 'P' && chance(S, .3)) { log(S, c, `Milestone missed. ${c.dip.name} require a sale process.`); startSale(S, c, 'the DIP lenders lost patience'); } else { const f = c.dip.amt * .005; feeToDip(S, c, f); log(S, c, `Milestone extended for a fee of ${money(f)}.`); }
+    if (c.owner !== 'P' && chance(S, .3)) { log(S, c, `Milestone missed. ${c.dip.name} require${Object.keys(c.dip.lenders).length > 1 ? '' : 's'} a sale process.`); startSale(S, c, 'the DIP lenders lost patience'); } else { const f = c.dip.amt * .005; feeToDip(S, c, f); log(S, c, `Milestone extended for a fee of ${money(f)}.`); }
   },
   mile2(S, c) { shut(S, c, 'mile'); },
   path(S, c) { choosePath(S, c); },
@@ -901,23 +959,28 @@ function openVote(S, c) {
 function newBallots(S, c) { // letters about a plan that has been replaced ask for a vote nobody will count
   for (const m of S.inbox) if (m.case === c.id && m.tag === 'vote' && !m.done && m.acts.some((a) => a.act?.type === 'ch.vote' && !c.plans.some((p) => p.id === a.act.plan))) Object.assign(m, { done: true, lapsed: true }); ballots(S, c);
 }
-function ballots(S, c, round = '') {
+function ballots(S, c, round = '') { // one ballot for each class: a creditor with claims in three classes votes three times, and may vote three ways
   const x = stakeOf(S, c), cs = classesOf(S, c); if (!Object.keys(x.claims).length) return;
   for (const p0 of c.plans) {
-    const p = filled(p0, cs), ev = evalPlan(S, c, p, p.ev, cs), l = cs.filter((k) => x.claims[k.key] && impaired(k, p.tr[k.key])); if (!l.length) continue; const k = l.sort((a, b) => x.claims[b.key] - x.claims[a.key])[0], ent = dist(S, c, viewEV(S, c), { cs }), z = ev.cls[k.key], acts = [];
-    const ref = c.pre ? { co: c.co } : { case: c.id }; for (const q of l.slice(0, 2)) acts.push({ label: `${l.length > 1 ? q.name + ': a' : 'A'}ccept`, act: { type: 'ch.vote', ...ref, plan: p.id, cls: q.key, yes: true }, tone: 'good' }, { label: `${l.length > 1 ? q.name + ': r' : 'R'}eject`, act: { type: 'ch.vote', ...ref, plan: p.id, cls: q.key, yes: false }, tone: 'bad' });
-    if (p.rights && x.claims[p.rights.to] && !c.pre) acts.push({ label: 'Take up your share of the rights offering', act: { type: 'ch.rights', case: c.id, yes: true } });
-    const send = (m) => (c.pre ? inbox(S, { from: COUNSEL, cos: [c.co], co: c.co, kind: 'ch11', ...m, tag: 'sol', subj: `${c.name} wants your vote before it files` }) : letter(S, c, 'vote' + p.id + round, m));
-    send({
-      tag: 'vote', subj: `Your ballot on the ${c.name} plan`,
-      body: `${c.pre ? `${c.name} has not filed for chapter 11. It is collecting votes on a prepackaged plan first, and none of this is public: trading on it before the petition would be insider dealing.\n\n` : ''}${p.by === 'debtor' ? (c.pre ? 'The company' : 'The debtor') : p.by === 'ucc' ? 'The junior creditors' : nameOf(S, p.as || p.by)} offers ${k.name.toLowerCase()} the following: ${describe(k, p.tr[k.key], ev, p).toLowerCase()}. On the plan’s own value that is ${cents(z.rec)} cents. On our guess at the court’s value the class is entitled to ${cents(ent[k.key] / k.claim)}.\n\nYou hold ${money(x.claims[k.key])} of the ${money(k.claim)} class. More than a third in amount blocks it. Ballots are counted on ${fmtDate(S, pending(c, 'count')?.day ?? S.day)}; silence is not a vote.`,
-      acts, exp: pending(c, 'count')?.day ?? null
-    });
+    const p = filled(p0, cs), ev = evalPlan(S, c, p, p.ev, cs), l = cs.filter((k) => x.claims[k.key] && impaired(k, p.tr[k.key])).sort((a, b) => x.claims[b.key] - x.claims[a.key]); if (!l.length) continue; const ent = dist(S, c, viewEV(S, c), { cs }), ref = c.pre ? { co: c.co } : { case: c.id };
+    for (const k of l) {
+      const z = ev.cls[k.key], own = l.length > 1 ? `: ${k.name.toLowerCase()}` : '', acts = [true, false].map((yes) => ({ label: yes ? 'Accept' : 'Reject', act: { type: 'ch.vote', ...ref, plan: p.id, cls: k.key, yes }, tone: yes ? 'good' : 'bad' }));
+      const send = (m) => (c.pre ? inbox(S, { from: COUNSEL, cos: [c.co], co: c.co, kind: 'ch11', ...m, tag: 'sol', subj: `${c.name} wants your vote before it files${own}` }) : letter(S, c, 'vote' + p.id + round + k.key, m));
+      send({
+        tag: 'vote', subj: `Your ballot on the ${c.name} plan${own}`,
+        body: `${c.pre ? `${c.name} has not filed for chapter 11. It is collecting votes on a prepackaged plan first, and none of this is public: trading on it before the petition would be insider dealing.\n\n` : ''}${p.by === 'debtor' ? (c.pre ? 'The company' : 'The debtor') : p.by === 'ucc' ? 'The junior creditors' : nameOf(S, p.as || p.by)} offers ${k.name.toLowerCase()} the following: ${describe(k, p.tr[k.key], ev, p).toLowerCase()}. On the plan’s own value that is ${cents(z.rec)} cents. On our guess at the court’s value the class is entitled to ${cents(ent[k.key] / k.claim)}.\n\nYou hold ${money(x.claims[k.key])} of the ${money(k.claim)} class. More than a third in amount blocks it. Ballots are counted on ${fmtDate(S, pending(c, 'count')?.day ?? S.day)}; silence is not a vote.${l.length > 1 ? ` You hold claims in ${l.length} classes that vote. Each has its own ballot, and they need not agree.` : ''}`,
+        acts, exp: pending(c, 'count')?.day ?? null
+      });
+    }
+    if (p.rights && x.claims[p.rights.to] && !c.pre) rightsLetter(S, c, p, cs, 'rights' + p.id + round);
   }
 }
+function rightsLetter(S, c, p, cs, key) { // a subscription is not a vote: it can be taken up by somebody who rejected the plan
+  const R = p.rights, k = cs.find((q) => q.key === R.to), amt = stakeOf(S, c).claims[R.to] / k.claim * R.amt; letter(S, c, key, { tag: 'vote', subj: `Shares on offer in ${c.name}`, body: `The ${c.type === 'prepack' ? 'prepackaged ' : ''}plan lets ${k.name.toLowerCase()} buy ${money(R.amt)} of new shares at a ${pct(R.disc, 0)} discount to plan value. Your part is ${money(amt)}, payable when the plan takes effect. If you say nothing the backstop party takes it, and thanks you.`, acts: [{ label: `Take up ${money(amt)}`, act: { type: 'ch.rights', case: c.id, yes: true }, tone: 'good' }, { label: 'Decline', act: { type: 'ch.rights', case: c.id, yes: false } }], exp: pending(c, 'count')?.day ?? null });
+}
 function countVotes(S, c) {
-  shut(S, c, 'vote'); valueTrial(S, c); const v = c.valuation; if (!v.kc) v.kc = sig(clamp(courtK(S, c) * (1 + .03 * rndn(S)), v.kd * .97, v.ku * 1.02), 4); v.court = base(S, c) * v.kc; const V = v.court, cs = classesOf(S, c);
-  const res = c.plans.map((p0) => { const p = newValueTest(S, c, filled(p0, cs), V, cs), votes = poll(S, c, p, cs, S), q = springTrap(p, votes), t = planTests(S, c, q, V, votes, cs); return { p: q, votes, t, like: sum(cs, (k) => votes[k.key]?.yesA || 0) }; });
+  hearDeals(S, c); shut(S, c, 'vote'); valueTrial(S, c); const v = c.valuation; if (!v.kc) v.kc = sig(clamp(courtK(S, c) * (1 + .03 * rndn(S)), v.kd * .97, v.ku * 1.02), 4); v.court = base(S, c) * v.kc; const V = v.court, cs = classesOf(S, c);
+  const tests = [], tell = (how) => { for (const n of tests) testLetter(S, c, n, how(n)); }, res = c.plans.map((p0) => { const p = newValueTest(S, c, filled(p0, cs), V, cs, tests), votes = poll(S, c, p, cs, S), q = springTrap(p, votes), t = planTests(S, c, q, V, votes, cs); return { p: q, votes, t, like: sum(cs, (k) => votes[k.key]?.yesA || 0) }; });
   for (const r of res) r.p.result = { ok: r.t.ok, issues: r.t.issues.slice(0, 6), votes: Object.fromEntries(Object.entries(r.votes).map(([k, x]) => [k, { deemed: x.deemed, accept: x.accept, pA: sig(x.pA, 3), pN: sig(x.pN, 3) }])) };
   c.plans = res.map((r) => r.p); const win = res.filter((r) => r.t.ok).sort((a, b) => b.like - a.like || (a.p.by === 'debtor' ? -1 : 1))[0], judge = c.court.judge.name; log(S, c, `The court values the business at ${money(V)}.`);
   if (win) {
@@ -925,14 +988,14 @@ function countVotes(S, c) {
     for (const i of c.challenge?.items || []) if (i.st === 'open' || i.st === 'filed') i.st = 'released'; at(S, c, rint(S, 6, 11), 'eff', 'Effective date');
     const lead = topOwner(S, c, win.p, cs), who = lead === 'PUB' ? 'Nobody in particular' : nameOf(S, lead), sec = cs.filter((k) => cram.includes(k.key) && k.rank < 40); if (cram.length) wire(S, c, 'ch11_cramdown', { who }, { facts: { secured: sec.length > 0, notes: sec.some((k) => win.p.tr[k.key]?.debt > 0), juniors: cs.some((k) => cram.includes(k.key) && unsecured(k)), nothing: !cs.some((k) => k.rank > Math.max(...cs.filter((x) => cram.includes(x.key)).map((x) => x.rank)) && win.t.ev.cls[k.key]?.value > 1e-6), nv: !!win.p.nv } });
     else wire(S, c, 'ch11_confirm', {}, { hl: `${c.name} plan confirmed`, body: `Every class entitled to vote said yes. ${judge} thanked the parties and looked for the catch.`, tone: 1 });
-    log(S, c, cram.length ? `Plan ${win.p.id} confirmed over the dissent of ${dis.join(' and ')}.` : `Plan ${win.p.id} confirmed by consent.`); return;
+    log(S, c, cram.length ? `Plan ${win.p.id} confirmed over the dissent of ${dis.join(' and ')}.` : `Plan ${win.p.id} confirmed by consent.`); return tell((n) => (n.plan === win.p.id ? 'won' : 'lost'));
   }
   const d = res.find((r) => r.p.auto && !r.t.issues.some((x) => !['short', 'over', 'discrim', 'apr'].includes(x.code))); // only the arithmetic is wrong, and now everyone knows the number
   if (d && !c.tries.amend) {
     c.tries.amend = 1; const p = d.p; c.stage = 'vote'; if (c.votes) delete c.votes[p.id]; c.plans = [{ ...conform(S, c, p, V), d: S.day, live: true, basis: 'court' }]; // an amended plan needs new ballots, the player's included
-    log(S, c, `Plan ${p.id} is amended on the record to the court’s number and goes back out for an expedited vote.`); at(S, c, 13, 'count', 'Re-solicitation deadline and continued hearing'); return ballots(S, c, 'r');
+    log(S, c, `Plan ${p.id} is amended on the record to the court’s number and goes back out for an expedited vote.`); at(S, c, 13, 'count', 'Re-solicitation deadline and continued hearing'); tell((n) => (n.plan === p.id ? 'again' : 'lost')); return ballots(S, c, 'r');
   }
-  c.fails++; c.stage = 'case'; const why = res[0]?.t.issues[0]?.t || 'There was no plan to confirm.'; for (const p of c.plans) p.live = false; wire(S, c, 'ch11_denied', {}, { hl: `Judge declines to confirm ${c.name} plan`, body: `${judge} found the plan wanting. ${why}`, tone: -1 }); log(S, c, `Confirmation denied. ${why}`);
+  c.fails++; c.stage = 'case'; const why = res[0]?.t.issues[0]?.t || 'There was no plan to confirm.'; for (const p of c.plans) p.live = false; wire(S, c, 'ch11_denied', {}, { hl: `Judge declines to confirm ${c.name} plan`, body: `${judge} found the plan wanting. ${why}`, tone: -1 }); log(S, c, `Confirmation denied. ${why}`); tell(() => 'lost');
   if (!c.excl.ended && chance(S, .55)) endExclusivity(S, c, 'The judge had seen enough of the debtor’s work.');
   if (c.fails >= 3) { startSale(S, c, 'three plans failed'); return; } if (c.fails === 2 && c.owner !== 'P') return choosePath(S, c); at(S, c, 25, 'plan', 'Amended plan due');
   if (c.owner === 'P') letter(S, c, 'deny' + c.fails, {
@@ -943,15 +1006,17 @@ function countVotes(S, c) {
   });
 }
 const topOwner = (S, c, p, cs) => { const om = ownersOf(S, c, p, cs, evalPlan(S, c, p, p.ev, cs)); return Object.keys(om).filter((k) => k !== 'MIP').sort((a, b) => (b !== 'PUB') - (a !== 'PUB') || om[b] - om[a])[0] || 'PUB'; };
-function newValueTest(S, c, p, V, cs) { // the market test after LaSalle: same stake, open to anyone, so if it is cheap somebody notices
+function newValueTest(S, c, p, V, cs, tests = []) { // the market test after LaSalle: same stake, open to anyone, so if it is cheap somebody notices
   if (!p.nv?.test || p.nv.share) return p; const ev = evalPlan(S, c, p, V, cs), cheap = ev.nvGain / p.nv.amt; if (cheap < .08 || !chance(S, clamp(cheap * 2, .1, .85))) return p;
   const f = pick(S, Object.values(S.ents).filter((e) => e.kind === 'credit' && e.fk === 'distressed')), bid = sig(p.nv.amt * (1 + clamp(cheap * .7, .04, .35)), 4), was = p.nv.by, holds = (p.nv.max || 0) >= bid && avail(S, was) >= bid, q = JSON.parse(JSON.stringify(p));
-  q.nv = { ...p.nv, by: holds ? was : f.id, amt: bid, share: ev.nv }; log(S, c, `New-value stake exposed to the market. ${f.name} went to ${money(bid)}; ${holds ? `${nameOf(S, was)} matched it and kept the shares` : `${nameOf(S, was)} did not follow`}.`);
-  if (mine(S, was)) letter(S, c, null, {
-    subj: holds ? `You kept your stake in ${c.name}, at a price` : `You were outbid for ${c.name}`, pause: false,
-    body: holds ? `The market test found a market. ${f.name} bid ${money(bid)} for the shares and we matched it, inside the limit you gave us. The judge is satisfied that the price is real, which was the point.` : `The market test worked, which is the trouble with market tests. ${f.name} will put in ${money(bid)} and take the shares you had reserved for yourself.`
-  });
-  return q;
+  q.nv = { ...p.nv, by: holds ? was : f.id, amt: bid, share: ev.nv }; log(S, c, `New-value stake exposed to the market. ${f.name} went to ${money(bid)}; ${holds ? `${nameOf(S, was)} matched it` : `${nameOf(S, was)} did not follow`}.`); if (mine(S, was)) tests.push({ plan: p.id, by: f.name, bid, holds }); return q;
+}
+function testLetter(S, c, n, how) { // the test is held before the hearing, but whether the price was real is a finding, and the judge makes it by confirming the plan or by not
+  const bid = `${n.by} bid ${money(n.bid)} for the shares${n.holds ? ' and we matched it, inside the limit you gave us' : ''}.`;
+  letter(S, c, null, { pause: false, ...(how === 'won' ? n.holds ? { subj: `You kept your stake in ${c.name}, at a price`, body: `The market test found a market. ${bid} The judge confirmed the plan and is satisfied that the price is real, which was the point. The money is due on the effective date.` }
+      : { subj: `You were outbid for ${c.name}`, body: `The market test worked, which is the trouble with market tests. ${n.by} will put in ${money(n.bid)} and take the shares you had reserved for yourself. The plan was confirmed on those terms.` }
+    : how === 'again' ? { subj: n.holds ? `${c.name}: you matched the bid, and the plan goes round again` : `${c.name}: outbid, and the plan goes round again`, body: `The market test found a market. ${bid} The judge has not confirmed the plan: it is being amended to the court’s number and voted on again. ${n.holds ? 'If it is confirmed then, you pay the matched price and keep the shares.' : `If it is confirmed then, ${n.by} takes the shares you had reserved for yourself.`}` }
+      : { subj: `${c.name}: the market test came to nothing`, body: `The market test found a market. ${bid} It does not matter today, because the plan it belonged to was not confirmed. Nobody pays and nobody takes the shares.` }) });
 }
 
 // ---------- extinguishing the old, issuing the new ----------
@@ -1074,7 +1139,7 @@ function nameStalk(S, c) {
   else {
     s.cur.stalk = true; s.stalk = { ...s.cur }; s.fee = s.cur.kind === 'cash' ? sig(s.cur.amt * .03, 3) : 0; if (!c.bids.some((b) => b.by === s.cur.by && b.amt === s.cur.amt)) c.bids.push({ ...s.cur });
     wire(S, c, 'ch11_bid', { who: bidderName(S, c, s.cur), amt: money(s.cur.amt) }, { facts: { stalk: true, fee: s.fee > 0, credit: s.cur.kind === 'credit' } });
-    log(S, c, `${s.cur.name} ${s.cur.name.startsWith('The ') ? 'are' : 'is'} stalking horse at ${money(s.cur.amt)}${s.cur.kind === 'credit' ? ', by credit bid' : `, with ${money(s.fee)} of bid protection`}.`);
+    log(S, c, `${s.cur.name} ${many(s.cur) ? 'are' : 'is'} stalking horse at ${money(s.cur.amt)}${s.cur.kind === 'credit' ? ', by credit bid' : `, with ${money(s.fee)} of bid protection`}.`);
   }
   if (interested(S, c)) saleLetter(S, c);
 }
@@ -1122,11 +1187,11 @@ function runAuction(S, c) { // ascending: rivals compete until the second-highes
       return;
     }
   }
-  if (s.cur) { s.win = { ...s.cur }; log(S, c, `${s.cur.name} win${s.cur.name.startsWith('The ') ? '' : 's'} at ${money(s.cur.amt)}${s.cur.kind === 'credit' ? ', by credit bid' : ''}.`); return at(S, c, rint(S, 4, 7), 'close', 'Sale hearing and closing'); }
+  if (s.cur) { s.win = { ...s.cur }; log(S, c, `${s.cur.name} win${many(s.cur) ? '' : 's'} at ${money(s.cur.amt)}${s.cur.kind === 'credit' ? ', by credit bid' : ''}.`); return at(S, c, rint(S, 4, 7), 'close', 'Sale hearing and closing'); }
   c.tries.naked = (c.tries.naked || 0) + 1; if (c.tries.naked < 2 && trueEbitda(S.cos[c.co]) > 0) { log(S, c, 'The auction closed without a bid. The court allows one more attempt.'); s.res = null; return at(S, c, 25, 'auction', 'Second auction'); }
   toSeven(S, c, 'The auction closed without a bid. The case is converted to chapter 7.', 'nobid');
 }
-const toSeven = (S, c, why, how = 'court') => { shut(S, c); c.stage = 'case'; c.deadlines = []; c.plans = []; c.plan = null; wire(S, c, 'ch11_liquidate', { amt: money(c.D0) }, { facts: { how } }); log(S, c, why); at(S, c, 14, 'liq', 'Chapter 7 distribution'); };
+const toSeven = (S, c, why, how = 'court') => { hearDeals(S, c); shut(S, c); c.stage = 'case'; c.deadlines = []; c.plans = []; c.plan = null; wire(S, c, 'ch11_liquidate', { amt: money(c.D0) }, { facts: { how } }); log(S, c, why); at(S, c, 14, 'liq', 'Chapter 7 distribution'); };
 function sellPort(S, co) { // the estate turns its investments into money before anyone divides it
   for (const k of Object.keys(co.port.eq)) { if (co.port.eq[k]) tradeEq(S, co.id, k, -co.port.eq[k].q); const t = S.cos[k], q = co.port.eq[k]?.q; if (q) { moveShares(S, co.id, t, -q, t.px * .8); cash(S, co.id, q * t.px * .8, 'inv'); refreshControl(S, t); } }
   for (const k of Object.keys(co.port.debt)) { if (S.debts[k]) tradeDebt(S, co.id, k, -co.port.debt[k].q); const q = co.port.debt[k]?.q; if (q) { const D = S.debts[k]; moveDebt(S, co.id, 'ST', D, q, D.px); cash(S, co.id, q * D.px, 'inv'); } }
@@ -1139,7 +1204,7 @@ function payOut(S, c, V, admin) { // proceeds V arrive and go down the waterfall
   const adm = Math.max(0, d.admin - owed); cash(S, co.id, -adm, 'fee'); c.fees += adm; return { rec, px, eq };
 }
 function closeSale(S, c) {
-  const s = c.sale, w = s?.win, co = S.cos[c.co]; if (!w) return runAuction(S, c);
+  const s = c.sale, w = s?.win, co = S.cos[c.co]; if (!w) return runAuction(S, c); hearDeals(S, c);
   const again = (why) => { log(S, c, why); s.res = (s.res || []).filter((r) => r.by !== w.by); s.win = s.cur = null; s.fee = 0; s.round = 9; at(S, c, 6, 'auction', 'Reopened auction'); };
   if (w.kind === 'credit') {
     const q = creditPlan(S, c, w); if (!q.plan) return again(q.why); return emerge(S, c, q.plan);
@@ -1184,8 +1249,9 @@ function caseWeekly(S, c) {
     if (lateDip(S, c, sig(Math.max(minCash(co) * 2 - co.cash, c.need * .4), 3))) return; if (co.cash > -minCash(co) * 3) { if (c.stage !== 'sale') startSale(S, c, 'the money is running out'); } else toSeven(S, c, 'The estate cannot pay its own bills. Administrative insolvency ends the case.', 'cash');
   }
 }
+const quit = (S, c) => { shut(S, c, 'inv'); for (const i of c.challenge?.items || []) { shut(S, c, 'off' + i.id); delete i.offer; } }; // letters to a member who is no longer one
 function guardCommittee(S, c) { // a member who trades has a problem, and the committee has a vacancy
-  const f = stakeOf(S, c).face, was = c.ucc.snap; if (was == null || Math.abs(f - was) < .001 * Math.max(1, was)) return; const fine = Math.max(.5, .15 * Math.abs(f - was)); c.ucc.player = false; c.ucc.members = c.ucc.members.filter((m) => m.id !== 'P'); if (S.flags.ucc) delete S.flags.ucc[c.co];
+  const f = stakeOf(S, c).face, was = c.ucc.snap; if (was == null || Math.abs(f - was) < .001 * Math.max(1, was)) return; const fine = Math.max(.5, .15 * Math.abs(f - was)); c.ucc.player = false; quit(S, c); c.ucc.members = c.ucc.members.filter((m) => m.id !== 'P'); if (S.flags.ucc) delete S.flags.ucc[c.co];
   cash(S, 'P', -fine, 'fee'); cash(S, c.co, fine, 'other'); c.av = (c.av || 0) + fine; legal.addHeat?.(S, 'P', 12, `Traded ${c.name} debt while on its creditors’ committee`); log(S, c, `A committee member traded in the debtor’s debt and has been removed. ${money(fine)} disgorged.`);
   letter(S, c, null, { subj: `You are off the ${c.name} committee`, body: `You traded ${c.name} debt while holding its secrets. The United States Trustee has removed you, the court has ordered ${money(fine)} disgorged, and the regulator has asked for a copy of the transcript.` });
 }
@@ -1327,7 +1393,7 @@ export function caseView(S, caseId) { // everything a case page shows, computed 
       key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, debts: k.debts, rec: k.key === 'EQ' ? null : { market: rr.market[k.key], debtor: rr.debtor[k.key], ucc: rr.ucc[k.key], court: rr.court[k.key], liq: l7[k.key] },
       value: dd.market[k.key], yours: k.key === 'EQ' ? st.eq : k.key === 'DIP' ? st.dip : st.claims[k.key] || 0, blocking: k.claim > 0 && (st.claims[k.key] || 0) / k.claim > 1 / 3
     })),
-    need: c.need, offers: c.offers.map((o) => ({ ...o, score: dipScore(S, c, o) })), dip: c.dip, ucc: c.ucc, challenge: c.challenge && { deadline: pending(c, 'chal')?.day ?? c.challenge.deadline, items: c.challenge.items.filter((i) => i.st !== 'open' || i.val > .01).map(({ p, ...i }) => ({ ...i, label: KIND[i.kind], yours: defends(S, c, i), exp: i.merit * i.val, until: i.st === 'open' ? lastDay(S, c, i) : null, shut: i.st === 'open' && !!cantSue(S, c, i) })) }, plans: c.plans, exclusivity: { ...c.excl, odds: exclOdds(S, c) }, sale: c.sale && { stalk: c.sale.stalk, fee: c.sale.fee, cur: c.sale.cur, win: c.sale.win, round: c.sale.round, min: floorBid(S, c) }, bids: c.bids, votes: c.votes, fails: c.fails };
+    need: c.need, offers: c.offers.map((o) => ({ ...o, score: dipScore(S, c, o) })), dip: c.dip, ucc: c.ucc, challenge: c.challenge && { deadline: pending(c, 'chal')?.day ?? c.challenge.deadline, items: c.challenge.items.map((i) => ({ ...i, val: valOf(S, c, i) })).filter((i) => i.st !== 'open' || i.val > .01).map(({ p, span, ...i }) => ({ ...i, label: KIND[i.kind], yours: defends(S, c, i), exp: i.merit * i.val, until: i.st === 'open' ? lastDay(S, c, i) : null, shut: i.st === 'open' && !!cantSue(S, c, i) })) }, plans: c.plans, exclusivity: { ...c.excl, odds: exclOdds(S, c) }, sale: c.sale && { stalk: c.sale.stalk, fee: c.sale.fee, cur: c.sale.cur, win: c.sale.win, round: c.sale.round, min: floorBid(S, c) }, bids: c.bids, votes: c.votes, fails: c.fails };
 }
 
 // ---------- motions ----------
@@ -1359,10 +1425,13 @@ export function previewClaims(S, caseId, amt) { // trade creditors sell for cash
   else if (cost > avail(S, 'P')) why = `You would need ${money(cost)}.`;
   return { ok: !why, why, amt: q, px, cost, available: have, rec: r, share: q / Math.max(k?.claim || 0, 1e-6) };
 }
-export function previewSettle(S, caseId, item, amt) {
-  const c = live(S, caseId), i = c?.challenge?.items.find((x) => x.id === item); if (!i) return { ok: false, why: 'No such claim.' }; const def = defends(S, c, i), com = !!c.ucc?.player, fair = i.val * fairDeal(i); let why = null;
-  if (!['open', 'filed'].includes(i.st)) why = 'That claim is resolved.'; else if (!def && !com) why = 'You are neither the defendant nor the committee.'; else if (amt != null && (!fin(amt) || amt < 0)) why = 'That is not an offer.';
-  return { ok: !why, why, item: i.id, side: def ? 'defendant' : 'committee', val: i.val, merit: i.merit, exp: i.merit * i.val, ask: sig((def ? fair * .95 : fair * 1.02), 3), cash: i.def ? 'defendant' : 'collateral' };
+export function previewSettle(S, caseId, item, amt = null) { // odds: that the other side signs at that figure. approval: that the judge then does
+  const c = live(S, caseId), i = c?.challenge?.items.find((x) => x.id === item); if (!i) return { ok: false, why: 'No such claim.' }; const def = defends(S, c, i), side = def ? 'defendant' : 'committee', com = !!c.ucc?.player, fair = fairOf(S, c, i), val = valOf(S, c, i), ask = sig(at80(i, side) * fair, 3); let why = null;
+  if (i.st === 'agreed') why = `That one is signed at ${money(i.deal.amt)} and waits for the judge.`; else if (!['open', 'filed'].includes(i.st)) why = 'That claim is resolved.'; else if (!def && !com) why = 'You are neither the defendant nor the committee.'; else if (amt != null && (!fin(amt) || amt < 0)) why = 'That is not an offer.';
+  else if (i.st === 'open' && !(val > .01)) why = 'At today’s value there is nothing to settle.'; else if (i.tried != null && S.day - i.tried < 5) why = 'They have your last number. Give them a week with it.';
+  const x = fin(amt) ? amt : ask, off = i.offer && i.offer.exp >= S.day ? i.offer : null, met = !!off && side === 'committee' && x > 0 && x <= off.amt * (1 + 1e-9), poor = !def && i.def && entity(S, i.def) && avail(S, i.def) < x;
+  if (!why && x > 0 && poor) why = `${i.defName} does not have ${money(x)}.`; if (!why && x > 0 && def && i.def && avail(S, i.def) < x) why = `${nameOf(S, i.def)} does not have ${money(x)}.`;
+  return { ok: !why, why, item: i.id, side, val, merit: i.merit, exp: i.merit * val, amt: x, ask, offer: off, odds: met ? 1 : talkOdds(i, x / fair, side), approval: blessing(S, c, i, x), hearing: S.day + NOTICE, cash: carved(S, i) ? 'collateral' : 'defendant' };
 }
 export function previewExpert(S, caseId, side, spend) {
   const c = live(S, caseId); if (!c) return { ok: false, why: 'No such case.' }; const sg = side === 'low' ? -1 : 1, unit = .0015 * c.D0 + .2; spend = spend ?? sig(unit, 2);
@@ -1405,7 +1474,7 @@ const actions = {
   'ch.committee': { run(S, a) {
     const c = need(S, a); if (!c?.ucc) return c ? no('No committee has been appointed.') : GONE(); shut(S, c, 'ucc');
     if (!a.join) {
-      if (c.ucc.player) { c.ucc.player = false; c.ucc.members = c.ucc.members.filter((m) => m.id !== 'P'); if (S.flags.ucc) delete S.flags.ucc[c.co]; return ok('You have resigned. The information you learned did not resign with you; mind how you trade.'); } c.ucc.invited = false; return ok('Declined. You remain free to trade.');
+      if (c.ucc.player) { c.ucc.player = false; quit(S, c); c.ucc.members = c.ucc.members.filter((m) => m.id !== 'P'); if (S.flags.ucc) delete S.flags.ucc[c.co]; return ok('You have resigned. The information you learned did not resign with you; mind how you trade.'); } c.ucc.invited = false; return ok('Declined. You remain free to trade.');
     }
     if (c.ucc.player) return no('You are already serving.'); if (!c.ucc.invited) return no('The seat was not offered, or has been filled.'); c.ucc.player = true;
     c.ucc.members.unshift({ id: 'P', name: S.ents.P.name, claim: stakeOf(S, c).face, kind: 'fund' }); snapHold(S, c); (S.flags.ucc ||= {})[c.co] = c.id; log(S, c, `${S.ents.P.name} joins the committee.`);
@@ -1414,17 +1483,16 @@ const actions = {
   'ch.challenge': { run(S, a) {
     const c = need(S, a); if (!c?.challenge) return c ? no('There is no committee, so there is no committee investigation.') : GONE(); if (!c.ucc?.player) return no('Those claims belong to the estate. The debtor has agreed not to bring them, so it falls to the committee to ask the court for standing. Join it.');
     const i = c.challenge.items.find((x) => x.id === a.item); if (!i) return no('No such claim.'); const why = cantSue(S, c, i); if (why) return no(why); if (!a.drop && !(claimValue(S, c, i) > .01)) return no('At today’s value a win would bring unsecured creditors nothing. The lenders in front of them would collect it.');
-    if (a.drop) { i.held = true; settled(S, c); return ok('The committee will leave that one alone.'); } fileItem(S, c, i); settled(S, c); return ok(`Complaint filed: ${i.title}. The estate is paying ${money(i.cost)} for it.`);
+    if (a.drop && defends(S, c, i)) return no('You are on the other side of that one. The rest of the committee decides it, and you leave the room.'); if (a.drop) { i.held = true; settled(S, c); return ok('The committee will leave that one alone.'); } fileItem(S, c, i); settled(S, c); return ok(`Complaint filed: ${i.title}. The estate is paying ${money(i.cost)} for it.`);
   } },
-  'ch.settle': { run(S, a) {
-    const c = need(S, a); if (!c) return GONE(); const f = previewSettle(S, c.id, a.item, a.amt); if (!f.ok) return no(f.why); const i = c.challenge.items.find((x) => x.id === a.item), amt = a.amt ?? f.ask;
-    if (f.side === 'defendant') {
-      shut(S, c, 'def' + i.id); if (!(amt > 0)) return ok('We go to trial. Counsel has cleared a wall of her office.');
-      if (amt < i.val * fairDeal(i) * .93) return no(`The committee will not take ${money(amt)}. They would listen at ${money(f.ask)}.`, { ask: f.ask });
-      if (i.def && avail(S, i.def) < amt) return no(`${nameOf(S, i.def)} does not have ${money(amt)}.`);
-    }
-    else if (!(amt > 0)) return no('A settlement for nothing is a dismissal.'); else if (amt > i.val * fairDeal(i) * 1.06) return no(`The defendants decline ${money(amt)}. They would sign at ${money(f.ask)}.`, { ask: f.ask });
-    settleItem(S, c, i, amt); return ok(`Settled at ${money(amt)}, with releases for everyone who attended.`);
+  'ch.settle': { run(S, a) { // for the committee or for the defendant. Both signatures first, and then the judge's
+    const c = need(S, a); if (!c) return GONE(); const f = previewSettle(S, c.id, a.item, a.amt), i = c.challenge?.items.find((x) => x.id === a.item), def = f.side === 'defendant';
+    if (i && a.amt === 0 && ['open', 'filed'].includes(i.st) && (def || c.ucc?.player && i.offer)) { shut(S, c, (def ? 'def' : 'off') + i.id); delete i.offer; const tr = c.deadlines.find((x) => x.ev === 'lit' && x.arg === i.id); return ok(`${def ? 'We go to trial' : 'Refused. The committee will try it'}${tr ? `, on ${fmtDate(S, tr.day)}` : ''}. Counsel has cleared a wall of her office.`); }
+    if (!f.ok) return no(f.why); if (!(f.amt > 0)) return no('A settlement for nothing is a dismissal.');
+    if (!(f.odds > 0)) return no(def ? `The committee will not take ${money(f.amt)}. They might at ${money(f.ask)}.` : `The defendants would not pay ${money(f.amt)}. They might pay ${money(f.ask)}.`, { ask: f.ask });
+    const x = f.amt / fairOf(S, c, i), L = limitOf(c, i, f.side), h = harder(f.side), yes = f.odds >= 1 || (def ? x >= L : x <= L); shut(S, c, 'off' + i.id); delete i.offer;
+    if (!yes) { i.tried = S.day; i.no = (i.no || 0) + 1; i.span = (def ? [Math.max(spanOf(i)[0], x), spanOf(i)[1]] : [spanOf(i)[0], Math.min(spanOf(i)[1], x)]).map((z) => z * h); return ok(`${def ? `The committee will not take ${money(f.amt)}.` : `The defendants decline ${money(f.amt)}${f.offer ? ' and withdraw their own offer' : ''}.`} Counsel suggests a week, and then about ${money(sig(at80(i, f.side) * fairOf(S, c, i), 3))}.`, { agreed: false, ask: sig(at80(i, f.side) * fairOf(S, c, i), 3) }); }
+    agreeItem(S, c, i, f.amt); return ok(`Signed at ${money(f.amt)}. ${c.court.judge.name} hears the motion to approve it on ${fmtDate(S, S.day + NOTICE)}.`, { agreed: true, hearing: S.day + NOTICE });
   } },
   'ch.expert': { run(S, a) { const c = need(S, a); if (!c) return GONE(); const f = previewExpert(S, c.id, a.side, a.spend); if (!f.ok) return no(f.why); cash(S, 'P', -f.spend, 'fee'); c.tilt = f.tilt; log(S, c, `${S.ents.P.name} files an expert report arguing for a ${f.side === 'low' ? 'lower' : 'higher'} valuation.`); return ok(`The report runs to 190 pages and moves the likely finding from ${money(f.before)} to ${money(f.after)}.`); } },
   'ch.claims': { run(S, a) {
@@ -1448,7 +1516,7 @@ const actions = {
     const c = need(S, a) || (a.case == null || String(a.case).startsWith('pre:') ? caseById(S, a.case ?? a.plan) : null); if (!c || c.outcome) return GONE(); if (c.stage === 'hearing') return no('The votes were counted before the petition. That is what makes it a prepack.'); if (c.stage !== 'vote') return no('No ballots are out.'); const p = a.plan ? c.plans.find((x) => x.id === a.plan) : c.plans[0]; if (!p) return no('No such plan.');
     const x = stakeOf(S, c), cs = classesOf(S, c), keys = a.cls ? [a.cls] : Object.keys(x.claims); if (a.cls && !x.claims[a.cls]) return no('You hold nothing in that class.');
     const l = keys.filter((k) => cs.some((q) => q.key === k && p.tr[k] && impaired(q, p.tr[k]))); if (!l.length) return no('Your class is unimpaired and presumed to be delighted.');
-    const v = ((c.votes ||= {})[p.id] ||= {}); for (const k of l) v[k] = !!a.yes; settled(S, c); return ok(`Ballot cast: ${a.yes ? 'accept' : 'reject'} plan ${p.id}, ${l.map((k) => cs.find((q) => q.key === k).name.toLowerCase()).join(' and ')}.`);
+    const v = ((c.votes ||= {})[p.id] ||= {}); for (const k of l) v[k] = !!a.yes; settled(S, c); return ok(`Ballot cast: ${a.yes ? 'accept' : 'reject'} ${c.pre ? 'the prepackaged plan' : `plan ${p.id}`}, ${l.map((k) => cs.find((q) => q.key === k).name.toLowerCase()).join(' and ')}.`);
   } },
   'ch.rights': { run(S, a) {
     const c = need(S, a); if (!c) return GONE(); const p = c.plans.find((x) => x.rights) || (c.plan?.rights ? c.plan : null); if (!p) return no('No rights offering is on file.');
