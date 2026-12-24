@@ -11,7 +11,7 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName } from './valuation.js';
-import { TAX, quoteDebt, issueDebt, callCost, effCpn, minCash, fcfRun, refreshLiquidity, distress, payDividend, buyback, seo } from './company.js';
+import { TAX, GROW, quoteDebt, issueDebt, callCost, effCpn, minCash, fcfRun, refreshLiquidity, distress, payDividend, buyback, seo } from './company.js';
 import { PTAX, buyingPower, tradeGov } from './market.js';
 import { PHASES } from './macro.js';
 import { segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
@@ -19,6 +19,7 @@ import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js
 import * as L from './legal.js';
 import * as LMT from './lmt.js';
 import * as EV from './events.js';
+import { bump } from './career.js';
 
 // ---------- small tools ----------
 const has = (o, k) => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
@@ -180,7 +181,7 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
     const cx = mg.capex - 1, cut = mg.cost;
     for (const s of segs) {
       const I = IND[s.ind], x = S.ind[s.ind];
-      s.rev *= Math.max(.9, 1 + (I.g * .85 + infl * .7 + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - cut * .018) * W);
+      s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - cut * .018) * W);
       s.g += -s.g * .45 * W + (s.q - .5) * .028 * .45 * W;
       let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x * Math.exp(-CMD[c].k * t); cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
       const tgt = I.mgn * (.72 + .56 * s.q) * (1 + I.cyc * gap * 5.5 + x.m * Math.exp(-.5 * t) * .6 + ceo.skill * .05) + cmd + cut * I.mgn * .20 - (mg.rnd - 1) * .02;
@@ -213,7 +214,7 @@ function resetDividend(S, co) { // the board moves the regular dividend to the n
 }
 function runPolicy(S, a) {
   const { co, err } = seat(S, a); if (err) return no(err); const P = previewPolicy(S, co, a); if (!P.ok) return P; const pay0 = co.mg.pay, man = co.mg.manual;
-  co.mg = P.policy; if (co.mg.pay !== pay0) resetDividend(S, co);
+  co.mg = P.policy; if (co.mg.pay !== pay0) resetDividend(S, co); if (!a.ai && root(S, a.as) === 'P') bump(S, 'policy');
   return { ok: true, msg: `${co.name}: ${P.verdict}${!man && co.mg.manual ? ' You are now the treasurer.' : man && !co.mg.manual ? ' Management has the chequebook back.' : ''}`, policy: { ...co.mg }, delta: P.delta };
 }
 
@@ -436,7 +437,7 @@ function issuePlan(S, co, a) {
   const P = pro(S, co, (c) => { c.shares += sold; c.cash += net; for (const r of rows) if (r.id !== 'PUB') c.holders[r.id] = (c.holders[r.id] || 0) + r.sub; if (bs) c.holders[who] = (c.holders[who] || 0) + bs; });
   if (sold < q * .98) warn.push(`Only ${pct(sold / q, 0)} of the rights would be taken up, raising ${money(net)}. A backstop would close the gap.`);
   if (a.backstop && disc > .35 && lost > .5) warn.push(`At this discount, holders who do not subscribe lose ${money(lost)}, much of it to you. Their counsel will notice who wrote the terms.`);
-  return { ok: sold > 0, why: sold > 0 ? null : 'Nobody would subscribe.', warn, how, px: p, disc, q: sold, amt: net, fees: sold * p * .02 + bfee, bfee, terp, ratio, dilution: sold / (co.shares + sold), rows, rump: bs, lost, take: takeOf(S, who, co, P, { spent: spent - bfee }), ...P };
+  return { ok: sold > 0, why: sold > 0 ? null : 'Nobody would subscribe.', warn, how, px: p, disc, q: sold, amt: net, fees: sold * p * .02 + bfee, bfee, terp, ratio, dilution: sold / (co.shares + sold), rows, rump: bs, lost, take: takeOf(S, who, co, P, { spent: spent - bfee * (S.ents[who]?.tax ? 1 - PTAX.ord : 1) }), ...P }; // a person pays income tax on the fee
 }
 export function previewIssue(S, co, a = {}) { co = C(S, co); const err = shut(S, co); if (err) return no(err); const P = issuePlan(S, co, a); return { ...strip(P), msg: P.why }; }
 function runIssue(S, a) {
@@ -577,9 +578,10 @@ function related(S, boss, seller, buyerId, px, fair) {
 function undervalue(S, boss, seller, px, fair) {
   const g = solvency(snapshot(S, seller)).grade; if (px < fair * .95 && totalDebt(S, seller) > 0 && (g !== 'sound' || px < fair * .8)) (seller.legalFT ||= []).push({ d: S.day, amt: fair - px, kind: 'undervalue', to: boss, grade: g });
 }
+export const selfDealRisk = (dmg, dev) => ({ heat: clamp(2 + dmg / 20, 2, 15), p: clamp(.25 + 1.3 * Math.abs(dev), 0, .92), amt: dmg * 1.5, merit: clamp(.3 + Math.abs(dev), .3, .85) }); // what a controller risks, for previews to quote
 export function selfDeal(S, boss, co, dmg, dev, what) {
-  L.addHeat?.(S, boss, clamp(2 + dmg / 20, 2, 15), `Self-dealing at ${co.name}: ${what}`);
-  if (chance(S, clamp(.25 + 1.3 * Math.abs(dev), 0, .92))) L.fileSuit?.(S, { kind: 'fiduciary', plf: 'PUB', dft: boss, co: co.id, amt: dmg * 1.5, merit: clamp(.3 + Math.abs(dev), .3, .85), days: rint(S, 180, 420), title: `In re ${co.name} Stockholders Litigation` });
+  const R = selfDealRisk(dmg, dev); L.addHeat?.(S, boss, R.heat, `Self-dealing at ${co.name}: ${what}`);
+  if (chance(S, R.p)) L.fileSuit?.(S, { kind: 'fiduciary', plf: 'PUB', dft: boss, co: co.id, amt: R.amt, merit: R.merit, days: rint(S, 180, 420), title: `In re ${co.name} Stockholders Litigation` });
 }
 // a: {seg, how:'auction'|'quick'|'direct', to?, px?, sweep:'prepay'|'reinvest', as?}
 export function previewSale(S, co, a = {}) {

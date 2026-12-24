@@ -40,10 +40,13 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `defences:[{id,label,text,sev 1-3}]`, `timeline:[{day(absolute),label}]`
 - `accretion:{eps0,eps1,pct,shares0,shares1,ownedByTarget,synergy,pe0,peTgt}|null`
 - `odds, warnings[]`
+- `nw0, nw1, nwText`: the player's net worth today and on the day after closing if markets stand still, and the same in a sentence or two to print. `null` when the bidder is not in the player's group or the financing does not hold. Computed from the undisturbed price and the balance sheet after closing. Against 27 closings with the market frozen the error was 0.01% of net worth at most. Against 38 played through day by day, all of the error being market movement in between: 24 bids by the player had a median error of 0.3% of net worth and a worst of 2.8%; 14 bids by a company the player holds 52% of had 2.1% and 6.3%, because the rest of that company moves too.
+- `belief`: 0-1, how far the market takes this bidder at its word (`credence`). Warned about below 1.
+- `fairness:{p,merit,amt,over:{co,name,arm,dev,minority,dmg,heat,p,amt,merit}|null}`. `p/merit/amt` is the target minority's suit. `over` is the other side: a company with outside holders overpaying for something its controller owns.
 - An invalid spec returns only `{ok:false,why,msg,warnings}`. An unaffordable one returns everything with `ok:false`.
 - Pass `max:false` to skip maxDebt. Full preview costs about 5 ms.
 - For kind 'proxy' it returns previewProxy's shape.
-- To preview a raise: `previewDeal(S,{...dealSpec(S,id), px})`.
+- To preview a raise: `previewDeal(S,{...dealSpec(S,id), px})`. With `revise` set the preview starts from the live offer and takes the steps `raiseOffer` takes (board thinks again, clearance kept, no launch cost, lenders may resize), so its odds are the odds after the raise. It is allowed during a debt exchange at the target, as the raise is.
 
 **Other previews and valuation**
 - `previewProxy(S,{by,tgt})` -> `{ok,why,cost,cashNow,cashClose,odds,votes,holders,stag,seat(0|1),day,warnings,timeline}`
@@ -54,9 +57,17 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `tenderOdds(S,x)`, `voteOdds(S,x)` -> `{odds,need,own,exp,groups:[{id,name,stake,p,own,note}]}`
 - `dealOdds(S,x)` -> number
 - `dealSpread(S,idOrDeal)` -> `{offer,win,px,gross,days,ann,odds,implied,fall,down,ev}|null`
+- `previewDrop(S,id)` -> `{ok,fee,free,excuse(text|null),sold,cred0,cred1,past,heat,msg,warnings}`: what withdrawing costs. Print `msg` and `warnings` in the withdraw sheet.
+- `biddable(S,coId,eid='P')` -> `{ok,need,equity,debt,refi}`: could this purse plausibly bid for control. A few ms for the whole market. Agrees with a search over tender and buyout previews on 98-99% of companies at Associate and Partner.
+- `cheapestMajority(S,eid='P')` -> `{co,name,q,cost,px,stake,ok,short,loan}|null`: the cheapest listed company whose 50.1% can be bought in the market today with one `eq.trade {co,q}`. Skips companies with a pill, a controller, a live deal or a standstill. `loan` is the part of the cost that would be margin debt.
+- `credence(S,eid)` -> 0-1, `walkouts(S,eid)` -> `[{d,co}]`
+- `hsrView(S,eid,co)` -> `{room,line,held,plan,filed,until,clear}`; `hsrRoom(S,eid,co)` -> shares that may still be bought before an antitrust filing is needed, or Infinity; `previewHsr(S,eid,co,q)` -> `{now,held,file,fee,until,text}` for an order of q shares
 - `hhi(S,ind)` -> number
 - `marketShares(S,ind)` -> `{ind,total,fringe,rows:[{id,name,rev,share}]}`
 - `antitrustRisk(S,acqId,tgtId)` -> as `anti` above, without hsr
+
+**Mutating helper**
+- `hsrHold(S,eid,co,q)` -> `{now,held,until,fee,order,msg}`: files if nobody has, and leaves the part of the order that would cross the line resting as a worked order. The caller buys `now` shares and appends `msg`.
 
 **Helpers**
 - `standalone(S,co)`, `unaffected(S,co)`, `fairPx(S,co)`, `offerVal(S,deal)`
@@ -67,7 +78,7 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `pastDeals(S)` -> `[{id,kind,by,root,byName,tgt,tgtName,d0,d1,px,eqv,premium,hostile,announced,out:'done'|'dead',why,log}]`
 - `RULES`: the constants
 
-Sets `H.dealPx` and `H.onStake`, and chains `H.onControl`.
+Sets `H.dealPx`, `H.onStake` and `H.buyRoom(S,eid,co)` (shares a worked order may still buy today; same as `hsrRoom`), and chains `H.onControl`.
 
 ## Actions
 Bidder is `as`, default 'P'.
@@ -80,6 +91,7 @@ Bidder is `as`, default 'P'.
 - `deal.greenmail {co, px?, no?}` -> also `{paid, amount, excise, net}`
 - `deal.defend {co, how:'pill'|'redeem'|'knight'|'pacman'|'crown'|'buyback'|'chute'}`
 - `deal.cure {co}`: sell back under a tripped pill
+- `deal.file {co}`: file for antitrust clearance ahead of buying, for example before a negotiated block. Returns `{fee, until}`
 
 ## Emits
 - **Inbox**: always `kind:'deal'`. Deal-related letters also carry `.deal = id`. None during the prologue.
@@ -88,6 +100,13 @@ Bidder is `as`, default 'P'.
 - **Suits**: kinds `fairness` and `appraisal`, using legal.js's default resolver.
 
 ## Behaviour to know
+- **Withdrawn bids**: an announced offer dropped by its bidder without cause halves its credibility (`S.flags.ma.walk`), and it recovers over two years or when a bid closes. The price then moves `belief` times as far on the next announcement until an agreement is signed, 13D filings lose the same share of their effect, and boards mark the bidder down (part `cred`). From the second within two years the Commission notices: heat 3 times the count, section 14(e) and Rule 14e-8 being the reason. Causes that excuse it: a higher rival, new defences, the agencies, a material change, chapter 11, an expiry at which the shares did not come. Having sold target shares while the offer was open voids every excuse and adds heat. A closing that fails because the bidder's own money is missing counts too.
+- **Overpaying yourself**: when a company with outside holders buys a company its controller also controls, or holds 5% or more of, the price is compared with 1.15 times the higher of fair value and the undisturbed price. More than 5% above that goes through `manage.selfDeal`: heat, and usually a suit for the bidder's minority. Fairness to the target's minority is judged separately.
+- **Staggered boards**: annual meetings are 260 trading days apart. After winning one class the next slate can be nominated from 60 days before the next meeting, and the vote is not held sooner than that meeting.
+- **Pill and control**: buying past 50% in the same stroke that crosses the trigger does not save the buyer. The rights flip in unless the stake is back under the line in three trading days, and the new board cannot redeem them.
+- **Premerger filing on market purchases (player only)**: the line is $133.9m (2026). Up to 10% a holder is assumed to be passive and exempt. With a live bid or slate, a seat, or a 13D on file, the dollar test applies whatever the percentage. Holders of more than half are exempt. A filing takes 22 trading days and lasts five years if used within one. Until market.js and trade.js respect `H.buyRoom` / `hsrHold`, a purchase that crosses the line is met by a corrective filing: free of penalty the first time, fined after that.
+- **Letters**: a letter that quotes an offer price closes when the price changes, when the board answers, when a later letter covers it, or when the deal ends (`done` and `lapsed` set, `result` says why). Holders and owners who had not answered, or who said no to less, are asked again at the new price.
+- **Odds** of every announced offer for a company are recomputed the moment any of them is announced, raised, signed, refused or withdrawn.
 - **100% tender**: closes with a same-day squeeze-out at the same price (DGCL 251(h) style).
 - **Pill trip**: 3 trading days to cure, then one free share per share to everyone else (two rights at half price, settled cashless). AI holders sell back automatically.
 - **Antitrust**: only 35% of IND.tam counts as the relevant market. On the full figure no merger would ever reach the 1800/100 test.

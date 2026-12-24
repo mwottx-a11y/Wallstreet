@@ -465,7 +465,7 @@ function watch(S) { // notice how contests end, who was outbid, who dealt fairly
 }
 function overtures(S, T) { // letters that offer the player something. One a month at the very most
   const M = mem(S), G = active(S), P = S.ents.P, acts = actionNames(); if (S.flags.prologue || S.day - (M.mail ?? 0) < 30 || S.day - (S.flags.t0 || 0) < 40) return;
-  const big = Object.keys(P.port.eq).filter((k) => P.port.eq[k].q > S.cos[k].shares * .03 && S.cos[k].status === 'public');
+  const big = Object.keys(P.port.eq).filter((k) => P.port.eq[k].q > S.cos[k].shares * .03 && S.cos[k].status === 'public'), eyed = S.watch.filter((k) => !big.includes(k) && S.cos[k]?.status === 'public' && !S.cos[k].deal && S.cos[k].ctrl !== 'P');
   for (const e of G) {
     if (truced(S, e)) continue; const B = brain(e);
     // someone building a stake would rather buy yours than the market's
@@ -478,6 +478,12 @@ function overtures(S, T) { // letters that offer the player something. One a mon
     if (k && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
       const co = S.cos[k], q = pos(S, e.id, k), c = consider(S, e.id, { kind: 'sell', co: k, q });
       if (c.px > 0) { M.mail = S.day; (e.asked ||= {})[k] = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(q / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for all of it, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
+    }
+    // or one in a company the player has only been looking at. Brokers talk
+    const w = !k && eyed.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);
+    if (w && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
+      const co = S.cos[w], has = pos(S, e.id, w), can = Math.min(buyingPower(S, 'P', co) * .6 / co.px, deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > 0 && !deals.standstill?.(S, 'P', w) ? consider(S, e.id, { kind: 'sell', co: w, q }) : null;
+      if (c?.px > 0 && q * c.px > Math.max(.05, account(S, 'P').nw * .005)) { M.mail = S.day; (e.asked ||= {})[w] = S.day; e.offer = { kind: 'sell', co: w, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `I hear you have been looking at ${co.name}`, body: `Your interest in ${co.name} has reached me by way of two brokers and a waiter. I hold ${pct(has / co.shares)} of it and can spare ${q < has ? `${sig(q, 3)}m shares` : 'the lot'}, at ${fpx(c.px)} a share against ${fpx(co.px)} on the screen. One trade, no fuss, and nobody chases the price.`, cos: [w], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: w, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     const fights = (e.rel || []).filter((x) => x.dm < 0 && S.day - x.d < 400).length;
     if (S.day - (e.truceAsk ?? -999) > 390 && (fights >= 2 && e.ruth < .8 || (e.mood || 0) > .3) && chance(S, .18)) {

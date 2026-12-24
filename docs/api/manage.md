@@ -19,6 +19,10 @@ DONE: `/home/user/Wallstreet/js/engine/manage.js` and `/home/user/Wallstreet/tes
 - `previewAct(S, action)` dispatches to the right preview for any `mg.*` payload except `mg.bid`. It is the easiest route for the UI.
 - `snapshot(S,co)` → Snap; `solvency(snap)`; `interest(S,who,co)` → look-through economic share; `restrictedCash(S,co)` → sale proceeds under sweep.
 - `project(S,co,{mg,ceo,years=5})` → `{path:[quarterly {y,rev,ebitda,mgn,q,fcf,cum,ev,eqv,pps}], rows:[same + irr, at y = 1,3,5]}`.
+- `selfDealRisk(dmg,dev)` -> `{heat,p,amt,merit}`: what `selfDeal` will do, for previews to quote.
+- `project` grows revenue with `GROW` from company.js, the constants the engine itself uses.
+- `mg.policy` bumps the career counter `policy` when the player gives the order.
+- `previewIssue`: the backstop fee in `take` is net of the 37% income tax a person pays on it.
 - `previewPolicy(S,co,policy)` → `{policy, now, next (both project shapes), delta:[{y,rev,ebitda,fcf,q,eqv,take}], verdict(str), take, before, after}`. Takes 3-8 ms.
 - `previewBorrow`, `previewDividend(S,co,{amt,consent})` and `previewRecap` → `{kind, quote:{cpn,all,spread,fee,T,rank,rankName,fix,lev,secLev,h,rec,straight}|null, conv:{px,shares,dilution,prem,saving}|null, amt, proceeds, fees, redeem, call, pay, dps, docs, consent, mfn:[{id,name,from,to,cost}], legacy:[{id,name,px0,px1}], solvency, take, before, after}`. For `kind:'RCF'` the return is smaller: `{kind:'revolver', existing, amt, fees, take, before, after}`.
 - `previewRepay(S,co,{debt,face})` → `{debt, face, cost, call, converts, saving, docs, take, before, after}`.

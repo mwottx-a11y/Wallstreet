@@ -6,7 +6,8 @@ import * as M from '../js/engine/manage.js';
 import { IND } from '../js/data/industries.js';
 import { cash, moveShares, moveDebt, refreshControl, debtsOf, totalDebt, pos, publicFloat, addDebt } from '../js/engine/ledger.js';
 import { trueEbitda, isIG, coRev, fundEV } from '../js/engine/valuation.js';
-import { minCash } from '../js/engine/company.js';
+import { minCash, opsWeekly } from '../js/engine/company.js';
+import { netWorth } from '../js/engine/market.js';
 
 const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
 const clean = (S, m = '') => assert.deepEqual(audit(S), [], m);
@@ -86,6 +87,17 @@ test('a discounted tender retires more than it costs, and holders want the post-
 
 test('rights: pro rata leaves everybody whole, a backstop picks up the rump', () => {
   const S = world(), co = take(S, conglomerate(S), .55), amt = co.px * co.shares * .15, a = { type: 'mg.issue', co: co.id, how: 'rights', amt, disc: .3, backstop: true }, f0 = pos(S, 'P', co.id) / co.shares, P = pure(S, () => M.previewAct(S, a)), c0 = co.cash, r = go(S, a); assert.ok(r.ok, r.msg); near(co.cash - c0, P.amt, 1e-9); assert.ok(pos(S, 'P', co.id) / co.shares >= f0 - 1e-9); near(co.px, P.after.pps, 1e-6); assert.ok(Math.abs(P.take.total) < P.take.stake0 * .03, 'a rights issue is not a gift');
+});
+
+test('the backstop fee is shown after the tax that is taken from it', () => {
+  const S = world(), co = take(S, conglomerate(S), .55); co.px = M.snapshot(S, co).pps; const a = { type: 'mg.issue', co: co.id, how: 'rights', amt: co.px * co.shares * .1, disc: .3, take: 0, backstop: true }, P = M.previewAct(S, a), n0 = netWorth(S, 'P'), r = go(S, a); assert.ok(r.ok, r.msg); assert.ok(P.bfee > 1);
+  assert.ok(Math.abs(netWorth(S, 'P') - n0 - P.take.total) < P.bfee * .02, `said ${P.take.total}, got ${netWorth(S, 'P') - n0}, fee ${P.bfee}`);
+});
+
+test('the projection grows revenue at the rate the engine does', () => {
+  const S = world(), co = find(S, (c) => c.segs.length === 1 && c.px * c.shares > 500), I = IND[co.ind]; Object.assign(S.mac, { infl: .021, gdp: .021, gap: 0 }); for (const k in S.ind) S.ind[k].g = 0; for (const c of I.cmd ? Object.keys(I.cmd) : []) S.cmd[c].x = 0; Object.assign(co.segs[0], { g: 0, q: .5 }); co.ceo.grow = co.ceo.skill = 0; Object.assign(co.mg, { capex: 1, cost: 0, rnd: 1 });
+  const want = I.g * .75 + .021 * .62, now = Math.log(M.project(S, co, { years: 1 }).path.at(-1).rev / coRev(co)); let t = 0; const n = 2500, j = JSON.stringify(co); for (let i = 0; i < n; i++) { const c = JSON.parse(j); for (let w = 0; w < 52; w++) opsWeekly(S, c); t += c.segs[0].rev / co.segs[0].rev / n; }
+  assert.ok(Math.abs(Math.log(t) - now) < .004, `engine ${Math.log(t)}, projection ${now}`); assert.ok(Math.abs(now - want) < .004, `${now} vs ${want}`);
 });
 
 test('splits change nothing but the numbers', () => {

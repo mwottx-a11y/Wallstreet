@@ -42,9 +42,13 @@ The worldgen anchor-stake overlap is already fixed in state.js: 0 of 60 seeds fa
 - `S.flags.ai`
 - `S.ents[rid]`: `.ai` (current target; do not show it), `.mood`, `.rel`, `.truce {until,by}`, `.bust`, `.busts`, `.offer`
 
+**Watchlist:** `overtures` may offer a raider's block in a listed company on `S.watch`, sized to the player's buying power, any pill and any antitrust line.
+
 **Behaviour:** a truce stops that raider bidding for, topping or greenmailing the player. If the player breaks it: mood -.55, reputation -4, and a letter.
 
 ## career.js EXPORTS
+**Counting:** `policy` is bumped by manage.js when the player's order succeeds, and `fut` should be bumped by derivs.js when a futures trade succeeds (`bump(S,'fut')`). The weekly pass no longer compares policies; it still notices a futures position held over a week if nothing else has. Mission `stake` now opens Stocks with the param `'cheap'`, a screener preset id.
+
 **Pure:**
 - `goalState(S) -> {missions:[{id,title,why,where:{screen,params|null},reward:{rep,cash,tip},done,d,claimed,current}],next:id|null,done,total,claimable,achievements}`
 - `achState(S) -> [{id,name,desc(masked while secret),tier 1-3,secret,got,d}]`

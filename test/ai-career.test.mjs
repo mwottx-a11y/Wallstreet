@@ -12,6 +12,7 @@ import { netWorth, tradeEq, tradeDebt, tradeGov } from '../js/engine/market.js';
 import { payDividend } from '../js/engine/company.js';
 import { inbox } from '../js/engine/news.js';
 import { RAIDERS } from '../js/data/people.js';
+import { preset } from '../js/analytics/screener.js';
 
 const RIDS = RAIDERS.map((r) => r.id);
 if (!isMainThread) { // one ten-year autonomous game per worker
@@ -111,7 +112,7 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     assert.ok(tradeGov(S, 'P', Object.keys(S.govs)[6], 5).ok);
     const D = Object.values(S.debts).find((d) => d.px < .93 && d.kind !== 'RCF' && d.face > 50 && S.cos[d.co].status === 'public'); assert.ok(tradeDebt(S, 'P', D.id, 3).ok);
     transferShares(S, 'PUB', 'P', small, small.shares * .6 - pos(S, 'P', small.id), small.px); assert.equal(small.ctrl, 'P'); clean(S, 'after buying control'); wk();
-    small.mg.capex = 1.3; small.cash += 50; payDividend(S, small, 10 / small.shares);
+    assert.ok(act(S, { type: 'mg.policy', co: small.id, capex: 1.3 }).ok); small.cash += 50; payDividend(S, small, 10 / small.shares);
     if (has('opt.trade')) { const exp = S.day + 65, r = act(S, { type: 'opt.trade', und: { t: 'idx' }, cp: 'P', k: Math.round(S.idx / 50) * 50, exp: 0, q: 1 }); if (!r.ok) career.bump(S, 'hedge'); assert.ok(exp); } else career.bump(S, 'hedge');
     career.bump(S, 'fut'); career.bump(S, 'lmt');
     // the court case, by hand: file, hold the fulcrum through it, and be given the shares
@@ -122,6 +123,18 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     for (const m of g.missions) { const r = act(S, { type: 'goal.claim', id: m.id }); assert.ok(r.ok, r.msg); assert.ok(r.tip.length > 10); paid += r.amt; assert.equal(act(S, { type: 'goal.claim', id: m.id }).ok, false); }
     assert.ok(Math.abs(P.cash - c0 - paid) < 1e-6); assert.ok(g.missions.length >= 14 && g.missions.every((m) => m.why.length > 40 && m.where.screen)); clean(S);
     assert.ok(career.achState(S).filter((a) => a.got).length >= 5); assert.ok(S.flags.tl.length > 4); assert.ok(career.title(S).i > 0);
+  });
+
+  test('an order given on the day control arrives counts, once', () => {
+    const S = game('mail', 5), co = S.order.map((k) => S.cos[k]).find((c) => c.status === 'public' && !c.ctrl && !c.def.pill && !c.holders.FAM && !c.holders.SPN && c.px * c.shares < 2000), done = () => career.goalState(S).missions.find((m) => m.id === 'policy').done;
+    cash(S, 'P', 5000, 'other'); transferShares(S, 'PUB', 'P', co, co.shares * .6, co.px); assert.equal(done(), false); assert.ok(act(S, { type: 'mg.policy', co: co.id, cost: .4 }).ok); assert.equal(done(), true); career.default.weekly(S); career.default.weekly(S); assert.equal(S.flags.ev.policy, 1); assert.equal(act(S, { type: 'mg.policy', co: co.id, cost: 7 }).ok, false); assert.equal(S.flags.ev.policy, 1); career.bump(S, 'fut'); assert.ok(career.goalState(S).missions.find((m) => m.id === 'future').done);
+    const g = Object.fromEntries(career.GOALS.map((x) => [x.id, x])); assert.ok(preset(g.stake.where.params)); assert.ok(g.stake.why.includes(preset(g.stake.where.params).name)); assert.ok(!/blocks a plan|writes one/.test(g.fulcrum.why));
+  });
+
+  test('a raider may offer a block in something the player is only watching', () => {
+    const S = game('mail', 45), co = S.order.map((k) => S.cos[k]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && !c.def.pill && c.px * c.shares > 200).sort((a, b) => a.px * a.shares - b.px * b.shares)[0]; transferShares(S, 'PUB', 'R06', co, co.shares * .03, co.px); cash(S, 'P', 500, 'other'); let m = null;
+    act(S, { type: 'watch.toggle', co: co.id }); for (let i = 0; i < 60 && !m; i++) { S.day += 5; const gap = co.shares * .03 - pos(S, 'R06', co.id); if (gap > 0) transferShares(S, 'PUB', 'R06', co, gap, co.px); ai.default.weekly(S); if (S.flags.ai) S.flags.ai.mail = 0; m = S.inbox.find((x) => /looking at/.test(x.subj)); } assert.ok(m, 'no letter'); assert.deepEqual(m.cos, [co.id]); assert.equal(m.acts[0].act.type, 'block.buy'); clean(S);
+    const q0 = pos(S, 'P', co.id), r = act(S, m.acts[0].act); assert.ok(r.ok, r.msg); assert.ok(pos(S, 'P', co.id) > q0); clean(S);
   });
 
   test('achievements are numerous, distinct, and none of them throws', () => {
