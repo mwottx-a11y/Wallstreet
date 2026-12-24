@@ -768,7 +768,7 @@ function rival(S, { rid }) {
   const A = account(S, rid), nw = e.nw || [], st = D.stakes.filter((x) => !Q.undisclosed(S, x.co, rid)), ds = past(S).filter((d) => d.root === rid),
     won = ds.filter((d) => d.out === 'done' || d.out === 'won').length, lev = D.nw > 0 ? A.loan / D.nw : 0, live = S.deals.find((d) => d.root === rid && d.announced),
     g = nw.length > 4 && nw.at(-5) > 0 ? nw.at(-1) / nw.at(-5) - 1 : null, mood = D.mood > .3 ? 'Warm' : D.mood < -.3 ? 'Hostile' : 'Watchful',
-    weak = [lev > .5 && 'borrows heavily, and can be squeezed', st[0] && st[0].v > D.nw * .4 && `has ${pct(st[0].v / D.nw, 0)} of net worth in ${st[0].name}`,
+    weak = [lev > .5 && 'borrows heavily and can be squeezed', st[0] && st[0].v > D.nw * .4 && `has ${pct(st[0].v / D.nw, 0)} of net worth in ${st[0].name}`,
       D.pat < .4 && 'runs out of patience', D.risk > .7 && 'overreaches', !D.ctrl.length && 'controls nothing'].filter(Boolean);
   return { title: `Dossier: ${D.name}`,
       summary: D.bust ? `${D.name} is bankrupt and is said to be writing a book.` : `${D.name} of ${D.firm} is worth ${money(D.nw)}${g == null ? '' : `, ${spct(g, 0)} on the year`}, and controls ${s1(D.ctrl.length, 'company', 'companies')}. ${weak.length ? `Known weaknesses: ${list(weak)}.` : 'No weaknesses are known, which is not the same as none.'} ${live ? `Currently bidding for ${S.cos[live.tgt].name}.` : ds.length ? `Has won ${num(won)} of ${s1(ds.length, 'contest')} on record.` : 'Has not made a public bid on record.'}`,
