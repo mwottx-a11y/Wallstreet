@@ -72,7 +72,7 @@ export const yearsBetween = (d0, d1) => (d1 - d0) / DAYS_YR;
 
 // ---------- formatting ----------
 const MINUS = '\u2212';
-const sgn = (x, s) => (x < 0 ? MINUS + s : s);
+const some = (s) => /[1-9]/.test(s), sgn = (x, s) => (x < 0 && some(s) ? MINUS + s : s); // what rounds to nothing has no sign
 export function money(x, dp) { // $ millions in, compact string out
   if (x == null || !isFinite(x)) return 'n/a';
   const a = Math.abs(x);
@@ -89,7 +89,7 @@ export function money(x, dp) { // $ millions in, compact string out
 const comma = (s) => { const i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.length < 4 ? s : a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); };
 export function num(x, dp = 0) { if (x == null || !isFinite(x)) return 'n/a'; return sgn(x, comma(Math.abs(x).toFixed(dp))); }
 export const pct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, (Math.abs(x) * 100).toFixed(dp) + '%'));
-export const spct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : (x > 0 ? '+' : '') + pct(x, dp));
+export const spct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : (x > 0 && some(pct(x, dp)) ? '+' : '') + pct(x, dp));
 export const bps = (x) => (x == null || !isFinite(x) ? 'n/a' : num(x * 1e4) + ' bp');
 export const mult = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : num(x, dp) + '\u00d7');
 export const px = (x) => (x == null || !isFinite(x) ? 'n/a' : Math.abs(x) < 5e-4 ? '$0' : sgn(x, '$' + comma(Math.abs(x).toFixed(Math.abs(x) < 1 ? 3 : 2))));

@@ -4,9 +4,9 @@ import { IND } from '../data/industries.js';
 import { CEO_TRAITS } from '../data/people.js';
 import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx, DAYS_YR, DAYS_QTR, fmtQtr } from './util.js';
 import { H } from './hooks.js';
-import { news } from './news.js';
-import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll } from './valuation.js';
+import { news, inbox } from './news.js';
+import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
+import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 
 export const TAX = .25;
@@ -41,10 +41,9 @@ export function opsWeekly(S, co) {
     const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + lift - bust * .09;
     s.rev *= Math.max(.9, 1 + grow * W + z * idio * .35);
     s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W; // the news in it arrives daily: outlookDaily
-    let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x; cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
-    const t = runMargin(I, s.q, I.cyc * m.gap * 5.5 + x.m * .6, g, ceo, fat) + cmd - bust * I.mgn * .12;
+    const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, fat) + push(S, s.ind) - bust * I.mgn * .12; // the market sees the last two coming: valuation.js ahead
     const dn = I.mgn * .30 * idio * z2;
-    s.mgn += (t - s.mgn) * .055 + dn; s.mgn = clamp(s.mgn, -.5, .82);
+    s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82);
     s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
     co.hid += (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co)));
     rev += s.rev * W; e += s.rev * s.mgn * W;
@@ -188,7 +187,7 @@ export function financing(S, co, missed = 0) {
     if (co.cash < mc) raiseEmergency(S, co, mc * 3 - co.cash);
   }
   if (missed > 0 || co.cash < 0) return distress(S, co, 'missed', missed);
-  if (co.dis && co.cash > mc && !ds.some((d) => d.mat - S.day < 65)) co.dis = null;
+  if (co.dis && !(co.dis.arr > 1e-6) && co.cash > mc && !ds.some((d) => d.mat - S.day < 65)) co.dis = null;
   // 2. mandatory amortisation
   for (const D of ds) if (D.amort && D.face > 0 && co.cash > D.face * D.amort / 4 + mc) reduceDebt(S, D, D.face * D.amort / 4, 1);
   // 3. maturities: refinance early if possible, late if necessary
@@ -203,13 +202,13 @@ export function financing(S, co, missed = 0) {
     if (q.ok) { const N = issueDebt(S, co, sp, q); reduceDebt(S, D, D.face, 1); if (amt > 400) news(S, 'refi', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1 }); }
     else if (left < 135) return distress(S, co, 'maturity');
   }
-  // 4. sweep the revolver
-  if (rcf && S.debts[rcf.id] && rcf.face > 0 && co.cash > reserve) reduceDebt(S, rcf, Math.min(rcf.face, co.cash - reserve), 1);
+  // 4. sweep the revolver. Not in default or with ballots out on a plan: what is in the bank then is what the cure, or the plan, is paid from
+  const held = co.dis || co.sol; if (!held && rcf && S.debts[rcf.id] && rcf.face > 0 && co.cash > reserve) reduceDebt(S, rcf, Math.min(rcf.face, co.cash - reserve), 1);
   // 5. dividends: smoothed toward a payout target, protected until they cannot be
   const last = co.q.slice(-3), niA = (sum(last, (x) => x.ni)) * (4 / Math.max(1, last.length)), tgt = Math.max(0, niA) * co.mg.pay / co.shares;
-  if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12)) { const cut = co.h > .12 || run < 0 ? co.div : co.div * .5; co.div = sig(co.div - cut, 3); co.sent -= .02; if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
-  else if (last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
-  if (co.div > 0) payDividend(S, co, co.div / 4);
+  if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12 || held)) { const cut = co.h > .12 || run < 0 || held ? co.div : co.div * .5; co.div = sig(co.div - cut, 3); co.sent -= .02; if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
+  else if (!held && last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
+  if (held) return; if (co.div > 0) payDividend(S, co, co.div / 4);
   // 6. surplus: paydown when over target, buybacks when under. Healthy, under-levered companies re-lever.
   // Loans inside their call protection are left alone, and a stressed company keeps cash against what falls due within
   // two years: a rescue loan that repaid itself at par the next quarter was never a rescue.
@@ -242,11 +241,20 @@ export function raiseEmergency(S, co, need) {
   if (need <= 0) return true;
   for (const sp of [{ kind: 'TL', fix: false, rank: RANK.L1, amt: need * 1.3, T: 5 }, { kind: 'TL', fix: false, rank: RANK.L1, amt: need * 1.3, T: 4, priv: true }]) { const q = quoteDebt(S, co, sp); if (q.ok) { issueDebt(S, co, sp, q); return true; } }
   const mc = co.px * co.shares;
-  if (co.status === 'public' && need < mc * .35 && co.px > .4 && !co.deal) { seo(S, co, need * 1.2); return true; }
+  if (co.status === 'public' && need < mc * .35 && co.px > .4 && !co.deal) { if (root(S, co.id) === 'P') { askOwner(S, co, need); return false; } seo(S, co, need * 1.2); return true; }
   return false;
 }
+// New shares can cost a controller control, so where there is one who reads letters, the bank asks. Until it is answered the company is short.
+function askOwner(S, co, need) {
+  if (S.inbox.some((m) => m.tag === 'shares' && m.co === co.id && S.day - m.d < 30)) return;
+  const amt = sig(need * 1.2, 3), { p, q } = seoTerms(co, amt), g = groupStake(S, 'P', co), after = g * co.shares / (co.shares + q);
+  inbox(S, { from: `The treasurer of ${co.name}`, subj: `${co.name} needs ${money(need)}`, kind: 'event', tag: 'shares', co: co.id, cos: [co.id], exp: S.day + 20,
+    body: `${co.name} is ${money(need)} short and no lender will quote. A bank would place ${money(amt)} of new shares at about ${fpx(p)}, against ${fpx(co.px)} on the screen. Your group owns ${pct(g)} and would own ${pct(after)} afterwards${g > .5 && after <= .5 ? ', which is no longer control' : ''}.\n\nNothing is sold unless you say so. If the money does not come from there it has to come from somewhere else, or the bill goes unpaid.`,
+    acts: [{ label: `Sell ${money(amt)} of new shares`, act: { type: 'mg.issue', co: co.id, how: 'seo', amt } }, { label: 'See what else can be done', act: { type: 'ui.go', to: ['empire', co.id] } }] });
+}
+const seoTerms = (co, amt, disc = null) => { const d = disc ?? clamp(.03 + .35 * amt / (co.px * co.shares), .03, .28), p = co.px * (1 - d); return { d, p, q: amt / (p * (1 - .045)) }; };
 export function seo(S, co, amt, disc = null) { // follow-on offering to the public
-  const mc = co.px * co.shares, d = disc ?? clamp(.03 + .35 * amt / mc, .03, .28), p = co.px * (1 - d), q = amt / (p * (1 - .045));
+  const { d, p, q } = seoTerms(co, amt, disc);
   issueShares(S, co, q, p, 'PUB', .045); co.flow -= d * .55; co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
 }
 // Last resort if no restructuring module is loaded: lenders swap into equity.

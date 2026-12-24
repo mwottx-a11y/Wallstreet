@@ -10,7 +10,7 @@ import { rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, sum, mkRng, m
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, buyingPower, tradeGov, ownBid } from './market.js';
 import { PHASES } from './macro.js';
@@ -170,22 +170,22 @@ function readPolicy(co, p = {}) {
 // (paying it out moves value, it does not create any), so equity at each horizon is a total return.
 export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
   co = C(S, co); const m = S.mac, Ph = PHASES[m.phase], W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(S, d)));
-  const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co); let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
+  const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X); let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
-    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc }, k = capital(base.X, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow);
+    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc }, k = capital(Y, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow);
     path.push({ y: t, rev, ebitda: e, mgn: e / Math.max(rev, 1e-9), q: sum(segs, (s) => s.q * s.rev) / Math.max(rev, 1e-9), fcf: fq.length ? sum(fq.slice(-4)) * 4 / Math.min(4, fq.length) : fcfRun(S, { ...co, mg }), cum, ev: k.EV, eqv, pps: eqv / co.shares });
   };
   row(0);
   for (let w = 1; w <= Math.round(years * 52); w++) {
     const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (Ph.gdp * k + .0205 * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
     bill += cutBill(segs, mg, W, fat); fat = fatStep(co, mg, W, fat, ceo); const lift = runGrowth(mg, ceo);
+    Y.mac.gap = gap; for (const i in Y.ind) Y.ind[i].m = S.ind[i].m * Math.exp(-.5 * t); for (const c in Y.cmd) Y.cmd[c].x = S.cmd[c].x * Math.exp(-CMD[c].k * t); soak(Y);
     for (const s of segs) {
       const I = IND[s.ind], x = S.ind[s.ind];
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
       s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W;
-      let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x * Math.exp(-CMD[c].k * t); cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
-      const tgt = runMargin(I, s.q, I.cyc * gap * 5.5 + x.m * Math.exp(-.5 * t) * .6, mg, ceo, fat) + cmd;
-      s.mgn = clamp(s.mgn + (tgt - s.mgn) * .055, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
+      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, fat) + push(Y, s.ind);
+      s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
       rq += s.rev * W; eq += s.rev * (s.mgn - hq) * W;
     }
     if (w % 13 === 0) { // the same arithmetic as closeQuarter

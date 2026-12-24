@@ -31,8 +31,35 @@ export function segMult(S, seg) { // EV / EBITDA the market should pay for this 
   const g = growX(seg.g || 0), q = .8 + .4 * seg.q, sz = clamp(.94 + .025 * Math.log10(Math.max(1, seg.rev) / 500), .86, 1.08);
   return I.mult * g * q * sz * Math.exp(I.rs * (yld(S, 10) - BASE10Y) + x.lvl);
 }
-export function segEV(S, seg, mgn = seg.mgn) {
-  const I = IND[seg.ind], m = segMult(S, seg);
+// ---------- what is on its way to the margin ----------
+// Commodities, slack in the economy and shocks to a trade reach a company's accounts slowly: opsWeekly closes EASE of the gap a
+// week, so half of it takes a quarter. Buyers of shares read the same newspapers and do not wait for the accounts. They pay at
+// once for AHEAD.now of what has not arrived, and for the rest as it does. Nor do they take a commodity's price for permanent:
+// `lasting` is the share of a move they pay for, on the reasoning the futures curve uses (futPx in macro.js), and it applies as
+// much to a windfall already in the accounts as to one on its way.
+//   S.ind[i].at           how much of tide() margins in the trade have taken in so far
+//   S.cmd[c].ap, .ac      the same for a commodity's price, for those who sell it and those who buy it (the limits differ)
+// Saves from before these existed are read as having nothing on the way.
+export const EASE = .055;
+export const AHEAD = { now: .6, perm: .45, rate: .15 };
+export const cap = (b, x) => (b > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); // producers' and consumers' margins stretch only so far
+const LASTS = {}; export const lasting = (c) => LASTS[c] ??= AHEAD.perm + (1 - AHEAD.perm) * AHEAD.rate / (AHEAD.rate + CMD[c].k);
+export const tide = (S, i) => IND[i].cyc * S.mac.gap * 5.5 + S.ind[i].m * .6; // the economy's part of the margin a trade is heading for, as a share of the normal one
+export function push(S, i) { const b = IND[i].cmd; let v = 0; for (const c in b) v += b[c] * cap(b[c], S.cmd[c].x); return v; } // and the part commodities play, in points of revenue
+export function soak(S, k = EASE) { // margins take in another week of it. Runs with opsWeekly, on the same figures
+  for (const i in S.ind) { const x = S.ind[i], t = tide(S, i); x.at = x.at == null ? t : x.at + (t - x.at) * k; }
+  for (const c in S.cmd) { const q = S.cmd[c], p = cap(1, q.x), d = cap(-1, q.x); q.ap = q.ap == null ? p : q.ap + (p - q.ap) * k; q.ac = q.ac == null ? d : q.ac + (d - q.ac) * k; }
+}
+export const weather = (S) => { const copy = (m) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, { ...x }])); return { ...S, mac: { ...S.mac }, ind: copy(S.ind), cmd: copy(S.cmd) }; }; // a copy a projection may move forward
+const had = (q, b) => (b > 0 ? q.ap : q.ac) ?? cap(b, q.x);
+export function taken(S, i, q) { const I = IND[i]; let v = I.mgn * (.72 + .56 * q) * (S.ind[i].at ?? tide(S, i)); for (const c in I.cmd) v += I.cmd[c] * had(S.cmd[c], I.cmd[c]); return v; } // what a business of quality q in this trade has in its margin from all this
+export function ahead(S, seg) { // points of margin the market adds to today's, or takes off, for what is coming and for what will not last
+  const I = IND[seg.ind], t = tide(S, seg.ind); let v = I.mgn * (.72 + .56 * seg.q) * AHEAD.now * (t - (S.ind[seg.ind].at ?? t));
+  for (const c in I.cmd) { const b = I.cmd[c], q = S.cmd[c], e = cap(b, q.x), a = had(q, b); v += b * (lasting(c) * (AHEAD.now * e + (1 - AHEAD.now) * a) - a); }
+  return v;
+}
+export function segEV(S, seg, mgn = seg.mgn) { // mgn: what it earns today, or is believed to
+  const I = IND[seg.ind], m = segMult(S, seg); mgn = clamp(mgn + ahead(S, seg), -.5, .82);
   // Earnings value, but never below option value on revenue; smooth between the two.
   const ev = mgn * m, fl = I.floor * .55 * (.6 + .8 * seg.q) * Math.exp(S.ind[seg.ind].lvl), w = .12 * I.mgn * I.mult;
   return seg.rev * (Math.log(Math.exp((ev - fl) / w) + 1) * w + fl);

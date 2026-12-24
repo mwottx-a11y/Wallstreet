@@ -2,7 +2,7 @@
 import { h, G, local, btn, seg, slider, number, field, kv, chip, note, empty, modal, closeModal, drawModal, confirmBox, FMT, chg, select, term, ic, check } from './kit.js';
 import { seal, portrait } from './art.js';
 import { spark, line } from './charts.js';
-import { quoteEq, buyingPower, account, moved, ownBid, eqReq, PTAX, WORKED } from '../engine/market.js';
+import { quoteEq, buyingPower, account, moved, ownBid, eqReq, borrowFee, PTAX, WORKED } from '../engine/market.js';
 import { publicFloat, pos, groupStake, groupOf, nameOf, ent, root, isCo } from '../engine/ledger.js';
 import { RATINGS, rankName, duration } from '../engine/valuation.js';
 import { previewInsider, previewSwing, heatView } from '../engine/legal.js';
@@ -132,9 +132,9 @@ export function stockTicket(coId, side = 1, o = {}) {
   // Each route answers the same questions: does it work, what does it cost, what changes, and what does the button do.
   // How far this share alone could fall before the broker calls: the cushion over what each dollar off the price takes from it.
   const drop = (room, q, at) => { const n = held() + q, V = n * at; return V > 0 && room > 0 ? room / (V * Math.max(.02, 1 - eqReq(S, c, n))) : null; };
-  // The same upwards for a short, from today's price: the order's own push on it wears off. And what the lender of the shares charges, as carryDaily does: whoever buys them is public too, so the float grows with the short.
+  // The same upwards for a short, from today's price: the order's own push on it wears off. And what the lender of the shares charges.
   const climb = (room, q) => { const n = held() + q, V = -n * c.px; return V > 0 && room >= 0 ? room / (V * (1 + eqReq(S, c, n))) : null; };
-  const lendRow = (q) => { const n = Math.max(0, -(held() - q)) - Math.max(0, -held()), u = ((c.short || 0) + n) / Math.max(fl + n, 1e-6), fee = .004 + (u > .1 ? (u - .1) * 1.2 : 0); return ['Fee for the borrowed shares', h('span', { class: fee > .05 ? 'down' : '' }, `${pct(fee)} a year`, h('span.mut', `, ${money(Math.max(0, q - held()) * c.px * fee)}`))]; };
+  const lendRow = (q) => { const fee = borrowFee(c, Math.max(0, -(held() - q)) - Math.max(0, -held())); return ['Fee for the borrowed shares', h('span', { class: fee > .05 ? 'down' : '' }, `${pct(fee)} a year`, h('span.mut', `, ${money(Math.max(0, q - held()) * c.px * fee)}`))]; };
   const tight = (f) => (f != null && f < .2 ? ['down', h('span', `If the price rose ${pct(f, 0)} there would be a margin call, and without cash to meet it the broker would buy the shares back at whatever they cost by then. `, term('margin-account', 'How margin works'))] : null);
   const cashRows = (cost, room, f) => { const e = ent(S, st.as), left = e.cash - cost; return isP() ? [left >= 0 ? ['Cash left', money(left)] : ['Borrowed from the broker', h('span', money(-left), h('span.mut', ` at ${pct(S.mac.short + (left < -500 ? .0125 : .02))}`)), 'margin-account'], (left < 0 || short()) && room != null && ['Cushion before a margin call', h('span', money(room), left < 0 && f > 0 && f < 1 && h('span.mut', `, a ${pct(f, 0)} fall`))]] : [[`${me()} has left`, money(left)]]; };
   const gainRows = (net) => { const p = ent(S, st.as).port.eq[coId]; if (!p || p.q <= 0 || !(st.q > 0)) return []; const n = Math.min(st.q, p.q), g = net - p.cost * n / p.q, age = S.day - p.day, lt = age >= DAYS_YR; return [[g >= 0 ? 'Gain on the sale' : 'Loss on the sale', h('span', { class: g >= 0 ? 'up' : 'down' }, money(g))], isP() && g > 0 && ['Tax on it', h('span', money(g * (lt ? PTAX.lt : PTAX.st)), h('span.mut', lt ? ` at ${pct(PTAX.lt, 0)}` : ` at ${pct(PTAX.st, 0)}; ${pct(PTAX.lt, 0)} in ${num(Math.ceil(DAYS_YR - age))} days`))]]; };

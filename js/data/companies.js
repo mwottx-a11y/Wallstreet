@@ -483,7 +483,7 @@ export const COMPANIES = [
     d: "Regional soft drinks sold as nostalgia at a national price. Bottlers are independent and say so at the annual meeting.",
     sz: 0.5, q: 0.67, lev: 0.35, core: "Carbonated Beverages", ip: "Fizzwell Original syrup formula" },
   { t: "DUNL", n: "Dunleavy Distillers", i: "FOOD", hq: "Bardstown, KY", y: 1837,
-    d: "Bourbon. The family controls 54 percent of the votes and 400,000 barrels that will not be ready until they feel like it.",
+    d: "Bourbon. The founding family came with a large block of the shares and 400,000 barrels that will not be ready until they feel like it.",
     sz: 0.41, q: 0.83, lev: 0.2, core: "Bourbon Whiskey", ip: "Dunleavy 12-year barrel stock",
     seg: [{ i: "LEIS", n: "Dunleavy Inn & Distillery Tours", w: 0.07 }], tag: "family" },
   { t: "BNPK", n: "Bonnard & Pike Chocolates", i: "FOOD", hq: "Utica, NY", y: 1894,
