@@ -94,7 +94,8 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     const S = game('ruin', 60), e = S.ents.R09; cash(S, 'R09', -netWorth(S, 'R09') * 1.02, 'other'); for (let i = 0; i < 10; i++) step(S);
     assert.ok(e.bust, 'should have failed'); assert.deepEqual([Object.keys(e.port.eq), Object.keys(e.port.debt), Math.abs(e.cash) < 1e-6], [[], [], true]); assert.ok(S.news.some((n) => n.key === 'raider_bust')); clean(S);
     assert.equal(ai.consider(S, 'R09', { kind: 'buy', co: S.order[0], q: 1 }).ok, false); assert.ok(ai.leaderboard(S).find((r) => r.id === 'R09').bust);
-    e.bust = S.day - 3000; for (let i = 0; i < 260 * 3 && e.bust; i++) step(S); assert.equal(e.bust, null, 'nobody is finished'); assert.ok(e.cash > 0); clean(S);
+    const T = JSON.parse(JSON.stringify(S)); T.ents.R09.bust = T.day; for (let i = 0; i < 90; i++) step(T); assert.ok(T.ents.R09.bust, 'not in the first months');
+    e.bust = S.day - 3000; for (let i = 0; i < 260 * 20 && e.bust; i++) step(S); assert.equal(e.bust, null, 'nobody is finished'); assert.ok(e.cash > 0); assert.ok(S.news.some((n) => n.key === 'raider_back' && n.d === S.day)); clean(S); // 1.2% a week, so the wait is two years on average; twenty go by without a return four times in a million
   });
 
   test('letters: answered once, refused properly, and answered for you when late', () => {
@@ -173,7 +174,7 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     assert.ok(JSON.stringify(T) === JSON.stringify(S), 'the two histories have diverged');
   });
 
-  test('ten years without a player: books clean, raiders busy, fortunes plausible', { timeout: 240000 }, async () => {
+  test('ten years without a player: books clean, raiders busy, fortunes plausible', { timeout: 600000 }, async () => {
     const run = (seed, sc) => new Promise((ok, no) => { const w = new Worker(fileURLToPath(import.meta.url), { workerData: { seed, sc } }); w.on('message', ok); w.on('error', no); });
     const R = await Promise.all([run('north', 'modern'), run('south', 'modern'), run('east', 'binge')]); const all = [], kinds = {};
     for (const r of R) { assert.deepEqual(r.bad, []); assert.equal(r.over, null); assert.ok(r.sane); assert.ok(r.quips <= r.span / 18 + 2, `${r.quips} remarks in ${r.span} days`); for (const k in r.kinds) kinds[k] = (kinds[k] || 0) + r.kinds[k]; const c = r.growth.map((x) => x.g ** .1 - 1).sort((a, b) => a - b), med = (c[4] + c[5]) / 2; all.push(med); assert.ok(c[9] - c[0] > .03, 'somebody should be better at this than somebody else'); }

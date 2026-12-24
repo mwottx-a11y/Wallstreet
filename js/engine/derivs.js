@@ -36,6 +36,8 @@ const heat = (S, eid, amt, why) => { if (amt > 0) legal.addHeat?.(S, root(S, eid
 // contract comes due in the meantime: the market before the offer, if that is lower.
 const barred = (S, eid, coId, what) => (ownBid(S, eid, coId) ? no(`Your own offer for ${S.cos[coId].name} is open, and ${what} would be selling into the price it made. Withdraw it first, or wait for somebody to bid more.`) : null);
 const bidMark = (S, eid, co) => { const d = ownBid(S, eid, co.id); return d ? Math.min(co.px, d.p0 || co.px) : co.px; };
+// Shares delivered under a contract are shares acquired: the antitrust filing comes first here too. {hsr, msg} or null.
+const antitrust = (S, eid, co, q) => { const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
 const inside = (S, eid, coId, amt, side) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell'); };
 // Index and commodity contracts are section 1256 property: 60% long-term, 40% short-term, however
 // briefly held. Companies fold everything into pre-tax income.
@@ -364,6 +366,7 @@ export function previewExercise(S, eid, o0, n = Math.abs(o0.q)) {
   const out = { ok: false, n: c, sh, dir, cash: -dir * sh * o.k, intrinsic: itm, timeValue: Math.max(0, optPx(S, o0) - itm), stake: groupStake(S, root(S, eid), co) + dir * sh / co.shares }; if (!(c > 0)) return { ...out, msg: 'At least one contract, and no more than you have.' };
   if (co.status !== 'public' && co.status !== 'ch11') return { ...out, msg: `${co.name} shares are not being delivered to anyone.` };
   if (dir > 0 && sh > publicFloat(co) * .999) return { ...out, msg: `The float is only ${sig(publicFloat(co), 3)}m shares. There is not enough stock to deliver.` };
+  const hs = dir > 0 && antitrust(S, eid, co, sh); if (hs) return { ...out, ...hs };
   if (dir < 0 && pos(S, eid, co.id) < sh - 1e-9) return { ...out, msg: `Delivery takes ${sig(sh, 3)}m shares and ${eid === 'P' ? 'you own' : 'it owns'} ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.` };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dir * sh, opt = e.port.opt.map((x) => (x.id === o0.id ? { ...x, q: x.q - Math.sign(x.q) * c } : x)).filter((x) => x.q), dReq = isCo(S, eid) ? dir * sh * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1);
   const R = room(S, eid, { opt }, out.cash + dir * sh * co.px - dReq); return R.ok || dir < 0 ? { ...out, ok: true, room: R } : { ...out, room: R, msg: `Exercise costs ${money(sh * o.k)}. ${short(S, eid, R)}` };
@@ -450,7 +453,7 @@ function squeeze(S, c, who, exp, share) {
 
 // ---------- credit default swaps ----------
 const refOb = (S, co) => { // reference obligation: the biggest senior unsecured issue, else the most junior loan that is not subordinated
-  const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
+  const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50 && !x.tc); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
 };
 const recov = (S, co) => clamp(refOb(S, co)?.rec ?? .4, .02, .93);
 const hz = (co, T) => co.h * clamp(Math.max(T, .25) / 3, .3, 3) ** clamp(.15 - 2 * (co.h - .02), -.12, .15); // healthy curves slope up, distressed ones invert
@@ -463,7 +466,7 @@ export function cdxNames(S) { // the forty high-yield companies with the most de
 const cdxLegs = (S, names, T) => { let loss = 0, rpv = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = annuity(yld(S, T) + hz(co, T), T); rpv += a; loss += a * parCds(S, co, T); } return { loss, rpv }; };
 export function cdxSpread(S, T = 5, names = null) { const x = cdxLegs(S, names || cdxNames(S), Math.max(T, .02)); return x.rpv ? x.loss / x.rpv : 0; } // intrinsic: weighted by risky annuity
 function auction(S, co, kind) { // recovery fixed at a dealer auction: the cheapest deliverable bond sets it for everyone
-  const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50); if (!ds.length) return .4;
+  const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50 && !d.tc); if (!ds.length) return .4; // bonds and loans are deliverable, trade claims are not
   if (kind === 'restructuring') return clamp(Math.min(...ds.map((d) => d.px)), .02, 1);
   const k = capital(S, co), st = co.status === 'ch11', ev = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V), wf = waterfall(S, co, { ev, cash: st ? co.cash : Math.min(co.cash, ev * .04), admin: ev * .05 });
   return clamp(Math.min(...ds.map((d) => wf.rec[d.id] ?? .4)) * Math.exp(-.126 * S.mac.cr), .01, 1);
@@ -573,6 +576,7 @@ export function previewPhysical(S, eid, id) { // settle the swap to market and t
   const w = ent(S, eid)?.port.swp.find((x) => x.id === id); if (!w || w.kind !== 'trs') return no('No such total return swap.'); const co = S.cos[w.co], q = w.q * adj(S, w.co).n, dq = w.dir * q, mv = swpMV(S, w), own = groupStake(S, root(S, eid), co), out = { co: co.id, q: dq, px: co.px, mv, cost: dq * co.px - mv, own0: own, own1: own + dq / co.shares };
   if (co.status !== 'public') return { ...out, ...no(`${co.name} shares are not being delivered to anyone.`) };
   if (dq > 0 && q > publicFloat(co) * .999) return { ...out, ...no(`The desk's hedge has been lent out from under it: only ${sig(publicFloat(co), 3)}m shares are free.`) };
+  const hs = dq > 0 && antitrust(S, eid, co, dq); if (hs) return { ...out, ...hs };
   if (dq < 0 && pos(S, eid, co.id) < q - 1e-9) return { ...out, ...no(`Delivery takes ${sig(q, 3)}m shares and you own ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.`) };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dq, dReq = isCo(S, eid) ? dq * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1), R = room(S, eid, { swp: e.port.swp.filter((x) => x !== w) }, mv - dReq);
   return R.ok || dq < 0 ? { ...out, ok: true, msg: '', room: R } : { ...out, room: R, ...no(`Taking delivery costs ${money(dq * co.px)}. ${short(S, eid, R)}`) };

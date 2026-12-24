@@ -391,14 +391,14 @@ function runCompanies(S, e) {
   for (const id of groupOf(S, e.id)) {
     const co = S.cos[id]; if (co.status === 'ch11' || co.deal) continue; const g = co.mg, yrs = (S.day - (co.ctrlDay || 0)) / DAYS_YR;
     for (const k of ['capex', 'cost', 'rnd', 'pay', 'bb']) g[k] = sig(lerp(g[k], R[k], .35), 3); g.lev = sig(lerp(g.lev, Math.min(R.lev, IND[co.ind].lev * 1.9), .35), 3);
-    if (e.style === 'heir' && yrs < .3 && chance(S, .4) && co.ceo.trait !== 'nephew') { const was = co.ceo.name; co.ceo = { ...newCeo(S), trait: 'nephew', skill: -.6, cost: -.3, grow: .2, loyal: .9 }; news(S, 'ceo_in', { co: co.name, ceo: co.ceo.name }, { cos: [id], imp: 1 }); co.formerCeo = was; }
+    if (e.style === 'heir' && yrs < .3 && chance(S, .4) && co.ceo.trait !== 'nephew') { const was = co.ceo.name; co.ceo = { ...newCeo(S), trait: 'nephew', skill: -.6, cost: -.3, grow: .2, loyal: .9 }; news(S, 'ceo_in', { co: co.name, ceo: co.ceo.name }, { cos: [id], imp: 1, facts: { interim: false, cutter: false } }); co.formerCeo = was; }
     const D = totalDebt(S, co), eb = estEbitda(co), need = minCash(co) * 3.5 + sum(debtsOf(S, co), (d) => (d.mat - S.day < DAYS_YR && co.h > .015 ? d.face * .6 : 0)), spare = co.cash - need;
     // the dividend: money that has no better use than leaving
     if (spare > coRev(co) * .02 && co.h < .05 && e.style !== 'empire') payDividend(S, co, spare * (e.style === 'value' ? .5 : .75) / co.shares);
     // the dividend recapitalisation: money that the lenders had not realised was leaving
     else if (['lbo', 'raider', 'heir'].includes(e.style) && eb > 6 && D < eb * g.lev * .72 && co.h < .04 && S.mac.cr < 1.5 && yrs > .8 && chance(S, .22)) {
       const spec = { kind: 'TL', fix: false, rank: RANK.L1, T: 6, use: 'out', amt: sig(Math.min(eb * g.lev - D, co.px * co.shares * .45), 3) }, q = quoteDebt(S, co, spec);
-      if (q.ok && q.all < .115) { issueDebt(S, co, spec, q); payDividend(S, co, spec.amt * .93 / co.shares); if (spec.amt > 150) news(S, 'debt_issue', { co: co.name, amt: money(spec.amt), val: pct(q.all) }, { cos: [id], imp: 1 }); }
+      if (q.ok && q.all < .115) { issueDebt(S, co, spec, q); payDividend(S, co, spec.amt * .93 / co.shares); if (spec.amt > 150) news(S, 'debt_issue', { co: co.name, amt: money(spec.amt), val: pct(q.all) }, { cos: [id], imp: 1, facts: { notes: spec.kind === 'NOTE' } }); }
     }
     // the divestiture: parts first, then the whole, except by those who do not believe in parting
     if (co.segs.length > 1 && !['empire', 'value'].includes(e.style) && congDisc(co) > 0 && yrs > .5 && chance(S, .16)) { const s = [...co.segs].sort((x, y) => segEV(S, x) - segEV(S, y))[0], got = divest(S, co, s); if (got && co.h > .03) { let x = got * .7; for (const d of debtsOf(S, co)) { if (x <= 0) break; if (d.kind === 'TL') x -= reduceDebt(S, d, Math.min(x, Math.max(0, co.cash - minCash(co))), 1); } } }
@@ -410,7 +410,7 @@ function cashOut(S, e, co, yrs, a) { // four years is a long-term horizon
   if (co.status === 'private') { // float a third of it and describe the remainder as alignment
     const px = sig(co.px * .93, 4), sec = q * .22, prim = co.shares * .10; if (co.px * co.shares < 60) return;
     goPublic(S, co, prim, e.id, sec, px); news(S, 'ipo', { co: co.name, t: co.id, amt: money((sec + prim) * px), px: fpx(px), ind: IND[co.ind].name }, { cos: [co.id], imp: 2 });
-  } else { const n = Math.min(q, co.shares * .2), px = co.px * .94; transferShares(S, e.id, 'PUB', co, n, px); co.flow -= .04; news(S, 'stake_exit', { co: co.name, who: e.name, pct: pct(n / co.shares) }, { cos: [co.id], imp: 1 }); }
+  } else { const n = Math.min(q, co.shares * .2), px = co.px * .94; transferShares(S, e.id, 'PUB', co, n, px); co.flow -= .04; news(S, 'stake_exit', { co: co.name, who: e.name, pct: pct(n / co.shares) }, { cos: [co.id], imp: 1, facts: { all: n >= q * .999 } }); }
 }
 
 // ---------- failure ----------
@@ -476,8 +476,8 @@ function overtures(S, T) { // letters that offer the player something. One a mon
     // a block that would tidy up the player's register
     const k = big.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);
     if (k && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
-      const co = S.cos[k], q = pos(S, e.id, k), c = consider(S, e.id, { kind: 'sell', co: k, q });
-      if (c.px > 0) { M.mail = S.day; (e.asked ||= {})[k] = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(q / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for all of it, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
+      const co = S.cos[k], has = pos(S, e.id, k), can = Math.min(deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > co.shares * .002 && !deals.standstill?.(S, 'P', k) ? consider(S, e.id, { kind: 'sell', co: k, q }) : null; // no more than the player could lawfully take
+      if (c?.px > 0) { M.mail = S.day; (e.asked ||= {})[k] = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(has / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for ${q < has ? `${sig(q, 3)}m shares, which is as many as your counsel would let you take` : 'all of it'}, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     // or one in a company the player has only been looking at. Brokers talk
     const w = !k && eyed.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);

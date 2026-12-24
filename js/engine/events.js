@@ -76,7 +76,7 @@ const EVENTS = {
     const amt = sig(Math.max(1, Math.min(seg.rev * rrange(S, .025, .10) * x, mcap(co) * .4)), 2), who = pick(S, ['former partners', 'a class of customers', 'a supplier', 'two states and a county', 'a competitor with a patent']);
     const s = Legal.fileSuit?.(S, { kind: 'claim', plf: 'PUB', dft: co.id, amt, merit: rrange(S, .2, .55), days: rint(S, 200, 620), title: `${who[0].toUpperCase() + who.slice(1)} v. ${co.name}`, loud: true }); return s ? { done: true } : null; } },
   ceo_out: { base: .9, w: { '*': 1 }, run(S, co, seg, x) {
-    const old = co.ceo; if (old.interim || S.day - (old.since ?? -999) < 260) return null; vacate(S, co, x); return { ceo: old.name }; } },
+    const old = co.ceo; if (old.interim || S.day - (old.since ?? -999) < 260) return null; vacate(S, co, x); return { ceo: old.name, facts: { fired: false, interim: true } }; } },
   takeover_rumor: { base: 1.1, w: { '*': 1 }, ok: (S, co) => !co.deal && !co.ctrl && mcap(co) > 60 && mcap(co) < 60000, run(S, co, seg, x) {
     const near = Object.keys(co.holders).some((k) => S.ents[k]?.kind === 'raider' && groupStake(S, k, co) > .03); co.flow += rrange(S, .035, .085) * x * (near ? 1.4 : 1); return { near }; } },
   guidance_up: { base: 0, w: { '*': 1 }, run: (S, co, seg, x) => guide(S, co, seg, x, 1) },
@@ -89,7 +89,7 @@ const EVENTS = {
   strike_end: { base: 0, w: {}, run(S, co) {
     const E = evt(S), k = E.strikes[co.id]; if (!k) return null; delete E.strikes[co.id]; const seg = co.segs.find((s) => s.id === k.seg) || co.segs[0];
     heal(S, co, seg, k.lost * .85, 16); hit(seg, { q: -k.raise * .22 }); return { pct: pct(k.raise) }; } },
-  ceo_in: { base: 0, w: {}, run(S, co) { delete evt(S).vac[co.id]; co.ceo = newCeo(S); co.ceo.since = S.day; co.sent += co.ceo.skill * .012; return { ceo: co.ceo.name }; } },
+  ceo_in: { base: 0, w: {}, run(S, co) { const was = co.ceo; delete evt(S).vac[co.id]; co.ceo = newCeo(S); co.ceo.since = S.day; co.sent += co.ceo.skill * .012; return { ceo: co.ceo.name, facts: { interim: !!was.interim, cutter: co.ceo.cost >= .6 } }; } },
 };
 const BASE_KEYS = Object.keys(EVENTS).filter((k) => EVENTS[k].base > 0);
 const affinity = (co, key) => { const W = EVENTS[key].w, R = coRev(co) || 1; let a = 0; for (const s of co.segs) a += (W[s.ind] ?? W['*'] ?? 0) * s.rev / R; return a; };
@@ -113,7 +113,7 @@ export function companyEvent(S, c, key = null, sev = null) {
   const segs = co.segs.filter((g) => T.w[g.ind] || T.w['*']), seg = pickW(S, segs.length ? segs : co.segs, (g) => (T.w[g.ind] ?? T.w['*'] ?? 1) * g.rev) || co.segs[0], p0 = co.px;
   const tok = T.run(S, co, seg, x); if (!tok) return null;
   evt(S).last[co.id] = S.day; reprice(S, [co.id]); const move = co.px / p0 - 1, cap = mcap(co);
-  if (!tok.done) news(S, key, { co: co.name, t: co.id, ceo: co.ceo.name, pct: pct(Math.abs(move), 0), px: fpx(co.px), city: cityOf(co), ...tok }, { cos: [co.id], imp: key === 'fraud' ? (cap > 2000 || mine(co) ? 3 : 2) : ['ceo_in', 'strike_end'].includes(key) && !mine(co) ? (cap > 15000 ? 1 : 0) : cap > 15000 || mine(co) || S.watch.includes(co.id) ? 2 : 1 });
+  if (!tok.done) news(S, key, { co: co.name, t: co.id, ceo: co.ceo.name, pct: pct(Math.abs(move), 0), px: fpx(co.px), city: cityOf(co), ...tok }, { cos: [co.id], imp: key === 'fraud' ? (cap > 2000 || mine(co) ? 3 : 2) : ['ceo_in', 'strike_end'].includes(key) && !mine(co) ? (cap > 15000 ? 1 : 0) : cap > 15000 || mine(co) || S.watch.includes(co.id) ? 2 : 1, facts: tok.facts });
   if (['guidance_up', 'guidance_down', 'fraud', 'trial_win', 'trial_fail'].includes(key)) Legal.newsBreak?.(S, co.id);
   if (key === 'fraud') { // the class action writes itself
     Legal.fileSuit?.(S, { kind: 'class', plf: 'PUB', dft: co.id, amt: Math.max(2, p0 * co.shares * Math.max(0, -move) * rrange(S, .12, .3)), merit: rrange(S, .6, .85), days: rint(S, 220, 480), title: `In re ${co.name} Accounting Litigation` });
@@ -305,10 +305,10 @@ function shells(S) { // weekly
     const A = S.order.map((i) => S.cos[i]).filter((c) => c !== co && c.status === 'public' && c.ind === co.ind && !mine(c) && !c.deal && !c.dis && c.h < .03 && mcap(c) > 150 && c.cash > minCash(c) + tot * 1.5 && D < c.ev * .04).sort((a, b) => mcap(a) - mcap(b))[0];
     if (A) {
       cash(S, A.id, -tot, 'ma'); const own = co.holders[A.id] || 0; if (own) { moveShares(S, A.id, co, -own, px); cash(S, A.id, own * px, 'inv'); } cashOutEquity(S, co, px);
-      absorb(S, A, co, tot); killCompany(S, co, { kind: 'cash', px }); news(S, 'merger_close', { who: A.name, tgt: co.name, amt: money(tot) }, { cos: [A.id, id], imp: 0 });
+      absorb(S, A, co, tot); killCompany(S, co, { kind: 'cash', px }); news(S, 'merger_close', { who: A.name, tgt: co.name, amt: money(tot) }, { cos: [A.id, id], imp: 0, facts: { listed: true } });
     } else { // the buyer is outside the listed world and settles the debts at what they fetch
       for (const d of debtsOf(S, co)) if (d.face > 0) { const p = Math.min(1, d.px); cash(S, id, d.face * p, 'eqiss'); reduceDebt(S, d, d.face, p); }
-      cashOutEquity(S, co, px); killCompany(S, co, { kind: 'cash', px }); news(S, 'going_private', { co: co.name, who: 'Management', amt: money(tot + D), px: fpx(px) }, { cos: [id], imp: 0 });
+      cashOutEquity(S, co, px); killCompany(S, co, { kind: 'cash', px }); news(S, 'going_private', { co: co.name, who: 'Management', amt: money(tot + D), px: fpx(px) }, { cos: [id], imp: 0, facts: { freeze: false } });
     }
   }
 }

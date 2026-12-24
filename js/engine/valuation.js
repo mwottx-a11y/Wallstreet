@@ -5,6 +5,7 @@
 //   recoveries come from waterfall(): the same function the bankruptcy court and the LMT lab use.
 import { IND, CMD } from '../data/industries.js';
 import { ncdf, clamp, DAYS_YR } from './util.js';
+import { accrued } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -55,11 +56,11 @@ export function assetBeta(co) { let b = 0, r = 0; for (const s of co.segs) { b +
 export function assetVol(S, co) { let v = 0, r = 0; for (const s of co.segs) { v += IND[s.ind].vol * s.rev; r += s.rev; } v = r ? v / r : .25; return v * (co.segs.length > 1 ? .9 : 1) * clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7); }
 export function marketEV(S, co) { return fundEV(S, co) * Math.exp(assetBeta(co) * S.mac.mkt + co.sent); }
 
-// Investments at market. Uses last prices, so circular cross-holdings settle over a day or two.
+// Investments at market, bonds with the interest accrued on them. Uses last prices, so circular cross-holdings settle over a day or two.
 export function portMV(S, e) {
   let v = 0; const P = e.port;
   for (const k in P.eq) v += P.eq[k].q * (S.cos[k]?.px || 0);
-  for (const k in P.debt) v += P.debt[k].q * (S.debts[k]?.px || 0);
+  for (const k in P.debt) { const D = S.debts[k]; if (D) v += P.debt[k].q * (D.px + accrued(S, D)); }
   for (const k in P.gov) v += P.gov[k].q * (S.govs[k]?.px || 0);
   return v;
 }

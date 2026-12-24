@@ -299,6 +299,7 @@ export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   const co = coOf(S, coId), who = S.ents[eid] ? eid : root(S, eid), out = []; if (!co || co.status === 'dead' || !S.ents[who]) return out;
   const add = (k, sev, txt) => out.push({ k, sev, txt }), tip = S.flags.tips?.[coId];
   if (who === 'P' && tip && S.day <= tip.exp) add('tip', .95, 'a tip that was paid for');
+  if (who === 'P' && co.sol && co.status !== 'ch11' && co.ctrl !== who && debtsOf(S, co).some((D) => Object.keys(D.holders).some((k) => k !== 'ST' && root(S, k) === 'P'))) add('ballot', .85, 'a ballot on a bankruptcy plan nobody else has seen');
   if (onCommittee(S, who, coId)) add('committee', .85, 'a seat on the creditors\' committee');
   if (S.deals.some((d) => d.tgt === coId && d.by !== eid && (d.root || root(S, d.by)) === who && (d.announced === false || d.secret || ['talks', 'secret', 'plan', 'prep', 'draft'].includes(d.stage)))) add('deal', .9, 'an unannounced bid');
   if (co.ctrl === who) add('control', .5, 'control of the company'); else if (co.boardBy === who || S.flags.ma?.seats?.[coId]?.root === who) add('board', .55, 'a seat on the board');

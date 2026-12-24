@@ -1054,7 +1054,13 @@ function scan(S, co) { // boards that see the wall coming act before it arrives
 }
 
 // ---------- the clock ----------
-function daily(S) { hook(); for (const L of S.lmts) if (L.stage === 'soliciting') solicitDaily(S, L); }
+function daily(S) { hook(); for (const L of S.lmts) if (L.stage === 'soliciting') solicitDaily(S, L); tidy(S); }
+function tidy(S) { // letters that ask for something nobody can do any more: sign a deal that is over, join a suit already joined or decided
+  const OPEN = ['lmt.join', 'lmt.vote', 'lmt.sweeten'], own = mine(S); for (const m of S.inbox) {
+    if (m.done || !m.acts?.length) continue; const a = m.acts.find((x) => OPEN.includes(x.act?.type) || x.act?.type === 'lmt.sue')?.act, L = a && findL(S, a.lmt); if (!a) continue;
+    if (a.type === 'lmt.sue' ? !L || L.plf?.some((k) => own.has(k)) || L.lit && L.lit !== 'pending' : !L || L.stage !== 'soliciting') Object.assign(m, { done: true, lapsed: true, result: a.type === 'lmt.sue' ? 'The court has it.' : 'That deal is over.' });
+  }
+}
 function weekly(S) {
   const w = (S.day / 5) % 4;
   for (const L of S.lmts) { if (L.stage === 'soliciting' && S.day - L.d0 >= 5) refresh(S, L); if (L.stage === 'closed' && S.day - L.d1 < 130) suitWeekly(S, L); }

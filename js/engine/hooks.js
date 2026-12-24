@@ -10,4 +10,5 @@ export const H = {
   // derivMV(S, e)               market value of options + swaps for an entity
   // derivMargin(S, e)           margin requirement for options + futures + swaps
   // dealPx(S, co, px)           price anchored to a pending deal (returns adjusted px)
+  // buyRoom(S, eid, co)         shares a worked order may still buy before an antitrust filing is needed (Infinity if none is)
 };

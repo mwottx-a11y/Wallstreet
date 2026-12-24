@@ -47,17 +47,21 @@ analytics/*       forecasts, deal maths, risk, reports, screener
   face owed so far (zero while a coupon is in arrears and in chapter 11, except on a senior DIP). `moveDebt` settles it: a
   buyer pays the seller, on top of the clean price the caller moves. When an issuer redeems or exchanges paper, interest to
   that day goes to `co.owed[eid]` and is paid with the next coupons, so a repayment costs its preview today and the stub at
-  the close. `account()` counts both. Pass `{flat: true}` only for paper cancelled for nothing or passing in a merger.
+  the close. `account()` and `portMV()` count both. Pass `{flat: true}` only for paper cancelled for nothing or passing in a merger.
+  A petition turns whatever is left in `co.owed` into an unsecured claim (`D.stub`, `D.tc`) held by the same people.
 - **Decisions go through `act(S, {type, as, ...})`.** Every action returns `{ok:boolean, msg:string, ...}`; `msg` is
   a complete, human, slightly dry sentence suitable for a toast. Invalid input returns ok:false with a useful reason
   and changes nothing. Every consequential action has a pure `preview...()` sibling with the numbers behind it.
 - AI actors use the same functions as the player (call run functions directly or `act` with `ai:true`).
 - A feature module exports `default { daily?, weekly?, quarterly?, yearly?, actions? }` plus named helpers.
 - Keep per-day cost small: whole tick is ~2 ms for 272 companies. Do heavy thinking weekly or quarterly.
-- Player-visible events: `news(S, key, tokens, {cos, imp})` (keys/tokens in data/newsdesk.js) and
+- Player-visible events: `news(S, key, tokens, {cos, imp, facts})` (keys, tokens and facts in data/newsdesk.js) and
   `inbox(S, {from, subj, body, acts:[{label, act:{type,...}, tone?:'good'|'bad'}], exp, def, pause, cos, kind})`.
   Inbox `acts[].act` are ordinary act() payloads; `def` is applied at `exp` if unanswered (career.js runs expiry).
   Only send inbox letters to the player when a decision or a consequence actually concerns them.
+- **A headline may only say what is so.** A template that claims more than its key does (that a bid was hostile, a filing prepackaged, a
+  buyer named) carries `if: {fact: value}` and runs only when the caller passes that fact with that value in `opts.facts`. A fact nobody
+  passed is unknown, not false. `FACTS` in data/newsdesk.js is the list of names, by key; tests hold it to the templates.
 
 ## State
 ```
@@ -74,8 +78,9 @@ Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'de
   px,p0,adv,vol,pd[],pw[], ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
   cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
-  def:{pill,stag,chute}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,wk,ci(cash interest)},
-  was:{who,d}(last controller), rc:{who,d,px}(what a group really paid for shares it moved internally) }
+  def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,wk,ci(cash interest)},
+  was:{who,d}(last controller), rc:{who,d,px}(what a group really paid for shares it moved internally),
+  paid(has ever paid a dividend), sol(a prepackaged plan out for votes), ch(number of chapter 11 filings) }
 Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
 Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, ad(interest paid to), mat,
   amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[] }
@@ -121,21 +126,28 @@ Actions: `opt.trade {und,cp,k,exp,q}` · `opt.combo {legs:[...]}` · `opt.exerci
 
 **deals.js** deal `{id,kind:'tender'|'merger'|'lbo'|'proxy',by,root,tgt,d0,exp,px,cash,stock:{co,ratio}|null,pct,min,fin,hostile,board,hsr,anti,stage,odds,log[]}`
 in `S.deals`; `co.deal = id` while pending. Exports `startDeal(S,spec)`, `previewDeal(S,spec)`, `raiseOffer(S,id,px)`, `dropDeal(S,id,why)`, `finPlan(S,spec)`,
-`tenderOdds`, `voteOdds`, `hhi(S,ind)`, `antitrustRisk(S,acquirerId,targetId)`, `dealSpread(S,deal)`; sets `H.dealPx`, `H.onStake` (13D/HSR/pill).
+`tenderOdds`, `voteOdds`, `hhi(S,ind)`, `antitrustRisk(S,acquirerId,targetId)`, `dealSpread(S,deal)`; sets `H.dealPx`, `H.onStake` (13D/HSR/pill) and
+`H.buyRoom(S,eid,co)`: shares a worked order may still buy before an antitrust filing is needed. Leaving a bid: `previewDrop(S,id)`, `credence`, `walkouts`. What can be afforded:
+`biddable(S,coId,eid)`, `cheapestMajority(S,eid)`. Antitrust on market purchases: `hsrView(S,eid,co)`, `hsrRoom`, `previewHsr(S,eid,co,q)` (pure: what trades today, what waits, the fee, the
+sentence) and `hsrHold(S,eid,co,q,limit?)` (files if need be and rests the remainder as an order). Everything that acquires shares asks first: tickets, worked orders, blocks, option exercise and
+swap delivery. `newRegister(S,co)` clears stake records when a reorganisation replaces the shares.
 Actions: `deal.tender`, `deal.merge`, `deal.lbo`, `deal.raise`, `deal.drop`, `deal.proxy`, `deal.greenmail {co}` (ask target to buy you out), `deal.answer {deal,yes}`
-(player's response when a company they control receives a bid or their shares are sought), `deal.defend {co,how:'pill'|'knight'|'pacman'|'crown'|'buyback'|'chute'}`.
+(player's response when a company they control receives a bid or their shares are sought), `deal.defend {co,how:'pill'|'knight'|'pacman'|'crown'|'buyback'|'chute'}`, `deal.file {co}` (antitrust filing ahead of a purchase).
 
 **manage.js** actions (all `as` a controlled company or on one via `co`): `mg.policy {co,capex,cost,rnd,pay,bb,lev,auto}` · `mg.dividend {co,amt}` (special) · `mg.recap {co,...}` ·
 `mg.borrow {co,...quoteDebt spec}` · `mg.repay {co,debt,face}` · `mg.tenderdebt {co,debt,px,max}` (discounted cash tender to all holders) · `mg.issue {co,amt}` · `mg.buyback {co,amt}` ·
 `mg.ceo {co}` (search; returns candidates) / `mg.hire {co,i}` · `mg.sellseg {co,seg,...}` / `mg.auction` · `mg.buyseg` · `mg.spin {co,segs,debt,...}` · `mg.ipo {co,...}` · `mg.startup {ind,amt,name}` ·
-`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews.
+`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews, `selfDeal` (records a controller's gain at the minority's cost) and its pure half `selfDealRisk`.
 
 **lmt.js** exports `docCheck(S,co)`, `previewLmt(S,spec)`, `launchLmt(S,spec)`, `voteTable(S,spec)`, `aiLmt(S,co)` (try to find and launch a deal for a non-player
-company; returns true if launched), `lmtActive(S,coId)`, `coopStatus(S,coId)`. State in `S.lmts`. Actions `lmt.launch`, `lmt.sweeten`, `lmt.drop`, `lmt.join`, `lmt.coop`, `lmt.propose`, `lmt.vote`, `lmt.sue`.
-**ch11.js** owns `H.onDistress`: AI company -> maybe `aiLmt` first -> otherwise `fileCh11`. Exports `fileCh11(S,co,opts)`, `caseOf(S,coId)`, `previewPlan(S,caseId,plan)`, `liquidationValue(S,co)`.
+company; returns true if launched), `lmtActive(S,coId)`, `coopStatus(S,coId)`, `tally(S,L)` and `liveOdds(S,L)` (the count and the chance from here; letters, screens and the closing all use these),
+`previewSweeten`, `seatCheck(S,{lmt,as,amt})` (the rule for a seat in the group), `previewLmtSuit(S,suitId|lmtId)`, `remedies(kind)`, `worseOff(L)`. State in `S.lmts`; `L.lit` is null, 'pending', 'damages',
+'unwound', 'settled', 'upheld', 'moot' or 'void', and is copied to the company's `co.lmt[]` entry so that chapter 11 does not try the same grievance again. Actions `lmt.launch`, `lmt.sweeten`, `lmt.drop`, `lmt.join`, `lmt.coop`, `lmt.propose`, `lmt.vote`, `lmt.sue`.
+**ch11.js** owns `H.onDistress`: AI company -> maybe `aiLmt` first -> otherwise `fileCh11`. Exports `fileCh11(S,co,opts)`, `caseOf(S,coId)`, `previewPlan(S,caseId,plan)`, `liquidationValue(S,co)`,
+`draftPlan`, `planOdds`, `previewFile`, `previewInvoluntary`, `solView` (a prepack's ballots), `newsFacts(c)`.
 Actions `ch.file`, `ch.dip`, `ch.bid`, `ch.plan`, `ch.vote`, `ch.challenge`, `ch.settle`, `ch.exclusivity`, `ch.convert`, `ch.committee`.
-**legal.js** exports `fileSuit(S,{kind,plf,dft,co,amt,merit,days,ref,title})` -> suit in `S.suits`, resolved after `days` or settled; `onSuit(kind, fn(S,suit,outcome:'win'|'lose'|'settle'))`
-registers a resolver by kind (call at module load); `addHeat(S,eid,amt,why)`, `insiderCheck(S,eid,coId,amt,side)` (called by trade.js and derivs.js after player trades), `isInsider(S,eid,coId)`.
+**legal.js** exports `fileSuit(S,{kind,plf,dft,co,amt,merit,days,ref,title})` -> suit in `S.suits`, resolved after `days` or settled; `onSuit(kind, fn(S,suit,outcome:'win'|'lose'|'settle'), look?)`
+registers a resolver by kind (call at module load; `look` holds the pure functions the docket uses to describe the stakes and terms); `addHeat(S,eid,amt,why)`, `insiderCheck(S,eid,coId,amt,side)` (called by trade.js and derivs.js after player trades), `isInsider(S,eid,coId)`.
 Actions `law.settle {suit,amt}`, `law.sue {co,kind}`, `law.lobby`, `law.cooperate`.
 **ai.js** exports `raiderQuip(S,id,key)`, `leaderboard(S)`, `consider(S,rid,offer)` (would this raider sell/buy a block?). **events.js** exports `companyEvent(S,co,key?)`, `buyTip(S,{co})`; actions `tip.buy`, `research.buy {co}` (legitimate deep-dive that
 narrows your estimate of true run-rate; stored at `S.flags.research[co]={d,est,err}`). **career.js** exports `GOALS`, `goalState(S)`, `score(S)`, `finish(S,how)`, `inboxExpiry`; actions `inbox.answer {id,i}`, `inbox.read {id}`, `watch.toggle {co}`, `goal.claim`, `game.retire`.
