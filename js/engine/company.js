@@ -11,7 +11,7 @@ import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 
 export const TAX = .25;
 // Shared with the forecasting code so that projections and the engine cannot drift apart.
-export const GROW = { ind: .75, infl: .62 }; // pass-through of industry growth and inflation into revenue
+export const GROW = { ind: .70, infl: .60 }; // pass-through of industry growth and inflation into revenue
 export const LEND = { cap: .125, capPriv: .145, ltv: .85, ltvPriv: .80 }; // the most a lender will charge, and lend against
 // How a business answers to the people running it. Overhead is measured as a share of the industry's normal margin.
 //   base   what an ordinary company carries beyond what a lean one would      squeeze  extra margin while cuts are under way: hiring frozen, bills late

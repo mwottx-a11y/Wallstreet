@@ -9,7 +9,7 @@ import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { rnd, mkRng, hash, clamp, sum, ncdf, by, money, pct, spct, bps, mult as xmult, px as fpx, num, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
 import { yld, BASE10Y, capital, equityValue, hazard, waterfall, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, fundEV, growX, toll } from '../engine/valuation.js';
 import { ent, isCo, controls, debtsOf, totalDebt, nameOf, paidTo, owedBy, accrued } from '../engine/ledger.js';
-import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
+import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, mixFat, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
 import { depLife } from '../engine/state.js';
 import { account, eqReq, TAPE } from '../engine/market.js';
 import { PHASES, SCAR, futPx } from '../engine/macro.js';
@@ -304,7 +304,7 @@ export function projectCompany(S, coId, opts = {}) {
     const T = dl.acquire ? S.cos[dl.acquire] : null; if (dl.acquire && (!T || T.status === 'dead' || T.id === coId)) return bad('No such target.');
     for (const k of ['cash', 'shares', 'synergies', 'phase', 'fees']) if (dl[k] != null && !Number.isFinite(+dl[k])) return bad('The deal terms are not numbers.');
     if (T) { const kT = basis(S, T).k, eq = { ...C.port.eq }; delete eq[T.id]; C.port.eq = eq; // shares already held cancel on consolidation
-      for (const s of T.segs) C.segs.push({ ...s, mgn: s.mgn * kT }); for (const k of ['ppe', 'nwc', 'intang', 'otherL', 'cash']) C[k] += T[k]; nol += T.nol; for (const D of debtsOf(S, T)) if (!(dl.repay || []).includes(D.id)) track({ ...D, co: coId, d1: since(D) }, 0); else { C.cash -= D.face; stub += D.face * accrued(S, D); } Object.assign(V.debts, mine); notes.push({ i: 0, t: `${T.name} consolidated from day one, with its debts.` }); }
+      C.fat = mixFat(C, T.segs, fatOf(T)); for (const s of T.segs) C.segs.push({ ...s, mgn: s.mgn * kT }); for (const k of ['ppe', 'nwc', 'intang', 'otherL', 'cash']) C[k] += T[k]; nol += T.nol; for (const D of debtsOf(S, T)) if (!(dl.repay || []).includes(D.id)) track({ ...D, co: coId, d1: since(D) }, 0); else { C.cash -= D.face; stub += D.face * accrued(S, D); } Object.assign(V.debts, mine); notes.push({ i: 0, t: `${T.name} consolidated from day one, with its debts.` }); }
     for (const id of dl.repay || []) if (mine[id]) { C.cash -= mine[id].face; stub += mine[id].face * accrued(S, S.debts[id]); gone(id, 'repaid at closing', 0); }
     C.cash += (+dl.cash || 0) - (+dl.fees || 0); C.shares = Math.max(1e-6, C.shares + (+dl.shares || 0)); syn = +dl.synergies || 0; synT = Math.max(.25, +dl.phase || 1.5);
     const fresh = (dl.debt || []).map((sp) => ({ sp, amt: numIn(sp?.amt, 0, 0, 1e7) })).filter((x) => x.amt > 1e-9); C.cash += sum(fresh, (x) => x.amt); // lenders price the company as it will stand once the money has gone where it is going

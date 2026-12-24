@@ -185,7 +185,7 @@ test('new listings are whole companies; dead shells leave quietly', () => {
 });
 
 test('strikes and defects at companies the player runs come with a choice', () => {
-  const S = run(game('ask'), 10), base = audit(S), c = plain(S, 400, 3000).find((x) => ['AUTO', 'MACH', 'FOOD', 'CHEM', 'HOUS'].includes(x.ind)); buy(S, c, .6); assert.equal(c.ctrl, 'P'); V.companyEvent(S, c, 'strike'); let m = S.inbox.at(-1); assert.equal(m.acts.length, 2); assert.ok(pure(S, () => V.previewChoice(S, m.acts[0].act), 'previewChoice').ok); assert.ok(act(S, m.acts[0].act).ok); assert.equal(act(S, m.acts[0].act).ok, false, 'once'); assert.equal(S.flags.evt.strikes[c.id].end, S.day + 1);
+  const S = run(game('ask'), 10), base = audit(S), c = plain(S, 400, 3000).find((x) => ['AUTO', 'MACH', 'FOOD', 'CHEM', 'HOUS'].includes(x.ind) && Object.values(x.holders).reduce((t, q) => t + q, 0) < x.shares * .3); buy(S, c, .6); assert.equal(c.ctrl, 'P'); V.companyEvent(S, c, 'strike'); let m = S.inbox.at(-1); assert.equal(m.acts.length, 2); assert.ok(pure(S, () => V.previewChoice(S, m.acts[0].act), 'previewChoice').ok); assert.ok(act(S, m.acts[0].act).ok); assert.equal(act(S, m.acts[0].act).ok, false, 'once'); assert.equal(S.flags.evt.strikes[c.id].end, S.day + 1);
   V.companyEvent(S, c, 'recall'); m = S.inbox.at(-1); const o = c.otherL, k = c.cash; assert.ok(act(S, m.acts[0].act).ok); assert.ok(c.otherL + (k - c.cash) > o); V.companyEvent(S, c, 'recall'); assert.ok(Object.keys(S.flags.evt.ask).length <= 1); run(S, 14); assert.equal(Object.keys(S.flags.evt.ask).length, 0, 'silence is an answer'); assert.equal(act(S, { type: 'ev.choose', id: 'constructor', how: 'full' }).ok, false); clean(S, base);
 });
 

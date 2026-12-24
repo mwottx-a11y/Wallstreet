@@ -51,7 +51,7 @@ test('a leveraged recap that thins the equity is recorded for the trustee; an in
   for (const seed of ['mg', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']) {
     const S = world(seed); for (const id of S.order.slice(0, 120)) {
       const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || co.h > .05 || co.h < .008 || co.px * co.shares < 100) continue; take(S, co, .6); const e = trueEbitda(co);
-      for (const f of [.4, .8, 1.2, 2]) { const a = { co: co.id, kind: 'TL', amt: e * f, priv: true, consent: true }, P = M.previewRecap(S, co, a); if (P.ok && P.solvency.grade !== 'sound') { assert.ok(P.warn.length); const r = go(S, { type: 'mg.recap', ...a }); assert.ok(r.ok); const mine = co.legalFT.filter((x) => x.to === 'P'); assert.ok(mine.length && co.legalFT.reduce((s, x) => s + x.amt, 0) > P.pay * .999); assert.equal(mine[0].kind, 'recap'); hit++; break; } if (P.solvency?.grade === 'insolvent') { assert.equal(P.ok, false); refused++; } } if (hit > 3) break;
+      for (const f of [.4, .6, .8, 1, 1.2, 1.4, 1.6, 2]) { const a = { co: co.id, kind: 'TL', amt: e * f, priv: true, consent: true }, P = M.previewRecap(S, co, a); if (P.ok && P.solvency.grade !== 'sound') { assert.ok(P.warn.length); const r = go(S, { type: 'mg.recap', ...a }); assert.ok(r.ok); const mine = co.legalFT.filter((x) => x.to === 'P'); assert.ok(mine.length && co.legalFT.reduce((s, x) => s + x.amt, 0) > P.pay * .999); assert.equal(mine[0].kind, 'recap'); hit++; break; } if (P.solvency?.grade === 'insolvent') { assert.equal(P.ok, false); refused++; } } if (hit > 3) break;
     } if (hit > 3 && refused) break;
   }
   assert.ok(hit > 0, 'no thin recap found'); assert.ok(refused > 0, 'no insolvent recap refused');
