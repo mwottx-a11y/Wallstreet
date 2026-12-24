@@ -446,7 +446,7 @@ export function previewFile(S, coId, type = 'free-fall') {
   return {
     ok: !why, why, type, typeLabel: T.label, solicits: type === 'prepack' && !sol, solicitation: sol ? solView(S, co) : null, ev: V, debt: D, liq: liquidation(S, S.cos[coId]).gross, months: T.months, fees: feeRun(c, V) * (T.months[0] + T.months[1]) / 2 + succFee(c), dip: dipNeed(S, c), fulcrum: fulcrumOf(S, c, V), equity: d.EQ, plan: p,
     classes: cs.filter((x) => x.key !== 'DIP').map((x) => ({ key: x.key, n: x.n, name: x.name, claim: x.claim, rec: x.key === 'EQ' ? null : r[x.key], value: d[x.key], floor: x.claim ? l7[x.key] / x.claim : 0 })),
-    carry: type === 'prepack' && !sol && !why ? passes(S, c, p).ok : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
+    carry: type === 'prepack' && !sol && !why ? passes(S, c, p, []).ok : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
   };
 }
 const TYPES = { prepack: { months: [1.5, 2.5], label: 'Prepackaged' }, prenegotiated: { months: [4, 6], label: 'Prenegotiated' }, 363: { months: [3, 4], label: 'Section 363 sale' }, 'free-fall': { months: [9, 18], label: 'Free-fall' } };
@@ -496,7 +496,7 @@ export function fileCh11(S, co, o = {}) {
 // a petition that follows carries the votes with it (plan.sealed). A company nobody at the table controls files by itself.
 const SOLICIT = 5, STALE = 20;
 const rnd4 = (v) => ({ deemed: v.deemed || null, accept: !!v.accept, outside: !!v.outside, silent: !!v.silent, prob: +!!v.accept, yesA: sig(v.yesA, 6), noA: sig(v.noA, 6), yesN: sig(v.yesN, 5), noN: sig(v.noN, 5), pA: sig(v.pA, 5), pN: sig(v.pN, 5), rows: v.rows.map((r) => ({ id: r.id, name: r.name, face: sig(r.face, 6), n: r.n, yes: r.yes == null ? null : sig(r.yes, 4), ins: !!r.ins })) });
-const tallyText = (rows) => rows.map((r) => `${r.name.toLowerCase()} ${pct(r.pA, 0)} in amount and ${pct(r.pN, 0)} in number, ${r.accept ? 'accepting' : 'rejecting'}`).join('; ') || 'every class is unimpaired';
+const tallyText = (rows) => rows.map((r) => r.silent ? `nobody in ${r.name.toLowerCase()} voted` : `${r.name.toLowerCase()} ${pct(r.pA, 0)} in amount and ${pct(r.pN, 0)} in number, ${r.accept ? 'accepting' : 'rejecting'}`).join('; ') || 'every class is unimpaired';
 function seal(S, co, plan = null, cast = {}) { // the count: funds and dispersed holders vote now, the player's ballot is the one cast
   const c = blankCase(S, co, 'prepack'), cs = classesOf(S, c), p = { ...(plan || planTemplate(S, c, 'debtor', { ride: true })), id: 'A', by: 'debtor' }; c.votes = { A: cast };
   const V = viewEV(S, c), votes = poll(S, c, p, cs, S), t = planTests(S, c, springTrap(p, votes), V, votes, cs), rows = cs.filter((k) => votes[k.key] && !votes[k.key].deemed && k.key !== 'EQ').map((k) => ({ key: k.key, n: k.n, name: k.name, pA: sig(votes[k.key].pA, 4), pN: sig(votes[k.key].pN, 4), accept: !!votes[k.key].accept, silent: !!votes[k.key].silent }));
@@ -872,10 +872,10 @@ function filePlan(S, c, p, by, as = null) {
   const cs = classesOf(S, c), om = ownersOf(S, c, p, cs, evalPlan(S, c, p, p.ev, cs)), top = Object.keys(om).filter((k) => k !== 'PUB' && k !== 'MIP').sort((a, b) => om[b] - om[a])[0], conv = sum(cs, (k) => (k.debts.length && p.tr[k.key]?.eq > 0 ? k.claim - p.tr[k.key].cash - p.tr[k.key].debt : 0));
   wire(S, c, 'ch11_plan', { who: top ? nameOf(S, top) : 'The senior lenders', amt: money(conv) }, { facts: { by: by === 'debtor' ? 'debtor' : by === 'ucc' ? 'junior' : 'creditor', notes: cs.some((k) => k.rank < 40 && p.tr[k.key]?.debt > 0), warrants: cs.some((k) => p.tr[k.key]?.war > 0), nv: !!p.nv, majority: !!top && om[top] > .5 } }); log(S, c, `Plan ${p.id} filed by ${by === 'debtor' ? 'the debtor' : by === 'ucc' ? 'junior creditors' : nameOf(S, as || by)} at a plan value of ${money(p.ev)}.`);
   if (c.stage === 'plan' && (pending(c, 'vote')?.day ?? 0) >= S.day + 8) return;
-  if (c.stage === 'hearing') { c.stage = 'vote'; at(S, c, Math.max(14, (pending(c, 'count')?.day ?? 0) - S.day), 'count', 'Voting deadline and confirmation hearing'); return ballots(S, c); } // a new plan needs new ballots
+  if (c.stage === 'hearing') { c.stage = 'vote'; at(S, c, Math.max(14, (pending(c, 'count')?.day ?? 0) - S.day), 'count', 'Voting deadline and confirmation hearing'); return newBallots(S, c); } // a new plan needs new ballots
   if (c.stage !== 'vote') {
     c.stage = 'plan'; const pc = c.court.judge.pace; at(S, c, (c.fails ? 14 : 27) * pc, 'vote', 'Disclosure statement hearing'); strike(c, 'path', 'plan', 'mile', 'mile2');
-  } else { const d = pending(c, 'count'); if (d && d.day < S.day + 14) at(S, c, 14, 'count', 'Voting deadline and confirmation hearing'); }
+  } else { const d = pending(c, 'count'); if (d && d.day < S.day + 14) at(S, c, 14, 'count', 'Voting deadline and confirmation hearing'); newBallots(S, c); }
 }
 function openVote(S, c) {
   if (!c.plans.length) return at(S, c, 1, 'plan', 'Plan and disclosure statement due'); c.stage = 'vote';
@@ -883,6 +883,9 @@ function openVote(S, c) {
   log(S, c, 'Disclosure statement approved as containing adequate information. Ballots are out.'); at(S, c, rint(S, 20, 26) * c.court.judge.pace, 'count', 'Voting deadline and confirmation hearing');
   if (c.excl.ended && !c.plans.some((p) => p.by !== 'debtor') && chance(S, c.owner === 'P' ? .45 : .2)) filePlan(S, c, planTemplate(S, c, 'ucc'), 'ucc');
   ballots(S, c);
+}
+function newBallots(S, c) { // letters about a plan that has been replaced ask for a vote nobody will count
+  for (const m of S.inbox) if (m.case === c.id && m.tag === 'vote' && !m.done && m.acts.some((a) => a.act?.type === 'ch.vote' && !c.plans.some((p) => p.id === a.act.plan))) Object.assign(m, { done: true, lapsed: true }); ballots(S, c);
 }
 function ballots(S, c, round = '') {
   const x = stakeOf(S, c), cs = classesOf(S, c); if (!Object.keys(x.claims).length) return;
