@@ -11,7 +11,7 @@ import { act, actionNames } from './sim.js';
 import { cash, pos, controls, groupOf, groupStake, root, totalDebt, debtsOf, publicFloat, transferShares, retireShares, moveDebt, reduceDebt } from './ledger.js';
 import { assetBeta, estEbitda, coRev, waterfall, fulcrum, defaultEV, segEV, congDisc, RANK } from './valuation.js';
 import { account, netWorth, buyingPower, tradeEq, tradeDebt, tradeGov, placeOrder, liquidate } from './market.js';
-import { quoteDebt, issueDebt, payDividend, buyback, minCash } from './company.js';
+import { quoteDebt, issueDebt, payDividend, buyback, minCash, fatOf } from './company.js';
 import { sellSegment, goPublic } from './corp.js';
 import { newCeo } from './state.js';
 import * as deals from './deals.js';
@@ -390,7 +390,8 @@ function runCompanies(S, e) {
   const R = REGIME[e.style] || REGIME.value, a = account(S, e.id);
   for (const id of groupOf(S, e.id)) {
     const co = S.cos[id]; if (co.status === 'ch11' || co.deal) continue; const g = co.mg, yrs = (S.day - (co.ctrlDay || 0)) / DAYS_YR;
-    for (const k of ['capex', 'cost', 'rnd', 'pay', 'bb']) g[k] = sig(lerp(g[k], R[k], .35), 3); g.lev = sig(lerp(g.lev, Math.min(R.lev, IND[co.ind].lev * 1.9), .35), 3);
+    for (const k of ['capex', 'cost', 'rnd', 'pay', 'bb']) g[k] = sig(lerp(g[k], k === 'cost' && fatOf(co) < .05 ? R.cost * .2 : R[k], .35), 3); // they stop cutting when they reach the bone, or shortly after
+    g.lev = sig(lerp(g.lev, Math.min(R.lev, IND[co.ind].lev * 1.9), .35), 3);
     if (e.style === 'heir' && yrs < .3 && chance(S, .4) && co.ceo.trait !== 'nephew') { const was = co.ceo.name; co.ceo = { ...newCeo(S), trait: 'nephew', skill: -.6, cost: -.3, grow: .2, loyal: .9 }; news(S, 'ceo_in', { co: co.name, ceo: co.ceo.name }, { cos: [id], imp: 1, facts: { interim: false, cutter: false } }); co.formerCeo = was; }
     const D = totalDebt(S, co), eb = estEbitda(co), need = minCash(co) * 3.5 + sum(debtsOf(S, co), (d) => (d.mat - S.day < DAYS_YR && co.h > .015 ? d.face * .6 : 0)), spare = co.cash - need;
     // the dividend: money that has no better use than leaving

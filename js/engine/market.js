@@ -5,11 +5,13 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls, accrued, accruedTo } from './ledger.js';
 import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
-import { refreshLiquidity } from './company.js';
+import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
 export const COMM = .0004; // commission and half-spread floor, fraction of notional
-const FLOWV = .0075;
+// How far a price strays from the business. Sentiment is a share of industry volatility a year and fades at k a year;
+// order flow is a daily amount with a memory of `days`.
+export const TAPE = { sent: .26, k: .5, flow: .003, thin: 1.3, days: 55 };
 
 // ---------- daily marks ----------
 export function priceCompany(S, co) {
@@ -21,18 +23,18 @@ export function priceCompany(S, co) {
   const wk = S.day % 5 === co.rd % 5; if (wk) refreshLiquidity(S, co);
   co.h = hazard(S, k.V, k.D, k.vol, co.liq);
   const E = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015), I = IND[co.ind];
-  co.flow = co.flow * (1 - 1 / 55) + (co.status === 'public' ? rndn(S) * FLOWV * (co.small ? 1.5 : 1) : 0);
+  co.flow = co.flow * (1 - 1 / TAPE.days) + (co.status === 'public' ? rndn(S) * TAPE.flow * (co.small ? TAPE.thin : 1) : 0);
   let p = E / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
   co.p0 = co.px; co.px = Math.max(.01, p);
   if (wk || root(S, co.id) === 'P' || co.h > .12) repriceDebt(S, co, k);
 }
-export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - 1.05 * d) + .62 * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
+export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - TAPE.k * d) + TAPE.sent * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
 
 export function marketDaily(S) {
   let num = 0, den = 0;
   for (const id of S.order) {
     const co = S.cos[id]; if (co.status === 'dead') continue;
-    if (co.status !== 'ch11') sentDaily(S, co);
+    outlookDaily(S, co); if (co.status !== 'ch11') sentDaily(S, co);
     const c0 = co.px * co.shares, p0 = co.px; priceCompany(S, co);
     if (co.status === 'public') { num += c0 * (co.px / p0 - 1); den += c0; }
     const vol = co.adv = co.adv * .97 + .03 * publicFloat(co) * .0052 * (1 + Math.min(6, Math.abs(co.px / p0 - 1) * 30)) * (1 + Math.min(2, co.dealV || 0));

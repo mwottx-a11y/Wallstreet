@@ -25,9 +25,10 @@ export function swapRate(S, T) { // par fixed rate for quarterly pay
 export function fwdShort(S, T) { const e = .02; return Math.max(0, (yld(S, T + e) * (T + e) - yld(S, T) * T) / e); }
 
 // ---------- segments and enterprise value ----------
+export const growX = (g) => clamp(1 + g * 2.6, .7, 1.45); // what expected growth is worth. A little more than the growth that arrives, because people get carried away in both directions
 export function segMult(S, seg) { // EV / EBITDA the market should pay for this segment today
   const I = IND[seg.ind], x = S.ind[seg.ind];
-  const g = clamp(1 + (seg.g || 0) * 3, .7, 1.45), q = .8 + .4 * seg.q, sz = clamp(.94 + .025 * Math.log10(Math.max(1, seg.rev) / 500), .86, 1.08);
+  const g = growX(seg.g || 0), q = .8 + .4 * seg.q, sz = clamp(.94 + .025 * Math.log10(Math.max(1, seg.rev) / 500), .86, 1.08);
   return I.mult * g * q * sz * Math.exp(I.rs * (yld(S, 10) - BASE10Y) + x.lvl);
 }
 export function segEV(S, seg, mgn = seg.mgn) {
@@ -143,11 +144,16 @@ export function fulcrum(wf) { // first tranche in priority order that is not pai
 }
 
 // ---------- debt pricing ----------
+// Loan funds, insurers and mutual funds may not hold paper much past the point where it starts to look doubtful, and all
+// find out in the same week. The few who may buy it ask to be paid for the company: a yearly return on top of the
+// default risk itself, more when credit is scarce. Claims on a company in court carry the same toll while the plan is argued over.
+export const TOLL = { max: .05, from: .03, over: .20, court: .14, years: .9 };
+export const toll = (S, h) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * Math.min(1.6, Math.sqrt(S.mac.cr));
 // Clean price per 1 of par with constant hazard h and recovery R, plus a liquidity premium.
 export function debtPx(S, D, h, R, day = S.day) {
   const T = Math.max((D.mat - day) / DAYS_YR, .02), y = yld(S, T);
   const liq = (D.rank < 40 ? .0045 : .006) * S.mac.cr + (D.co && S.cos[D.co]?.small ? .006 : 0);
-  const r = y + liq, c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
+  const r = y + liq + toll(S, h), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
   let p = c * a + Math.exp(-(r + h) * T) + Math.min(R, 1) * h * a;
   if (D.callPrem != null && D.callDay != null && D.mat - day > 65) { // issuer's call caps the upside
     const cap = 1 + D.callPrem + Math.max(0, (D.callDay - day) / DAYS_YR) * .012 + .01; if (p > cap) p = cap + (p - cap) * .15;
@@ -191,7 +197,7 @@ export function repriceDebt(S, co, k = null) {
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
     const R = wf.rec[i] ?? .9; D.rec = R;
-    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(R * Math.exp(-.14 * S.mac.cr * .9), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
+    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(R * Math.exp(-TOLL.court * S.mac.cr * TOLL.years), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
     // near-dated paper that liquidity plainly covers is safer than the company
     const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
     // a maturity the company cannot fund is a coin toss between par and the recovery

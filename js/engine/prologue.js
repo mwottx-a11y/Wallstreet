@@ -42,7 +42,7 @@ export function* prologue(opts = {}) {
     if (S.day % 32 === 0) m.short = Math.round(lerp(pre.short, sc.short, t) * 400) / 400;
     yield t;
   }
-  m.short = sc.short; m.phaseDay = S.day - 60; m.nextFed = S.day + 18;
+  if (sc.scar) m.scar = sc.scar; m.short = sc.short; m.phaseDay = S.day - 60; m.nextFed = S.day + 18;
   if (sc.wall) wall(S, sc.wall);
   // hand over: the player gets a clean slate, the world keeps its history
   const k = 1000 / S.idx; S.idx = 1000; for (const a of [S.hist.idx, S.idxd]) for (let i = 0; i < a.length; i++) a[i] = sig(a[i] * k, 6);
