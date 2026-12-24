@@ -431,10 +431,12 @@ function passes(S, c, p, keep = null) { // chance that the plan passes at the va
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
   if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; const W = sum(sets, (x) => x.w); for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(W > 0 ? odds / W * carryOdds(S, c, p) : 0, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
-  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, v1 = drift(S) ** 2, sd = (d, k) => Math.sqrt(v1 * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
+  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, v1 = drift(S) ** 2, sd = (d, k) => Math.sqrt(v1 * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null], am = {}; let odds = 0;
   for (const z of QN) {
     const m = Math.exp(z * s), W = ahead(S, c, dh, m), r = passes(W, c, q); odds += r.ok / 9; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
-    if (again && r.soft > .02) { if (am == null) { am = 0; const W0 = ahead(S, c, dh), a = { ...conform(W0, { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y of [-1.28, 0, 1.28]) am += passes(ahead(S, c, dh + 13, Math.exp(y * sd(13, true))), c, a).ok / 3; } odds += r.soft * am / 9; } // counsel may amend once to the court's number and ask again
+    if (again && r.soft > .02) { // counsel may amend once to the court's number and ask again, at a value like the one that sank the first plan
+      const g = z < -.4 ? -.967 : z > .4 ? .967 : 0; if (am[g] == null) { am[g] = 0; const v = Math.exp(g * s), a = { ...conform(ahead(S, c, dh, v), { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y of [-1.28, 0, 1.28]) am[g] += passes(ahead(S, c, dh + 13, v * Math.exp(y * sd(13, true))), c, a).ok / 3; } odds += r.soft * am[g] / 9;
+    }
   }
   return { odds: clamp(odds * .97, .01, .97), day: S.day + Math.round(dh), band: band[0] == null ? null : band, V: V0 };
 }
@@ -1461,7 +1463,7 @@ const actions = {
     if (a.pick != null) {
       if (c.owner !== 'P') return no('Only the debtor chooses its lender.'); const o = c.offers.find((x) => x.id === a.pick); if (!o) return no('That offer is not on the table.'); c.pick = o.id; shut(S, c, 'dip'); return ok(`${o.name} it is, subject to the judge: ${money(o.amt)} at S+${Math.round(o.spread * 1e4)}.`);
     }
-    const f = previewDip(S, c.id, a); if (!f.ok) return no(f.why); c.offers = c.offers.filter((x) => x.by !== a.as); const id = 'p' + (c.offerN = (c.offerN || 0) + 1); c.offers.push({ id, ...f.terms, contested: !f.consent }); // the debtor adds up a priming fight the same way at the hearing as in the preview if (c.owner === 'P') c.pick = id;
+    const f = previewDip(S, c.id, a); if (!f.ok) return no(f.why); c.offers = c.offers.filter((x) => x.by !== a.as); const id = 'p' + (c.offerN = (c.offerN || 0) + 1); c.offers.push({ id, ...f.terms, contested: !f.consent }); if (c.owner === 'P') c.pick = id; // contested: the debtor adds up a priming fight the same way at the hearing as in the preview
     log(S, c, `${nameOf(S, a.as)} offers a DIP of ${money(f.terms.amt)}.`);
     return ok(f.wins || c.owner === 'P' ? `Your offer of ${money(f.terms.amt)} leads. The hearing is on ${fmtDate(S, pending(c, 'dip').day)}.` : `Your offer is on file, but a rival’s is cheaper all in. The debtor has a duty to notice.`, { offer: id, notes: f.notes });
   } },
