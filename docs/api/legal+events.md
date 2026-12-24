@@ -1,21 +1,24 @@
 DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 23 tests pass on the full tree in about 30 s on the loaded box. I also ran multi-year runs on several seeds in all four scenarios (modern, bust, junk, binge) with the full engine. The audit was clean except for a worldgen bug in the core (issue 2 below). My two modules cost about 8% of a tick.
 
 ## legal.js exports
-- `onSuit(kind, fn(S,suit,outcome))`: hoisted, so it is safe to call at module load. `outcome` is from the plaintiff's side: 'win' | 'lose' | 'settle'.
+- `onSuit(kind, fn(S,suit,outcome), look?)`: hoisted, so it is safe to call at module load. `outcome` is from the plaintiff's side: 'win' | 'lose' | 'settle'. `look` may hold `stake(S,suit,est)->{ev,note}`, `terms(S,id,est)` (what `previewSettle` returns as `deal`), `struck(S,suit)` and `stays(S,suit)` (does the borrower's chapter 11 stop it).
   - With no resolver registered, the defendant pays an award of .36-1x the claim.
+  - A resolver that moves money sets `suit.award` itself; it is 0 otherwise. It may set `suit.ruling = {key,label?,text,net?}` for the docket.
   - With a resolver, the resolver owns every consequence. That includes 'settle': the parties agree "terms" and legal.js moves no cash, unless the suit was filed with `money:true`.
 - `fileSuit(S,{kind,plf,dft,co,amt,merit,days,ref,title,auto=true,quiet,loud,money})` -> suit | null. plf may be 'PUB', 'ST', 'SEC' or an id.
 - Suit = `{id 'L..',kind,title,plf,dft,co,amt,merit,d0,due,ref,judge,status:'open'|'win'|'lose'|'settle'|'void',stage:'filed'|'inquiry'|'wells'|'court',res,spent:{plf,dft},offer:{from,amt,terms?,d,exp}|null,award,d1,cash}`. Commission suits also carry `disg,pen,sev,coop`. Closed suits stay in S.suits for 260 days.
 - `payJudgment(S,suit,amt)` -> cash paid. A shortfall becomes a "Judgment Claim" note held by a named plaintiff; otherwise it is added to otherL.
-- `docket(S,{all})` -> views; `suitView(S,id)` -> view | null (pure). View = `{id,title,kind,status,stage,seat:'plf'|'dft'|null,plf,dft,plfName,dftName,co,amt,est,ev,lo,hi,burn (per month),days,d0,due,judge,offer,spent,award,d1,ask (sec only),coop,advice}`. Show `est`, never `suit.merit`.
-- `previewSettle(S,{suit,amt})` -> `{ok,msg,seat,amt,odds,ev,est?,lo?,hi?,offer?,terms?,ask?,bar?}`
-- `previewSue(S,{co|eid,kind,amt?})` -> `{ok,msg,kind,dft,dftName,claim,est,days,fee,burn,ev,grounds[],remedy}`
+- `docket(S,{all})` -> views; `suitView(S,id)` -> view | null (pure). View = `{id,title,kind,status,stage,seat:'plf'|'dft'|null,plf,dft,plfName,dftName,co,amt,est,ev,lo,hi,burn (per month),days,d0,due,judge,offer,spent,award,d1,ask (sec only),coop,advice,leads,closed}`. Show `est`, never `suit.merit`. `leads` is false if somebody else speaks for the player's side (`suit.also = {plf[],dft[]}` names the others). `closed` = null while open, else `{label,amt|null,net|null,text}`: print the label, and the amount only if it is not null.
+- `previewSettle(S,{suit,amt})` -> `{ok,msg,seat,amt,odds,ev,est?,lo?,hi?,offer?,terms?,ask?,bar?,deal?}`. For a liability-management suit `deal` is `previewLmtSuit()` (docs/api/lmt.md) and `msg` says all of it.
+- `previewSue(S,{co|eid,kind,amt?})` -> `{ok,msg,kind,dft,dftName,claim,supported,x,pitch,est,days,fee,burn,ev,grounds[],remedy}`. `claim` is 0 for 'books' and 'refused': there are no damages, so show no slider. `supported` is what the facts support, `x` the multiple asked, `pitch` the sentence about asking for more (best near 2.2x; the limit is 10x).
+  - 'refused' needs a poison pill. A win redeems it and nothing else: the staggered board stays and nobody pays. Odds run from about 6% to 25% and it cannot be settled. `co.def.court` = the day a court redeemed it.
 - `SUE_KINDS` = {refused, oppression, rival, books} -> label
 - `previewLobby(S,{amt?,aim:'both'|'anti'|'heat',as})` -> `{ok,msg,amt,anti,heat,days,backfire,suggest}`
 - `previewCooperate(S)` -> `{ok,msg,cost,matter?,heat?}`
 - `lobbyShield(S,'anti'|'heat')` -> multiplier <= 1 (deals.js already uses it)
 - `addHeat(S,eid,amt,why)` -> change applied. Companies pass heat up to their controller.
-- `heatView(S,eid='P')` -> `{heat,band,log[],susp[{d,co,name,sd,amt,profit,r,sev,why,pts}],sanc[{d,how,amt,co}],barred,odds (of an inquiry, per quarter),matter (suit id),lobby,pending}`
+- `heatView(S,eid='P')` -> `{heat,band,log[],susp[{d,co,name,sd,amt,profit,r,sev,why,pts}],sanc[{d,how,amt,co}],barred,odds (of an inquiry, per quarter),matter (suit id),lobby,pending,order,stakes:{pen,share,trial:[lo,hi],red,hot,bar,text}}`. `stakes` is what an inquiry opened today would start from; print `text`.
+- `underOrder(S,eid)`: a consent order runs (three years after any sanction on a file opened above heat 70). New heat counts 1.5x under it.
 - `isBarred(S,eid)`
 - `insiderCheck(S,eid,coId,amt,side ±1|'buy'|'sell')` -> `{flagged,sev,why[]}`. The trade is judged one day after the next report, trial result or guidance, on the two-day move net of the index.
 - `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'control'|'board'|'holder',sev,txt}]`
@@ -35,6 +38,10 @@ DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 2
 - S.flags.law = {tr,ss,lobby,ref,sued}
 - S.ents[x].heat, heatLog, susp, sanc, barred{d,until,why}, coopDay
 - co.legal = litigation reserve, included in otherL
+
+**What heat costs.** The penalty starts from net worth x .0012 x (heat/20)^2, never above 2% of net worth, or the trading profit if larger (x1.6 once in court, 1.5 to 3x after losing, +60% per prior sanction). Above 70 a settlement also bars the holder from other boards for a year and brings the order.
+
+**Selling into your own offer.** Sales by a bidder while its own announced offer was open, followed by a withdrawal, go to the Commission at severity .95, judged against the price before the offer.
 
 **The Commission:** inquiry 45-90 days -> Wells-style letter, 20 days -> court 190-380 days. A bar removes only board-won control (boardBy), never majority control. A repeat offender who loses at trial can be jailed through career.finish(S,'jailed').
 
@@ -83,3 +90,7 @@ S.flags.research[co] and S.flags.tips[co] = `{d,exp (day the information goes st
 3. **util.px** uses toLocaleString and takes about 4-8% of a tick; a toFixed version would be cheaper.
 4. **company.js:** `else H.onReport && 0;` does nothing.
 5. **corp.killCompany** leaves full price histories on dead companies. My yearly step trims pd, pw and q after 260 days.
+
+## news.js: conditional templates
+- `news(S,key,tok,{facts:{...}})`. A template tagged `if:{fact:value}` (or a list of values) runs only when that fact was passed with that value. With no facts only plain templates run. `templates(key,facts)` lists what could run.
+- Names by key are in `FACTS` in data/newsdesk.js. Chapter 11: `ch11_file {type:'prepack'|'prenegotiated'|'free-fall'|'363', rsa, dip, by}`, `ch11_dip {prime, roll, rivals}`.
