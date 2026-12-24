@@ -1,7 +1,7 @@
 // Options. Say what you expect and get a priced trade; or build one leg by leg from the chain; then mind the book.
 import { h, G, local, phone, touch, panel, kpi, kpis, btn, table, tabs, seg, select, chip, note, empty, kv, term, chg, tone, modal, closeModal, drawModal, ic, check, meter } from '../kit.js';
 import { line, fan } from '../charts.js';
-import { Seal, asPicker, coLink, hsrNote, hsrFor, pillNote } from '../parts.js';
+import { Seal, asPicker, coLink, hsrNote, hsrFor, pillNote, poss } from '../parts.js';
 import * as D from '../../engine/derivs.js';
 import { STRATEGIES, strategy, optionPayoff } from '../../analytics/forecast.js';
 import { account, ownBid } from '../../engine/market.js';
@@ -163,7 +163,7 @@ function exposure(S, u, as) { // what is there to protect: {n contracts, shares?
   const e = ent(S, as); if (u.t === 'eq') { const q = pos(S, as, u.id); return q ? { n: Math.floor(Math.abs(q) * MM / 100), shares: q, long: q > 0, text: `${shs(Math.abs(q))} ${S.cos[u.id].name} shares ${q > 0 ? 'owned' : 'sold short'}, worth ${money(Math.abs(q) * S.cos[u.id].px)}` } : null; }
   if (u.t === 'idx') { const v = sum(Object.keys(e.port.eq), (k) => e.port.eq[k].q * (S.cos[k]?.px || 0)); return v > .05 ? { n: Math.max(1, Math.round(v * MM / 100 / S.idx)), long: true, text: `${money(v)} of shares, insured as if they moved with the market` } : null; }
   const q = sum(e.port.fut.filter((f) => f.c === u.id), (f) => f.q), r = isCo(S, as) ? D.hedgeNeeds(S, as)?.cmd.find((x) => x.c === u.id) : null, net = q - (r ? r.contracts : 0), low = CMD[u.id].name.toLowerCase(); if (!net) return null; // a company's own business is a position too
-  return { n: Math.abs(net), long: net > 0, text: r ? `${q ? 'what the futures leave of ' : ''}a year of ${S.cos[as].name}’s ${low} ${r.contracts < 0 ? 'output' : 'bills'}. A 10% rise ${r.ebitda10 < 0 ? 'costs' : 'adds'} ${money(Math.abs(r.ebitda10))} of EBITDA before any hedge` : `${num(Math.abs(q))} futures contracts ${q > 0 ? 'long' : 'short'}` };
+  return { n: Math.abs(net), long: net > 0, text: r ? `${q ? 'what the futures leave of ' : ''}a year of ${poss(S.cos[as].name)} ${low} ${r.contracts < 0 ? 'output' : 'bills'}. A 10% rise ${r.ebitda10 < 0 ? 'costs' : 'adds'} ${money(Math.abs(r.ebitda10))} of EBITDA before any hedge` : `${num(Math.abs(q))} futures contracts ${q > 0 ? 'long' : 'short'}` };
 }
 function ideaList(S, u, v, as) { // [{name, blurb, tpl | spec, o, scale, hold}]
   const T = (id, x = {}) => ({ tpl: id, name: STRATEGIES[id].name, blurb: STRATEGIES[id].blurb, ...x }), X = exposure(S, u, as), eq = u.t === 'eq';

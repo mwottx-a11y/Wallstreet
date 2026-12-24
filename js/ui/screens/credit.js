@@ -1,7 +1,7 @@
 // Credit: broken paper first, then the whole market, the Treasury desk, what you own, and a page for every tranche.
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, modal, drawModal } from '../kit.js';
 import { line, fan, bars, scatter, capStack } from '../charts.js';
-import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote } from '../parts.js';
+import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
 import { yld, fwdShort, rankName, RATINGS, estEbitda, annuity, capital, defaultEV } from '../../engine/valuation.js';
@@ -265,7 +265,7 @@ function tranche(S, D, extra) {
 }
 function retired(S, id, c) {
   const ds = debtsOf(S, c).filter((d) => d.face > .01).sort((a, b) => a.rank - b.rank), all = universe(S), L1 = S.lmts.filter((l) => l.co === c.id && l.stage === 'closed').at(-1);
-  return h('div', h('style', CSS), h('div.head', Seal(c.id, 52), h('div', { style: { flex: 1 } }, h('span.mut', c.name), h('h1', 'That paper no longer exists'))), h('div.grid', panel(null, h('div.col', h('p.serif', { style: { fontSize: '17px' } }, c.status === 'dead' ? `${c.name} is gone, and its debts were repaid, assumed or discharged with it.` : L1 && S.day - L1.d1 < 520 ? `It was swept up in ${c.name}’s ${lmt.LMT_KINDS[L1.kind].toLowerCase()}, or repaid since. If you held any, your statement shows what you got.` : 'Repaid, refinanced or exchanged. If you held any, your statement shows what you got.'), h('div.row', c.status !== 'dead' && btn(`${c.name} today`, () => G.go('company', c.id), { c: 'pri' }), btn('All credit', () => G.go('credit')))), { w: 5 }),
+  return h('div', h('style', CSS), h('div.head', Seal(c.id, 52), h('div', { style: { flex: 1 } }, h('span.mut', c.name), h('h1', 'That paper no longer exists'))), h('div.grid', panel(null, h('div.col', h('p.serif', { style: { fontSize: '17px' } }, c.status === 'dead' ? `${c.name} is gone, and its debts were repaid, assumed or discharged with it.` : L1 && S.day - L1.d1 < 520 ? `It was swept up in ${poss(c.name)} ${lmt.LMT_KINDS[L1.kind].toLowerCase()}, or repaid since. If you held any, your statement shows what you got.` : 'Repaid, refinanced or exchanged. If you held any, your statement shows what you got.'), h('div.row', c.status !== 'dead' && btn(`${c.name} today`, () => G.go('company', c.id), { c: 'pri' }), btn('All credit', () => G.go('credit')))), { w: 5 }),
     panel(ds.length ? 'What it owes now' : 'What it owes now', ds.length ? table([L.name, L.px, L.y, L.rank, L.mat], all.filter((r) => r.c.id === c.id), { id: 'cr-ret', nosort: true, onRow: open }) : empty('Nothing', 'Somebody paid everyone. It happens.'), { w: 7 }), panel('What happened', wire(S.news.filter((n) => n.cos.includes(c.id)).slice(-6).reverse()), { w: 12 })));
 }
 

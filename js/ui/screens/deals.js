@@ -6,7 +6,7 @@
 // half-built bid survives closing the sheet. Every figure comes from previewDeal and its relatives.
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, slider, select, field, check, chip, note, empty, kv, term, chg, tone, meter, modal, closeModal, drawModal, ic } from '../kit.js';
 import { heat, bars, scatter, waterfallChart } from '../charts.js';
-import { coCell, coLink, who, stockTicket, Seal, Face, wire, workPath, hsrNote, hsrFor, hsrAhead, fileBtn, pillNote, heldUp, HSR_LINE } from '../parts.js';
+import { coCell, coLink, who, stockTicket, Seal, Face, wire, workPath, hsrNote, hsrFor, hsrAhead, fileBtn, pillNote, heldUp, HSR_LINE, poss } from '../parts.js';
 import { root, pos, groupStake, groupOf, nameOf, publicFloat, controls } from '../../engine/ledger.js';
 import { buyingPower, impact, moved } from '../../engine/market.js';
 import * as D from '../../engine/deals.js';
@@ -19,7 +19,6 @@ import { money, pct, spct, px, num, mult, shs, sig, clamp, sum, median, fmtDate 
 // ---------- small things ----------
 const plain = (d) => fmtDate(G.S, d), short = (d) => plain(d).replace(/ \d{4}$/, '');
 const s1 = (n, w) => `${num(n)} ${w}${n === 1 ? '' : 's'}`;
-const poss = (n) => n + (/s$/i.test(n) ? '’' : '’s');
 const cap1 = (t) => t[0].toUpperCase() + t.slice(1);
 const good = (p) => (p >= .6 ? 'up' : p >= .3 ? 'warn' : 'down'), hue = (p) => `var(--${good(p)})`;
 // Anything over a millisecond or two is remembered until the day, the purse or the register changes; while the clock
