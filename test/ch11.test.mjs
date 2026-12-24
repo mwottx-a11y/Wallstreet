@@ -103,7 +103,7 @@ function main() {
   // Three months into a bad year: companies in default whose creditors would sign a prepackaged plan today.
   const saved = {}; function ripe(n = 0, seed = 'c1') {
     if (!saved[seed]) { const S = fresh(seed, 'bust'); for (let i = 0; i < 60; i++) step(S); S.ents.P.cash = 20000; saved[seed] = JSON.stringify(S); }
-    const S = JSON.parse(saved[seed]); let k = 0; for (const id of S.order) { const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || co.dis || !(co.h > .08) || totalDebt(S, co) < 40 || !co.debt.some((i) => S.debts[i].rank === 40)) continue; co.dis = { d: S.day, why: 'maturity', def: S.day + 999 }; if (K.previewFile(S, id, 'prepack').ok && k++ === n) return { S, co }; co.dis = null; }
+    const S = JSON.parse(saved[seed]); let k = 0; for (const id of S.order) { const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || co.dis || !(co.h > .08) || totalDebt(S, co) < 40 || publicFloat(co) < co.shares * .55 || !co.debt.some((i) => S.debts[i].rank === 40)) continue; co.dis = { d: S.day, why: 'maturity', def: S.day + 999 }; if (K.previewFile(S, id, 'prepack').ok && k++ === n) return { S, co }; co.dis = null; }
     return {};
   }
 

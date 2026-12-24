@@ -146,7 +146,7 @@ export function fulcrum(wf) { // first tranche in priority order that is not pai
 // ---------- debt pricing ----------
 // Loan funds, insurers and mutual funds may not hold paper much past the point where it starts to look doubtful, and all
 // find out in the same week. The few who may buy it ask to be paid for the company: a yearly return on top of the
-// default risk itself, more when credit is scarce. Claims on a company in court carry the same toll while the plan is argued over.
+// default risk itself, more when credit is scarce. Claims on a company in court carry one of their own (court, for years) while the plan is argued over.
 export const TOLL = { max: .16, from: .06, over: .11, court: .14, years: .9 };
 // Paper that would be paid in full anyway is nobody's problem, so the toll is on what could be lost.
 export const toll = (S, h, R = 0) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * clamp(1.8 * (1 - R), .1, 1) * Math.min(1.6, Math.sqrt(S.mac.cr));
