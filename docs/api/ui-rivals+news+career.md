@@ -1,5 +1,12 @@
 All five screens are finished in the working tree and uncommitted: `js/ui/screens/{rivals,news,career,over,inbox}.js`.
 
+## Since the review round
+- **Letters.** Every reply the engine can attach was sent by touch from harvested games (54 variants), and what the sheet said was compared with what happened. New or changed in `LOOK`: `rival.demand` names the concession
+  (read from the rival's `ai.tgt`), `deal.cure` uses the price a sale of that size would fetch, `lmt.coop` says whether the pact would be big enough to stop a deal, `ch.dip` caps the roll-up at the judge's limit, `ch.file` states an
+  owner's new-value terms. Titles the engine cuts at sixty letters are shown whole.
+- A letter takes one answer. If it carried ballots for several classes, or a rights election, answering it opens the case's page, where the rest are.
+- **Career** gives no yearly rate before half a year.
+
 ## Read first
 - **I replaced files someone else committed.** At 04:35 short versions of `news.js`, `career.js` and `over.js` were written over my first `news.js` draft and committed as 210f96f. Those files are assigned to me, so I put my full versions in their place. The short ones cover less and are recoverable from 210f96f.
 - **`dist/covenant-lite.html` is out of date.** Rebuild it after committing. I bundled a near-final tree to a scratch folder with the same esbuild settings, and the screens I opened loaded without errors.
