@@ -10,5 +10,8 @@
     "sim": "node tools/simulate.mjs",
     "build": "node tools/build.mjs"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

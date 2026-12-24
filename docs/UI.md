@@ -5,7 +5,7 @@ A screen is `js/ui/screens/<id>.js` exporting `{ id, nav, icon, render(param, ex
 second while the clock runs, and again after every action. Budget: under ~25 ms. Never mutate `G.S` in render; never start timers.
 
 ```js
-import { h, G, local, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, meter, modal, closeModal, drawModal, confirmBox, toast, ic } from '../kit.js';
+import { h, G, local, phone, touch, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, meter, modal, closeModal, drawModal, confirmBox, toast, ic } from '../kit.js';
 import { line, fan, bars, waterfallChart, heat, scatter, stackArea, treemap, capStack, spark } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, Face, Art, statusChip, rating, asPicker, sparkCell } from '../parts.js';
 ```
@@ -37,5 +37,26 @@ import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, Face, Art, st
 - **Never a blind decision**: before any consequential button, show the preview from the engine's `preview*` function: cost, odds, before/after, warnings.
   Disabled buttons explain why nearby. Destructive or irreversible actions use `confirmBox`.
 - Use `term('codex-id', 'label')` on jargon the first time it appears on a screen (ids in `js/data/codex.js`; check they resolve with `codexLookup`).
-- Must work at 1440, 1024, 720 and 390 px wide in both themes: wide tables are inside `table()` (scrolls itself); inputs need labels and stable `id`s;
-  controls at least 28 px, primary ones 36 px+; everything reachable by keyboard.
+
+## Phone first (a hard requirement, not a check at the end)
+Most play happens on a phone, one-handed, at 390 x 844 (and 360 wide). Design each screen for that first, then let it spread out on a desktop.
+- The shell already gives you: section chips, a dock with the clock's play button, bottom sheets instead of dialogs (`modal()` does this), a back gesture that
+  closes sheets, 44 px controls, 16 px inputs, sticky first columns, safe areas. Do not re-implement or fight any of it. `phone()` (<= 640 px) and `touch()` are exported from kit.
+- **The first screenful answers the question** the player came with: headline number, picture, main action. No long intro, no wall of KPIs (six at most, two per row).
+- `table()` becomes a card list on phones: first column is the title, then mark columns `m:'main'` (the one big number on the right), `m:'sub'` (two to four details),
+  `m:'act'` (a button column), `m:'hide'`. Set these on every table with more than three columns; choose what matters, do not dump ten fields. Use `cards:false`
+  only for true grids (financial statements, option chains, sensitivity tables): those scroll sideways with a sticky first column.
+- Rows of action buttons: `div.row.acts` (one swipeable row on a phone). Put the primary action first.
+- Long screens: use `tabs()` or `seg()` to split into views of two to four screenfuls rather than one endless scroll. Wizards: one decision per step, live consequences
+  directly beneath the control that causes them, footer buttons in `foot` so they stay under the thumb.
+- Prefer sliders, steppers and preset chips ("To 10%", "Half", "Max") over typing. Give number inputs a preset row.
+- Charts: nothing may depend on hover. Label the key values directly; tooltips follow a dragged finger. Default height is capped at 230 px on phones (`hm` overrides).
+- No horizontal page overflow at 360 px, no control under 34 px, no text under 13 px.
+- Phones are 4-6x slower than this container: keep render under ~8 ms here. Memoise heavy analytics in `local()` keyed by `S.day` and inputs, and compute Monte Carlo etc. only on
+  demand (a button, or when the view is opened), never on every tick.
+- Then check 720, 1024 and 1440 px in both themes. Inputs need labels and stable `id`s; everything reachable by keyboard.
+
+Screenshot harness (iPhone profile, both themes; reports overflow and small targets):
+`node /tmp/claude-0/s/693862913109/scratchpad/phone.cjs <outdir> <light|dark> "name|js to run" ...`. The page exposes `CL` (= `G`); start with
+`CL.newGame({seed:'q',difficulty:'heir',scenario:'bust'})`, wait ~5 s, close the welcome sheet with `document.querySelector('.x').click()`, then `CL.go('screen','param')`.
+Desktop: `node /tmp/claude-0/s/693862913109/scratchpad/shot.cjs 8099 out.png 1440 1000 light "js"`. A dev server already runs on port 8099.

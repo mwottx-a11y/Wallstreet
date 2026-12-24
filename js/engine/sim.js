@@ -18,8 +18,9 @@ export function step(S) {
   const wk = S.day % 5 === 0;
   macroDaily(S);
   if (wk) { macroWeekly(S); for (const id of S.order) if (S.cos[id].status !== 'dead') opsWeekly(S, S.cos[id]); }
+  // results are published before the open, so the day's mark already contains the reaction
+  for (const id of [...S.order]) { const co = S.cos[id]; if (co.status !== 'dead' && S.day % DAYS_QTR === co.rd) closeQuarter(S, co); if (co.status !== 'dead' && co.debt.length) maturityCheck(S, co); }
   marketDaily(S);
-  for (const id of [...S.order]) { const co = S.cos[id]; if (co.status !== 'dead' && S.day % DAYS_QTR === co.rd) { closeQuarter(S, co); } if (co.status !== 'dead' && co.debt.length) maturityCheck(S, co); }
   ordersDaily(S);
   for (const m of mods) m.daily?.(S);
   if (wk) for (const m of mods) m.weekly?.(S);

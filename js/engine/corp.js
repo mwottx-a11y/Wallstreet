@@ -25,7 +25,7 @@ export function sellSegment(S, from, segId, to, price, feePct = .012) {
   const b = segBook(from, seg); from.segs = from.segs.filter((s) => s !== seg);
   from.ppe -= b.ppe; from.nwc -= b.nwc; from.intang -= b.intang; seg.silo = null;
   cash(S, from.id, price, 'ma'); cash(S, from.id, -price * feePct, 'fee'); from.qx.fee += price * feePct; from.qx.one += price - b.book; from.qx.dg = (from.qx.dg || 0) + price - b.book;
-  if (to) { const T = S.cos[to]; T.segs.push(seg); T.ppe += b.ppe; T.nwc += b.nwc; T.intang += Math.max(0, price - b.ppe - b.nwc); cash(S, to, -price, 'ma'); }
+  if (to) { const T = S.cos[to]; T.segs.push(seg); T.ppe += b.ppe; T.nwc += b.nwc; T.intang += Math.max(0, price - b.ppe - b.nwc); mergeSame(T); cash(S, to, -price, 'ma'); }
   if (!from.segs.some((s) => s.ind === from.ind)) from.ind = [...from.segs].sort((x, y) => y.rev - x.rev)[0].ind;
   return { seg, gain: price - b.book };
 }
@@ -52,7 +52,7 @@ export function absorb(S, A, B, paid) {
   for (const k of ['fut', 'opt', 'swp']) A.port[k].push(...B.port[k]); B.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
   B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda;
 }
-function mergeSame(co) { // combine same-industry divisions, revenue-weighted
+export function mergeSame(co) { // combine same-industry divisions, revenue-weighted
   const out = []; for (const s of co.segs) { const t = out.find((x) => x.ind === s.ind && !x.silo && !s.silo); if (!t) { out.push(s); continue; } const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (s.rev > t.rev) t.name = s.name; t.rev = w; } co.segs = out;
 }
 // Share-for-share exchange: every holder of B receives `ratio` A shares per B share (A issues them).

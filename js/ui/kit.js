@@ -53,6 +53,10 @@ export function paintAll(root) { for (const e of root.querySelectorAll('.chart')
 const LOC = {}; // per-view scratch state: survives re-render, not saved with the game
 export const local = (key, init = {}) => (LOC[key] ||= typeof init === 'function' ? init() : { ...init });
 export const G = { S: null, go: null, act: null, rerender: () => {} }; // filled in by app.js
+// Phones get cards instead of wide tables, sheets instead of dialogs, and a lighter redraw.
+const mqPhone = matchMedia('(max-width:640px)'), mqTouch = matchMedia('(hover:none)');
+export const phone = () => mqPhone.matches; export const touch = () => mqTouch.matches;
+mqPhone.addEventListener?.('change', () => G.rerender());
 export const set = (o, k, v) => () => { o[k] = v; G.rerender(); };
 
 // ---------- formatting ----------
@@ -81,30 +85,51 @@ export const kv = (rows) => h('table.kv', h('tbody', rows.filter(Boolean).map(([
 export const meter = (frac, c = 'var(--s1)', o = {}) => h('div.bar', { title: o.tip }, h('i', { style: { width: Math.max(0, Math.min(1, frac)) * 100 + '%', background: c } }));
 
 // Sortable, paged table. cols: [{k, label, fmt?, cell?(row), n?, sort?(row)|false, tip?, term?, c?}]
-// Numbers right-align automatically when fmt is numeric. opts: {id, sort:'k'|'-k', onRow, limit, sel, empty, cls}
+// Numbers right-align automatically when fmt is numeric. opts: {id, sort:'k'|'-k', onRow, limit, sel, empty, cls, cards}
+// On a phone the same definition renders as a list of cards: the first column is the title, the column marked
+// m:'main' (else the first numeric one) sits large on the right, m:'sub' columns form the detail line (else the next
+// three), m:'act' columns become the row's button, m:'hide' is dropped. Pass cards:false to keep a scrolling table
+// (right for statements and grids, where columns are compared with one another).
 const NUMF = new Set(['money', 'pct', 'spct', 'px', 'num', 'mult', 'bps', 'cents', 'shs', 'int', 'n1', 'n2']);
 export function table(cols, rows, o = {}) {
   const st = local('tbl:' + (o.id || cols.map((c) => c.k).join()), { sort: o.sort || null, lim: o.limit || 60 }); cols = cols.filter(Boolean);
   const isN = (c) => c.n ?? NUMF.has(c.fmt), val = (c, r) => (c.sort ? c.sort(r) : r[c.k]);
   if (st.sort) { const d = st.sort[0] === '-' ? -1 : 1, k = st.sort.replace('-', ''), c = cols.find((x) => x.k === k); if (c) rows = [...rows].sort((a, b) => { const x = val(c, a), y = val(c, b); if (x == null || (typeof x === 'number' && isNaN(x))) return 1; if (y == null || (typeof y === 'number' && isNaN(y))) return -1; return (x < y ? -1 : x > y ? 1 : 0) * d; }); }
+  if (phone() && !st.phone) { st.phone = true; st.lim = Math.min(st.lim, 25); }
   const shown = rows.slice(0, st.lim);
+  if (phone() && o.cards !== false && cols.length > 2) return cards(cols, rows, shown, st, o, isN);
   return h('div.scroll', { class: o.cls }, h('table', h('thead', h('tr', cols.map((c) => { const on = st.sort?.replace('-', '') === c.k, can = c.sort !== false && !o.nosort; return h('th', { class: [isN(c) && 'n', can && 's', c.c].filter(Boolean).join(' '), title: c.tip, 'aria-sort': on ? (st.sort[0] === '-' ? 'descending' : 'ascending') : null, onclick: can ? () => { st.sort = on ? (st.sort[0] === '-' ? c.k : '-' + c.k) : isN(c) ? '-' + c.k : c.k; G.rerender(); } : null }, c.term ? term(c.term, c.label) : c.label, on && h('span.ar', st.sort[0] === '-' ? '▼' : '▲')); }))),
     h('tbody', shown.length ? shown.map((r) => h('tr', { class: [o.onRow && 'l', r._c, o.sel && o.sel(r) && 'sel'].filter(Boolean).join(' '), onclick: o.onRow ? (e) => { if (!e.target.closest('button,a,input,select')) o.onRow(r); } : null }, cols.map((c) => { let v = c.cell ? c.cell(r) : c.fmt ? FMT[c.fmt](r[c.k]) : r[c.k]; const cl = [isN(c) && 'n', c.c, c.tone && tone(c.tone === true ? r[c.k] : c.tone(r))].filter(Boolean).join(' '); return h('td', { class: cl }, v); }))) : h('tr', h('td', { colspan: cols.length }, h('div.empty', o.empty || 'Nothing here.'))))),
     rows.length > st.lim && h('div.c', { style: { padding: '8px' } }, btn(`Show more (${rows.length - st.lim} hidden)`, () => { st.lim += 100; G.rerender(); }, { c: 'xs ghost' })));
+}
+
+function cards(cols, rows, shown, st, o, isN) {
+  const put = (c, r) => (c.cell ? c.cell(r) : c.fmt ? FMT[c.fmt](r[c.k]) : r[c.k]), cls = (c, r) => (c.tone ? tone(c.tone === true ? r[c.k] : c.tone(r)) : '');
+  const use = cols.filter((c) => c.m !== 'hide'), title = use.find((c) => c.m === 'title') || use[0], acts = use.filter((c) => c.m === 'act' || (!c.label && c !== title)), rest = use.filter((c) => c !== title && !acts.includes(c)), main = rest.find((c) => c.m === 'main') || rest.find(isN) || rest[0], marked = rest.filter((c) => c.m === 'sub'), sub = marked.length ? marked : rest.filter((c) => c !== main).slice(0, 3);
+  const sorts = o.nosort ? [] : cols.filter((c) => c.sort !== false && c.label), cur = st.sort?.replace('-', '');
+  return h('div.cards', { class: o.cls }, sorts.length > 1 && rows.length > 6 && h('div.cardsort', h('select', { 'aria-label': 'Sort by', value: cur || '', onchange: (e) => { const c = cols.find((x) => x.k === e.target.value); st.sort = (c && isN(c) ? '-' : '') + e.target.value; G.rerender(); } }, !cur && h('option', { value: '' }, 'Sort by'), sorts.map((c) => h('option', { value: c.k, selected: c.k === cur }, 'Sort: ' + c.label))), cur && h('button.btn', { type: 'button', 'aria-label': 'Reverse order', onclick: () => { st.sort = st.sort[0] === '-' ? cur : '-' + cur; G.rerender(); } }, st.sort[0] === '-' ? '\u25BC' : '\u25B2')),
+    shown.length ? shown.map((r) => h('div.card', { class: [o.onRow && 'l', r._c, o.sel && o.sel(r) && 'sel'].filter(Boolean).join(' '), role: o.onRow ? 'button' : null, tabindex: o.onRow ? 0 : null, onclick: o.onRow ? (e) => { if (!e.target.closest('button,a,input,select')) o.onRow(r); } : null, onkeydown: o.onRow ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) o.onRow(r); } : null },
+      h('div.ct', put(title, r)), main && h('div.cm', { class: cls(main, r) }, put(main, r), h('small', main.label)), sub.length > 0 && h('div.cs', sub.map((c) => { const v = put(c, r); return v == null || v === '' ? null : h('span', h('i', c.label + ' '), h('b', { class: cls(c, r) }, v)); })), acts.length > 0 && h('div.ca', acts.map((c) => put(c, r))))) : h('div.empty', o.empty || 'Nothing here.'),
+    rows.length > st.lim && h('div.c', { style: { padding: '10px 0' } }, btn(`Show more (${rows.length - st.lim} hidden)`, () => { st.lim += 40; G.rerender(); }, { c: 'ghost' })));
 }
 
 // ---------- dialogs, toasts, tooltips ----------
 const stack = []; const $ = (id) => document.getElementById(id);
 export const modalOpen = () => stack.length > 0;
 // modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim', onclose?}) — body re-renders with the game
-export function modal(m) { stack.push({ ...m, prev: document.activeElement }); drawModal(true); $('modal').scrollTop = 0; setTimeout(() => $('modal').querySelector('[autofocus],.dlg .body input,.dlg .btn.pri,.x')?.focus({ preventScroll: true }), 30); }
-export function closeModal(all = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); G.rerender(); }
+// Each open sheet owns one history entry, so the phone's back gesture closes it instead of leaving the screen.
+let swallow = 0; const hs = () => history.state?.sheet || 0;
+export function sheetBack() { if (swallow > 0) { swallow--; return true; } if (stack.length > hs()) { closeModal(false, true); return true; } return false; } // called on popstate; true = handled
+function unwind() { if (hs() > stack.length) { try { swallow++; history.go(stack.length - hs()); setTimeout(() => { swallow = 0; }, 500); } catch { swallow = 0; } } }
+export function modal(m) { stack.push({ ...m, prev: document.activeElement }); try { hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (touch() && !m.keyboard) return; const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
+export function closeModal(all = false, fromBack = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); if (!fromBack) setTimeout(unwind, 0); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); G.rerender(); }
 export function drawModal(fresh = false) {
   const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); if (!m) { el.replaceChildren(); return; }
   const d = h('div.dlg', { class: m.size, role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', m.body(() => closeModal())), m.foot && h('footer', m.foot(() => closeModal())));
   if (fresh || !el.firstChild) { el.replaceChildren(d); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
 }
 export function confirmBox(title, text, label, fn, c = 'pri') { modal({ title, size: 'slim', body: () => (typeof text === 'string' ? h('p', text) : text()), foot: (close) => [btn('Cancel', close), btn(label, () => { close(); fn(); }, { c })] }); }
-export function toast(msg, ok = true) { const t = h('div.toast', { class: ok ? '' : 'down', role: 'status', onclick: () => t.remove() }, msg); $('toasts').append(t); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); setTimeout(() => t.remove(), 3800 + msg.length * 38); }
-export function showTip(node, x, y) { const t = $('tip'); t.replaceChildren(node); t.style.display = 'block'; const w = t.offsetWidth, hh = t.offsetHeight; t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 14)) + 'px'; t.style.top = (y + hh + 22 > innerHeight ? y - hh - 12 : y + 16) + 'px'; }
+export function toast(msg, ok = true) { const t = h('div.toast', { class: ok ? '' : 'down', role: 'status', onclick: () => t.remove() }, msg); $('toasts').append(t); while ($('toasts').children.length > (phone() ? 2 : 4)) $('toasts').firstChild.remove(); setTimeout(() => t.remove(), 3800 + msg.length * 38); }
+export function showTip(node, x, y, lift = touch()) { const t = $('tip'); t.replaceChildren(node); t.style.display = 'block'; const w = t.offsetWidth, hh = t.offsetHeight; if (lift) { t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px'; t.style.top = Math.max(6, y - hh - 34) + 'px'; return; } // above the thumb
+  t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 14)) + 'px'; t.style.top = (y + hh + 22 > innerHeight ? y - hh - 12 : y + 16) + 'px'; }
 export const hideTip = () => { $('tip').style.display = 'none'; };

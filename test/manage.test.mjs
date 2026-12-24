@@ -1,0 +1,153 @@
+// Running a company: previews are pure and honest, money is conserved, and the economics point the right way.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { newGame, step, act, audit } from '../js/engine/index.js';
+import * as M from '../js/engine/manage.js';
+import { IND } from '../js/data/industries.js';
+import { cash, moveShares, moveDebt, refreshControl, debtsOf, totalDebt, pos, publicFloat, addDebt } from '../js/engine/ledger.js';
+import { trueEbitda, isIG, coRev, fundEV } from '../js/engine/valuation.js';
+import { minCash } from '../js/engine/company.js';
+
+const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
+const clean = (S, m = '') => assert.deepEqual(audit(S), [], m);
+const made = {}; // one quarter of history is slow to make and cheap to copy
+function world(seed = 'mg', days = 66) { const k = seed + days; if (!made[k]) { const S = newGame({ seed, difficulty: 'heir', years: 0 }); S.ents.P.cash = 60000; for (let i = 0; i < days; i++) step(S); made[k] = JSON.stringify(S); } return JSON.parse(made[k]); }
+function take(S, co, f = .6, who = 'P') { const q = Math.min(co.shares * f, publicFloat(co) * .999); moveShares(S, who, co, q, co.px); cash(S, who, -q * co.px, 'trade'); refreshControl(S, co); return co; }
+const find = (S, f) => S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.ctrl && !c.deal && !Object.keys(c.port.eq).length && f(c));
+const conglomerate = (S) => find(S, (c) => c.segs.length >= 2 && isIG(c.rat) && c.cash > minCash(c) * 3 && c.px * c.shares > 800 && c.px * c.shares < 20000 && c.h < .01 && totalDebt(S, c) > 50);
+const pure = (S, f) => { const j = JSON.stringify(S), r = f(); assert.equal(JSON.stringify(S), j, 'preview changed the state'); return r; };
+const go = (S, a) => { const r = act(S, a); assert.equal(typeof r.msg, 'string'); clean(S, `${a.type}: ${r.msg}`); return r; };
+const total = (S) => Object.values(S.ents).reduce((a, e) => a + e.cash, 0) + Object.values(S.cos).reduce((a, c) => a + c.cash, 0);
+
+test('every preview is pure, and matches what the action then does', () => {
+  const S = world(), co = take(S, conglomerate(S)), e = trueEbitda(co), D = debtsOf(S, co).find((d) => d.face > 0 && d.kind !== 'RCF');
+  const L = [{ type: 'mg.policy', capex: 1.4, cost: .2 }, { type: 'mg.ceo' }, { type: 'mg.hire', i: 1 }, { type: 'mg.auction', seg: co.segs[1].id }, { type: 'mg.sellseg', seg: co.segs[1].id }, { type: 'mg.spin', segs: [co.segs[1].id], consent: true }, { type: 'mg.liquidate' }, { type: 'mg.fold' }, { type: 'mg.ipo', amt: 5 }, { type: 'mg.startup', ind: 'SOFT', amt: 20, as: 'P' }, { type: 'mg.buyseg', co: find(S, (c) => c.segs.length > 1 && c !== co).id, as: 'P' },
+    { type: 'mg.split', n: 2 }, { type: 'mg.tenderdebt', debt: D.id, px: D.px, max: 20 }, { type: 'mg.issue', how: 'rights', amt: 50 }];
+  for (const a of L) { const P = pure(S, () => M.previewAct(S, { co: co.id, ...a })); assert.equal(typeof P.ok, 'boolean', a.type); if (!P.ok) assert.ok(P.why, `${a.type} refuses without a reason`); JSON.stringify(P); }
+  for (const a of [{ type: 'mg.dividend', amt: co.cash * .2 }, { type: 'mg.borrow', kind: 'NOTE', amt: e * .3 }, { type: 'mg.recap', kind: 'NOTE', amt: e * .4 }, { type: 'mg.issue', amt: co.px * co.shares * .05 }, { type: 'mg.buyback', amt: co.cash * .1 }, { type: 'mg.sellseg', seg: co.segs[1].id }]) {
+    const P = pure(S, () => M.previewAct(S, { co: co.id, ...a })); assert.ok(P.ok, `${a.type}: ${P.why}`); const r = go(S, { co: co.id, ...a }); assert.ok(r.ok, r.msg); near(co.px, P.after.pps, 1e-6, a.type); near(totalDebt(S, co), P.after.debt, 1e-6, a.type);
+  }
+});
+
+test('policy: milking pays now, growing pays later, and the projection says so', () => {
+  const S = world(), co = take(S, conglomerate(S)), milk = M.previewPolicy(S, co, { capex: .5, cost: .8, rnd: .3 }), grow = M.previewPolicy(S, co, { capex: 1.6, rnd: 1.4 });
+  assert.ok(milk.delta[0].fcf > 0 && milk.delta[2].eqv < 0 && milk.delta[2].q < 0); assert.ok(grow.delta[0].fcf < 0 && grow.delta[2].rev > 0 && grow.delta[2].q > 0);
+  assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: false }).ok); assert.equal(co.mg.manual, true); assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: true, pay: 0 }).ok); assert.equal(co.mg.manual, false); assert.equal(co.div, 0);
+});
+
+test('the projection tracks what the engine does on average', () => {
+  const errs = []; for (const seed of ['p1', 'p2']) { const S = world(seed, 1), pick = S.order.slice(0, 60).map((i) => S.cos[i]).filter((c) => c.segs.length === 1), P = pick.map((c) => M.project(S, c, { years: 1 }).rows[0].rev); for (let i = 0; i < 260; i++) step(S); pick.forEach((c, i) => { if (c.segs.length === 1 && c.segs[0].ind === c.ind && c.status !== 'dead') errs.push(Math.log(coRev(c) / P[i])); }); }
+  errs.sort((a, b) => a - b); const med = errs[errs.length >> 1]; assert.ok(Math.abs(med) < .05, `median one-year revenue error ${med}`);
+});
+
+test('dividends reach every holder pro rata and conserve cash', () => {
+  const S = world(), co = take(S, conglomerate(S)), T0 = total(S), c0 = co.cash, p0 = S.ents.P.cash, held = Object.values(co.holders).reduce((a, b) => a + b, 0), amt = co.cash * .3; const r = go(S, { type: 'mg.dividend', co: co.id, amt }); assert.ok(r.ok, r.msg);
+  near(co.cash, c0 - amt); near(S.ents.P.cash - p0, amt * pos(S, 'P', co.id) / co.shares); near(total(S), T0 - amt * (1 - held / co.shares), 1e-9); // the rest went to the public
+});
+
+test('a leveraged recap that thins the equity is recorded for the trustee; an insolvent one is refused', () => {
+  let hit = 0, refused = 0;
+  for (const seed of ['mg', 'r1', 'r2']) {
+    const S = world(seed); for (const id of S.order.slice(0, 120)) {
+      const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || co.h > .05 || co.h < .008 || co.px * co.shares < 100) continue; take(S, co, .6); const e = trueEbitda(co);
+      for (const f of [.4, .8, 1.2, 2]) { const a = { co: co.id, kind: 'TL', amt: e * f, priv: true, consent: true }, P = M.previewRecap(S, co, a); if (P.ok && P.solvency.grade !== 'sound') { assert.ok(P.warn.length); const r = go(S, { type: 'mg.recap', ...a }); assert.ok(r.ok); const mine = co.legalFT.filter((x) => x.to === 'P'); assert.ok(mine.length && co.legalFT.reduce((s, x) => s + x.amt, 0) > P.pay * .999); assert.equal(mine[0].kind, 'recap'); hit++; break; } if (P.solvency?.grade === 'insolvent') { assert.equal(P.ok, false); refused++; } } if (hit > 3) break;
+    } if (hit > 3 && refused) break;
+  }
+  assert.ok(hit > 0, 'no thin recap found'); assert.ok(refused > 0, 'no insolvent recap refused');
+});
+
+test('documents: capacity binds, consent has a price, and refinancing does not count as new debt', () => {
+  const S = world(); let n = 0;
+  for (const id of S.order) {
+    const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || isIG(co.rat) || co.h > .04 || co.px * co.shares < 200) continue; const tl = debtsOf(S, co).find((d) => d.kind === 'TL' && d.rank === 20 && d.face > 20); if (!tl) continue; const e = trueEbitda(co), room = tl.docs.incr * e * (1 + tl.docs.addb), a = { kind: 'TL', amt: room * 1.3 }, P = M.previewBorrow(S, co, a), P2 = M.previewBorrow(S, co, { ...a, consent: true });
+    if (!P.quote || P2.quote?.h > .1) continue; assert.equal(P.ok, false); if (!P.docs.some((l) => !l.ok)) continue; if (P2.ok) { assert.ok(P2.consent.cost > 0); n++; } const R = M.previewBorrow(S, co, { kind: 'TL', amt: tl.face, replaces: [tl.id] }); if (R.docs) assert.ok(!R.docs.some((l) => l.test === 'debt' && l.need > 1e-6), 'refinancing consumed a basket');
+    if (n === 1 && P2.ok) { take(S, co); const r = go(S, { type: 'mg.borrow', co: co.id, ...a, consent: true }); assert.ok(r.ok, r.msg); assert.ok(tl.incrUsed > 0); } if (n > 4) break;
+  }
+  assert.ok(n > 0, 'no consent case found'); assert.equal(M.previewBorrow(S, S.order[0], { kind: 'TL', amt: 10, rank: 10 }).ok, false); // super-priority money belongs to the LMT lab
+});
+
+test('convertibles: cheaper coupon, price at par, conversion moves debt into shares without cash', () => {
+  const S = world(), co = take(S, find(S, (c) => c.h > .004 && c.h < .03 && c.px * c.shares > 500 && c.px * c.shares < 8000)), amt = Math.min(trueEbitda(co) * .5, co.px * co.shares * .15), P = M.previewBorrow(S, co, { kind: 'CONV', amt, prem: .25, consent: true }); assert.ok(P.ok, P.why); assert.ok(P.quote.cpn < P.quote.straight);
+  const hi = M.previewBorrow(S, co, { kind: 'CONV', amt, prem: .6, consent: true }); assert.ok(hi.quote.cpn >= P.quote.cpn, 'a higher premium should cost coupon'); const r = go(S, { type: 'mg.borrow', co: co.id, kind: 'CONV', amt, prem: .25, consent: true }), D = S.debts[r.debt]; near(D.px, 1, .02);
+  moveDebt(S, Object.keys(D.holders)[0], 'P', D, amt * .1, 1); const mine = pos(S, 'P', co.id), sh = co.shares, c0 = co.cash, d0 = totalDebt(S, co); co.px = D.conv.px * 1.5; const n = M.convertNotes(S, D); clean(S); near(n, amt / D.conv.px, 1e-9); near(co.shares, sh + n, 1e-9); near(co.cash, c0); near(totalDebt(S, co), d0 - amt, 1e-9); assert.ok(pos(S, 'P', co.id) > mine); assert.ok(!S.debts[r.debt]);
+});
+
+test('in-the-money convertibles convert on the eve of maturity rather than being redeemed', () => {
+  const S = world(), co = take(S, find(S, (c) => c.h < .02 && c.px * c.shares > 500)), D = addDebt(S, co, { kind: 'CONV', name: 'Convertible Notes', face: 10, cpn: .01, mat: S.day + 3, conv: { px: co.px * .5 }, holders: {} }), sh = co.shares; co.mg.manual = true; for (let i = 0; i < 4; i++) step(S); assert.ok(!S.debts[D.id]); assert.ok(co.shares > sh); clean(S);
+});
+
+test('a discounted tender retires more than it costs, and holders want the post-deal price', () => {
+  let done = false;
+  for (const seed of ['mg', 'td', 'r1']) { if (done) break; const S = world(seed), L = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && c.cash > minCash(c) * 1.5).flatMap((c) => debtsOf(S, c).filter((d) => d.kind === 'NOTE' && d.px < .9 && d.face > 5).map((d) => [c, d]));
+    for (const [co, D] of L) { const a = { debt: D.id, px: Math.min(1, D.px * 1.12), max: co.cash }, P = M.previewTender(S, co, a); if (!P.ok) continue; take(S, co, .55); const lo = M.previewTender(S, co, { ...a, px: D.px * .97 }); assert.ok(lo.face < P.face); assert.ok(P.fair >= D.px); for (let i = 1; i < P.curve.length; i++) assert.ok(P.curve[i].face >= P.curve[i - 1].face - 1e-9); const f0 = D.face, c0 = co.cash, r = go(S, { type: 'mg.tenderdebt', co: co.id, ...a }); assert.ok(r.ok, r.msg); near(f0 - (S.debts[a.debt]?.face || 0), r.face, 1e-9); near(c0 - co.cash, r.cost * 1.0025, 1e-9); assert.ok(r.face > r.cost); done = true; break; }
+  }
+  assert.ok(done);
+});
+
+test('rights: pro rata leaves everybody whole, a backstop picks up the rump', () => {
+  const S = world(), co = take(S, conglomerate(S), .55), amt = co.px * co.shares * .15, a = { type: 'mg.issue', co: co.id, how: 'rights', amt, disc: .3, backstop: true }, f0 = pos(S, 'P', co.id) / co.shares, P = pure(S, () => M.previewAct(S, a)), c0 = co.cash, r = go(S, a); assert.ok(r.ok, r.msg); near(co.cash - c0, P.amt, 1e-9); assert.ok(pos(S, 'P', co.id) / co.shares >= f0 - 1e-9); near(co.px, P.after.pps, 1e-6); assert.ok(Math.abs(P.take.total) < P.take.stake0 * .03, 'a rights issue is not a gift');
+});
+
+test('splits change nothing but the numbers', () => {
+  const S = world(), co = take(S, conglomerate(S)), v = pos(S, 'P', co.id) * co.px, cap = co.px * co.shares, cost = S.ents.P.port.eq[co.id].cost; for (const n of [3, .1, 1.5]) assert.ok(go(S, { type: 'mg.split', co: co.id, n }).ok); near(pos(S, 'P', co.id) * co.px, v, 1e-9); near(co.px * co.shares, cap, 1e-9); near(S.ents.P.port.eq[co.id].cost, cost, 1e-9); for (const n of [0, -2, 1, NaN, 1.3, 1e9, '2']) assert.equal(act(S, { type: 'mg.split', co: co.id, n }).ok, false);
+});
+
+test('chief executives: four deterministic candidates, true skill never disclosed', () => {
+  const S = world(), co = take(S, conglomerate(S)), A = pure(S, () => M.searchCeo(S, co)), B = M.searchCeo(S, co); assert.deepEqual(A, B); assert.equal(A.candidates.length, 4); for (const c of A.candidates) assert.ok(!('skill' in c) && c.hint && c.pay > 0); const out = co.ceo.name, m0 = trueEbitda(co), c0 = co.cash, r = go(S, { type: 'mg.hire', co: co.id, i: 2 }); assert.ok(r.ok, r.msg); assert.notEqual(co.ceo.name, out); assert.equal(co.ceo.name, A.candidates[2].name); assert.ok(trueEbitda(co) < m0, 'no wobble'); near(c0 - co.cash, r.cost, 1e-9); assert.equal(act(S, { type: 'mg.hire', co: co.id, i: 0 }).ok, false, 'no quarter given');
+});
+
+test('rivals use the same door: a raider runs what it controls and nothing else', () => {
+  const S = world(), co = take(S, conglomerate(S), .55, 'R06'), a = { type: 'mg.dividend', co: co.id, amt: co.cash * .2 }; assert.equal(co.ctrl, 'R06'); assert.equal(act(S, a).ok, false); assert.equal(act(S, { ...a, as: 'R06' }).ok, false); const r = go(S, { ...a, as: 'R06', ai: true }); assert.ok(r.ok, r.msg); assert.equal(act(S, { ...a, as: 'R01', ai: true }).ok, false); assert.ok(go(S, { type: 'mg.auction', co: co.id, seg: co.segs[1].id, weeks: 5, as: 'R06', ai: true }).ok); for (let i = 0; i < 26; i++) step(S); assert.equal(M.salesOf(S, co.id).length, 0); clean(S);
+});
+
+test('auction: bids arrive on the day, the proceeds, the tax and the sweep are all accounted for', () => {
+  const S = world(), co = take(S, find(S, (c) => c.segs.length >= 2 && c.h < .04 && c.px * c.shares > 500 && debtsOf(S, c).some((d) => d.kind === 'TL' && d.face > 100))), seg = co.segs[1], B = pure(S, () => M.segBids(S, co, seg.id)); assert.ok(B.ok, B.why); assert.ok(B.bidders.length >= 3 && B.bidders.length <= 5); assert.deepEqual(B, M.segBids(S, co, seg.id)); for (const b of B.bidders) assert.ok(!('syn' in b) && !('px' in b), 'sealed bids leaked');
+  const r = go(S, { type: 'mg.auction', co: co.id, seg: seg.id, weeks: 5 }); assert.ok(r.ok, r.msg); assert.equal(act(S, { type: 'mg.auction', co: co.id, seg: seg.id }).ok, false); while (S.day < r.exp) step(S); clean(S); const x = M.salesOf(S, co.id)[0], mail = S.inbox.find((m) => m.kind === 'sale' && m.cos.includes(co.id)); assert.ok(x?.stage === 'bids' && mail && mail.acts.length >= 2);
+  assert.ok(x.bids[0].px > B.guide.lo * .8 && x.bids[0].px < B.guide.hi * 1.4); const one = co.qx.one, n0 = co.segs.length, P = M.previewSale(S, co, { seg: seg.id, px: x.bids[0].px }), D0 = totalDebt(S, co), s = go(S, mail.acts[0].act); assert.ok(s.ok, s.msg); assert.equal(co.segs.length, n0 - 1); near(co.qx.one - one, P.gain, .001); near(D0 - totalDebt(S, co), s.swept, 1e-6); near(co.taxDue || 0, P.tax, 1e-3); while (S.day % 65 !== co.rd) step(S); assert.ok(!co.taxDue); clean(S);
+});
+
+test('reinvesting sale proceeds locks them up until they are spent or swept', () => {
+  const S = world(); let ok = 0;
+  for (const id of [...S.order]) { const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.segs.length < 2 || co.h > .04) continue; const seg = co.segs[1], P = M.previewSale(S, co, { seg: seg.id, how: 'quick', sweep: 'reinvest' }); if (!P.ok || !P.sweep.required) continue; take(S, co, .6); const r = go(S, { type: 'mg.sellseg', co: co.id, seg: seg.id, sweep: 'reinvest' }); assert.ok(r.ok, r.msg); const lock = M.restrictedCash(S, co); assert.ok(lock > 0); const D = M.previewDividend(S, co, { amt: co.cash - lock * .5 }); assert.equal(D.ok, false); for (let i = 0; i < 266; i++) step(S); assert.equal(M.restrictedCash(S, co), 0); clean(S); ok++; break; } assert.equal(ok, 1);
+});
+
+test('spin-off: holders receive the child pro rata, books balance, sum of parts beats the whole', () => {
+  const S = world(), co = take(S, conglomerate(S)), seg = co.segs[1], a = { type: 'mg.spin', co: co.id, segs: [seg.id], debt: Math.max(0, seg.rev * seg.mgn), consent: true, name: 'Orphan Industries' }, P = pure(S, () => M.previewAct(S, a)); assert.ok(P.ok, P.why); const mine = pos(S, 'P', co.id), nwc = co.nwc, ppe = co.ppe, oth = co.otherL, cash0 = co.cash, r = go(S, a), N = S.cos[r.newco];
+  assert.equal(N.name, 'Orphan Industries'); assert.equal(N.ctrl, 'P'); near(pos(S, 'P', N.id), mine); near(N.ppe + co.ppe, ppe, 1e-9); near(N.nwc + co.nwc, nwc, 1e-9); near(N.otherL + co.otherL, oth, 1e-9); near(totalDebt(S, N), a.debt, 1e-9); near(co.px, P.after.pps, 1e-6); near(cash0 + a.debt - co.cash - N.cash, co.qx.fee + N.qx.fee, .02); assert.ok(P.sotp.gain > 0); for (let i = 0; i < 70; i++) step(S); clean(S);
+});
+
+test('buying a division: refused when low, accepted when high, personal purchases become companies', () => {
+  const S = world(), t = find(S, (c) => c.segs.length >= 2 && c.px * c.shares > 300 && c.px * c.shares < 5000 && c.segs[1].mgn > .05), seg = t.segs[1], nm = seg.name, P = pure(S, () => M.previewBuySeg(S, { co: t.id, seg: seg.id, as: 'P' })); assert.ok(P.hint > 0); const T0 = total(S);
+  const no = go(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * .5 }); assert.ok(no.ok && no.accepted === false); near(total(S), T0); assert.equal(act(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * 3 }).ok, false, 'asked again too soon'); for (let i = 0; i < 21; i++) step(S);
+  if (!t.segs.includes(seg)) return; const yes = go(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * 2 }); assert.ok(yes.accepted, yes.msg); const N = S.cos[yes.newco]; assert.equal(N.status, 'private'); assert.equal(pos(S, 'P', N.id), N.shares); assert.equal(N.ctrl, 'P'); assert.ok(N.segs[0].name === nm && N.cash > 0);
+});
+
+test('self-dealing across minority holders is called what it is', () => {
+  const S = world(), a = take(S, conglomerate(S), .55), b = take(S, find(S, (c) => c !== a && c.cash > 50 && c.px * c.shares > 400), .55), seg = [...a.segs].sort((x, y) => x.rev - y.rev)[0], mv = M.segMV(S, seg); b.cash += mv * 2; const lo = M.previewSale(S, a, { seg: seg.id, to: b.id, px: mv * .5 }), hi = M.previewSale(S, a, { seg: seg.id, to: b.id, px: mv * 1.5 }), fair = M.previewSale(S, a, { seg: seg.id, to: b.id, px: mv }); assert.equal(lo.related.harmed, a.id); assert.equal(hi.related.harmed, b.id); assert.equal(fair.related.exposed, false); near(lo.related.dmg, mv * .5 * (1 - lo.take.pct0), 1e-6);
+  const r = go(S, { type: 'mg.sellseg', co: a.id, seg: seg.id, to: b.id, px: mv * .5 }); if (r.ok) assert.ok(a.legalFT?.some((x) => x.kind === 'undervalue' && x.to === 'P'));
+});
+
+test('start-up, flotation, fold and wind-up', () => {
+  const S = world(), T0 = total(S), c0 = S.ents.P.cash, r = go(S, { type: 'mg.startup', ind: 'SOFT', amt: 100, name: 'Blank Page Software' }); assert.ok(r.ok, r.msg); const N = S.cos[r.newco]; assert.equal(N.ctrl, 'P'); near(c0 - S.ents.P.cash, 100); near(N.cash, 55); near(total(S), T0 - 45, 1e-9);
+  const O = M.previewStartup(S, { ind: 'SOFT', amt: 100 }); near(O.outcomes.reduce((a, o) => a + o.p, 0), 1); assert.ok(O.outcomes[0].val5 > 100 && O.outcomes[3].val5 < 100); S.mac.vix = 14; S.mac.cr = .9; S.mac.mkt = .05;
+  const P = pure(S, () => M.previewIpo(S, N, { amt: 15, sec: .2 })); assert.ok(P.ok, P.why); assert.ok(P.px >= P.range.lo && P.px <= P.range.hi && P.px < P.fair); const p0 = S.ents.P.cash, n0 = N.cash, i = go(S, { type: 'mg.ipo', co: N.id, amt: 15, sec: .2 }); assert.ok(i.ok, i.msg); assert.equal(N.status, 'public'); near(N.cash - n0, 15, 1e-6); near(S.ents.P.cash - p0, P.proceeds, 1e-6); assert.ok(N.px > P.px, 'no pop');
+  const co = take(S, conglomerate(S)), k = go(S, { type: 'mg.startup', ind: 'REST', amt: Math.min(30, (co.cash - minCash(co)) * .5), as: co.id }); assert.ok(k.ok, k.msg); const n1 = co.segs.length, v = co.cash + S.cos[k.newco].cash, f = go(S, { type: 'mg.fold', co: k.newco }); assert.ok(f.ok, f.msg); assert.equal(S.cos[k.newco].status, 'dead'); near(co.cash, v, 1e-9); assert.ok(co.segs.length >= n1); assert.ok(!co.port.eq[k.newco]);
+  const w = take(S, find(S, (c) => c.px * c.shares > 100 && M.previewLiquidate(S, c).ok)), L = pure(S, () => M.previewLiquidate(S, w)), mine = pos(S, 'P', w.id), before = S.ents.P.cash, q = go(S, { type: 'mg.liquidate', co: w.id }); assert.ok(q.ok, q.msg); assert.equal(w.status, 'dead'); near(S.ents.P.cash - before, mine * L.perShare, 1e-6); near(q.perShare, L.perShare, 1e-6); for (let d = 0; d < 5; d++) step(S); clean(S);
+});
+
+test('manual treasury: amortises, warns, and defaults only if you let it', () => {
+  const S = world(), co = take(S, find(S, (c) => c.h < .02 && c.segs.length === 1 && debtsOf(S, c).some((d) => d.kind === 'TL' && d.amort && d.face > 10))), tl = debtsOf(S, co).find((d) => d.kind === 'TL' && d.amort); assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: false }).ok); const f0 = tl.face; tl.mat = S.day + 200; for (let i = 0; i < 70; i++) step(S); near(S.debts[tl.id].face, f0 * (1 - tl.amort / 4), 1e-6); assert.ok(S.inbox.some((m) => m.kind === 'treasury' && m.cos.includes(co.id))); clean(S);
+});
+
+test('hostile input is refused without side effects', () => {
+  const S = world(), co = take(S, conglomerate(S)), other = find(S, (c) => c.segs.length > 1), dead = { ...co }, bad = [NaN, -5, 0, Infinity, null, 'x', {}, undefined];
+  const acts = ['mg.dividend', 'mg.recap', 'mg.borrow', 'mg.repay', 'mg.tenderdebt', 'mg.issue', 'mg.buyback', 'mg.split', 'mg.startup', 'mg.hire', 'mg.sellseg', 'mg.auction', 'mg.spin', 'mg.ipo', 'mg.fold', 'mg.bid', 'mg.buyseg']; const j = JSON.stringify(S);
+  for (const type of acts) for (const x of bad) for (const id of [co.id, other.id, 'NOPE', '__proto__', null, 7]) { if (type === 'mg.hire' && x === 0) continue; const r = act(S, { type, co: id, amt: x, face: x, px: x, n: x, i: x, seg: x, segs: x, debt: x, sale: x, ind: x, disc: x, max: x }); assert.equal(r.ok, false, `${type} ${String(x)} ${id}`); assert.ok(typeof r.msg === 'string' && r.msg.length > 5, type); }
+  for (const p of [{ capex: NaN }, { capex: 9 }, { cost: -1 }, { lev: '3' }, { auto: 1 }]) assert.equal(act(S, { type: 'mg.policy', co: co.id, ...p }).ok, false); assert.equal(act(S, { type: 'mg.policy', co: other.id, capex: 1 }).ok, false); assert.equal(JSON.stringify(S), j); assert.ok(dead);
+  for (const f of [M.previewPolicy, M.previewDividend, M.previewBorrow, M.previewRecap, M.previewRepay, M.previewTender, M.previewIssue, M.previewBuyback, M.previewSplit, M.previewHire, M.previewSale, M.previewSpin, M.previewIpo, M.previewLiquidate, M.previewFold]) assert.equal(f(S, 'NOPE', {}).ok, false);
+});
+
+test('other people\u2019s management: divestitures happen and the books stay straight', () => {
+  const S = newGame({ seed: 'ai', years: 0 }); let sold = 0, spun = 0, seen = new Set(); for (let d = 0; d < 390; d++) { step(S); if (S.over) S.over = null; for (const n of S.news.slice(-60)) if (!seen.has(n.id)) { seen.add(n.id); if (n.key === 'spinoff') spun++; if (n.key === 'asset_sale' && !/for sale|looks for a buyer/.test(n.hl)) sold++; } if (d % 65 === 0) clean(S, `day ${S.day}`); }
+  assert.ok(sold + spun >= 4 && sold + spun <= 30, `${sold} sales, ${spun} spins in eighteen months`); JSON.parse(JSON.stringify(S)); assert.ok(Object.values(S.cos).every((c) => isFinite(fundEV(S, c)) && IND[c.ind]));
+});

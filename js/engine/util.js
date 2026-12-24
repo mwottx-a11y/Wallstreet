@@ -85,11 +85,12 @@ export function money(x, dp) { // $ millions in, compact string out
   else s = '$' + Math.round(a * 1e6);
   return sgn(x, s);
 }
-export function num(x, dp = 0) { if (x == null || !isFinite(x)) return 'n/a'; return sgn(x, Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp })); }
+const comma = (s) => { const i = s.indexOf('.'), a = i < 0 ? s : s.slice(0, i); return a.length < 4 ? s : a.replace(/\B(?=(\d{3})+$)/g, ',') + (i < 0 ? '' : s.slice(i)); };
+export function num(x, dp = 0) { if (x == null || !isFinite(x)) return 'n/a'; return sgn(x, comma(Math.abs(x).toFixed(dp))); }
 export const pct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, (Math.abs(x) * 100).toFixed(dp) + '%'));
 export const spct = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : (x > 0 ? '+' : '') + pct(x, dp));
 export const bps = (x) => (x == null || !isFinite(x) ? 'n/a' : num(x * 1e4) + ' bp');
 export const mult = (x, dp = 1) => (x == null || !isFinite(x) ? 'n/a' : num(x, dp) + '\u00d7');
-export const px = (x) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, '$' + Math.abs(x).toLocaleString('en-US', { minimumFractionDigits: Math.abs(x) < 1 ? 3 : 2, maximumFractionDigits: Math.abs(x) < 1 ? 3 : 2 })));
+export const px = (x) => (x == null || !isFinite(x) ? 'n/a' : sgn(x, '$' + comma(Math.abs(x).toFixed(Math.abs(x) < 1 ? 3 : 2))));
 export const cents = (x) => (x == null || !isFinite(x) ? 'n/a' : (x * 100).toFixed(1));  // debt price per 100 of par
 export const shs = (x) => (x == null || !isFinite(x) ? 'n/a' : Math.abs(x) >= 1000 ? num(x / 1000, 2) + 'bn' : Math.abs(x) >= 1 ? num(x, 1) + 'm' : num(x * 1000, 0) + 'k');

@@ -5,9 +5,9 @@
 // Rhythm: solvency weekly, portfolios every second week, schemes monthly, subsidiaries quarterly.
 import { IND } from '../data/industries.js';
 import { RAIDERS } from '../data/people.js';
-import { rnd, chance, pick, rrange, clamp, lerp, sig, sum, hash, mkRng, money, pct, px as fpx, DAYS_YR, DAYS_QTR } from './util.js';
+import { rnd, chance, pick, rrange, clamp, lerp, sig, sum, mkRng, money, pct, px as fpx, DAYS_YR, DAYS_QTR } from './util.js';
 import { news, inbox } from './news.js';
-import { actionNames } from './sim.js';
+import { act, actionNames } from './sim.js';
 import { cash, pos, controls, groupOf, groupStake, root, totalDebt, debtsOf, publicFloat, transferShares, retireShares, moveDebt, reduceDebt } from './ledger.js';
 import { assetBeta, estEbitda, coRev, waterfall, fulcrum, defaultEV, segEV, congDisc, RANK } from './valuation.js';
 import { account, netWorth, buyingPower, tradeEq, tradeDebt, tradeGov, placeOrder, liquidate } from './market.js';
@@ -17,8 +17,8 @@ import { newCeo } from './state.js';
 import * as deals from './deals.js';
 
 const CAST = Object.fromEntries(RAIDERS.map((r) => [r.id, r]));
-const mem = (S) => (S.flags.ai ||= { quip: -99, taunt: 0, deals: {}, eyed: {} });
-const brain = (e) => (e.ai ||= { tgt: null, cool: 0, swag: 1 });
+const mem = (S) => (S.flags.ai ||= { quip: -99, taunt: 0, deals: {} });
+const B0 = (e, cool = 0) => (e.ai = { tgt: null, cool, swag: 1 }), brain = (e) => e.ai || B0(e);
 export const raiders = (S) => RAIDERS.map((r) => S.ents[r.id]).filter(Boolean);
 const active = (S) => raiders(S).filter((e) => !e.bust);
 const truced = (S, e) => !!e.truce && e.truce.until > S.day;
@@ -30,15 +30,15 @@ const truced = (S, e) => !!e.truce && e.truce.until > S.day;
 // exit   sell when the style's score falls below this  own  how many companies they care to run
 const STYLE = {
   value:       { expo: .84, loan: 0,   names: 9,  max: .15, exit: -.16, own: 3 },
-  quant:       { expo: 1.2, loan: .45, names: 22, max: .07, exit: -.03, own: 0, short: .3 },
+  quant:       { expo: 1.55, loan: .75, names: 22, max: .07, exit: -.03, own: 0, short: .3 },
   vulture:     { expo: .92, loan: .10, names: 8,  max: .09, exit: -.02, own: 4, debt: .55 },
-  arbitrageur: { expo: 1.1, loan: .50, names: 9,  max: .10, exit: .02,  own: 0, arb: .7 },
+  arbitrageur: { expo: 1.55, loan: .85, names: 11, max: .13, exit: .02,  own: 0, arb: .7 },
   activist:    { expo: .95, loan: .15, names: 10, max: .12, exit: -.05, own: 2 },
   raider:      { expo: .78, loan: .20, names: 9,  max: .10, exit: -.03, own: 4 },
   lbo:         { expo: .72, loan: .10, names: 8,  max: .10, exit: -.03, own: 6 },
   empire:      { expo: .80, loan: .15, names: 9,  max: .10, exit: -.06, own: 14 },
   greenmailer: { expo: .90, loan: .30, names: 8,  max: .14, exit: -.02, own: 0 },
-  heir:        { expo: 1.1, loan: .45, names: 12, max: .10, exit: -.10, own: 4 },
+  heir:        { expo: 1.4, loan: .60, names: 14, max: .11, exit: -.10, own: 4 },
 };
 const styleOf = (e) => STYLE[e.style] || STYLE.value;
 
@@ -59,7 +59,7 @@ const VOICE = {
 
 // Pure: picks a line without touching the game's randomness, so any screen may call it.
 export function raiderQuip(S, id, key = 'taunt') {
-  const L = CAST[id]?.lines?.[key] || CAST[id]?.lines?.taunt; if (!L?.length) return '';
+  const all = CAST[id]?.lines?.[key] || CAST[id]?.lines?.taunt; if (!all?.length) return ''; const said = S.flags.ai?.said || [], fresh = all.filter((x) => !said.includes(x)), L = fresh.length ? fresh : all;
   return L[Math.floor(rnd(mkRng(`${S.seed}:${id}:${key}:${Math.floor(S.day / 20)}`)) * L.length)];
 }
 const EVENT_GAP = 20, TAUNT_GAP = 48; // trading days. About one remark a month, whoever makes it.
@@ -68,7 +68,7 @@ export function say(S, id, key, { cos = [], imp = 1, lead } = {}) { // publish a
   const line = raiderQuip(S, id, key), who = S.ents.P.name, co = S.cos[cos[0]]?.name;
   const intro = lead || { greet: `${e.short} on the arrival of ${who}`, outbid: `${e.short} raises the price of ${co || 'the target'}`, win: `${e.short} on winning ${co || 'the day'}`, lose: `${e.short} on losing ${co || 'the auction'}`, taunt: `${e.short}, asked about ${who}`, greenmail: `${e.short} writes to ${co || 'the board'}`, respect: `${e.short}, asked about ${who}`, bankrupt: `${e.short}, on the end of ${e.firm}` }[key] || e.short;
   const n = news(S, 'raider_quip', {}, { hl: `${intro}: “${line}”`, body: `${e.name} runs ${e.firm}. ${key === 'taunt' || key === 'respect' ? 'The remark was not solicited.' : 'No questions were taken.'}`, cos, imp });
-  n.who = id; n.line = line; n.mood = key; M.quip = S.day; if (key === 'taunt') M.taunt = S.day; return n;
+  n.who = id; n.line = line; n.mood = key; M.said = [...(M.said || []), line].slice(-24); M.quip = S.day; if (key === 'taunt') M.taunt = S.day; return n;
 }
 
 // Relationships run from -1 (sends process servers) to +1 (sends fruit). They fade toward zero.
@@ -97,15 +97,15 @@ const SCORE = { // what each temperament wants to own. Higher is better; zero is
   value: (r) => r.cheap * .6 + (r.co.segs[0].q - .5) * .25 - r.h * 3 - (r.lev > 4 ? .15 : 0),
   quant: (r) => r.mom * .35 - r.co.flow * 1.4 + r.cheap * .12 - r.h,
   vulture: (r) => r.cheap * .5 + (r.h > .03 && r.h < .15 ? .10 : -.05),
-  arbitrageur: (r) => .12 + r.cheap * .2 - r.h * 3 - assetVol0(r) * .2,
-  activist: (r) => r.cheap * .5 + r.rich * .5 + r.brk * 1.2 + (r.lev < 1.5 ? .06 : 0) - r.h * 2,
+  arbitrageur: (r) => .12 + r.cheap * .2 - r.h * 3 - indVol(r) * .2,
+  activist: (r) => r.cheap * .4 + r.rich * .3 + r.brk * .9 - r.mom * .45 - r.co.ceo.skill * .10 - r.h * 2, // holders vote for change where they have been losing money
   raider: (r) => r.cheap * .5 + r.brk * 1.4 + r.rich * .3 - r.h * 1.5,
   lbo: (r) => r.cheap * .4 + (r.lev < 3 ? .1 : -.1) + (r.ev < r.e * 9 ? .1 : 0) - r.h * 2,
   empire: (r) => r.cheap * .3 - r.h * 1.5,
   greenmailer: (r) => r.cheap * .4 + r.rich * .4 - r.h * 2,
   heir: (r) => r.mom * .7 + .05 - r.h * .5, // buys what was in the paper
 };
-const assetVol0 = (r) => IND[r.co.ind].vol;
+const indVol = (r) => IND[r.co.ind].vol;
 const score = (e, r) => SCORE[e.style](r) + (e.likes.includes(r.co.ind) ? (e.style === 'empire' ? .22 : .10) : 0);
 
 // ---------- portfolios ----------
@@ -123,7 +123,8 @@ function sell(S, e, co, usd, days = 4) {
 function solvency(S, e) { // the prime broker calls on Fridays
   let a = account(S, e.id);
   if (a.excess < 0) { liquidate(S, e.id, -a.excess * 1.3); e.squeeze = S.day; a = account(S, e.id); }
-  if (a.nw < Math.max(1, CAST[e.id].start * .012)) return fail(S, e, a);
+  const B = brain(e); B.late = a.excess < 0 && a.loan > 0 ? (B.late || 0) + 1 : 0; // what is left will not sell, and the loan is still there
+  if (a.nw < CAST[e.id].start * (a.loan > 0 ? .05 : .01) || B.late > 5) return fail(S, e, a);
   return a;
 }
 
@@ -140,12 +141,13 @@ function manageBook(S, e, T, a) {
   for (const x of mine) x.s = score(e, x.r);
   mine.sort((x, y) => x.s - y.s);
   let need = Math.max(0, held - goal * 1.15, -e.cash - lim), n = mine.length;
-  for (const x of mine) {
-    const stale = x.s < st.exit && x.age > (e.pat > .6 ? 200 : 25) && !B.arb?.[x.r.id], fat = x.v > nw * st.max * 1.8;
+  const hold = e.pat > .6 ? 200 : 25, swaps = e.pat < .4 ? 2 : 1; // the impatient make room for new ideas twice as fast
+  mine.forEach((x, i) => {
+    const stale = !B.arb?.[x.r.id] && x.age > hold && (x.s < st.exit || i < swaps && n >= st.names), fat = x.v > nw * st.max * 1.8;
     if (stale || n > st.names * 1.4 || need > 0) { const got = sell(S, e, x.r.co, stale ? x.v : Math.max(need, x.v * .5)); need -= got; if (got >= x.v * .95) n--; } else if (fat) sell(S, e, x.r.co, x.v * .3);
-  }
+  });
   // entries: a few clips a fortnight into the best names with room for them
-  let budget = Math.min(goal - held, e.cash + lim - nw * .02, buyingPower(S, e.id) * .5, nw * .14); if (budget < nw * .01) return;
+  let budget = Math.min(goal - held, e.cash + lim - nw * .02, buyingPower(S, e.id) * .5, nw * (.10 + .22 * e.risk)); if (budget < nw * .01) return;
   const want = nw * st.max, C = [];
   for (const r of T.rows) { if (r.mc < want * 3 && r.mc < nw * .2 || r.co.deal || r.h > .12 || r.adv < want * .006) continue; const s = score(e, r); if (s > Math.max(.04, st.exit + .05)) C.push([s + (e.port.eq[r.id] ? .03 : 0), r]); }
   C.sort((x, y) => y[0] - x[0]);
@@ -170,8 +172,8 @@ function arbitrage(S, e, nw) {
   for (const id of Object.keys(A)) { const co = S.cos[id]; if (!co || co.status !== 'public' || !pos(S, e.id, id)) { delete A[id]; continue; } if (!co.deal) { sell(S, e, co, 1e9, 6); if (!pos(S, e.id, id)) delete A[id]; } }
   let room = nw * styleOf(e).arb * (B.swag || 1) - sum(Object.keys(A), (id) => pos(S, e.id, id) * S.cos[id].px);
   for (const d of S.deals) {
-    const co = S.cos[d.tgt]; if (!isLive(d) || !co || co.status !== 'public' || !(d.px > 0) || d.kind === 'proxy' || d.root === e.id) continue;
-    const sp = d.px / co.px - 1, odds = clamp(isFinite(d.odds) ? d.odds : .65, .05, .98), ev = odds * sp - (1 - odds) * .16; if (ev < .008 || room < nw * .02) continue;
+    const co = S.cos[d.tgt], v = bidPx(S, d); if (!inPlay(d) || !co || co.status !== 'public' || !(v > 0) || d.kind === 'proxy' || d.root === e.id) continue;
+    const sp = v / co.px - 1, odds = clamp(isFinite(d.odds) ? d.odds : .65, .05, .98), ev = odds * sp - (1 - odds) * .16; if (ev < .008 || room < nw * .02) continue;
     const c = buy(S, e, co, Math.min(room, nw * .14 * clamp(ev / .03, .4, 1)), .094); if (c) { A[co.id] = S.day; room -= c; }
   }
 }
@@ -217,12 +219,15 @@ export function fundsTrade(S) {
 }
 
 // ---------- schemes ----------
-// HUNT: chance per month of going looking. toe: opening stake they like to hold before anyone knows.
-const HUNT = { value: .05, quant: 0, vulture: .07, arbitrageur: 0, activist: .42, raider: .40, lbo: .40, empire: .38, greenmailer: .55, heir: .22 };
-const TOE = { value: .03, vulture: .04, activist: .068, raider: .049, lbo: .02, empire: .03, greenmailer: .075, heir: .045 };
-export const isLive = (d) => !!d && !d.done && !['closed', 'done', 'failed', 'dropped', 'dead', 'won', 'lost', 'broken', 'blocked', 'withdrawn', 'expired'].includes(d.stage);
-const dealOn = (S, coId) => S.deals.find((d) => d.id === S.cos[coId]?.deal && isLive(d)) || S.deals.find((d) => d.tgt === coId && isLive(d)) || null;
-const dealBy = (S, id) => S.deals.find((d) => (d.root === id || d.by === id) && isLive(d)) || null;
+// HUNT: chance per month of going looking. TOE: opening stake they like to hold before anyone knows.
+const HUNT = { value: .05, quant: 0, vulture: .07, arbitrageur: 0, activist: .65, raider: .40, lbo: .40, empire: .38, greenmailer: .70, heir: .22 };
+const TOE = { value: .03, vulture: .04, activist: .092, raider: .049, lbo: .02, empire: .03, greenmailer: .094, heir: .045 };
+// Live deals sit in S.deals; finished ones move to deals.pastDeals. `announced` is false while an approach
+// is private, and raiders do not read each other's post.
+const inPlay = (d) => d.announced !== false, bidPx = (S, d) => deals.offerVal?.(S, d) || d.px || 0;
+export const finishedDeals = (S) => deals.pastDeals?.(S) || [];
+export const wonDeal = (r) => !!r && !['dead', 'lost', 'failed', 'dropped', 'withdrawn', 'expired', 'blocked'].includes(r.out ?? r.stage);
+const dealBy = (S, id) => S.deals.find((d) => d.root === id || d.by === id) || null;
 const playerIn = (S, co) => root(S, co.id) === 'P' || groupStake(S, 'P', co) > .04;
 
 export function firepower(S, e, a = account(S, e.id)) { // cash plus what could be raised in a month without embarrassment
@@ -240,43 +245,46 @@ const debtRoom = (r) => clamp(6.2 * Math.max(r.e, 0) - r.D, 0, r.ev * .62); // w
 function findTarget(S, e, T, a) {
   const fp = firepower(S, e, a), st = styleOf(e), own = groupOf(S, e.id).length, C = [], small = ['activist', 'greenmailer'].includes(e.style);
   if (!small && own >= st.own) return null;
+  // The player's listed companies attract attention in proportion to difficulty and to history between the two.
+  const nerve = truced(S, e) ? 0 : clamp(.5 * S.diff.ai * (1 - .9 * (e.mood || 0)), .05, 1), bold = chance(S, nerve);
   for (const r of T.rows) {
-    const co = r.co, P = playerIn(S, co); if (co.deal || co.ctrl === e.id || r.h > .16 || r.mc < 25 || co.status !== 'public') continue;
-    if (co.ctrl && !(co.ctrl === 'P' && groupStake(S, 'P', co) < .5)) continue; // a majority holder ends the conversation
-    if (P && (truced(S, e) || !chance(S, clamp(.45 * S.diff.ai * (1 - .8 * (e.mood || 0)), .05, 1)))) continue;
-    if ((co.holders.FAM || 0) > co.shares * .3 || (co.holders.SPN || 0) > co.shares * .3) continue;
+    const co = r.co, P = playerIn(S, co); if (co.deal || co.ctrl === e.id || deals.standstill?.(S, e.id, co.id) || r.h > .16 || r.mc < 25 || P && !bold) continue;
+    if (co.ctrl && !(co.ctrl === 'P' && (small ? r.fl > .2 : groupStake(S, 'P', co) < .5))) continue; // a majority holder ends a takeover, though not a nuisance
+    if (!small && ((co.holders.FAM || 0) > co.shares * .3 || (co.holders.SPN || 0) > co.shares * .3)) continue;
     let s;
     if (small) { const cost = r.mc * TOE[e.style]; if (cost > a.nw * .22 || cost < a.nw * .012 || co.def.pill && co.def.pill < .08) continue; s = score(e, r) + (r.rich > .1 ? .1 : 0); }
-    else { const eq = r.mc * 1.32 - debtRoom(r) * (e.style === 'lbo' ? 1 : .6); if (eq > fp * .95 || r.mc < a.nw * .025) continue; s = score(e, r) + clamp(r.mc / a.nw, 0, .6) * .25; }
-    if (P) s += e.mood < -.2 ? .15 : 0; C.push([s, r]);
+    else { // only the heir pays a premium for something already dear
+      const eq = r.mc * 1.32 - debtRoom(r) * (e.style === 'lbo' ? 1 : .6); if (eq > fp * .95 || r.mc < a.nw * .025 || e.style !== 'heir' && r.cheap < .02 && !P) continue; s = score(e, r) + clamp(r.mc / a.nw, 0, .6) * .25; }
+    if (co.ctrl === 'P') s += .22 - .3 * (e.mood || 0); C.push([s, r]);
   }
-  C.sort((x, y) => y[0] - x[0]); const top = C.slice(0, 5).filter((x) => x[0] > -.1 || e.style === 'heir');
+  C.sort((x, y) => y[0] - x[0]); const yours = C.find((x) => x[1].co.ctrl === 'P'); if (yours && chance(S, .45)) return yours[1]; const top = C.slice(0, 5).filter((x) => x[0] > -.1 || e.style === 'heir');
   return top.length ? pick(S, top)[1] : null;
 }
 const walkaway = (e, base, r) => base * (1 + (e.style === 'heir' ? .75 : .28 + .32 * e.risk) + clamp(r?.cheap || 0, -.2, .35) * .5);
 
 function scheme(S, e, T, a) {
   const B = brain(e); if (B.tgt) return pursue(S, e, T, a);
+  for (const d of S.deals) if (d.root !== e.id && d.root !== 'P' && inPlay(d) && contest(S, e, d, null, T.by[d.tgt], a)) return;
   if (S.day < B.cool || S.mac.cr > 3.4 && e.style !== 'vulture' || !chance(S, HUNT[e.style] || 0)) return;
   const r = findTarget(S, e, T, a); if (!r) return;
   const co = r.co, goal = Math.min(TOE[e.style] || .04, (co.def.pill || 1) * .9), q = Math.min(co.shares * goal - pos(S, e.id, co.id), a.nw * .2 / co.px);
   B.tgt = { co: co.id, d0: S.day, mode: 'toe', goal, base: co.px };
-  if (q * co.px > .3) placeOrder(S, { eid: e.id, co: co.id, side: 1, q, part: .14, limit: co.px * 1.16, exp: S.day + 55 }); // quietly, as a small part of the volume
+  if (q * co.px > .3) placeOrder(S, { eid: e.id, co: co.id, side: 1, q, part: .22, limit: co.px * 1.24, exp: S.day + 80 }); // quietly, as a modest part of the volume
 }
 
 function pursue(S, e, T, a) {
   const B = brain(e), t = B.tgt, co = S.cos[t.co], age = S.day - t.d0, r = T.by[t.co];
   const quit = (cool = 90) => { S.orders = S.orders.filter((o) => !(o.eid === e.id && o.co === t.co)); B.tgt = null; B.cool = S.day + Math.round(cool * (1.4 - e.risk) * rrange(S, .7, 1.4)); };
   if (!co || co.status === 'dead' || co.status === 'ch11' || co.ctrl === e.id) return quit(co?.ctrl === e.id ? 150 : 40);
-  const d = dealOn(S, co.id);
-  if (d && d.root === e.id) return defendBid(S, e, d, t, r);
+  const own = S.deals.find((x) => x.tgt === co.id && x.root === e.id), d = S.deals.find((x) => x.tgt === co.id && x.root !== e.id && inPlay(x) && x.kind !== 'proxy');
+  if (own) { t.mode = 'bid'; return defendBid(S, e, own, t, r); }
   if (d) { if (!contest(S, e, d, t, r, a)) quit(20); return; } // someone else got there first. The stake will do nicely either way
   if (t.mode === 'bid') { // our own offer has ended without control
     sell(S, e, co, 1e9, 5); return quit(160);
   }
   if (co.ctrl && co.ctrl !== 'P' || co.status !== 'public' || playerIn(S, co) && truced(S, e)) return quit(30);
   const stake = groupStake(S, e.id, co);
-  if (t.mode === 'toe') { if (stake < t.goal * .7 && age < 65) return; if (stake < .008 && ['activist', 'greenmailer'].includes(e.style)) return quit(30); }
+  if (t.mode === 'toe') { if (stake < t.goal * .85 && age < 85) return; if (stake < .035 && ['activist', 'greenmailer'].includes(e.style)) return quit(30); }
   if (e.style === 'activist') return campaign(S, e, co, r, t, quit);
   if (e.style === 'greenmailer') return greenmail(S, e, co, r, t, quit);
   if (age > 200) return quit(60);
@@ -286,39 +294,45 @@ function pursue(S, e, T, a) {
 // Opening bids. deals.js decides what is financeable and how it turns out; we decide whether to ask.
 function bid(S, e, co, r, t, a, quit) {
   if (!r) return quit(40);
-  const prem = clamp({ raider: .28, lbo: .27, empire: .30, heir: .46, value: .20, vulture: .16 }[e.style] + clamp(r.cheap, -.15, .3) * .3 + rrange(S, -.05, .06), .12, .7), px = sig(Math.max(co.px, t.base * .95) * (1 + prem), 4);
-  const kind = e.style === 'lbo' ? 'lbo' : e.style === 'empire' && chance(S, .5) ? 'merger' : 'tender', hostile = e.style === 'raider' || e.style === 'empire' && kind === 'tender';
-  const vehicle = e.style === 'empire' ? groupOf(S, e.id).map((id) => S.cos[id]).filter((c) => c.status !== 'ch11' && c.h < .03 && c.id !== co.id && c.px * c.shares > r.mc * 1.2 && c.segs.some((s) => s.ind === co.ind)).sort((x, y) => y.cash - x.cash)[0] : null;
-  const res = launch(S, e, { kind, by: vehicle?.id || e.id, tgt: co.id, px, pct: 1, hostile }, r.mc);
-  if (res.ok) { t.mode = 'bid'; t.px = px; t.base = co.px; if (playerIn(S, co)) { nudgeMood(S, e.id, -.05, ''); say(S, e.id, 'outbid', { cos: [co.id], lead: `${e.short} bids for ${co.name}` }); } } else if (chance(S, .5)) quit(50);
+  const prem = clamp({ raider: .27, lbo: .27, empire: .25, heir: .46, value: .22, vulture: .18 }[e.style] + clamp(r.cheap, -.15, .3) * .3 + rrange(S, -.05, .06), .12, .7), px = sig(Math.max(co.px, t.base * .95) * (1 + prem), 4);
+  const kind = e.style === 'lbo' ? 'lbo' : ['empire', 'value'].includes(e.style) && chance(S, .6) ? 'merger' : 'tender', hostile = e.style === 'raider' || e.style === 'empire' && kind === 'tender';
+  // An empire bids through whichever subsidiary is already in the trade: its balance sheet, its overlap, its problem.
+  const via = e.style === 'empire' ? groupOf(S, e.id).map((id) => S.cos[id]).filter((c) => c.status !== 'ch11' && !c.deal && c.h < .03 && c.id !== co.id && c.px * c.shares > r.mc * 1.2 && c.segs.some((s) => s.ind === co.ind)).sort((x, y) => y.cash - x.cash)[0] : null;
+  const x = launch(S, e, { kind, by: via?.id || e.id, tgt: co.id, px, pct: 1, hostile }, walkaway(e, t.base, r));
+  if (!x.ok) { t.tries = (t.tries || 0) + 1; if (t.tries > 2 || chance(S, .35)) quit(45); return; }
+  t.mode = 'bid'; t.base = co.px; if (playerIn(S, co)) say(S, e.id, 'outbid', { cos: [co.id], lead: `${e.short} bids for ${co.name}` });
 }
-function launch(S, e, spec, mc) {
-  if (!deals.startDeal || dealBy(S, e.id)) return { ok: false };
-  const full = { ...spec, as: spec.by, co: spec.tgt, root: e.id, ai: true };
-  if (spec.by === e.id && spec.kind !== 'proxy') { const pv = deals.previewDeal?.(S, full), need = pv?.equity ?? pv?.fin?.equity ?? mc * .7; if (isFinite(need) && need > e.cash) raiseCash(S, e, Math.min(need * 1.05, firepower(S, e) * 1.1)); }
-  return deals.startDeal(S, full) || { ok: false };
+function launch(S, e, spec, cap = Infinity) { // look before leaping: financing gap first, then the board's number, then the odds
+  if (!deals.startDeal || !deals.previewDeal || dealBy(S, e.id)) return { ok: false, msg: 'Busy.' };
+  let sp = { ...spec }, pv = deals.previewDeal(S, sp); const look = (o) => { sp = { ...sp, ...o }; pv = deals.previewDeal(S, sp); };
+  if (sp.kind !== 'proxy') {
+    const ask = pv?.board?.ask; if (sp.kind !== 'tender' && pv?.board?.odds < .4 && ask > sp.px && ask * 1.01 <= cap) look({ px: sig(ask * rrange(S, .97, 1.03), 4) });
+    if (pv?.gap > 0 && sp.by === e.id) { raiseCash(S, e, Math.max(0, e.cash) + pv.gap * 1.25); look({}); }
+    if (pv?.gap > 0 && sp.kind === 'tender' && sp.pct === 1) look({ pct: .51 }); // half the shares are quite enough to choose the directors
+  }
+  if (!pv?.ok || pv.odds < (e.style === 'heir' ? .05 : sp.kind === 'proxy' ? .2 : .28 - .15 * e.risk)) return { ok: false, msg: pv?.why || 'The odds do not justify the fees.' };
+  return deals.startDeal(S, sp) || { ok: false };
 }
-function defendBid(S, e, d, t, r) { // our offer is live: is it worth another turn of the screw?
-  const odds = isFinite(d.odds) ? d.odds : .6, cap = walkaway(e, t.base, r); if (odds > .62 || !deals.raiseOffer || (t.raised || 0) >= 2 || !(d.px > 0)) return;
-  const px = sig(d.px * rrange(S, 1.04, 1.09), 4); if (px > cap || !chance(S, .35 + .5 * e.risk)) return;
-  const x = deals.raiseOffer(S, d.id, px); if (x?.ok !== false) { t.raised = (t.raised || 0) + 1; t.px = px; }
+function defendBid(S, e, d, t, r) { // rejections and rival bids are answered by deals.js as they happen; this is the last-week raise
+  if (d.kind !== 'tender' || !(d.exp - S.day < 12) || !(d.odds < .55) || (t.raised || 0) >= 2 || !deals.raiseOffer) return;
+  const v = bidPx(S, d), px = sig(v * rrange(S, 1.04, 1.09), 4); if (px > (d.cap ?? walkaway(e, t.base, r)) || !chance(S, .35 + .5 * e.risk)) return; if (deals.raiseOffer(S, d.id, d.px * px / v, { ai: true })?.ok) t.raised = (t.raised || 0) + 1;
 }
 // Topping somebody else's bid, the player's in particular. One decision per bid level, not one a week.
 function contest(S, e, d, t, r, a) {
-  if (!['raider', 'lbo', 'empire', 'heir', 'value'].includes(e.style) || d.kind === 'proxy' || !(d.px > 0)) return false;
-  const M = mem(S), key = `${d.id}:${e.id}:${d.px}`; if (M.topped?.[key]) return true; (M.topped ||= {})[key] = S.day;
-  const co = S.cos[d.tgt], mine = d.root === 'P', base = undisturbed(S, co, d), cap = walkaway(e, base, r || { cheap: 0 }), px = sig(d.px * rrange(S, 1.05, 1.11), 4), mc = px * co.shares;
-  if (mine && truced(S, e) || px > cap || dealBy(S, e.id)) return false;
+  const v = bidPx(S, d); if (!['raider', 'lbo', 'empire', 'heir', 'value'].includes(e.style) || d.kind === 'proxy' || !(v > 0) || d.freeze) return false;
+  const M = mem(S), key = `${d.id}:${e.id}:${sig(d.px, 5)}`; if (M.topped?.[key]) return !!t; (M.topped ||= {})[key] = S.day;
+  const co = S.cos[d.tgt], mine = d.root === 'P', cap = walkaway(e, undisturbed(S, co, d), r || { cheap: 0 }), px = sig(v * rrange(S, 1.05, 1.11), 4), mc = px * co.shares;
+  if (co.status !== 'public' || mine && truced(S, e) || px > cap || dealBy(S, e.id) || co.ctrl === d.root || mc < a.nw * .012) return false;
   const ro = r || { ev: mc, D: totalDebt(S, co), e: estEbitda(co) }; if (mc - debtRoom(ro) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) return false;
-  const p = (mine ? .30 * S.diff.ai * (1 - .7 * (e.mood || 0)) : .22) * (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.5 : 1); if (!chance(S, p)) return false;
-  const x = launch(S, e, { kind: e.style === 'lbo' ? 'lbo' : 'tender', by: e.id, tgt: co.id, px, pct: 1, hostile: false, rival: d.id, over: d.id }, mc); if (!x.ok) return false;
-  const B = brain(e); B.tgt = { ...(B.tgt?.co === co.id ? B.tgt : { co: co.id, d0: S.day, goal: 0, base }), mode: 'bid', px }; if (mine) say(S, e.id, 'outbid', { cos: [co.id], imp: 2 }); return true;
+  const p = (mine ? (t ? .40 : .15) * S.diff.ai * (1 - .7 * (e.mood || 0)) : t ? .22 : .04) * (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1); if (!chance(S, p)) return false; // those already circling need less persuading
+  if (!launch(S, e, { kind: 'tender', by: e.id, tgt: co.id, px, pct: 1, hostile: false }, cap).ok) return false;
+  const B = brain(e); B.tgt = { ...(B.tgt?.co === co.id ? B.tgt : { co: co.id, d0: S.day, goal: 0, base: undisturbed(S, co, d) }), mode: 'bid' }; if (mine) { say(S, e.id, 'outbid', { cos: [co.id], imp: 2 }); nudgeMood(S, e.id, .02); } return true;
 }
 
 // Activism without buying the company: ask, publish, and if necessary count the votes.
 function campaign(S, e, co, r, t, quit) {
   if (!r) return quit(30); const mine = root(S, co.id) === 'P', stake = groupStake(S, e.id, co);
-  if (t.mode === 'hold') { if (S.day - t.d1 > 150 || r.cheap < -.1) { sell(S, e, co, 1e9, 6); if (pos(S, e.id, co.id) < co.shares * .01) quit(60); } return; }
+  if (t.mode === 'hold') { if (S.day - t.d1 > 110 || r.cheap < -.1) { sell(S, e, co, 1e9, 6); if (pos(S, e.id, co.id) < co.shares * .01) quit(60); } return; }
   const spare = co.cash - minCash(co) * 4, what = co.segs.length > 1 && r.brk > 0 && chance(S, .6) ? 'breakup' : spare > r.mc * .03 ? 'cash' : 'costs';
   const amt = what === 'cash' ? sig(spare * .7, 3) : 0, ask = { breakup: 'sell its smallest division and return the proceeds', cash: `return ${money(amt)} to shareholders`, costs: 'cut overheads, starting on the top floor' }[what];
   if (t.mode !== 'camp') {
@@ -328,10 +342,10 @@ function campaign(S, e, co, r, t, quit) {
       acts: [{ label: 'Agree to it', tone: 'good', act: { type: 'rival.demand', rid: e.id, co: co.id, yes: true } }, { label: 'Refuse', tone: 'bad', act: { type: 'rival.demand', rid: e.id, co: co.id, yes: false } }], def: { type: 'rival.demand', rid: e.id, co: co.id, yes: false } });
     return;
   }
-  if (mine) { if (t.no && !dealBy(S, e.id)) { t.no = false; const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id, hostile: true }, r.mc); t.mode = x.ok ? 'bid' : 'hold'; t.d1 = S.day; } else if (S.day - t.d1 > 60) { t.mode = 'hold'; t.d1 = S.day; } return; }
+  if (mine) { if (t.no && !dealBy(S, e.id)) { t.no = false; const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id }); t.mode = x.ok ? 'bid' : 'hold'; t.d1 = S.day; } else if (S.day - t.d1 > 60) { t.mode = 'hold'; t.d1 = S.day; } return; }
   const give = clamp(.42 + r.cheap * .4 + stake * 2 - co.ceo.loyal * .25, .1, .85);
   if (chance(S, give)) { concede(S, co, t.what, t.amt); t.mode = 'hold'; t.d1 = S.day; }
-  else if (chance(S, .55) && deals.startDeal) { const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id, hostile: true }, r.mc); if (x.ok) t.mode = 'bid'; else { t.mode = 'hold'; t.d1 = S.day; } } else { t.mode = 'hold'; t.d1 = S.day; }
+  else if (chance(S, .55) && deals.startDeal) { const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id }); if (x.ok) t.mode = 'bid'; else { t.mode = 'hold'; t.d1 = S.day; } } else { t.mode = 'hold'; t.d1 = S.day; }
 }
 function concede(S, co, what, amt) { // the board discovers it had been thinking along the same lines
   if (what === 'cash') { const x = Math.min(amt || 0, co.cash - minCash(co) * 2); if (x > 0) { if (co.status === 'public' && chance(S, .5)) buyback(S, co, x); else { payDividend(S, co, x / co.shares); co.flow += .01; } } co.mg.bb = Math.min(1, co.mg.bb + .2); }
@@ -347,17 +361,20 @@ function divest(S, co, seg, k = 1) { // a trade buyer takes a division for about
 // Greenmail: arrive, be tiresome, and be paid to leave.
 function greenmail(S, e, co, r, t, quit) {
   const q = pos(S, e.id, co.id), mine = root(S, co.id) === 'P', p = e.port.eq[co.id]; if (!r || q <= 0) return quit(20);
-  if (t.mode === 'camp') { if (S.day - t.d1 > 45 && !t.open) { sell(S, e, co, 1e9, 6); if (pos(S, e.id, co.id) < co.shares * .005) quit(25); } return; }
-  const px = sig(Math.max(co.px * rrange(S, 1.09, 1.18), p.cost / p.q * 1.06), 4), amt = q * px; t.mode = 'camp'; t.d1 = S.day;
+  const px = sig(Math.max(co.px * rrange(S, 1.09, 1.18), p.cost / p.q * 1.06), 4), amt = q * px, first = t.mode !== 'camp'; if (first) { t.mode = 'camp'; t.d1 = S.day; t.asked = 0; }
+  if (t.open) return; // the letter is on the player's desk
+  if (t.asked >= (mine ? 1 : 3)) { sell(S, e, co, 1e9, 6); if (pos(S, e.id, co.id) < co.shares * .005) quit(25); return; } t.asked++;
   if (mine) {
     t.open = true; say(S, e.id, 'greenmail', { cos: [co.id], imp: 2 });
     return void letter(S, e, { subj: `${pct(q / co.shares)} of ${co.name}, available to a good home`, body: `${e.name} offers to sell ${co.name} its own shares back at ${fpx(px)}, against a market price of ${fpx(co.px)}. The bill is ${money(amt)}, paid by the company, and the other shareholders will notice they were not asked.\n\n“${raiderQuip(S, e.id, 'greenmail')}”`, cos: [co.id], pause: true, exp: S.day + 15,
       acts: [{ label: `Pay ${money(amt)}`, act: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: true } }, { label: 'Decline', tone: 'good', act: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: false } }], def: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: false } });
   }
-  if (co.cash - minCash(co) * 2 > amt && chance(S, .30 + .3 * (1 - co.ceo.skill) * .5 + (co.ceo.trait === 'nephew' ? .3 : 0))) { payOff(S, e, co, px); quit(40); }
+  const G = deals.previewGreenmail?.(S, co.id, e.id); if (!G?.ok || G.net < q * co.px * .94) return; // the excise tax can leave less than selling in the market would
+  if (first) say(S, e.id, 'greenmail', { cos: [co.id] }); if (act(S, { type: 'deal.greenmail', as: e.id, co: co.id, ai: true }).ok && !pos(S, e.id, co.id)) quit(40);
 }
-function payOff(S, e, co, px) {
-  const q = pos(S, e.id, co.id), amt = q * px; retireShares(S, co, q, px, e.id); co.flow -= .03;
+function payOff(S, e, co, px) { // the player's company pays. Same terms as any other: half the gain in excise, and two years' absence
+  const q = pos(S, e.id, co.id), amt = q * px, p = e.port.eq[co.id], R = deals.RULES || {}, tax = S.day - p.day < (R.greenmailHold ?? 520) ? (R.greenmailTax ?? .5) * Math.max(0, amt - p.cost) : 0;
+  retireShares(S, co, q, px, e.id); co.flow -= .03; if (tax > 0) cash(S, e.id, -tax, 'tax'); if (S.flags.ma?.still) (S.flags.ma.still[co.id] ||= {})[e.id] = { until: S.day + (R.standstill ?? 520), s: groupStake(S, e.id, co) };
   news(S, 'greenmail', { co: co.name, who: e.name, amt: money(amt), px: fpx(px) }, { cos: [co.id], imp: 2 }); return amt;
 }
 
@@ -399,7 +416,7 @@ function cashOut(S, e, co, yrs, a) { // four years is a long-term horizon
 // ---------- failure ----------
 function fail(S, e, a) { // rare, public, and studied afterwards
   const start = CAST[e.id].start, owed = a.loan;
-  for (const d of S.deals) if (isLive(d) && (d.root === e.id || d.by === e.id)) deals.dropDeal?.(S, d.id, 'financing');
+  for (const d of [...S.deals]) if (d.root === e.id) deals.dropDeal?.(S, d.id, 'the bidder failed');
   S.orders = S.orders.filter((o) => o.eid !== e.id);
   for (const k of Object.keys(e.port.eq)) {
     const co = S.cos[k], q = e.port.eq[k].q; if (co.status === 'public' && Math.abs(q) < co.adv * 25) tradeEq(S, e.id, k, -q, { force: true });
@@ -407,8 +424,11 @@ function fail(S, e, a) { // rare, public, and studied afterwards
   }
   for (const k of Object.keys(e.port.debt)) { tradeDebt(S, e.id, k, -e.port.debt[k].q); const D = S.debts[k], f = D?.holders[e.id]; if (f) { moveDebt(S, e.id, 'ST', D, f, D.px * .9); cash(S, e.id, f * D.px * .9, 'trade'); } }
   for (const k of Object.keys(e.port.gov)) tradeGov(S, e.id, k, -e.port.gov[k].q);
+  if (e.cash > start * .06) { // sold up, but solvent: the lenders are whole and the raider is merely humbled
+    B0(e); nudgeMood(S, e.id, -.05); news(S, 'raider_squeeze', {}, { hl: `${e.short} sells everything to satisfy the lenders`, body: `${e.firm} could not carry ${money(owed)} of margin debt against holdings nobody would buy by Friday. The positions went to people who had been waiting. ${e.name} is left with ${money(e.cash)} and a quieter office.`, imp: 2, tone: -1 }); return account(S, e.id);
+  }
   cash(S, e.id, -e.cash, 'other'); // whatever is left belongs to the prime broker, and if nothing is left, so does that
-  e.tax = { st: 0, lt: 0, ord: 0, div: 0, carry: 0, paid: e.tax.paid }; e.bust = S.day; e.busts = (e.busts || 0) + 1; e.ai = { tgt: null, cool: S.day + 200, swag: 1 }; e.truce = null; e.mc = null;
+  e.tax = { st: 0, lt: 0, ord: 0, div: 0, carry: 0, paid: e.tax.paid }; e.bust = S.day; e.busts = (e.busts || 0) + 1; B0(e, S.day + 200); e.truce = null; e.mc = null;
   news(S, 'raider_bust', {}, { hl: `${e.firm} fails, owing ${money(Math.max(owed, start * .02))}`, body: `${e.name} handed the keys to the prime broker this morning. The firm opened with ${money(start)} and closes with a statement. “${raiderQuip(S, e.id, 'bankrupt')}”`, imp: 3, tone: -1 });
   return null;
 }
@@ -419,43 +439,45 @@ function comeback(S, e) { // no financier is finished who still has an address b
 
 // ---------- dealings with the player ----------
 const letter = (S, e, m) => { const x = inbox(S, { from: e.name, kind: 'rival', pause: false, ...m }); x.rid = e.id; return x; };
-function watch(S) { // notice how contests end, who was outbid, and who broke their word
+function watch(S) { // notice how contests end, who was outbid, who dealt fairly, and who broke their word
   const M = mem(S), P = 'P';
   for (const d of S.deals) {
-    if (!isLive(d) || M.deals[d.id]) continue; const co = S.cos[d.tgt]; M.deals[d.id] = { tgt: d.tgt, root: d.root, kind: d.kind, d: S.day };
-    if (d.root !== P || !co) continue;
+    if (M.deals[d.id] || !inPlay(d)) continue; const co = S.cos[d.tgt]; M.deals[d.id] = { tgt: d.tgt, root: d.root, kind: d.kind, d: S.day }; if (d.root !== P || !co) continue;
     for (const e of active(S)) {
       const mine = co.ctrl === e.id, chase = e.ai?.tgt?.co === d.tgt; if (!mine && !chase) continue;
       if (truced(S, e)) { e.truce = null; nudgeMood(S, e.id, -.55, `Broke a truce over ${co.name}`); S.ents.P.rep = clamp(S.ents.P.rep - 4, 0, 100); letter(S, e, { subj: 'Our late agreement', body: `You gave your word that we would leave each other alone, and then you bid for ${co.name}. I have told everyone. It took eleven telephone calls and I enjoyed each of them.`, cos: [co.id] }); } else nudgeMood(S, e.id, mine ? -.3 : -.12, `${mine ? 'Bid for my company' : 'Got in my way at'} ${co.name}`);
     }
   }
   for (const id of Object.keys(M.deals)) {
-    const m = M.deals[id], d = S.deals.find((x) => x.id === id); if (isLive(d)) continue; delete M.deals[id];
-    const co = S.cos[m.tgt], won = (d && ['closed', 'done', 'won'].includes(d.stage)) || co?.ctrl === m.root, e = S.ents[m.root]; M.past = [...(M.past || []), { ...m, end: S.day, won }].slice(-24);
-    const other = M.past.find((x) => x.tgt === m.tgt && x !== M.past.at(-1) && S.day - x.end < 90 && (x.root === P) !== (m.root === P)), rival = m.root === P ? S.ents[other?.root] : e;
-    if (!rival || rival.kind !== 'raider' || rival.bust) continue;
-    const pIn = other || groupStake(S, P, co) > .02;
-    if (m.root !== P && won && pIn) { say(S, rival.id, 'win', { cos: [m.tgt], imp: 2 }); nudgeMood(S, rival.id, .04); }
-    if (m.root === P && won) { nudgeMood(S, rival.id, -.25, `Lost ${co.name} to you`); say(S, rival.id, 'lose', { cos: [m.tgt], imp: 2 }); }
+    const m = M.deals[id]; if (S.deals.some((x) => x.id === id)) continue; delete M.deals[id];
+    const co = S.cos[m.tgt], rec = finishedDeals(S).find((x) => x.id === id), won = rec ? wonDeal(rec) : co.ctrl === m.root, now = { tgt: m.tgt, root: m.root, end: S.day, won };
+    const other = (M.past ||= []).find((x) => x.tgt === m.tgt && S.day - x.end < 120 && (x.root === P) !== (m.root === P)) || Object.values(M.deals).find((x) => x.tgt === m.tgt && (x.root === P) !== (m.root === P)); M.past.push(now); if (M.past.length > 24) M.past.shift();
+    const e = S.ents[m.root === P ? other?.root : m.root]; if (!won || e?.kind !== 'raider' || e.bust) continue;
+    if (m.root === P) { nudgeMood(S, e.id, -.25, `Lost ${co.name} to you`); say(S, e.id, 'lose', { cos: [m.tgt], imp: 2 }); }
+    else if (other || groupStake(S, P, co) > .02) { nudgeMood(S, e.id, .05); say(S, e.id, 'win', { cos: [m.tgt], imp: 2 }); }
   }
+  // shares that left a raider's hands and arrived in the player's in the same week, or the reverse, were a deal
+  const now = {}, was = M.reg || {}; for (const k in S.ents.P.port.eq) { const co = S.cos[k]; now[k] = { P: pos(S, P, k) }; for (const h in co.holders) if (S.ents[h]?.kind === 'raider') now[k][h] = co.holders[h]; }
+  for (const k in was) { const co = S.cos[k], big = co.shares * .008; if (co.status === 'dead') continue; const dp = pos(S, P, k) - was[k].P; if (Math.abs(dp) < big) continue; for (const e of active(S)) { const dq = pos(S, e.id, k) - (was[k][e.id] || 0); if (Math.sign(dq) === -Math.sign(dp) && Math.abs(dq + dp) < Math.abs(dp) * .1) nudgeMood(S, e.id, .12, `Dealt fairly over ${co.name}`); } }
+  M.reg = now;
   if (M.topped) for (const k in M.topped) if (S.day - M.topped[k] > 300) delete M.topped[k];
   for (const e of raiders(S)) { e.mood = sig((e.mood || 0) * .9935, 4); if (e.offer && e.offer.exp < S.day) e.offer = null; if (e.truce && e.truce.until <= S.day) e.truce = null; }
 }
 function overtures(S, T) { // letters that offer the player something. One a month at the very most
-  const M = mem(S), G = active(S), P = S.ents.P, acts = actionNames(); if (S.day - (M.mail ?? 0) < 30 || S.day < 40) return;
+  const M = mem(S), G = active(S), P = S.ents.P, acts = actionNames(); if (S.flags.prologue || S.day - (M.mail ?? 0) < 30 || S.day - (S.flags.t0 || 0) < 40) return;
   const big = Object.keys(P.port.eq).filter((k) => P.port.eq[k].q > S.cos[k].shares * .03 && S.cos[k].status === 'public');
   for (const e of G) {
     if (truced(S, e)) continue; const B = brain(e);
     // someone building a stake would rather buy yours than the market's
-    if (B.tgt && big.includes(B.tgt.co) && acts.includes('block.sell') && !groupOf(S, 'P').includes(B.tgt.co) && chance(S, .3)) {
+    if (B.tgt && big.includes(B.tgt.co) && acts.includes('block.sell') && !groupOf(S, 'P').includes(B.tgt.co) && S.day - (e.asked?.[B.tgt.co] ?? -999) > 120 && chance(S, .3)) {
       const co = S.cos[B.tgt.co], q = sig(Math.min(P.port.eq[co.id].q, a30(S, e, co)), 3), c = q > 0 ? consider(S, e.id, { kind: 'buy', co: co.id, q }) : null;
-      if (c?.px > 0 && q * c.px > .5) { M.mail = S.day; e.offer = { kind: 'buy', co: co.id, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `Your shares in ${co.name}`, body: `I will pay ${fpx(c.px)} for ${sig(q, 3)}m of your ${co.name} shares, against a market price of ${fpx(co.px)}. I would rather not say why. You may draw a conclusion, and price it in.`, cos: [co.id], exp: S.day + 9, pause: true, acts: [{ label: `Sell for ${money(q * c.px)}`, act: { type: 'block.sell', co: co.id, to: e.id, q, px: c.px } }, { label: 'Keep them', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
+      if (c?.px > 0 && q * c.px > .5) { M.mail = S.day; (e.asked ||= {})[co.id] = S.day; e.offer = { kind: 'buy', co: co.id, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `Your shares in ${co.name}`, body: `I will pay ${fpx(c.px)} for ${sig(q, 3)}m of your ${co.name} shares, against a market price of ${fpx(co.px)}. I would rather not say why. You may draw a conclusion, and price it in.`, cos: [co.id], exp: S.day + 9, pause: true, acts: [{ label: `Sell for ${money(q * c.px)}`, act: { type: 'block.sell', co: co.id, to: e.id, q, px: c.px } }, { label: 'Keep them', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     // a block that would tidy up the player's register
-    const k = big.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id);
+    const k = big.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);
     if (k && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
       const co = S.cos[k], q = pos(S, e.id, k), c = consider(S, e.id, { kind: 'sell', co: k, q });
-      if (c.px > 0) { M.mail = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(q / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for all of it, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
+      if (c.px > 0) { M.mail = S.day; (e.asked ||= {})[k] = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(q / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for all of it, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     const fights = (e.rel || []).filter((x) => x.dm < 0 && S.day - x.d < 400).length;
     if (S.day - (e.truceAsk ?? -999) > 390 && (fights >= 2 && e.ruth < .8 || (e.mood || 0) > .3) && chance(S, .18)) {
@@ -465,7 +487,7 @@ function overtures(S, T) { // letters that offer the player something. One a mon
 }
 const a30 = (S, e, co) => Math.max(0, Math.min(co.adv * 60, buyingPower(S, e.id, co) * .3 / co.px, account(S, e.id).nw * .12 / co.px, co.shares * (co.def.pill || 1) * .95 - pos(S, e.id, co.id)));
 function banter(S) {
-  const M = mem(S), G = active(S), P = S.ents.P, h = S.hist.nw; if (!G.length || S.day < 15) return;
+  const M = mem(S), G = active(S), P = S.ents.P, h = S.hist.nw; if (!G.length || S.flags.prologue || S.day - (S.flags.t0 || 0) < 15) return; // nobody jokes about a player who has not arrived
   if (!M.greeted) { const e = pick(S, G); if (say(S, e.id, 'greet')) M.greeted = e.id; return; }
   if (S.day - Math.max(M.quip, M.taunt) < TAUNT_GAP || !chance(S, .22)) return;
   const hot = h.length > 53 && h.at(-1) > h.at(-53) * 1.3 && P.rep >= 45, e = pick(S, G.filter((x) => (hot ? x.mood > -.2 : x.mood < .45))) || pick(S, G); say(S, e.id, hot && chance(S, .6) ? 'respect' : 'taunt');
@@ -484,13 +506,13 @@ export function consider(S, rid, o = {}) {
   const given = o.px != null, px = +o.px, q = +o.q, have = pos(S, rid, co.id), mood = e.mood || 0, tgt = e.ai?.tgt?.co === co.id, D = totalDebt(S, co);
   if (given && !(px > 0)) return no('That is not a price.');
   if (o.kind !== 'tender' && !(q > 0 && isFinite(q))) return no('That is not a number of shares.');
-  const mc = co.px * co.shares, gear = clamp((co.v || mc + D) / Math.max(mc, 1e-6), 1, 3.5), cheap = clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -.4, .5), ctrl = co.ctrl === rid, d = S.deals.find((x) => x.id === (o.deal || co.deal) && isLive(x));
+  const mc = co.px * co.shares, gear = clamp((co.v || mc + D) / Math.max(mc, 1e-6), 1, 3.5), cheap = clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -.4, .5), ctrl = co.ctrl === rid, d = S.deals.find((x) => x.id === (o.deal || co.deal) && inPlay(x));
   const std = e.offer && e.offer.kind === o.kind && e.offer.co === co.id && e.offer.exp >= S.day && q <= e.offer.q * 1.0001 ? e.offer.px : null;
   if (o.kind === 'sell') {
     if (q > have + 1e-9) return no(have > 0 ? `${e.short} holds ${sig(have, 3)}m shares of ${co.name}, and you have asked for ${sig(q, 3)}m.` : `${e.short} does not own any ${co.name}.`);
     const loses = ctrl && have - q < co.shares * .5; if (loses && e.style === 'empire' || d && d.root === rid) return no(V.no);
     const prem = Math.max(-.03, .03 + .3 * Math.max(0, cheap) + (loses ? .30 : have > co.shares * .05 ? .06 : 0) + .05 * e.ruth - .07 * mood + (tgt ? .12 : 0) - (S.day - (e.squeeze ?? -999) < 60 ? .09 : 0));
-    const ask = std ?? sig(Math.max(co.px * (1 + prem), d && d.px > 0 && d.cash !== 0 ? d.px * .99 : 0), 4), ok = given && px >= ask * .9995; return { ok, px: ask, line: ok ? V.yes : V.ask };
+    const ask = std ?? sig(Math.max(co.px * (1 + prem), d && d.kind !== 'proxy' ? bidPx(S, d) * .99 : 0), 4), ok = given && px >= ask * .9995; return { ok, px: ask, line: ok ? V.yes : V.ask };
   }
   if (o.kind === 'buy') {
     const s = (SCORE[e.style]({ co, mc, D, h: co.h, e: estEbitda(co), adv: co.adv * co.px, cheap, mom: 0, rich: co.cash / mc, brk: congDisc(co), lev: D / Math.max(estEbitda(co), 1e-6), ev: mc + D - co.cash }) || 0) + (e.likes.includes(co.ind) ? .1 : 0);
@@ -501,7 +523,7 @@ export function consider(S, rid, o = {}) {
     const ok = given && px <= bid * 1.0005; return { ok, px: bid, line: ok ? V.yes : V.ask };
   }
   if (o.kind === 'tender') {
-    const at = given ? px : d?.px; if (!(at > 0)) return no('That is not a price.'); if (have <= 0) return no(`${e.short} has nothing to tender.`); if (d?.root === rid || ctrl) return no(V.no);
+    const at = given ? px : d && bidPx(S, d); if (!(at > 0)) return no('That is not a price.'); if (have <= 0) return no(`${e.short} has nothing to tender.`); if (d?.root === rid || ctrl) return no(V.no);
     const base = d ? undisturbed(S, co, d) : co.px, res = sig(base * (1.08 + .4 * Math.max(0, cheap) + (tgt ? .2 + .2 * e.risk : 0) - .05 * mood + .05 * e.ruth), 4), ok = at >= res;
     return { ok, px: res, line: ok ? V.yes : V.ask };
   }
@@ -513,16 +535,20 @@ export function previewTruce(S, rid) {
   const e = S.ents[rid]; if (!e || e.kind !== 'raider') return { ok: false, odds: 0, why: 'There is nobody by that name in the market.' };
   if (e.bust) return { ok: false, odds: 0, why: `${e.short} is no longer in a position to bother anyone.` }; if (truced(S, e)) return { ok: false, odds: 1, until: e.truce.until, why: 'You already have an understanding.' };
   if (S.day - (e.truceReq ?? -999) < 65) return { ok: false, odds: 0, why: 'You asked recently. Asking again would look like fear.' };
-  const nw = netWorth(S, 'P'), rel = nw / Math.max(1, netWorth(S, rid)), hot = S.deals.some((d) => isLive(d) && (d.root === rid && S.cos[d.tgt]?.ctrl === 'P' || d.root === 'P' && (S.cos[d.tgt]?.ctrl === rid || e.ai?.tgt?.co === d.tgt)));
+  const nw = netWorth(S, 'P'), rel = nw / Math.max(1, netWorth(S, rid)), hot = S.deals.some((d) => inPlay(d) && (d.root === rid && S.cos[d.tgt]?.ctrl === 'P' || d.root === 'P' && (S.cos[d.tgt]?.ctrl === rid || e.ai?.tgt?.co === d.tgt)));
   const odds = clamp(.38 + .55 * (e.mood || 0) + (S.ents.P.rep - 50) / 180 - .25 * e.ruth + clamp(Math.log10(Math.max(rel, .01)) * .15, -.2, .15) - (hot ? .3 : 0), .02, .92);
   return { ok: true, odds, days: DAYS_YR, why: hot ? 'You are fighting over something at this moment, which colours the mood.' : e.mood > .2 ? 'They rather like you.' : e.mood < -.2 ? 'They have a file on you, and it is not a thin one.' : 'They would want to be asked nicely.' };
 }
 
 // ---------- the league table ----------
+// Net worth at an earlier date: raiders are recorded quarterly, the player weekly.
+export function nwAt(S, id, day) {
+  if (id === 'P') { const h = S.hist, i = h.d.length - 1 - Math.round((S.day - day) / 5); return h.nw.length ? h.nw[clamp(i, 0, h.nw.length - 1)] : S.ents.P.cash; }
+  const e = S.ents[id], i = Math.round((day - (DAYS_QTR - 1)) / DAYS_QTR); return i >= 0 && e.nw.length ? e.nw[Math.min(i, e.nw.length - 1)] : CAST[id]?.start ?? 0;
+}
 export function leaderboard(S) { // pure. chg1: change in net worth over a year (since the start, in year one)
   const rows = ['P', ...RAIDERS.map((r) => r.id)].filter((id) => S.ents[id]).map((id) => {
-    const e = S.ents[id], nw = e.bust ? 0 : netWorth(S, id), ctrl = groupOf(S, id); let was;
-    if (id === 'P') was = S.hist.nw.length > 52 ? S.hist.nw.at(-53) : S.hist.nw[0]; else { const i = Math.round((S.day - DAYS_YR - (DAYS_QTR - 1)) / DAYS_QTR); was = i >= 0 ? e.nw[i] : CAST[id].start; }
+    const e = S.ents[id], nw = e.bust ? 0 : netWorth(S, id), ctrl = groupOf(S, id), was = nwAt(S, id, Math.max(id === 'P' ? S.flags.t0 || 0 : 0, S.day - DAYS_YR));
     let top = null; for (const k in e.port.eq) { const co = S.cos[k], v = e.port.eq[k].q * co.px; if (v > (top?.v || 0)) top = { co: k, name: co.name, v, stake: e.port.eq[k].q / co.shares }; }
     return { id, name: e.name, firm: e.firm, short: e.short || e.name, kind: e.kind, style: e.style || null, nw, chg1: was > 0 ? nw / was - 1 : 0, ctrl: ctrl.length, ctrlIds: ctrl, top, mood: e.mood ?? null, bust: !!e.bust, truce: truced(S, e) ? e.truce.until : null, rel: e.rel || [] };
   });
@@ -538,7 +564,6 @@ export function dossier(S, rid) {
 // ---------- decisions the player makes about them ----------
 const who = (S, a) => { const e = S.ents[a.rid]; return e && e.kind === 'raider' && !e.bust ? e : null; };
 const NOBODY = { ok: false, msg: 'There is no such raider, or there no longer is.' };
-const strike = (e, ok) => { if (e.ai?.tgt) e.ai.tgt[ok ? 'yes' : 'no'] = true; };
 const actions = {
   'rival.truce': { run(S, a) { // propose a one-year standstill
     const e = who(S, a); if (!e) return NOBODY; const v = previewTruce(S, e.id); if (!v.ok) return { ok: false, msg: v.why };
@@ -560,7 +585,7 @@ const actions = {
   } },
   'rival.demand': { run(S, a) { // the player's company answers an activist
     const e = who(S, a), co = S.cos[a.co]; if (!e) return NOBODY; if (!co || !controls(S, 'P', co.id) || co.status === 'dead') return { ok: false, msg: 'You do not run that company.' }; const t = e.ai?.tgt?.co === co.id ? e.ai.tgt : null; if (!t || t.mode !== 'camp') return { ok: false, msg: `${e.short} is not currently asking ${co.name} for anything.` };
-    if (!a.yes) { strike(e, false); nudgeMood(S, e.id, -.1, `Refused at ${co.name}`); return { ok: true, msg: `${co.name} has replied to ${e.short} that the board has full confidence in the board.` }; }
+    if (!a.yes) { t.no = true; nudgeMood(S, e.id, -.1, `Refused at ${co.name}`); return { ok: true, msg: `${co.name} has replied to ${e.short} that the board has full confidence in the board.` }; }
     if (t.what === 'cash' && co.cash - minCash(co) * 2 < t.amt) return { ok: false, msg: `${co.name} no longer has ${money(t.amt)} to spare.` }; concede(S, co, t.what, t.amt); t.mode = 'hold'; t.d1 = S.day; nudgeMood(S, e.id, .18, `Listened, at ${co.name}`); return { ok: true, msg: `${co.name} adopts the proposal, and describes it as the result of a strategic review.` };
   } },
 };
@@ -569,10 +594,11 @@ const actions = {
 function weekly(S) {
   const wk = S.day / 5, T = scan(S), G = raiders(S); watch(S);
   G.forEach((e, i) => {
-    if (e.bust) return comeback(S, e);
+    if (e.bust) { if (e.cash) cash(S, e.id, -e.cash, 'other'); return comeback(S, e); } // late bills and late receipts are the administrator's
     let a = solvency(S, e); if (!a) return;
     if ((wk + i) % 2 === 0) { manageBook(S, e, T, a); a = account(S, e.id); }
     if ((wk + i) % 4 === 1) scheme(S, e, T, a);
+    for (const d of S.deals) if (d.root === 'P' && inPlay(d) && brain(e).tgt?.co !== d.tgt) contest(S, e, d, null, T.by[d.tgt], a); // everybody looks up when the player bids
   });
   if (wk % 4 === 2) fundsTrade(S);
   if (wk % 2 === 1) overtures(S, T);
@@ -581,9 +607,12 @@ function weekly(S) {
 function quarterly(S) {
   for (const e of active(S)) {
     runCompanies(S, e);
-    // nothing raises a gambler's stake like having won the last one
-    const B = brain(e), n = e.nw.length, yr = n >= 4 ? e.nw[n - 1] / Math.max(1, e.nw[n - 4]) - 1 : 0, urge = e.risk > .55 ? 1 + e.risk * clamp(yr, -.2, .6) * 1.6 : 1;
-    B.swag = sig(clamp(lerp(B.swag || 1, urge, .4), .75, 1.7), 3);
+    // nothing raises a gambler's stake like having won the last one, except, for two of them, having lost it
+    const B = brain(e), n = e.nw.length, yr = n >= 4 ? e.nw[n - 1] / Math.max(1, e.nw[n - 4]) - 1 : 0, chase = e.risk > .8 && yr < -.04;
+    const urge = chase ? 1.25 + e.risk * Math.min(.5, -yr) * 2.4 : e.risk > .55 ? 1 + e.risk * clamp(yr, -.2, .6) * 1.6 : 1; B.swag = sig(clamp(lerp(B.swag || 1, urge, .45), .75, 1.95), 3);
+    // About once in three decades of play a swap comes to light that the prime broker had not been told about.
+    // The other side is a bank outside this world, so the loss simply leaves it; solvency() deals with the rest.
+    if (e.risk > .5 && chance(S, .0012 * e.risk * (B.swag > 1.2 ? 2 : 1) * (S.mac.vix > 25 ? 2.5 : 1))) { const x = netWorth(S, e.id) * rrange(S, .7, 1.4); cash(S, e.id, -x, 'other'); news(S, 'raider_swap', {}, { hl: `${e.short} loses ${money(x)} on a swap nobody had mentioned`, body: `${e.firm} said the exposure was fully disclosed, in a footnote, in a document it declined to name. The prime broker has asked for the footnote.`, imp: 3, tone: -1 }); }
   }
 }
 export default { weekly, quarterly, actions };

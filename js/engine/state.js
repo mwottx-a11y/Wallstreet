@@ -3,7 +3,7 @@ import { COMPANIES } from '../data/companies.js';
 import { RAIDERS, FUNDS, FIRST, LAST, CEO_TRAITS } from '../data/people.js';
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { hash, rnd, rndn, rrange, rint, chance, pick, pickW, shuffle, clamp, sig, sum, DAYS_YR, DAYS_QTR } from './util.js';
-import { newPort, addDebt, moveShares, refreshControl, ent, uid } from './ledger.js';
+import { newPort, addDebt, moveShares, refreshControl, ent, uid, publicFloat } from './ledger.js';
 import { segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx } from './valuation.js';
 
 export const VERSION = 1;
@@ -184,9 +184,9 @@ export function newGame(opts = {}) {
   for (const r of RAIDERS) {
     const e = S.ents[r.id], pool = shuffle(S, S.order.map((i) => S.cos[i]).filter((c) => !c.ctrl)); let spend = r.start * rrange(S, .45, .75);
     const mine = pool.filter((c) => r.likes.includes(c.ind)).concat(pool).slice(0, 40);
-    const anchor = mine.find((c) => { const m = c.px * c.shares; return m > r.start * .12 && m * .55 < spend * .8; });
+    const anchor = mine.find((c) => { if (c.holders.FAM || c.holders.SPN || c.shares * .64 > publicFloat(c)) return false; const m = c.px * c.shares; return m > r.start * .12 && m * .55 < spend * .8; });
     if (anchor && ['raider', 'empire', 'lbo', 'heir', 'value'].includes(r.style)) { const q = anchor.shares * rrange(S, .505, .62); moveShares(S, r.id, anchor, q, anchor.px); spend -= q * anchor.px; e.cash -= q * anchor.px; refreshControl(S, anchor); }
-    for (const c of mine) { if (spend < r.start * .03) break; if (c === anchor) continue; const m = c.px * c.shares, amt = Math.min(spend, r.start * rrange(S, .03, .12), m * .045); if (amt < 1) continue; moveShares(S, r.id, c, amt / c.px, c.px * rrange(S, .8, 1.1)); spend -= amt; e.cash -= amt; }
+    for (const c of mine) { if (spend < r.start * .03) break; if (c === anchor) continue; const m = c.px * c.shares, amt = Math.min(spend, r.start * rrange(S, .03, .12), m * .045, publicFloat(c) * c.px * .3); if (amt < 1) continue; moveShares(S, r.id, c, amt / c.px, c.px * rrange(S, .8, 1.1)); spend -= amt; e.cash -= amt; }
   }
   // Treasuries: a seasoned set plus on-the-run issues
   for (const [T, n] of [[.25, '3-Month Bill'], [.5, '6-Month Bill'], [1, '1-Year Bill'], [2, '2-Year Note'], [3, '3-Year Note'], [5, '5-Year Note'], [7, '7-Year Note'], [10, '10-Year Note'], [20, '20-Year Bond'], [30, '30-Year Bond']]) newGov(S, T, n);

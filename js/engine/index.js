@@ -14,6 +14,6 @@ import career from './career.js';
 for (const m of [trade, derivs, deals, manage, legal, lmt, ch11, events, ai, career]) register(m);
 
 export { newGame, SCENARIOS, DIFFICULTY } from './state.js';
-export { startGame } from './prologue.js';
+export { startGame, prologue } from './prologue.js';
 export { step, act, actionNames } from './sim.js';
 export { audit } from './ledger.js';

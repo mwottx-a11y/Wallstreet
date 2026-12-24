@@ -53,6 +53,7 @@ export function quoteDebt(S, co, spec) {
   if (amt <= 0) why = 'Nothing to raise.';
   else if (co.status === 'ch11') why = 'In chapter 11: only DIP financing, with court approval.';
   else if (all > cap) why = `The market would want ${pct(all)}. That is a no.`;
+  else if (lev > Math.max(8.5, IND[co.ind].lev * 2.4) && D1 > V1 * .3) why = `That would be ${lev > 40 ? 'an absurd number of' : lev.toFixed(1)} turns of EBITDA. Nobody will underwrite it.`;
   else if (D1 > V1 * .87) why = 'Lenders see no equity cushion beneath them.';
   else if (S.mac.cr > 2.5 && h > .035 && !spec.priv) why = 'The high-yield window is shut.';
   else if (e <= 0 && D1 > V1 * .25) why = 'No EBITDA to lend against.';
@@ -117,7 +118,7 @@ export function closeQuarter(S, co) {
   // surprise: what the market believed versus what happened. The reveal *is* the price reaction.
   const surp = co.hid; co.hid = rndn(S) * .012;
   if (co.status !== 'ch11') { if (!co.mg.manual) financing(S, co, missed); else if (missed) distress(S, co, 'missed'); }
-  else H.onReport && 0;
+  if (co.cash < 0 && co.status !== 'ch11' && co.status !== 'dead') for (const R of debtsOf(S, co)) if (R.kind === 'RCF' && co.cash < 0) drawDebt(S, R, minCash(co) - co.cash);
   // book it
   const f = co.cf; Object.assign(rec, { cfo: (f.ops || 0) + (f.tax || 0) + (f.int || 0) + (f.fee || 0), cfx: f.capex || 0, acq: f.ma || 0, inv: f.inv || 0, div: f.div || 0, bb: f.bb || 0, eqi: f.eqiss || 0, dbt: f.debt || 0, oth: f.other || 0 });
   const D1 = totalDebt(S, co), iv = portMV(S, co);

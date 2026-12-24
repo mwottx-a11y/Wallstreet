@@ -188,6 +188,8 @@ export function repriceDebt(S, co, k = null) {
     if (st) { D.h = 1; D.px = clamp(R * Math.exp(-.14 * S.mac.cr * .9), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
     // near-dated paper that liquidity plainly covers is safer than the company
     const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
-    D.h = h; D.px = debtPx(S, D, h, R); D.ytm = debtYield(S, D);
+    // a maturity the company cannot fund is a coin toss between par and the recovery
+    const wall = T < 1 && co.liq < 1 && D.kind !== 'RCF' ? (1 - co.liq) * .75 * (1 - T * .6) : 0;
+    D.h = h; D.px = debtPx(S, D, h, R) * (1 - wall) + Math.min(R, 1) * wall; D.ytm = debtYield(S, D);
   }
 }

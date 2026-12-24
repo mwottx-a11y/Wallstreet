@@ -14,7 +14,9 @@ const PRE = {
   junk: { phase: 'exp', short: .073, infl: .028, gap: .001, cr: .05, mkt: -.1 },
   bust: { phase: 'late', short: .042, infl: .036, gap: .01, cr: .05, mkt: .05 },
 };
-export function startGame(opts = {}, onProgress = null) {
+export function startGame(opts = {}) { const g = prologue(opts); let r; while (!(r = g.next()).done); return r.value; }
+// Generator form: yields progress 0..1 between days so a slow phone can keep painting.
+export function* prologue(opts = {}) {
   const S = newGame({ ...opts, prologue: true }), sc = SCENARIOS[S.opts.scenario] || SCENARIOS.modern, pre = PRE[S.opts.scenario] || PRE.modern, m = S.mac, script = S.script;
   S.script = {}; S.flags.prologue = true;
   const P = S.ents.P, cash0 = P.cash; P.cash = 0;
@@ -26,7 +28,7 @@ export function startGame(opts = {}, onProgress = null) {
     const pull = .04 + .5 * t ** 6; m.mkt = lerp(m.mkt, lerp(pre.mkt, sc.mkt, e), pull); m.crL = lerp(m.crL, lerp(pre.cr, sc.cr, e), pull); m.cr = Math.exp(m.crL);
     m.infl = lerp(m.infl, lerp(pre.infl, sc.infl, t), pull); m.gap = lerp(m.gap, lerp(pre.gap, sc.gap, e), pull); m.phase = t > .55 ? sc.phase : pre.phase; m.phaseDay = Math.min(m.phaseDay, S.day); if (sc.phase === 'rec') m.vix = lerp(m.vix, lerp(18, 38, e), .06);
     if (S.day % 32 === 0) m.short = Math.round(lerp(pre.short, sc.short, t) * 400) / 400;
-    if (onProgress && d % 26 === 0) onProgress(t);
+    yield t;
   }
   m.short = sc.short; m.phaseDay = S.day - 60; m.nextFed = S.day + 18;
   // hand over: the player gets a clean slate, the world keeps its history

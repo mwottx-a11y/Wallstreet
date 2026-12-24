@@ -6,8 +6,8 @@
 //   nowcast -> macro paths (expected or simulated) -> views (a cheap shocked copy of S)
 //           -> company pro formas, DCF, Monte Carlo, portfolio Monte Carlo, option payoffs
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
-import { rnd, rndn, mkRng, hash, clamp, sum, ncdf, by, money, pct, spct, bps, mult as xmult, px as fpx, cents, num, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, BASE10Y, capital, equityValue, hazard, waterfall, defaultEV, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, swapRate, fundEV } from '../engine/valuation.js';
+import { rnd, mkRng, hash, clamp, sum, ncdf, by, money, pct, spct, bps, mult as xmult, px as fpx, num, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
+import { yld, BASE10Y, capital, equityValue, hazard, waterfall, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, fundEV } from '../engine/valuation.js';
 import { ent, isCo, controls, debtsOf, totalDebt, nameOf } from '../engine/ledger.js';
 import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, fcfRun } from '../engine/company.js';
 import { depLife } from '../engine/state.js';
@@ -86,7 +86,7 @@ export function recession(S) {
 export const SCENARIOS_F = {
   consensus: { name: 'Consensus', tone: 0, blurb: 'What the panel of economists expects, which is roughly what happened last time, but smoother.' },
   soft: { name: 'Soft landing', tone: 1, blurb: 'Growth cools, inflation obliges, and the central bank writes a paper about how it was done.', force: [[0, 'exp', 3]], gdp: [-.005, .5, 1, 1], infl: [-.004, .5, 2, 1], rates: [-.005, 1, 1, 1], cr: [-.15, .5, 1.5, 1], mkt: [.05, .75, 1, 1] },
-  hard: { name: 'Hard recession', tone: -1, blurb: 'The cycle ends the way cycles do: all at once, and then in the minutes of a credit committee.', force: [[.25, 'rec', 1.1]], gdp: [-.022, .25, .75, .4], cr: [.35, .25, .75, .5], mkt: [-.18, .25, .6, .75], cmd: { CL: [-.25, .5, .5, .6], HG: [-.18, .5, .5, .6] } },
+  hard: { name: 'Hard recession', tone: -1, blurb: 'The cycle ends the way cycles do: all at once, and then in the minutes of a credit committee.', force: [[.25, 'rec', 1.1]], gdp: [-.010, .25, .75, .4], cr: [.22, .25, .75, .5], mkt: [-.10, .25, .6, .75], cmd: { CL: [-.25, .5, .5, .6], HG: [-.18, .5, .5, .6] } },
   stagflation: { name: 'Stagflation', tone: -1, blurb: 'Prices rise, output does not. Both halves of the dual mandate file for separate representation.', gdp: [-.028, .5, 1.5, 1], infl: [.035, .75, 1.5, 1.2], cr: [.3, .5, 1.5, 1], mkt: [-.20, .5, 1.5, 1], cmd: { Energy: [.40, .4, 1.5, 1], Grains: [.25, .5, 1, 1], GC: [.25, .5, 2, 2] } },
   crunch: { name: 'Credit crunch', tone: -1, blurb: 'Nobody has defaulted yet. Nobody will lend to anyone who might. The new-issue calendar is a blank page.', gdp: [-.015, .4, .6, .5], cr: [.85, .15, .75, .5], mkt: [-.14, .2, .6, .75], rates: [-.004, .5, .5, 1], ind: { Financials: [-.18, .2, .75, .75] } },
   oil: { name: 'Oil spike', tone: -1, blurb: 'A strait closes, a pipeline sneezes, and every airline treasurer discovers hedging.', gdp: [-.010, .5, .5, .5], infl: [.012, .4, .6, .7], cr: [.10, .3, .5, .5], mkt: [-.07, .2, .5, .7], cmd: { CL: [.60, .15, .6, .6], NG: [.35, .2, .5, .5] } },
@@ -119,8 +119,14 @@ export function resolveScenario(x) {
 const pickFor = (m, id, grp) => (m ? m[id] || m[grp] || m['*'] || null : null);
 export const scenarioList = () => Object.values(SCENARIOS_F).map((s) => ({ id: s.id, name: s.name, blurb: s.blurb, tone: s.tone }));
 
-function normals(R, Z) { // Box-Muller, keeping both draws of each pair
-  for (let q = 0; q < Z.length; q += 2) { const r = Math.sqrt(-2 * Math.log(Math.max(rnd(R), 1e-7))), a = 6.283185307179586 * rnd(R); Z[q] = r * Math.cos(a); if (q + 1 < Z.length) Z[q + 1] = r * Math.sin(a); }
+const p1 = (x) => x * (1 - x / 2 + x * x / 6); // 1 - exp(-x) for small x
+// Standard normals by table: 4,096 equal-probability bins, interpolated. Same generator as util.rnd,
+// inlined; about four times faster than Box-Muller, and the tails run to 3.6 sigma.
+const QN = (() => { const a = new Float64Array(4097), z = (p) => { let lo = -6, hi = 6; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ncdf(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }; for (let i = 0; i <= 4096; i++) a[i] = z(clamp(i / 4096, .00015, .99985)); return a; })();
+function normals(R, Z) {
+  let s = R.rng >>> 0;
+  for (let q = 0; q < Z.length; q++) { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); t = (t ^ (t >>> 14)) >>> 0; const k = t >>> 20, u = (t & 0xfffff) / 1048576; Z[q] = QN[k] + (QN[k + 1] - QN[k]) * u; }
+  R.rng = s;
 }
 
 // ---------- the macro simulator ----------
@@ -160,7 +166,7 @@ export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed 
       if (t === T) break;
       const zi = t * nz, ui = t * nu, z = sg * Z[zi], uu = (q) => (odd ? 1 - U[ui + q] : U[ui + q]);
       const Pg = det ? b[0] * pG[0] + b[1] * pG[1] + b[2] * pG[2] + b[3] * pG[3] : pG[k], Pc = det ? b[0] * pC[0] + b[1] * pC[1] + b[2] * pC[2] + b[3] * pC[3] : pC[k], Pm = det ? b[0] * pM[0] + b[1] * pM[1] + b[2] * pM[2] + b[3] * pM[3] : pM[k], Pv = det ? b[0] * pV[0] + b[1] * pV[1] + b[2] * pV[2] + b[3] * pV[3] : pV[k];
-      const vf = Math.exp(lv) / 17, sv = Math.sqrt(vf), pj = 1 - Math.exp(-.0022 * vf * d), hit = det ? -pj * .0375 * sv : uu(0) < pj ? -(.02 + .035 * uu(1)) * sv : 0;
+      const vf = Math.exp(lv) / 17, sv = Math.sqrt(vf), pj = p1(.0022 * vf * d), hit = det ? -pj * .0375 * sv : uu(0) < pj ? -(.02 + .035 * uu(1)) * sv : 0;
       const mk0 = mk; mk = clamp(Pm + (mk - Pm) * aM + sM * vf * z + hit, -1, .55);
       lv = clamp(Pv + (lv - Pv) * aV + sV * (-.72 * z + .69 * sg * Z[zi + 1]) - hit * 5.5, 2.2, 4.52);
       const ct = Pc - .3 * (mk0 + mk); cr = clamp(ct + (cr - ct) * aC + sC * (-.6 * z + .8 * sg * Z[zi + 2]) - hit * 1.6, -.6, 1.9);
@@ -174,11 +180,17 @@ export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed 
       ag += dt; if (!pinned(t + 1)) {
         const inv = m0.neutral - short + (short - m0.neutral) * E10 + (m0.tp + lvl) * TP10;
         if (det) { const out = b.map((p1, j) => p1 * (1 - Math.exp(-exitRate(j, inv, gap, j === lead && t * dt < 1 ? age + t * dt : null) * dt))); b = b.map((p1, j) => p1 - out[j] + out[(j + 3) % 4]); }
-        else if (uu(2) < 1 - Math.exp(-exitRate(k, inv, gap, ag) * dt)) { k = (k + 1) % 4; ag = 0; }
+        else if (uu(2) < p1(exitRate(k, inv, gap, ag) * dt)) { k = (k + 1) % 4; ag = 0; }
       }
     }
   }
   return M;
+}
+// Expected paths are reused heavily (goal seeks, scenario grids), so keep today's in memory, off the state.
+const memo = new WeakMap();
+function detMacro(S, sc, years) {
+  const m = S.mac, tag = [S.day, m.mkt, m.short, m.crL, S.cmd.CL.x, S.hist.d.length].join(), k = JSON.stringify(sc) + years; let c = memo.get(S); if (c?.tag !== tag) memo.set(S, c = { tag, m: new Map() });
+  if (!c.m.has(k)) { if (c.m.size > 40) c.m.clear(); c.m.set(k, simMacro(S, { years, per: 52, scenario: sc, det: true })); } return c.m.get(k);
 }
 const E10 = (1 - Math.exp(-4.5)) / 4.5, TP10 = 1 - Math.exp(-2); // yld(S, 10) in closed form, for the inner loops
 
@@ -188,7 +200,7 @@ export function macroPath(S, scenarioId, years = 3) {
   const M = simMacro(S, { years: Y, per: 52, scenario: sc, det: true }), rows = [], b = M.v;
   for (let q = 0; q * 13 <= M.T; q++) {
     const t = q * 13, V = viewAt(S, M, t), cmd = {}, cmdPx = {}, ind = {}; for (const c of CMD_IDS) { cmd[c] = M.cmd[c][t]; cmdPx[c] = V.cmd[c].px; } for (const i of IND_IDS) ind[i] = M.ind[i].lvl[t];
-    rows.push({ q, t: q / 4, d: V.day, label: q ? fmtQtr(S, V.day) : 'Now', gdp: b.gdp[t], gap: b.gap[t], infl: b.infl[t], unemp: clamp(.043 - .45 * b.gap[t], .025, .14), short: b.short[t], y2: yld(V, 2), y10: yld(V, 10), cr: V.mac.cr, mkt: b.mkt[t], vix: b.vix[t], rec: b.rec[t], cmd, cmdPx, ind });
+    rows.push({ q, t: q / 4, d: V.day, label: q ? fmtQtr(S, V.day) : 'Now', gdp: b.gdp[t], gap: b.gap[t], infl: b.infl[t], unemp: clamp(.043 - .45 * b.gap[t], .025, .14), short: b.short[t], y2: yld(V, 2), y10: yld(V, 10), cr: V.mac.cr, mkt: b.mkt[t], vix: b.vix[t], rec: Math.max(b.rec[t], clamp((.004 - b.gdp[t]) / .024, 0, .95)), cmd, cmdPx, ind });
   }
   return { ok: true, scenario: { id: sc.id, name: sc.name, blurb: sc.blurb, tone: sc.tone }, years: Y, rows };
 }
@@ -197,8 +209,9 @@ export function macroPath(S, scenarioId, years = 3) {
 // A view shares everything with S except the macro state, industry and commodity levels, Treasury
 // prices, and whichever companies and debts are re-marked inside it. The valuation functions cannot
 // tell the difference, which is the point: the shock is priced by the same code as the tape.
-export function viewAt(S, M, t, i = 0) {
-  const p = i * M.L + t, v = M.v, V = { ...S, day: S.day + Math.round(t * M.dt * DAYS_YR), cos: { ...S.cos }, debts: { ...S.debts }, ind: {}, cmd: {}, govs: {} };
+const over = (o) => Object.create(o); // copy-on-write layer: a 900-key spread costs more than the pricing it supports
+export function viewAt(S, M, t, i = 0, full = false) { // full: own keys throughout, which the derivatives desk insists on
+  const p = i * M.L + t, v = M.v, V = { ...S, day: S.day + Math.round(t * M.dt * DAYS_YR), cos: full ? { ...S.cos } : over(S.cos), debts: full ? { ...S.debts } : over(S.debts), ind: {}, cmd: {}, govs: {} };
   V.mac = { ...S.mac, phase: null, gdp: v.gdp[p], gap: v.gap[p], infl: v.infl[p], short: v.short[p], neutral: M.neutral[t], lvlShock: v.lvl[p], mkt: v.mkt[p], vix: v.vix[p], crL: v.crL[p], cr: Math.exp(v.crL[p]) };
   for (const k in S.ind) V.ind[k] = M.ind[k] ? { ...S.ind[k], lvl: M.ind[k].lvl[p], g: M.ind[k].g[p], m: M.ind[k].m[p] } : S.ind[k];
   for (const c in S.cmd) { const q = S.cmd[c], x = M.cmd[c] ? M.cmd[c][p] : q.x; V.cmd[c] = cmdAt(q, c, x, q.trend * Math.exp(v.cum[p]), V.day); }
@@ -206,11 +219,11 @@ export function viewAt(S, M, t, i = 0) {
 }
 const cmdAt = (q, c, x, trend, day) => { const C = CMD[c], seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((day % DAYS_YR) - C.pk) / DAYS_YR) : 0; return { ...q, x, trend, seas, px: C.px * trend * Math.exp(x + seas) }; };
 function markGovs(S, V) { for (const id in S.govs) { const g = S.govs[id], T = Math.max((g.mat - V.day) / DAYS_YR, .001), y = yld(V, T); V.govs[id] = { ...g, y, px: g.cpn * (1 - Math.exp(-y * T)) / Math.max(y, 1e-6) + Math.exp(-y * T) }; } }
-// Instantaneous shock: {mkt, cr, vix, cmd:{}, ind:{}} are log moves, rates a parallel curve shift, curve a long-end shift, gap/infl additive.
+// Instantaneous shock: {mkt, cr, vix, cmd:{}, ind:{}} are log moves, rates a parallel curve shift, short a policy-rate-only shift, curve a long-end one, gap/infl additive.
 export function shockView(S, x = {}) {
   const m = S.mac, V = { ...S, cos: { ...S.cos }, debts: { ...S.debts }, ind: { ...S.ind }, cmd: { ...S.cmd }, govs: {} }, r = x.rates || 0, crL = clamp(m.crL + (x.cr || 0), -1.2, 2.4);
-  V.mac = { ...m, phase: null, mkt: clamp(m.mkt + (x.mkt || 0), -1.6, .9), vix: clamp(m.vix * Math.exp(x.vix ?? 0), 9, 92), crL, cr: Math.exp(crL), short: Math.max(.0005, m.short + r), neutral: m.neutral + r, lvlShock: m.lvlShock + (x.curve || 0), gap: m.gap + (x.gap || 0), infl: m.infl + (x.infl || 0), gdp: m.gdp + (x.gdp || 0) };
-  for (const i in x.ind || {}) if (S.ind[i]) V.ind[i] = { ...S.ind[i], lvl: S.ind[i].lvl + x.ind[i], m: S.ind[i].m + (x.indm?.[i] || 0) };
+  V.mac = { ...m, phase: null, mkt: clamp(m.mkt + (x.mkt || 0), -1.6, .9), vix: clamp(m.vix * Math.exp(x.vix ?? 0), 9, 92), crL, cr: Math.exp(crL), short: Math.max(.0005, m.short + r + (x.short || 0)), neutral: m.neutral + r, lvlShock: m.lvlShock + (x.curve || 0), gap: m.gap + (x.gap || 0), infl: m.infl + (x.infl || 0), gdp: m.gdp + (x.gdp || 0) };
+  for (const i of new Set([...Object.keys(x.ind || {}), ...Object.keys(x.indm || {})])) if (S.ind[i]) V.ind[i] = { ...S.ind[i], lvl: S.ind[i].lvl + (x.ind?.[i] || 0), m: S.ind[i].m + (x.indm?.[i] || 0) };
   for (const c in x.cmd || {}) if (S.cmd[c]) V.cmd[c] = cmdAt(S.cmd[c], c, S.cmd[c].x + x.cmd[c], S.cmd[c].trend, S.day);
   markGovs(S, V); return V;
 }
@@ -238,10 +251,10 @@ export function remark(S, V, ids, { pass = 0, base = null } = {}) {
   const seen = new Set(), order = [], add = (id) => { const c = S.cos[id]; if (!c || c.status === 'dead' || seen.has(id)) return; seen.add(id); for (const k in c.port.eq) add(k); for (const k in c.port.debt) if (S.debts[k]) add(S.debts[k].co); order.push(id); };
   for (const id of ids) add(id); base ||= {};
   for (const id of order) {
-    if (!base[id]) { const B = { ...S, cos: { ...S.cos }, debts: { ...S.debts } }, c = modelMark(S, B, id, 0); base[id] = { px: c.px, d: Object.fromEntries(c.debt.map((i) => [i, B.debts[i]?.px])) }; }
+    if (!base[id]) { const B = { ...S, cos: over(S.cos), debts: over(S.debts) }, c = modelMark(S, B, id, 0); base[id] = { px: c.px, h: c.h, d: Object.fromEntries(c.debt.map((i) => [i, B.debts[i]?.px])), r: Object.fromEntries(c.debt.map((i) => [i, B.debts[i]?.rec])) }; }
     const c = modelMark(S, V, id, pass), co = S.cos[id], damp = co.deal ? .4 : 1; // a pending bid anchors the target
-    c.px = Math.max(.01, co.px * (c.px / base[id].px) ** damp); c.p0 = co.px;
-    for (const i of c.debt) { const D = V.debts[i]; if (D) { D.px = clamp(S.debts[i].px * D.px / Math.max(base[id].d[i], 1e-6), .003, 8); D.ytm = debtYield(V, D); } }
+    c.px = Math.max(.01, co.px * (c.px / base[id].px) ** damp); c.p0 = co.px; if (co.status !== 'ch11') c.h = clamp(co.h * c.h / Math.max(base[id].h, 1e-6), .0003, 2.2);
+    for (const i of c.debt) { const D = V.debts[i]; if (D) { D.px = clamp(S.debts[i].px * D.px / Math.max(base[id].d[i], 1e-6), .003, 8); D.ytm = debtYield(V, D); D.rec = clamp(fin(S.debts[i].rec, .4) * fin(D.rec, 1) / Math.max(fin(base[id].r[i], 1), .01), 0, 1); } }
   }
   return V;
 }
@@ -252,7 +265,7 @@ export function remark(S, V, ids, { pass = 0, base = null } = {}) {
 export function basis(S, co) {
   if (controls(S, 'P', co.id)) return { k: 1, src: 'management accounts' };
   const r = S.flags.research?.[co.id], raw = sum(co.segs, (s) => s.rev * s.mgn);
-  if (r && Number.isFinite(r.est) && S.day - (r.d ?? 0) < 130 && Math.abs(raw) > 1e-6) return { k: clamp((r.est + coRev(co) * hqCost(co)) / raw, -2, 3), src: 'your own research', err: r.err };
+  if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d ?? 0) + 65) && Math.abs(raw) > 1e-6) return { k: clamp((r.est + coRev(co) * hqCost(co)) / raw, -2, 3), src: 'your own research', err: r.err };
   return { k: 2 - Math.exp(co.hid), src: 'Street estimates' };
 }
 const POL = { capex: [0, 3], cost: [0, 1], rnd: [0, 3], pay: [0, 1.5], bb: [0, 1], lev: [0, 15] };
@@ -267,12 +280,12 @@ export function projectCompany(S, coId, opts = {}) {
   const co = S.cos[coId]; if (!co) return bad('No such company.'); if (co.status === 'dead') return bad(`${co.name} no longer exists, which limits the upside.`);
   opts ||= {}; const Y = numIn(opts.years, 5, .25, 12), sc = resolveScenario(opts.scenario), pol = clean(opts.policy, POL), ov = clean(opts.overrides, OVR);
   if (Y == null) return bad('Over how many years?'); if (!sc) return bad('No such scenario.'); if (!pol || !ov) return bad('Those assumptions are not numbers.');
-  const M = opts.macro || simMacro(S, { years: Math.ceil(Y * 4) / 4, per: 52, scenario: sc, det: true }), Q = Math.round(M.T / 13), bs = basis(S, co), relever = opts.policy?.relever !== false && !co.mg.manual;
+  const M = detMacro(S, sc, Math.ceil(Y * 4) / 4), Q = Math.round(M.T / 13), bs = basis(S, co), relever = opts.policy?.relever !== false && !co.mg.manual;
   const mine = {}, C = { ...co, hid: 0, port: { ...co.port }, cf: {}, segs: co.segs.map((s) => ({ ...s, mgn: s.mgn * bs.k })), debt: [], mg: { ...co.mg, ...pol } }, notes = [], breaks = [], sched = [];
   const track = (D, i) => { mine[D.id] = D; C.debt.push(D.id); sched.push({ id: D.id, name: D.name, kind: D.kind, rank: D.rank, from: i, mat: D.mat, matLabel: fmtMY(S, D.mat), fix: D.fix, cpn: D.cpn, face0: D.face, faces: Array(i).fill(0), px: [], end: null }); return D; };
   for (const D of debtsOf(S, co)) track({ ...D }, 0);
   const bind = (V) => { V.cos[coId] = C; Object.assign(V.debts, mine); return V; }, gone = (id, how, i) => { C.debt = C.debt.filter((x) => x !== id); const r = sched.find((x) => x.id === id); if (r) r.end = { i, how }; delete mine[id]; };
-  let V = bind(viewAt(S, M, 0)), syn = 0, synT = 1.5, seq = 0, nol = co.nol;
+  const full = co.port.opt.length + co.port.swp.length + co.port.fut.length > 0; let V = bind(viewAt(S, M, 0, 0, full)), syn = 0, synT = 1.5, seq = 0, nol = co.nol;
   const borrow = (sp, i, label) => { // price a tranche against the pro forma structure and add it
     const q = quoteDebt(V, C, sp), cpn = sp.cpn ?? Math.min(q.cpn, sp.fix === false ? .12 : .16) + (ov.refi || 0);
     const D = track({ id: `${coId}~${++seq}`, co: coId, kind: sp.kind, name: sp.name || label, rank: sp.rank, silo: null, guar: null, claimX: 1, face: sp.amt, commit: 0, fix: sp.fix !== false, cpn, issued: V.day, mat: V.day + Math.round((sp.T || 6.5) * DAYS_YR), amort: sp.kind === 'TL' ? .01 : 0, callDay: V.day + 260, callPrem: .02, pik: false, conv: null, docs: {}, holders: {}, px: 1, hist: [] }, i);
@@ -282,16 +295,18 @@ export function projectCompany(S, coId, opts = {}) {
   if (dl) { // closed on day one, before the first projected quarter
     const T = dl.acquire ? S.cos[dl.acquire] : null; if (dl.acquire && (!T || T.status === 'dead' || T.id === coId)) return bad('No such target.');
     for (const k of ['cash', 'shares', 'synergies', 'phase', 'fees']) if (dl[k] != null && !Number.isFinite(+dl[k])) return bad('The deal terms are not numbers.');
-    if (T) { const kT = basis(S, T).k; for (const s of T.segs) C.segs.push({ ...s, mgn: s.mgn * kT }); for (const k of ['ppe', 'nwc', 'intang', 'otherL', 'cash']) C[k] += T[k]; nol += T.nol; for (const D of debtsOf(S, T)) if (!(dl.repay || []).includes(D.id)) track({ ...D, co: coId }, 0); else C.cash -= D.face; Object.assign(V.debts, mine); notes.push({ i: 0, t: `${T.name} consolidated from day one, with its debts.` }); }
+    if (T) { const kT = basis(S, T).k, eq = { ...C.port.eq }; delete eq[T.id]; C.port.eq = eq; // shares already held cancel on consolidation
+      for (const s of T.segs) C.segs.push({ ...s, mgn: s.mgn * kT }); for (const k of ['ppe', 'nwc', 'intang', 'otherL', 'cash']) C[k] += T[k]; nol += T.nol; for (const D of debtsOf(S, T)) if (!(dl.repay || []).includes(D.id)) track({ ...D, co: coId }, 0); else C.cash -= D.face; Object.assign(V.debts, mine); notes.push({ i: 0, t: `${T.name} consolidated from day one, with its debts.` }); }
     for (const id of dl.repay || []) if (mine[id]) { C.cash -= mine[id].face; gone(id, 'repaid at closing', 0); }
-    for (const sp of dl.debt || []) { const amt = numIn(sp?.amt, 0, 0, 1e7); if (!amt) continue; const { D, q } = borrow({ kind: 'TL', rank: RANK.L1, T: 7, fix: false, use: 'out', ...sp, amt }, 0, `New ${sp.kind === 'NOTE' ? 'notes' : 'term loan'}`); C.cash += amt; if (!q.ok) notes.push({ i: 0, t: `${D.name}: ${q.why}`, bad: true }); }
     C.cash += (+dl.cash || 0) - (+dl.fees || 0); C.shares = Math.max(1e-6, C.shares + (+dl.shares || 0)); syn = +dl.synergies || 0; synT = Math.max(.25, +dl.phase || 1.5);
+    const fresh = (dl.debt || []).map((sp) => ({ sp, amt: numIn(sp?.amt, 0, 0, 1e7) })).filter((x) => x.amt > 1e-9); C.cash += sum(fresh, (x) => x.amt); // lenders price the company as it will stand once the money has gone where it is going
+    for (const { sp, amt } of fresh) { const { D, q } = borrow({ kind: 'TL', rank: RANK.L1, T: 7, fix: false, use: 'out', ...sp, amt }, 0, `New ${sp.kind === 'NOTE' ? 'notes' : 'term loan'}`); if (!q.ok) notes.push({ i: 0, t: `${D.name}: ${q.why}`, bad: true }); }
   }
   const mg0 = C.segs.map((s) => s.mgn), hq = () => hqCost(C), hist = co.q.slice(-3).map((q) => q.ebitda), niH = co.q.slice(-2).map((q) => q.ni), rows = [], tag = co.tag, adj = (t) => (ov.margin || 0) * Math.min(1, t), e0 = trueEbitda(C);
   while (hist.length < 3) hist.unshift(e0 / 4);
   if (dl?.acquire) for (let i = 0; i < 3; i++) hist[i] = Math.max(hist[i], e0 / 4);
   const face = () => sum(C.debt, (i) => mine[i].face), price = (t) => { // value the company at a quarter end
-    refreshLiquidity(V, C); const k = capital(V, C), ttm = sum(hist.slice(-4)) ; let EV = k.EV;
+    refreshLiquidity(V, C); const k = capital(V, C), ttm = sum(hist.slice(-4)); let EV = k.EV;
     if (ov.multiple) EV = ov.multiple * Math.max(ttm, 0); else if (ov.multipleX) EV *= 1 + ov.multipleX;
     const val = Math.max(k.V - k.EV + EV, .02 * EV + 1e-6), st = co.status === 'ch11'; C.h = st ? 1 : hazard(V, val, k.D, k.vol, C.liq); repriceDebt(V, C, { ...k, EV, V: val });
     const E = st ? equityValue(val, k.D * 1.08, k.vol) * .16 : Math.max(equityValue(val, k.D, k.vol), val * .0015); return { EV, V: val, D: k.D, inv: k.inv, E, px: Math.max(.01, E / C.shares * Math.exp(co.flow * Math.exp(-4.73 * t))), ttm };
@@ -315,7 +330,7 @@ export function projectCompany(S, coId, opts = {}) {
         rev += s.rev * W; eb += s.rev * s.mgn * W; segR[j][0] += s.rev * W; segR[j][1] += s.rev * s.mgn * W;
       });
     }
-    eb -= rev * hq(); V = bind(viewAt(S, M, q * 13)); C.sent = co.sent * Math.exp(-1.05 * q / 4) + (ov.sent || 0);
+    eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); C.sent = co.sent * Math.exp(-1.05 * q / 4) + (ov.sent || 0);
     const inv0 = rows.at(-1).invst; if (Object.keys(C.port.eq).length || Object.keys(C.port.debt).length) { remark(S, V, [...Object.keys(C.port.eq), ...Object.keys(C.port.debt).map((i) => S.debts[i]?.co)].filter((x) => x && x !== coId)); bind(V); }
     const R = { i: q, t: q / 4, d: V.day, label: fmtQtr(S, V.day - 1), rev, ebitda: eb, margin: eb / Math.max(rev, 1e-9) }, st = co.status === 'ch11'; hist.push(eb);
     // income statement
@@ -385,6 +400,22 @@ function weekMac(S, M, t) { // just enough of a view for the operating equations
 }
 const portIncome = (S, e) => { let int = 0, div = 0; for (const k in e.port.debt) { const D = S.debts[k]; if (D && !D.pik) int += e.port.debt[k].q * effCpn(S, D) / 4; } for (const k in e.port.gov) int += e.port.gov[k].q * (S.govs[k]?.cpn || 0) / 4; for (const k in e.port.eq) div += e.port.eq[k].q * (S.cos[k]?.div || 0) / 4; return { int, div }; };
 
+// The same company under every scenario: one line per scenario for the comparison chart and its table.
+export function scenarioGrid(S, coId, o = {}) {
+  const ids = Array.isArray(o?.ids) ? o.ids.filter((i) => Object.hasOwn(SCENARIOS_F, i)) : Object.keys(SCENARIOS_F), rows = []; let base = null; if (!ids.length) return bad('No such scenario.');
+  for (const id of ids) { const p = projectCompany(S, coId, { ...o, scenario: id }); if (!p.ok) return p; const l = (k) => p.q.map((r) => ({ x: r.t, label: r.label, y: r[k] })), z = p.q.at(-1); if (id === 'consensus') base = p.sum.px1; rows.push({ id, name: SCENARIOS_F[id].name, tone: SCENARIOS_F[id].tone, px: l('px'), ebitda: l('ttm'), lev: l('lev'), px1: z.px, irr: p.sum.irr, ebitda1: z.ttm, lev1: z.lev, peakLev: p.sum.peakLev, minCov: p.sum.minCov, minLiq: p.sum.minLiq, pd: p.sum.pd, breaks: p.breaks }); }
+  for (const r of rows) r.vs = base ? r.px1 / base - 1 : null; return { ok: true, co: coId, name: S.cos[coId].name, rows, msg: `${S.cos[coId].name} is worth between ${fpx(Math.min(...rows.map((r) => r.px1)))} and ${fpx(Math.max(...rows.map((r) => r.px1)))} at the horizon, depending on whom one believes.` };
+}
+const lc = (t) => { const x = t.split(',')[0]; return /^[A-Z]{2}/.test(x) ? x : x.charAt(0).toLowerCase() + x.slice(1); };
+// Tornado chart: which single assumption moves the projected share price most? Each is pushed down and up.
+export function tornado(S, coId, o = {}) {
+  const co = S.cos[coId], b = projectCompany(S, coId, { years: 3, ...o }); if (!b.ok) return b; const sc = resolveScenario(o.scenario), mg = { ...co.mg, ...o.policy }, tilt = (k, v) => { const s = { ...sc, name: sc.name, id: 'tilt' }, a = sc[k] || [0, .5, 30, 1]; s[k] = [a[0] + v, a[1] || .5, 30, 1]; return { scenario: s }; }, ovr = (k, v) => ({ overrides: { ...o.overrides, [k]: (o.overrides?.[k] || 0) + v } });
+  const cm = Object.entries(co.segs.reduce((m, s) => { for (const c in IND[s.ind].cmd) m[c] = (m[c] || 0) + s.rev * IND[s.ind].cmd[c]; return m; }, {})).sort(by((x) => -Math.abs(x[1])))[0], cmdT = (v) => ({ scenario: { ...sc, id: 'tilt', cmd: { ...sc.cmd, [cm[0]]: [(pickFor(sc.cmd, cm[0], CMD[cm[0]].grp)?.[0] || 0) + v, .5, 30, 1] } } });
+  const D = [['Growth, 2 points a year', ovr('growth', -.02), ovr('growth', .02)], ['EBITDA margin, 2 points', ovr('margin', -.02), ovr('margin', .02)], ['Valuation multiple, 10%', { overrides: { ...o.overrides, multipleX: -.1 } }, { overrides: { ...o.overrides, multipleX: .1 } }], ['Interest rates, 100 bp', tilt('rates', -.01), tilt('rates', .01)], ['Credit spreads, 40%', tilt('cr', -.4), tilt('cr', .4)], ['Equity risk appetite, 15%', tilt('mkt', -.15), tilt('mkt', .15)], ['Economic growth, 1 point', tilt('gdp', -.01), tilt('gdp', .01)], ['Capital spending, 25%', { policy: { ...o.policy, capex: mg.capex * .75 } }, { policy: { ...o.policy, capex: mg.capex * 1.25 } }], ['Leverage target, one turn', { policy: { ...o.policy, lev: Math.max(0, mg.lev - 1) } }, { policy: { ...o.policy, lev: mg.lev + 1 } }], ...(cm ? [[`${CMD[cm[0]].name}, 30%`, cmdT(-.3), cmdT(.3)]] : [])];
+  const rows = D.map(([label, lo, hi]) => { const a = projectCompany(S, coId, { years: 3, ...o, ...lo }), c = projectCompany(S, coId, { years: 3, ...o, ...hi }); return { label, lo: a.sum.px1, hi: c.sum.px1, dLo: a.sum.px1 / b.sum.px1 - 1, dHi: c.sum.px1 / b.sum.px1 - 1, span: Math.abs(c.sum.px1 - a.sum.px1) }; }).sort(by((r) => -r.span));
+  return { ok: true, co: coId, base: b.sum.px1, years: b.years, rows, msg: `What matters most at ${co.name} is ${lc(rows[0].label)}. What matters least is ${lc(rows.at(-1).label)}, which is where most of the meetings are.` };
+}
+
 // ---------- goal seek ----------
 // Root of f(x) = target on [lo, hi]. Scans for a sign change first, so f need not be monotone; then
 // Illinois false position. Never throws: a goal that cannot be reached is an answer, not an error.
@@ -395,11 +426,326 @@ export function solve(f, target, lo, hi, { tol = 1e-7, steps = 24 } = {}) {
   for (let i = 1; i <= steps; i++) {
     const c = lo + (hiX - lo) * i / steps; let fc = F(c); n++; if (Number.isFinite(fc) && !(Math.abs(fc) >= best.e)) best = { x: c, e: Math.abs(fc) };
     if (Number.isFinite(fa) && Number.isFinite(fc) && fa * fc <= 0) {
-      let b = c, fb = fc, side = 0;
-      for (let j = 0; j < 60; j++) { const x = Math.abs(fb - fa) < 1e-300 ? (a + b) / 2 : (a * fb - b * fa) / (fb - fa), y = F(x); n++; if (!Number.isFinite(y)) break; if (Math.abs(y) < tol * Math.max(1, Math.abs(target)) || Math.abs(b - a) < 1e-10 * Math.max(1, Math.abs(b))) return { ok: true, x, y: y + target, iters: n }; if (y * fb < 0) { a = b; fa = fb; side = 0; } else { fa *= side ? .5 : 1; side = 1; } b = x; fb = y; }
-      return { ok: true, x: Math.abs(fa) < Math.abs(fb) ? a : b, y: (Math.abs(fa) < Math.abs(fb) ? fa : fb) + target, iters: n };
+      let b = c, fb = fc, side = 0; const done = (x, e) => ({ ok: true, x, y: e + target, iters: n, jump: Math.abs(e) > 1e-3 * Math.max(1, Math.abs(target)) }); // jump: f steps over the target at x
+      for (let j = 0; j < 60 && Math.abs(b - a) > 1e-10 * Math.max(1, Math.abs(b)); j++) {
+        const x = Math.abs(fb - fa) < 1e-300 ? (a + b) / 2 : (a * fb - b * fa) / (fb - fa), y = F(x); n++; if (!Number.isFinite(y)) break; if (Math.abs(y) < tol * Math.max(1, Math.abs(target))) return done(x, y);
+        if (y * fb < 0) { a = b; fa = fb; side = 0; } else { fa *= side ? .5 : 1; side = 1; } b = x; fb = y;
+      }
+      const x = Math.abs(F(a)) < Math.abs(F(b)) ? a : b; return done(x, F(x));
     }
     a = c; fa = fc;
   }
   return { ok: false, x: best.x, y: Number.isFinite(best.e) ? target + F(best.x) : null, iters: n, msg: 'No value in that range gets there; the closest is shown.' };
 }
+
+// ---------- the reduced-form company ----------
+// One company along every macro path, monthly steps, financing at quarter ends. How it is calibrated:
+// it is not fitted, it is integrated. Each engine equation (company.js opsWeekly/closeQuarter/
+// financing, market.js sentDaily/priceCompany) is replaced by its exact transition over a month, so
+// drifts, mean reversions and volatilities are the engine's own constants. Simplifications: new debt
+// is priced as r + h(1 - R) with today's recoveries; nobody bids, sues, strikes or invents anything.
+// A company that cannot pay or refinance is not automatically dead: in forward runs of the full engine
+// about four in five first failures end in an exchange or an amend-and-extend, with debt barely smaller
+// and the shares still alive, and about half of second ones. The rest go to court, where the common
+// gets absolute-priority value. RESCUE holds those two odds; without a restructuring module they are nil.
+const RESCUE = [.8, .5];
+const HAZ = { mac: { cr: 1 } }; // scratch object: hazard() reads only the credit multiplier
+function ask(D, V, vol, liq, eb, cr, y7, amt, repl, R) { // all-in cost of new money, or -1 if there is none to be had (cf. quoteDebt)
+  const D1 = D + amt - repl, h = hazard(HAZ, V + Math.max(0, amt - repl), D1, vol, Math.max(liq, 1)), all = y7 + h * (1 - R);
+  if (D1 > V * .87 || (eb <= 0 && D1 > V * .25)) return -1; if (all <= .13 && !(cr > 2.5 && h > .035)) return all; return all + .018 <= .155 ? all + .018 : -1;
+}
+function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, detail = true } = {}) {
+  const n = M.n, T = M.T, K = Math.floor(T / every), L = K + 1, dt = M.dt, w = 52 * dt, R = mkRng(seed ^ hash(co.id)), mg = co.mg, ns = co.segs.length, kb = kB ?? basis(S, co).k, st = co.status === 'ch11';
+  const out = { n, K, L, px: new Float64Array(n * L), eb: new Float64Array(n * L), lev: new Float64Array(n * L), h: new Float64Array(n * L), evd: new Float64Array(n * L), dflt: new Int16Array(n).fill(-1), lme: new Int16Array(n).fill(-1), rec: {}, cal: 1 }, saves = H.onDistress ? RESCUE : [0, 0];
+  const DS = debtsOf(S, co), nd = DS.length, F0 = DS.map((d) => d.face), X = nd, f = new Float64Array(nd + 1), c = new Float64Array(nd + 1), mt = new Float64Array(nd + 1), fx = new Uint8Array(nd + 1), rR = [...DS.map((d) => clamp(d.rec || .4, .05, 1)), .55], ri = DS.findIndex((d) => d.kind === 'RCF'), rcM = ri >= 0 ? DS[ri].commit : 0, pik = DS.map((d) => !!d.pik), am = [...DS.map((d) => d.amort || 0), 0], ranks = [...DS.map((d) => d.rank), co.h < .015 ? RANK.UN : RANK.L1];
+  if (detail) for (const d of DS) out.rec[d.id] = new Float32Array(n).fill(-1);
+  const sg = co.segs.map((s) => { const I = IND[s.ind], id = .10 + I.vol * .26 + (1 - s.q) * .05, cq = Object.keys(I.cmd); return { I, D: M.ind[s.ind], cm: cq.map((q) => M.cmd[q]), cb: cq.map((q) => I.cmd[q]), r0: s.rev, m0: s.mgn * kb, g0: s.g, q0: s.q, sr: id * .35 * Math.sqrt(dt), sm: I.mgn * .30 * id * Math.sqrt((1 - .945 ** (2 * w)) / (52 * (1 - .945 ** 2))), sz0: clamp(.94 + .025 * Math.log10(Math.max(1, s.rev) / 500), .86, 1.08), wf: .12 * I.mgn * I.mult }; });
+  const am1 = .945 ** w, aG = Math.exp(-.45 * dt), sG = .012 * Math.sqrt((1 - aG * aG) / .9), sQ = .035 * Math.sqrt(dt), aS = Math.exp(-1.05 * dt), I0 = IND[co.ind], sS = .62 * I0.vol * Math.sqrt((1 - aS * aS) / 2.1), kF = DAYS_YR / 55, aF = Math.exp(-kF * dt), sF = .0075 * (co.small ? 1.5 : 1) * Math.sqrt(DAYS_YR * (1 - aF * aF) / (2 * kF));
+  const cx = mg.capex - 1, dg = cx * (cx > 0 ? .030 : .055) + co.ceo.grow * .012 - mg.cost * .018 - (st ? .09 : 0), dq = cx * .035 + (mg.rnd - 1) * .05 + co.ceo.skill * .012 - mg.cost * .085, hq = hqCost(co), cd = 1 - congDisc(co), beta = assetBeta(co), vb = assetVol({ mac: { vix: 17 } }, co), life = depLife(co.ind), inv0 = capital(S, co).inv, mk0 = S.mac.mkt, sm = co.small ? .006 : 0, tagC = co.tag === 'cash', lbo = co.tag === 'lbo', auto = !mg.manual && !st, pub = co.status === 'public', fltr = Math.max(0, 1 - Object.values(co.holders).reduce((a, x) => a + x, 0) / co.shares);
+  const nz = ns * 4 + 2, Z = new Float64Array(T * nz), rv = new Float64Array(ns), mgn = new Float64Array(ns), sgG = new Float64Array(ns), sq = new Float64Array(ns), mats = DS.map((d) => Math.max(0, (d.mat - S.day) / DAYS_YR)), v = M.v;
+  const path = (i) => { // a function per path, so the optimiser sees something it can finish
+    const odd = i & 1, z1 = odd ? -1 : 1, o = i * M.L, oo = i * L; if (!odd) normals(R, Z);
+    for (let j = 0; j < ns; j++) { rv[j] = sg[j].r0; mgn[j] = sg[j].m0; sgG[j] = sg[j].g0; sq[j] = sg[j].q0; }
+    for (let j = 0; j < nd; j++) { f[j] = F0[j]; c[j] = DS[j].cpn; fx[j] = DS[j].fix ? 1 : 0; mt[j] = mats[j]; } f[X] = 0; c[X] = .07; fx[X] = 1; mt[X] = 99;
+    let sent = co.sent, flow = co.flow, cash = co.cash, sh = co.shares, ppe = co.ppe, nwc = co.nwc, itg = co.intang, nol = co.nol, div = co.div, ni4 = 0, nn = 0, revA = 0, ebA = 0, h = co.h, liq = co.liq, dead = false, pxL = co.px, avail = rcM, scar = 0, tries = 0;
+    for (let t = 0; ; t++) {
+      const p = o + t, pr = t % every === 0, qe = t % 3 === 0 && t > 0;
+      if (pr || qe) {
+        const short = v.short[p], y10 = M.neutral[t] + (short - M.neutral[t]) * E10 + (M.tp + v.lvl[p]) * TP10, cr = Math.exp(v.crL[p]); let ev = 0, hc = 0, rev = 0, eb = 0, px = .01;
+        for (let j = 0; j < ns; j++) { // valuation.js segEV, inlined for speed
+          const s = sg[j], r = rv[j], lv = Math.exp(s.D.lvl[p]), m = s.I.mult * clamp(1 + sgG[j] * 3, .7, 1.45) * (.8 + .4 * sq[j]) * (s.sz0 + .01086 * (r / s.r0 - 1)) * Math.exp(s.I.rs * (y10 - BASE10Y)) * lv, fl = s.I.floor * .55 * (.6 + .8 * sq[j]) * lv, x = (mgn[j] * m - fl) / s.wf;
+          ev += r * ((x > 30 ? x : Math.log(Math.exp(x) + 1)) * s.wf + fl); hc += r * hq * m; rev += r; eb += r * mgn[j];
+        }
+        eb -= rev * hq; ev = Math.max((ev - hc * .8) * cd, ev * .35) * Math.exp(beta * v.mkt[p] + sent);
+        const vol = vb * clamp(.75 + .25 * v.vix[p] / 17, .8, 1.7), inv = inv0 * Math.exp(v.mkt[p] - mk0); let D = 0; for (let j = 0; j <= nd; j++) D += f[j]; HAZ.mac.cr = cr;
+        if (qe && !dead && !st) { // the quarter closes; the treasurer does what treasurers do
+          const rQ = revA * .25 / 3, eQ = ebA * .25 / 3, mc = rev * .012 + .3; let it = 0, pk = 0, need = 0; revA = ebA = 0;
+          for (let j = 0; j <= nd; j++) { mt[j] -= .25; const a = f[j] * (fx[j] ? c[j] : short + c[j]) * .25; it += a; if (pik[j]) { f[j] += a; pk += a; } need += mt[j] < 1 ? f[j] : f[j] * am[j]; }
+          if (ri >= 0) it += Math.max(0, avail - f[ri]) * .00125;
+          let da0 = 0, cx0 = 0, nw = 0; for (let j = 0; j < ns; j++) { const r = rv[j], I = sg[j].I; da0 += r * I.da; cx0 += r * I.cap; nw += r * I.nwc; }
+          const da = Math.min(ppe, da0 * .1 + ppe / life * .15), ic = Math.max(0, cash) * Math.max(0, short - .004) * .25, ebt = eQ - da - itg * .004 - it + ic, bs = ebt + it - Math.min(it, Math.max(0, eQ) * .3 + ic); let tb = bs; if (bs < 0) nol -= bs; else { const u = Math.min(nol, bs * .8); nol -= u; tb -= u; }
+          const tax = Math.max(0, tb) * TAX, dn = (nw - nwc) * .5, cpx = cx0 * .25 * mg.capex * (liq < .8 ? .6 : 1), ni = ebt - tax; nwc += dn; cash += eQ - dn + ic - tax - cpx - it + pk; ppe += cpx - da; itg *= .996; ni4 = nn ? ni4 + (ni - ni4) / Math.min(3, ++nn) : (nn = 1, ni);
+          const itY = (it - pk) * 4, run = eb - cx0 * mg.capex - itY - Math.max(0, (eb - ppe / life - itY) * TAX), resv = mc * 2 + (tagC ? Math.max(0, eb) * 1.5 : 0) + Math.max(0, -run) * .5, y7 = M.neutral[t] + (short - M.neutral[t]) * .303 + (M.tp + v.lvl[p]) * .753 + .0055 * cr + sm + .0015, V = Math.max(ev + cash + inv - co.otherL, .02 * ev); let fail = false;
+          if (cash < mc) { if (ri >= 0) { const x = Math.min(avail - f[ri], mc * 2 - cash); if (x > 0) { f[ri] += x; cash += x; D += x; } } if (cash < mc) { const nd1 = mc * 3 - cash, a = ask(D, V, vol, liq, eb, cr, y7, nd1 * 1.3, 0, .6); if (a > 0) { c[X] = (c[X] * f[X] + a * nd1 * 1.3) / (f[X] + nd1 * 1.3); f[X] += nd1 * 1.3; cash += nd1 * 1.27; D += nd1 * 1.3; } else if (pub && nd1 < pxL * sh * .35 && pxL > .4) { sh += nd1 * 1.2 / (pxL * .8); cash += nd1 * 1.2; flow -= .12; } else if (cash < 0) fail = true; } }
+          for (let j = 0; j < nd && !fail; j++) {
+            if (am[j] && cash > f[j] * am[j] * .25 + mc) { const x = f[j] * am[j] * .25; f[j] -= x; cash -= x; D -= x; }
+            if (mt[j] > 1.15 || (f[j] <= 0 && j !== ri)) continue;
+            if (j === ri) { if (h < .22 && cr < 4) { if (h < .1 || mt[j] < .3) mt[j] = 4.5; } else if (mt[j] < .26) { if (cash - f[j] > mc || f[j] <= 0) { cash -= f[j]; D -= f[j]; f[j] = 0; avail = 0; mt[j] = 99; } else fail = true; } continue; }
+            if (cash > f[j] * 1.02 + resv) { cash -= f[j]; D -= f[j]; f[j] = 0; continue; }
+            const pay = Math.max(0, Math.min(cash - resv, f[j] * .3)), a = ask(D, V, vol, liq, eb, cr, y7, f[j] - pay, f[j], rR[j]); if (a > 0) { D -= pay; cash -= pay + (f[j] - pay) * .015; f[j] -= pay; c[j] = a; fx[j] = 1; mt[j] = 6.5; } else if (mt[j] < .5) fail = true;
+          }
+          if (fail && rnd(R) < (saves[tries] ?? 0)) { // extend everything due inside two years, at a price, with new money on top
+            tries++; fail = false; if (out.lme[i] < 0) out.lme[i] = t; for (let j = 0; j <= nd; j++) { if (f[j] > 0 && mt[j] < 2) mt[j] = 3; if (f[j] > 0 && !(j === ri)) c[j] += .0125; } if (ri >= 0 && mt[ri] < 1) mt[ri] = 2.5; if (cash < mc) { const x = mc * 2 - cash; f[X] += x; c[X] = Math.max(c[X], .11); cash += x; D += x; }
+          }
+          if (fail) { dead = true; out.dflt[i] = t; if (detail) { const wf = waterfall(S, co, { ev: ev * .9, cash: Math.max(0, cash) * .5, admin: ev * .045, debts: DS.map((d, j) => ({ ...d, face: f[j] })).concat(f[X] > 0 ? [{ id: '_x', rank: ranks[X], face: f[X] }] : []).filter((d) => d.face > 0) }); for (const id in wf.rec) if (out.rec[id]) out.rec[id][i] = wf.rec[id]; scar = wf.eq * .8 / sh; } }
+          else if (auto) {
+            if (ri >= 0 && f[ri] > 0 && cash > resv) { const x = Math.min(f[ri], cash - resv); f[ri] -= x; cash -= x; D -= x; }
+            const tg = Math.max(0, ni4 * 4) * mg.pay / sh; if (div > 0 && (run < div * sh * .55 && cash < resv * 1.6 || h > .12)) div = h > .12 || run < 0 ? 0 : div * .5; else if (t % 12 === 0 && tg > div * 1.04 && run > tg * sh && h < .06) div += (tg - div) * .5;
+            cash -= div * .25 * sh; const e = Math.max(eb, .01), spare = cash - resv * 1.3; let lev = D / e;
+            if (spare > rev * .01) { if (lev > mg.lev * 1.1 || h > .03) { let x = spare * .7; for (let j = 0; j < nd && x > 0; j++) if (DS[j].kind === 'TL' && f[j] > 0) { const y = Math.min(x, f[j]); f[j] -= y; cash -= y; D -= y; x -= y; } } else if (mg.bb > .05 && pub) { const x = Math.min(spare * mg.bb, pxL * sh * fltr * .025); sh -= x / pxL; cash -= x; } }
+            if (lev < mg.lev * (lbo ? .9 : .78) && h < (lbo ? .06 : .025) && cr < 1.5 && e > 5 && rnd(R) < (lbo ? .3 : .2) * clamp(1.6 - cr * .6, .2, 1.2)) { const amt = Math.min((mg.lev * 1.05 - lev) * e, pxL * sh * (lbo ? .4 : .2)), a = ask(D, V, vol, liq, eb, cr, y7, amt, 0, rR[X]); if (amt > 3 && a > 0 && a < (lbo ? .12 : .095)) { c[X] = (c[X] * f[X] + a * amt) / (f[X] + amt); f[X] += amt; D += amt; cash += amt * .985; if (lbo) { if (rnd(R) < .6) cash -= amt * .85; } else if (pub) { const b = Math.min(amt * .7, pxL * sh * fltr * .08); sh -= b / pxL; cash -= b; } } }
+          }
+          need += Math.max(0, -run); let have = Math.max(0, cash) + (ri >= 0 && mt[ri] > .5 ? Math.max(0, avail - f[ri]) : 0); if (need > 0 && h < .05) have += need * .9 * clamp(1.4 - cr * .25, .3, 1); liq = need > .01 ? clamp(have / need, 0, 5) : 5;
+        }
+        const V = Math.max(ev + cash + inv - co.otherL, .02 * ev);
+        if (dead) px = Math.max(.01, scar); else if (st) px = Math.max(.01, equityValue(V, D * 1.08, vol) * .16 / sh * Math.exp(flow)); else { HAZ.mac.cr = cr; h = hazard(HAZ, V, D, vol, liq); px = Math.max(.01, Math.max(equityValue(V, D, vol), V * .0015) / sh * Math.exp(flow)); }
+        pxL = px; if (pr) { const q = oo + t / every; out.px[q] = px; out.eb[q] = eb; out.lev[q] = D <= .01 ? 0 : eb > 0 ? Math.min(D / eb, 30) : 30; out.h[q] = dead ? 1 : h; out.evd[q] = ev / Math.max(D, 1e-6); }
+      }
+      if (t === T) break;
+      const zi = t * nz, sv = Math.sqrt(v.vix[p + 1] / 17), infl = clamp(v.infl[p + 1], -.02, .1), gdp = v.gdp[p + 1] - .021, gap = v.gap[p + 1] * 5.5; let rm = 0, em = 0;
+      for (let j = 0; j < ns; j++) {
+        const s = sg[j], I = s.I, q = zi + j * 4; const gx = (I.g * .85 + infl * .7 + I.cyc * gdp * 1.6 + s.D.g[p + 1] + sgG[j] + dg) * dt + s.sr * z1 * Z[q], r = rv[j] *= 1 + gx;
+        let cmd = 0; for (let a = 0; a < s.cm.length; a++) { const x = s.cm[a][p + 1], b = s.cb[a]; cmd += b * (b > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); }
+        const tg = I.mgn * (.72 + .56 * sq[j]) * (1 + I.cyc * gap + s.D.m[p + 1] * .6 + co.ceo.skill * .05) + cmd + mg.cost * I.mgn * .2 - (mg.rnd - 1) * .02 - (st ? I.mgn * .12 : 0);
+        mgn[j] = clamp(tg + (mgn[j] - tg) * am1 + s.sm * z1 * Z[q + 1], -.5, .82); const gt = (sq[j] - .5) * .028; sgG[j] = gt + (sgG[j] - gt) * aG + sG * z1 * Z[q + 2]; sq[j] = clamp(sq[j] + (dq + (.5 - sq[j]) * .03) * dt + sQ * z1 * Z[q + 3], .03, .98);
+        rm += r; em += r * mgn[j];
+      }
+      revA += rm; ebA += em - rm * hq; sent = sent * aS + sS * sv * z1 * Z[zi + ns * 4]; flow = flow * aF + sF * z1 * Z[zi + ns * 4 + 1];
+    }
+  };
+  for (let i = 0; i < n; i++) path(i);
+  if (!st) { const k0 = out.px[0]; out.cal = co.px / k0; for (let i = 0; i < out.px.length; i++) out.px[i] = Math.max(.01, out.px[i] * out.cal); } // start exactly on the tape
+  return out;
+}
+const macroNeeds = (cos) => { const I = new Set(), C = new Set(); for (const co of cos) for (const s of co.segs) { I.add(s.ind); for (const c in IND[s.ind].cmd) C.add(c); } return { inds: [...I], cmds: [...C] }; };
+
+// Fan charts, default and doubling odds, terminal distribution and expected recoveries for one company.
+export function monteCarlo(S, coId, opts = {}) {
+  const co = S.cos[coId]; if (!co) return bad('No such company.'); if (co.status === 'dead') return bad(`${co.name} no longer exists. The distribution is tight.`);
+  const Y = numIn(opts?.years, 3, .25, 10), n = numIn(opts?.n, 2000, 50, 20000), sc = resolveScenario(opts?.scenario); if (Y == null || n == null) return bad('How many paths, over how many years?'); if (!sc) return bad('No such scenario.');
+  const N = Math.round(n / 2) * 2, seed = typeof opts?.seed === 'string' ? hash(opts.seed) : Number.isFinite(opts?.seed) ? opts.seed >>> 0 : hash(`${S.seed}|${coId}|${S.day}`), bs = basis(S, co), M = simMacro(S, { years: Math.ceil(Y * 4) / 4, n: N, per: 12, scenario: sc, seed, ...macroNeeds([co]) }), R = coSim(S, co, M, { every: 3, seed, k: bs.k });
+  const px = fanOf(), ebitda = fanOf(), lev = fanOf(), pd = [], col = (a, q) => { const x = new Float64Array(N); for (let i = 0; i < N; i++) x[i] = a[i * R.L + q]; return x; };
+  for (let q = 0; q < R.L; q++) { const lab = q ? fmtQtr(S, S.day + q * DAYS_QTR - 1) : 'Now', t = q / 4; fanPush(px, t, lab, col(R.px, q)); fanPush(ebitda, t, lab, col(R.eb, q)); fanPush(lev, t, lab, col(R.lev, q)); let d = 0, e = 0; for (let i = 0; i < N; i++) { const a = R.dflt[i] >= 0 && R.dflt[i] <= q * 3; d += a; e += a || (R.lme[i] >= 0 && R.lme[i] <= q * 3); } pd.push({ x: t, label: lab, y: d / N, any: e / N }); }
+  const end = col(R.px, R.K), frac = (g) => { let s = 0; for (const x of end) if (g(x)) s++; return s / N; }, D0 = debtsOf(S, co).filter((d) => d.face > 0), nd = pd.at(-1).y, h0 = co.h;
+  const recov = D0.map((d) => { const a = R.rec[d.id].filter((x) => x >= 0), avg = a.length ? a.reduce((s, x) => s + x, 0) / a.length : null; return { id: d.id, name: d.name, rank: d.rank, face: d.face, px: d.px, rec: avg, model: d.rec, p10: a.length > 20 ? quant(Float64Array.from(a).sort(), .1) : null, p90: a.length > 20 ? quant(Float64Array.from(a).sort(), .9) : null, el: avg == null ? 0 : nd * (1 - avg) }; });
+  return { ok: true, co: coId, name: co.name, n: N, years: R.K / 4, basis: bs.src, scenario: { id: sc.id, name: sc.name }, px, ebitda, lev, pd, pDefault: nd, pDistress: pd.at(-1).any, pImplied: 1 - Math.exp(-h0 * R.K / 4), pDouble: frac((x) => x >= 2 * co.px), pHalf: frac((x) => x <= co.px / 2), pLoss: frac((x) => x < co.px), mean: px.mean.at(-1), median: px.p50.at(-1),
+    exp: (px.mean.at(-1) / co.px) ** (4 / R.K) - 1, hist: histogram(end, 28, 0, quant(Float64Array.from(end).sort(), .985)), recov, paths: Array.from({ length: Math.min(12, N) }, (_, i) => Array.from(R.px.subarray(i * R.L, (i + 1) * R.L))),
+    msg: `${co.name}: median ${fpx(px.p50.at(-1))} in ${num(R.K / 4, R.K % 4 ? 2 : 0)} years, one chance in ten below ${fpx(px.p10.at(-1))}, ${pct(pd.at(-1).any)} chance of a restructuring${nd > .001 ? `, ${pct(nd)} of a court-supervised one` : ''}.` };
+}
+
+// ---------- portfolio Monte Carlo ----------
+const EF = (T) => (T < .02 ? 1 : (1 - Math.exp(-.45 * T)) / (.45 * T)), LF = (T) => 1 - Math.exp(-T / 5);
+const yAt = (M, p, t, T) => Math.max(.0005, M.neutral[t] + (M.v.short[p] - M.neutral[t]) * EF(T) + (M.tp + M.v.lvl[p]) * LF(T)); // valuation.js yld along a path
+function bsE(cp, s, k, T, r, b, v) { // European option with cost of carry, floored at intrinsic
+  const x = Math.max(0, cp === 'C' ? s - k : k - s); if (T <= 1e-4 || v <= 0 || s <= 0) return x;
+  const F = s * Math.exp(b * T), sd = v * Math.sqrt(T), d1 = Math.log(F / k) / sd + sd / 2, df = Math.exp(-r * T); return Math.max(x * .98, cp === 'C' ? df * (F * ncdf(d1) - k * ncdf(d1 - sd)) : df * (k * ncdf(sd - d1) - F * ncdf(-d1)));
+}
+// How the market index responds to each factor: bump and re-mark the forty largest names.
+export function indexBeta(S) {
+  const big = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public').sort(by((c) => -c.px * c.shares)).slice(0, 40), ids = big.map((c) => c.id), W = sum(big, (c) => c.px * c.shares), base = {};
+  const f = (x) => { const V = remark(S, shockView(S, x), ids, { base }); return Math.log(sum(big, (c) => V.cos[c.id].px * c.shares) / W); }, avg = (g) => sum(big, (c) => sum(c.segs, (s) => g(s) * s.rev * s.mgn) / Math.max(sum(c.segs, (s) => s.rev * s.mgn), 1e-6) * c.px * c.shares) / W, ab = sum(big, (c) => assetBeta(c) * c.px * c.shares) / W;
+  const mkt = f({ mkt: .05 }) / .05; return { mkt, rate: f({ rates: .005 }) / .005, cr: f({ cr: .1 }) / .1, gear: mkt / Math.max(ab, .1), g: avg((s) => IND[s.ind].g * .85), cyc: avg((s) => IND[s.ind].cyc) };
+}
+function indexPath(S, M, B, seed) { // log-linear in the factors, plus undiversified sector noise and earnings growth
+  const out = new Float64Array(M.n * M.L), v = M.v, R = mkRng(seed ^ 77), z = new Float64Array(M.T), y0 = yAt(M, 0, 0, 10), a = Math.exp(-2.86 * M.dt);
+  for (let i = 0; i < M.n; i++) { if (!(i & 1)) normals(R, z); const o = i * M.L, sg = i & 1 ? -1 : 1; let lnE = 0, mc = 5.5 * B.cyc * v.gap[o], m0 = mc, ns = 0;
+    for (let t = 0; t < M.L; t++) { const p = o + t; if (t) { lnE += (B.g + .7 * v.infl[p] + 1.6 * B.cyc * (v.gdp[p] - .021) + .040) * M.dt; mc = 5.5 * B.cyc * v.gap[p] + (mc - 5.5 * B.cyc * v.gap[p]) * a; ns = ns * Math.exp(-.7 * M.dt) + .035 * Math.sqrt(M.dt) * sg * z[t - 1]; } out[p] = S.idx * Math.exp(B.mkt * (v.mkt[p] - v.mkt[o]) + B.rate * (yAt(M, p, t, 10) - y0) + B.gear * (lnE + mc - m0) + ns); } }
+  return out;
+}
+// Simulates every position an entity holds on shared macro paths. Returns net worth by month, margin
+// excess, and profit by position. Positions are held, not traded: no rebalancing and no liquidation.
+export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1 } = {}) {
+  const e = ent(S, eid), P = e.port, live = (id) => S.cos[id] && S.cos[id].status !== 'dead', refs = new Set();
+  for (const k in P.eq) refs.add(k); for (const k in P.debt) if (S.debts[k]) refs.add(S.debts[k].co); for (const o of P.opt) if (o.und.t === 'eq') refs.add(o.und.id); for (const w of P.swp) if (w.co) refs.add(w.co);
+  const cos = [...refs].filter(live).map((i) => S.cos[i]), nd = macroNeeds(cos); for (const f of P.fut) nd.cmds.push(f.c); for (const o of P.opt) if (o.und.t === 'cmd') nd.cmds.push(o.und.id);
+  const M = simMacro(S, { years, n, per: 12, scenario, seed, inds: nd.inds, cmds: [...new Set(nd.cmds)] }), L = M.L, N = n * L, C = {}, v = M.v; for (const c of cos) C[c.id] = coSim(S, c, M, { every: 1, seed });
+  const needIdx = P.opt.some((o) => o.und.t === 'idx') || P.swp.some((w) => w.kind === 'var'), idx = needIdx ? indexPath(S, M, indexBeta(S), seed) : null, A = account(S, eid), pos = [], tY = (t) => t * M.dt, vx = (p) => clamp(.75 + .25 * v.vix[p] / 17, .8, 1.7), vx0 = clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7);
+  const add = (kind, label, mv0, f, extra = {}) => { const pnl = new Float64Array(N); f(pnl); pos.push({ kind, label, mv: mv0, pnl, ...extra }); };
+  const loop = (g) => (a) => { for (let i = 0; i < n; i++) for (let t = 0, o = i * L; t < L; t++) a[o + t] = g(o + t, t, i); };
+  for (const id in P.eq) if (C[id]) { const c = S.cos[id], q = P.eq[id].q, X = C[id], fl = q < 0 ? .004 + Math.max(0, (c.short || 0) / Math.max(c.shares, 1e-6) - .1) * 1.2 : 0; add('eq', c.name, q * c.px, loop((p, t, i) => { const alive = X.dflt[i] < 0 || t < X.dflt[i]; return q * (X.px[p] - c.px + (alive ? c.div : 0) * tY(t)) + q * c.px * fl * tY(t); }), { id, req0: eqReq(S, c, q), q }); }
+  for (const id in P.debt) { const D = S.debts[id], c = D && S.cos[D.co], X = D && C[D.co]; if (!X) continue; const q = P.debt[id].q, pv = { mac: { tp: M.tp }, cos: { [D.co]: { px: c.px, small: c.small } }, day: 0 }, late = { ...D, mat: D.mat + 780 }, r0 = clamp(D.rec || .4, .03, 1), e0 = X.evd[0], cpn = (t, p) => (D.fix ? D.cpn : D.cpn + (S.mac.short + v.short[p]) / 2);
+    const val = (p, t, i) => { const day = S.day + t * M.dt * DAYS_YR; if (X.dflt[i] >= 0 && t >= X.dflt[i]) return X.rec[id][i] >= 0 ? X.rec[id][i] : r0; const d = X.lme[i] >= 0 && t >= X.lme[i] ? late : D; if (day >= d.mat) return 1; const m = pv.mac; m.short = v.short[p]; m.neutral = M.neutral[t]; m.lvlShock = v.lvl[p]; m.cr = Math.exp(v.crL[p]); if (D.conv) pv.cos[D.co].px = X.px[p]; return debtPx(pv, d, X.h[p], clamp(r0 * clamp(X.evd[p] / Math.max(e0, 1e-6), .3, 2) ** .6, .02, 1), day); };
+    const bs = D.px - val(0, 0, 0); add('debt', `${c.name} ${D.name}`, q * D.px, loop((p, t, i) => { const T = X.dflt[i] >= 0 ? Math.min(t, X.dflt[i]) : t, d = X.dflt[i] >= 0 && t >= X.dflt[i]; return q * (val(p, t, i) + (d ? 0 : bs) - D.px + (c.status === 'ch11' ? 0 : cpn(t, p) * tY(T))); }), { id, q }); }
+  for (const id in P.gov) { const g = S.govs[id]; if (!g) continue; const q = P.gov[id].q; add('gov', g.name, q * g.px, loop((p, t) => { const T = (g.mat - S.day) / DAYS_YR - tY(t); if (T <= .003) return q * (1 - g.px + g.cpn * Math.max(0, (g.mat - S.day) / DAYS_YR)); const y = yAt(M, p, t, T); return q * (g.cpn * (1 - Math.exp(-y * T)) / y + Math.exp(-y * T) - g.px + g.cpn * tY(t)); }), { id }); }
+  const fut = (c, exp) => { const K = CMD[c], q = S.cmd[c], x = M.cmd[c], k = Math.floor(exp / 1), sd = K.seas ? K.seas * Math.cos(2 * Math.PI * ((k % DAYS_YR) - K.pk) / DAYS_YR) : 0; return (p, t) => { const T = Math.max(0, (exp - S.day) / DAYS_YR - tY(t)), e1 = Math.exp(-K.k * T), y = yAt(M, p, t, Math.max(T, .05)); return K.px * q.trend * Math.exp(v.cum[p] + x[p] * (e1 * .55 + .45) + K.dem * v.gap[p] * 1.6 * (1 - e1) * .55 + sd + (y - q.carry) * T * .5); }; };
+  const frozen = (exp, g) => { const tx = Math.max(1, Math.round((exp - S.day) / DAYS_YR / M.dt)); return (p, t, i) => (t <= tx ? g(p, t, i) : g(i * L + tx, tx, i)); }; // after expiry the result is banked
+  for (const f of P.fut) { const F = frozen(f.exp, fut(f.c, f.exp)), f0 = futPx(S, f.c, Math.max(0, f.exp - S.day) / DAYS_YR), m = f.q * (f.mult || CMD[f.c].size) / 1e6; add('fut', `${CMD[f.c].name} ${fmtMY(S, f.exp)} future`, (f0 - f.last) * m, loop((p, t, i) => m * (F(p, t, i) - f0)), { id: f.id, notional: m * f0 }); }
+  for (const o of P.opt) {
+    const u = o.und, T0 = Math.max(0, o.exp - S.day) / DAYS_YR, m = o.q * (o.mult || 100) / 1e6, mark = fin(DV.optPx?.(S, o)), iv0 = fin(DV.ivol?.(S, u, o.k, Math.max(T0, .01)), .35), c = u.t === 'eq' ? S.cos[u.id] : null, X = c && C[u.id]; if (u.t === 'eq' && !X) continue;
+    const sp = u.t === 'eq' ? (p) => X.px[p] : u.t === 'idx' ? (p) => idx[p] : fut(u.id, o.exp), b0 = u.t === 'cmd' ? null : u.t === 'idx' ? .02 : clamp(c.div / Math.max(c.px, .01), 0, .25), vv = u.t === 'idx' ? (p) => iv0 * (v.vix[p] / S.mac.vix) ** .75 : u.t === 'eq' ? (p) => iv0 * vx(p) / vx0 : () => iv0;
+    const px = (p, t) => { const T = Math.max(0, T0 - tY(t)), r = yAt(M, p, t, Math.max(T, .05)); return bsE(o.cp, sp(p, t), o.k, T, r, b0 == null ? 0 : r - b0, vv(p)); }, bs = mark - px(0, 0), g = frozen(o.exp, (p, t) => m * (px(p, t) + bs * Math.sqrt(Math.max(0, 1 - tY(t) / Math.max(T0, 1e-6))) - mark));
+    add('opt', DV.optLabel?.(S, o) || 'Option', m * mark, loop(g), { id: o.id });
+  }
+  for (const w of P.swp) {
+    const T0 = Math.max(0, w.exp - S.day) / DAYS_YR, mv0 = fin(DV.swpMV?.(S, w)), X = w.co && C[w.co]; let g = () => 0;
+    if (w.kind === 'irs') { const val = (p, t) => { const T = Math.max(0, T0 - tY(t)); if (T <= 0) return 0; const y = yAt(M, p, t, T); return w.dir * w.n * (1 - Math.exp(-y * T) - w.rate * (1 - Math.exp(-y * T)) / y); }, b = val(0, 0), fl = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) fl[i * L + t] = fl[i * L + t - 1] + v.short[i * L + t] * M.dt; g = frozen(w.exp, (p, t) => val(p, t) - b + w.dir * w.n * (fl[p] - w.rate * tY(t))); }
+    else if (w.kind === 'cds' && X) { const s0 = fin(DV.cdsSpread?.(S, w.co, Math.max(T0, .1)), S.cos[w.co].h * .6), h0 = Math.max(X.h[0], 1e-5), R = clamp(1 - s0 / Math.max(S.cos[w.co].h, .001), .1, .7), val = (p, t) => { const T = Math.max(0, T0 - tY(t)); return w.dir * w.n * (s0 * X.h[p] / h0 - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + X.h[p], T); }, b = val(0, 0); g = frozen(w.exp, (p, t, i) => (X.dflt[i] >= 0 && t >= X.dflt[i] ? w.dir * w.n * (1 - R - w.rate * tY(X.dflt[i])) - b : val(p, t) - b - w.dir * w.n * w.rate * tY(t))); }
+    else if (w.kind === 'cdx') { const names = w.names || [], bs = {}, sp = (x) => DV.cdxSpread?.(remark(S, shockView(S, x), names, { base: bs }), Math.max(T0, .1), names) ?? .04, s0 = sp({}), bc = Math.log(sp({ cr: .2 }) / s0) / .2, bm = Math.log(sp({ mkt: -.1 }) / s0) / -.1, val = (p, t) => { const T = Math.max(0, T0 - tY(t)), s = s0 * Math.exp(clamp(bc * (v.crL[p] - S.mac.crL) + bm * (v.mkt[p] - S.mac.mkt), -2, 2.5)); return [w.dir * w.n * (names.length / w.n0) * (s - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + s / .6, T), s]; }, b = val(0, 0)[0], ls = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) ls[i * L + t] = ls[i * L + t - 1] + val(i * L + t, t)[1] * .7 * M.dt; g = frozen(w.exp, (p, t) => val(p, t)[0] - b + w.dir * w.n * (names.length / w.n0) * (ls[p] - w.rate * tY(t))); } // realised losses run at about 70% of what spreads imply
+    else if (w.kind === 'trs' && X) g = frozen(w.exp, (p, t) => w.dir * w.q * (X.px[p] - S.cos[w.co].px + S.cos[w.co].div * tY(t) - w.px0 * (S.mac.short + (w.spr || 0)) * tY(t)));
+    else if (w.kind === 'var') { const rv = new Float64Array(N), B = indexBeta(S), dv = (p) => (B.mkt * .115 * v.vix[p] / 17) ** 2 * 1.12 + .0006, done = (w.d0 != null ? S.day - w.d0 : 0) / DAYS_YR, all = done + T0; for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) rv[i * L + t] = rv[i * L + t - 1] + dv(i * L + t) * M.dt; const val = (p, t) => { const left = Math.max(0, T0 - tY(t)); return w.dir * w.n * 100 * (Math.min(((w.rv || 0) + rv[p] + left * ((v.vix[p] / 100) ** 2 * .5 + .5 * .04)) / all, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k); }, b = val(0, 0); g = frozen(w.exp, (p, t) => val(p, t) - b); }
+    add('swp', DV.swapLabel?.(S, w) || w.kind.toUpperCase(), mv0, loop(g), { id: w.id });
+  }
+  add('cash', e.cash < 0 ? 'Margin loan' : 'Cash', e.cash, (a) => { for (let i = 0; i < n; i++) for (let t = 1, o = i * L; t < L; t++) a[o + t] = a[o + t - 1] + e.cash * (e.cash > 0 ? Math.max(0, v.short[o + t] - .003) : v.short[o + t] + (e.cash < -500 ? .0125 : .02)) * M.dt; });
+  // net worth and margin, month by month
+  const nw = new Float64Array(N).fill(A.nw), ex = new Float64Array(N); for (const x of pos) for (let p = 0; p < N; p++) nw[p] += x.pnl[p];
+  const rq = (x, val) => (x.kind === 'eq' ? (() => { const s = val / x.q; return Math.abs(val) * (s < 1.5 ? 1 : Math.min(1, x.req0 + (s < 5 && S.cos[x.id].px >= 5 ? .15 : 0))); })() : 0), fixed = A.req - sum(pos.filter((x) => x.kind === 'eq'), (x) => Math.abs(x.mv) * x.req0);
+  for (let p = 0; p < N; p++) { let r = fixed; for (const x of pos) if (x.kind === 'eq') r += rq(x, x.mv + x.pnl[p]); ex[p] = nw[p] - r; }
+  return { M, n, L, pos, nw, ex, A, C };
+}
+export function monteCarloPortfolio(S, eid = 'P', opts = {}) {
+  const e = ent(S, eid); if (!e?.port) return bad('Nobody by that name.'); const Y = numIn(opts?.years, 1, 1 / 12, 5), n0 = numIn(opts?.n, 1000, 50, 10000), sc = resolveScenario(opts?.scenario); if (Y == null || n0 == null) return bad('How many paths, over how many years?'); if (!sc) return bad('No such scenario.');
+  const n = Math.round(n0 / 2) * 2, seed = typeof opts?.seed === 'string' ? hash(opts.seed) : Number.isFinite(opts?.seed) ? opts.seed >>> 0 : hash(`${S.seed}|${eid}|${S.day}`), B = simBook(S, eid, { years: Y, n, scenario: sc, seed }), { L, nw, ex, A } = B, K = L - 1, fan = fanOf(), col = (a, t) => { const x = new Float64Array(n); for (let i = 0; i < n; i++) x[i] = a[i * L + t]; return x; };
+  const mcall = [], ruin = []; let mc = new Uint8Array(n), ru = new Uint8Array(n); const person = !isCo(S, eid);
+  for (let t = 0; t < L; t++) { fanPush(fan, t / 12, t ? fmtMY(S, S.day + Math.round(t * DAYS_YR / 12)) : 'Now', col(nw, t)); let a = 0, b = 0; for (let i = 0; i < n; i++) { if (person && ex[i * L + t] < 0) mc[i] = 1; if (nw[i * L + t] <= 0) ru[i] = 1; a += mc[i]; b += ru[i]; } mcall.push({ x: t / 12, y: a / n }); ruin.push({ x: t / 12, y: b / n }); }
+  const tail = (t) => { const pl = col(nw, t).map((x) => x - A.nw), s = Float64Array.from(pl).sort(), cut = (q) => quant(s, q), es = (q) => { const m = Math.max(1, Math.floor(n * q)); let a = 0; for (let i = 0; i < m; i++) a += s[i]; return a / m; }; return { pl, var95: Math.max(0, -cut(.05)), var99: Math.max(0, -cut(.01)), cvar95: Math.max(0, -es(.05)), cvar99: Math.max(0, -es(.01)) }; };
+  const Z = tail(K), one = tail(1), ord = Array.from(Z.pl.keys()).sort((a, b) => Z.pl[a] - Z.pl[b]).slice(0, Math.max(1, Math.floor(n * .05))), tot = sum(ord, (i) => Z.pl[i]) / ord.length || -1e-9;
+  const contrib = B.pos.map((x) => { const p = col(x.pnl, K), m = sum(p) / n, sd = Math.sqrt(sum(p, (y) => (y - m) ** 2) / n), tl = sum(ord, (i) => p[i]) / ord.length; return { kind: x.kind, id: x.id ?? null, label: x.label, mv: x.mv, mean: m, sd, tail: tl, share: tl / tot }; }).sort(by((x) => x.tail));
+  return { ok: true, eid, name: nameOf(S, eid), n, years: K / 12, scenario: { id: sc.id, name: sc.name }, nw0: A.nw, nw: fan, mean: fan.mean[K], median: fan.p50[K], var95: Z.var95, var99: Z.var99, cvar95: Z.cvar95, cvar99: Z.cvar99, m1: { var95: one.var95, var99: one.var99, cvar95: one.cvar95 }, pMargin: mcall[K].y, pRuin: ruin[K].y, marginBy: mcall, ruinBy: ruin, pLoss: sum(Z.pl, (x) => +(x < 0)) / n, pDouble: sum(Z.pl, (x) => +(x >= A.nw)) / n, hist: histogram(Z.pl.map((x) => x + A.nw), 28), contrib,
+    msg: `Median net worth ${money(fan.p50[K])} in ${Math.round(K)} months. One path in twenty ends below ${money(fan.p5[K])}${mcall[K].y > .005 ? `; the margin desk calls in ${pct(mcall[K].y, 0)} of paths` : ''}.` };
+}
+
+// ---------- commodity, rate and economy fans ----------
+export function cmdFan(S, c, opts = {}) {
+  if (!Object.hasOwn(S.cmd, c ?? '')) return bad('No such commodity.'); const Y = numIn(opts?.years, 2, .25, 10), sc = resolveScenario(opts?.scenario); if (Y == null || !sc) return bad('No such scenario.');
+  const n = 1000, C = CMD[c], M = simMacro(S, { years: Y, n, per: 12, scenario: sc, seed: hash(`${S.seed}${c}${S.day}`), cmds: [c], inds: [] }), px = fanOf(), curve = [], q = S.cmd[c]; let ab = 0;
+  for (let t = 0; t < M.L; t++) { const day = S.day + Math.round(t * DAYS_YR / 12), a = new Float64Array(n), T = t / 12, sd = C.seas ? C.seas * Math.cos(2 * Math.PI * ((day % DAYS_YR) - C.pk) / DAYS_YR) : 0; for (let i = 0; i < n; i++) a[i] = C.px * q.trend * Math.exp(M.v.cum[i * M.L + t] + M.cmd[c][i * M.L + t] + sd); if (t === M.T) for (const x of a) ab += x > q.px; const lab = t ? fmtMY(S, day) : 'Now'; fanPush(px, T, lab, a); curve.push({ x: T, label: lab, y: futPx(S, c, T) }); }
+  const T = M.T / 12, f = curve.at(-1).y, m = px.p50.at(-1);
+  return { ok: true, id: c, name: C.name, unit: C.unit, scenario: { id: sc.id, name: sc.name }, px, curve, spot: q.px, pUp: ab / n, vs: f / m - 1, msg: `${C.name}: futures say ${fpx(f)} in ${num(T, T % 1 ? 1 : 0)} years, the model's median is ${fpx(m)}. ${Math.abs(f / m - 1) < .04 ? 'They agree, which is not reassuring.' : f > m ? 'The curve is the more optimistic of the two.' : 'The curve is the more cautious of the two.'}` };
+}
+export function rateFan(S, opts = {}) {
+  const Y = numIn(opts?.years, 3, .25, 10), sc = resolveScenario(opts?.scenario); if (Y == null || !sc) return bad('No such scenario.');
+  const n = 1000, M = simMacro(S, { years: Y, n, per: 12, scenario: sc, seed: hash(`${S.seed}rates${S.day}`), cmds: [], inds: [] }), out = { short: fanOf(), y2: fanOf(), y10: fanOf(), slope: fanOf() }, fwd = [];
+  for (let t = 0; t < M.L; t += 3) { const lab = t ? fmtQtr(S, S.day + Math.round(t * DAYS_YR / 12) - 1) : 'Now', T = t / 12, g = (f) => { const a = new Float64Array(n); for (let i = 0; i < n; i++) a[i] = f(i * M.L + t); return a; }; fanPush(out.short, T, lab, g((p) => M.v.short[p])); fanPush(out.y2, T, lab, g((p) => yAt(M, p, t, 2))); fanPush(out.y10, T, lab, g((p) => yAt(M, p, t, 10))); fanPush(out.slope, T, lab, g((p) => yAt(M, p, t, 10) - M.v.short[p])); fwd.push({ x: T, label: lab, short: Math.max(0, (yld(S, T + .25) * (T + .25) - yld(S, T) * T) / .25), y10: (yld(S, T + 10) * (T + 10) - yld(S, T) * T) / 10 }); }
+  const e = out.short.p50.at(-1) - S.mac.short; return { ok: true, scenario: { id: sc.id, name: sc.name }, ...out, fwd, now: { short: S.mac.short, y2: yld(S, 2), y10: yld(S, 10) }, curve: [.25, .5, 1, 2, 3, 5, 7, 10, 20, 30].map((T) => ({ x: T, y: yld(S, T) })), msg: `The median path has the policy rate ${Math.abs(e) < .0015 ? 'about where it is' : `${bps(Math.abs(e))} ${e > 0 ? 'higher' : 'lower'}`} by ${out.short.labels.at(-1)}. Forward rates have been wrong before, in both directions.` };
+}
+// The economists' panel: mean and an 80% interval for each number, plus recession odds.
+export function econTable(S, scenario = null) {
+  const sc = resolveScenario(scenario); if (!sc) return bad('No such scenario.'); const n = 800, M = simMacro(S, { years: 3, n, per: 12, scenario: sc, seed: hash(`${S.seed}econ${S.day}`), cmds: ['CL', 'GC', 'HG'], inds: [] }), H0 = [0, 3, 6, 12, 24, 36], v = M.v, cl = (c) => (p) => CMD[c].px * S.cmd[c].trend * Math.exp(v.cum[p] + M.cmd[c][p]);
+  const R = [['gdp', 'Real growth', 'pct', (p) => v.gdp[p]], ['infl', 'Inflation', 'pct', (p) => v.infl[p]], ['unemp', 'Unemployment', 'pct', (p) => clamp(.043 - .45 * v.gap[p], .025, .14)], ['short', 'Policy rate', 'pct', (p) => v.short[p]], ['y10', '10-year yield', 'pct', (p, t) => yAt(M, p, t, 10)], ['cr', 'Credit spreads, x normal', 'x', (p) => Math.exp(v.crL[p])], ['vix', 'Volatility index', 'num', (p) => v.vix[p]], ['CL', 'Crude oil', 'px', cl('CL')], ['GC', 'Gold', 'px', cl('GC')], ['HG', 'Copper', 'px', cl('HG')]];
+  const rows = R.map(([id, label, fmt, f]) => ({ id, label, fmt, cells: H0.map((t) => { const a = new Float64Array(n); for (let i = 0; i < n; i++) a[i] = f(i * M.L + t, t); a.sort(); return { t: t / 12, mean: sum(a) / n, lo: quant(a, .1), hi: quant(a, .9) }; }) }));
+  rows.push({ id: 'rec', label: 'Odds of being in recession', fmt: 'pct', cells: H0.map((t) => { let a = 0; for (let i = 0; i < n; i++) a += v.rec[i * M.L + t]; return { t: t / 12, mean: a / n, lo: null, hi: null }; }) });
+  return { ok: true, scenario: { id: sc.id, name: sc.name }, cols: ['Now', '+3 months', '+6 months', '+1 year', '+2 years', '+3 years'], rows, recession: recession(S) };
+}
+
+// ---------- discounted cash flow ----------
+const DCFR = { g1: [-.5, .8], gT: [-.03, .05], margin: [-.5, .85], capex: [0, 3], tax: [0, .6], wacc: [.03, .4], erp: [0, .15], beta: [0, 5], exitMult: [1, 60], synergies: [-1e6, 1e6], rf: [0, .2] };
+export function waccBuild(S, co, a = {}) {
+  const k = capital(S, co), E = Math.max(co.px * co.shares, 1e-6), D = k.D, rf = a.rf ?? yld(S, 10), erp = a.erp ?? clamp(.045 - .04 * S.mac.mkt, .03, .075), bA = assetBeta(co), t = a.tax ?? TAX, beta = a.beta ?? Math.min(bA * (1 + (1 - t) * Math.min(D / E, 6)), 4), size = co.small ? .015 : E < 2000 ? .0075 : 0;
+  const ke = rf + beta * erp + size, ds = debtsOf(S, co).filter((d) => d.face > 0), kd = Math.min(ds.length ? sum(ds, (d) => d.face * clamp(d.ytm, 0, .25)) / Math.max(D, 1e-9) : yld(S, 7) + co.h * .55 + .005, .16), we = E / (E + D), wd = 1 - we;
+  return { rf, erp, beta, betaAsset: bA, size, ke, kd, kdAfter: kd * (1 - t), we, wd, tax: t, wacc: a.wacc ?? clamp(we * ke + wd * kd * (1 - t), .035, .3), rows: [['Risk-free, 10-year', rf], ['Equity risk premium', erp], ['Beta, relevered', beta], ['Size premium', size], ['Cost of equity', ke], ['Cost of debt, pre-tax', kd], ['Cost of debt, after tax', kd * (1 - t)], ['Equity weight', we], ['Debt weight', wd]].map(([label, value], i) => ({ label, value, fmt: i === 2 ? 'num' : 'pct' })) };
+}
+// a: {g1 first-year growth, gT terminal growth, margin steady-state EBITDA margin, capex (x normal), tax, wacc, erp, beta, rf, exitMult, synergies, scenario}
+// Years 1-5 follow the pro forma on the chosen scenario; years 6-10 fade to the terminal assumptions.
+export function dcf(S, coId, a = {}) {
+  const co = S.cos[coId]; if (!co) return bad('No such company.'); if (co.status === 'dead') return bad(`${co.name} no longer exists.`); const A = clean(a, DCFR), sc = resolveScenario(a?.scenario); if (!A) return bad('Those assumptions are not numbers.'); if (!sc) return bad('No such scenario.');
+  const PF = projectCompany(S, coId, { years: 5, scenario: sc }), W = waccBuild(S, co, A), rev0 = coRev(co), y = PF.y, gT = A.gT ?? .022, mix = (f) => sum(co.segs, (s) => f(IND[s.ind], s) * s.rev) / rev0, cap0 = mix((I) => I.cap) * (A.capex ?? 1), da0 = mix((I) => I.da), nw0 = mix((I) => I.nwc), norm = mix((I, s) => I.mgn * (.72 + .56 * s.q)) - hqCost(co), k = capital(S, co), sy = A.synergies || 0;
+  const run = (dg = 0, dm = 0) => { // free cash flows for a given tilt to growth and margin
+    const rows = []; let rev = rev0; const g5 = y.map((r, i) => (i ? r.rev / y[i - 1].rev - 1 : r.rev / rev0 - 1)), shift = A.g1 != null ? A.g1 - g5[0] : 0;
+    for (let i = 1; i <= 10; i++) { const w = i <= 5 ? 0 : (i - 5) / 5, g = (i <= 5 ? g5[i - 1] : g5[4]) * (1 - w) + gT * w + shift * Math.max(0, 1 - (i - 1) / 9) + dg * (i <= 8 ? 1 : .5), prev = rev; rev *= 1 + g; const m = dm + (A.margin != null ? lerp2(y[Math.min(i, 5) - 1].margin, A.margin, Math.min(1, i / 5)) : i <= 5 ? y[i - 1].margin : lerp2(y[4].margin, (y[4].margin + norm) / 2, w)), eb = rev * m + sy * Math.min(1, i / 2), da = rev * lerp2(da0, Math.min(da0, cap0), i / 10), ebit = eb - da, tax = Math.max(0, ebit) * W.tax, cx = rev * cap0, dn = (rev - prev) * nw0; rows.push({ i, label: `Year ${i}`, rev, g, margin: m, ebitda: eb, da, ebit, tax, capex: cx, dnwc: dn, fcf: eb - tax - cx - dn }); }
+    return rows;
+  };
+  const cur = k.EV / Math.max(estEbitda(co), rev0 * .02), xm = A.exitMult ?? clamp(.5 * cur + .5 * mix((I) => I.mult), 3, 30), inv = k.inv, value = (rows, w, g) => {
+    let pv = 0; rows.forEach((r, i) => { r.df = (1 + w) ** -(i + .5); r.pv = r.fcf * r.df; pv += r.pv; }); const z = rows[9], den = Math.max(w - g, .005), dT = (1 + w) ** -10; // cash arrives mid-year on average
+    const tg = Math.max(0, z.fcf * (1 + g) / den) * dT * (1 + w) ** .5, tm = Math.max(0, z.ebitda) * xm * dT; return { pv, tg, tm, evG: pv + tg, evM: pv + tm, impliedMult: tg / dT / Math.max(z.ebitda, 1e-6), impliedG: solve((x) => z.fcf * (1 + x) / Math.max(w - x, 1e-4) * (1 + w) ** .5, z.ebitda * xm, -.2, w - .002).x };
+  };
+  const nol = Math.min(co.nol, 1e6) * W.tax * .75, toEq = (ev) => Math.max(0, ev + co.cash + inv - k.D - (co.otherL || 0) + nol) / co.shares, rows = run(), V = value(rows, W.wacc, gT), ev = (V.evG + V.evM) / 2, ps = toEq(ev), wl = [-.015, -.0075, 0, .0075, .015].map((d) => W.wacc + d), gl = [-.01, -.005, 0, .005, .01].map((d) => gT + d), ml = [-.04, -.02, 0, .02, .04], dl = [-.03, -.015, 0, .015, .03];
+  const z1 = wl.map((w) => { const r = run(); return gl.map((g) => toEq(value(r, w, g).evG)); }), z2 = ml.map((m) => dl.map((d) => { const v = value(run(d, m), W.wacc, gT); return toEq((v.evG + v.evM) / 2); }));
+  const hi = co.pw.slice(-52), sp = (lo, mid, h, label) => ({ label, lo, mid, hi: h }), e1 = Math.max(estEbitda(co), 0), im = mix((I) => I.mult), kb = basis(S, co).k, fv = fundEV(S, { ...co, hid: 0, segs: co.segs.map((s) => ({ ...s, mgn: s.mgn * kb })) }), field = [sp(z1[4][0], toEq(V.evG), z1[0][4], 'DCF, perpetual growth'), sp(toEq(V.pv + V.tm * .85), toEq(V.evM), toEq(V.pv + V.tm * 1.15), 'DCF, exit multiple'), sp(toEq(e1 * im * .85), toEq(e1 * im), toEq(e1 * im * 1.15), 'Industry multiple'), sp(toEq(fv * .9), toEq(fv), toEq(fv / Math.max(1 - congDisc(co), .5) * 1.1), 'Fundamental value'), sp(hi.length ? Math.min(...hi, co.px) : co.px, co.px, hi.length ? Math.max(...hi, co.px) : co.px, '52-week range')];
+  return { ok: true, co: coId, name: co.name, basis: PF.basis, scenario: PF.scenario, rows, wacc: W, tv: { gT, growth: V.tg, multiple: V.tm, exitMult: xm, impliedMult: V.impliedMult, impliedG: V.impliedG, share: ((V.tg + V.tm) / 2) / Math.max(ev, 1e-9) }, pv: V.pv, ev, evGrowth: V.evG, evMultiple: V.evM,
+    bridge: [{ label: 'PV of ten years of cash flow', value: V.pv }, { label: 'PV of terminal value', value: (V.tg + V.tm) / 2 }, { label: 'Enterprise value', value: ev, total: true }, { label: 'Cash', value: co.cash }, { label: 'Investments', value: inv }, { label: 'Tax losses', value: nol }, { label: 'Debt at face', value: -k.D }, { label: 'Other liabilities', value: -(co.otherL || 0) }, { label: 'Equity value', value: ps * co.shares, total: true }],
+    equity: ps * co.shares, perShare: ps, market: co.px, upside: ps / co.px - 1, marketEV: k.EV, sens: [{ title: 'WACC against terminal growth, per share', rowLabel: 'WACC', colLabel: 'Terminal growth', rows: wl, cols: gl, z: z1, fmt: 'pct' }, { title: 'Margin against growth, per share', rowLabel: 'EBITDA margin, change', colLabel: 'Annual growth, change', rows: ml, cols: dl, z: z2, fmt: 'pct' }], field,
+    msg: `${co.name}: ${fpx(ps)} a share at a ${pct(W.wacc)} cost of capital, ${spct(ps / co.px - 1, 0)} against the market. ${pct(((V.tg + V.tm) / 2) / Math.max(ev, 1e-9), 0)} of that is the terminal value, as is traditional.` };
+}
+const lerp2 = (a, b, t = .5) => a + (b - a) * t;
+
+// ---------- goal seek, applied ----------
+// What may be paid today for a target annual return? Without `lev`, a passive holder's price. With it,
+// the sponsor's walk-away price: existing term debt is refinanced to `lev` turns of EBITDA (70% loans,
+// 30% notes), payouts stop, and whatever the lenders do not fund is equity.
+export function priceForIrr(S, coId, o = {}) {
+  const co = S.cos[coId], a = clean(o, { irr: [-.5, 5], years: [1, 10], exitMult: [.5, 60], lev: [0, 12], fees: [0, .2] }); if (!co) return bad('No such company.'); if (!a) return bad('Those assumptions are not numbers.');
+  const r = a.irr ?? .2, Y = a.years ?? 5, lbo = a.lev != null, D1 = lbo ? a.lev * Math.max(trueEbitda(co) * basis(S, co).k, 0) : 0, old = debtsOf(S, co).filter((d) => d.kind !== 'RCF'), D0 = sum(old, (d) => d.face), fee = (a.fees ?? .025) * D1, ov = { ...o.overrides, ...(a.exitMult ? { multiple: a.exitMult } : {}) };
+  const P = projectCompany(S, coId, { years: Y, scenario: o.scenario, overrides: ov, policy: lbo ? { pay: 0, bb: 0, relever: false, ...o.policy } : o.policy, deal: lbo ? { repay: old.map((d) => d.id), cash: D0 - D1, debt: [{ amt: D1 * .7, kind: 'TL', rank: RANK.L1, T: 7, fix: false, name: 'Acquisition term loan' }, { amt: D1 * .3, kind: 'NOTE', rank: RANK.UN, T: 8, fix: true, name: 'Acquisition notes' }] } : null }); if (!P.ok) return P;
+  const z = P.q.at(-1), sh = co.shares, plug = lbo ? D0 - D1 + fee : 0, end = lbo ? Math.max(0, z.ev + z.cash + z.invst - z.debt - z.otherL) : z.px * sh, dv = P.q.slice(1).map((x) => (lbo ? 0 : x.div / x.shares * sh)), pv = (x) => end / (1 + x) ** P.years + dv.reduce((s, d, i) => s + d / (1 + x) ** ((i + 1) / 4), 0), at = (x) => (pv(x) - plug) / sh, price = at(r), now = co.px * sh + plug > 0 ? solve(pv, co.px * sh + plug, -.95, 5) : { ok: false };
+  return { ok: price > 0, co: coId, irr: r, years: P.years, price, premium: price / co.px - 1, equity: Math.max(0, price * sh + plug), exitEq: end, debt: lbo ? D1 : totalDebt(S, co), irrAtMarket: now.ok ? now.x : null, sens: [-.05, -.025, 0, .025, .05].map((d) => ({ x: r + d, y: at(r + d) })), breaks: P.breaks, warn: [...new Set(P.notes.filter((n) => n.bad && !n.i).map((n) => n.t))],
+    msg: price > 0 ? `To earn ${pct(r, 0)} a year over ${num(P.years)} years, pay no more than ${fpx(price)} a share, ${spct(price / co.px - 1, 0)} from here.${lbo && P.notes.some((n) => n.bad && !n.i) ? ' That assumes the debt can be raised, and the desk says it cannot.' : ''}` : `No positive price earns ${pct(r, 0)} a year. The return is not in the equity.` };
+}
+// What must EBITDA be for leverage to reach `lev` turns by year `years`? Solved through the full pro
+// forma, so the extra earnings also pay down debt.
+export function ebitdaForLev(S, coId, o = {}) {
+  const a = clean(o, { lev: [0, 20], years: [1, 10] }), co = S.cos[coId]; if (!co) return bad('No such company.'); if (!a) return bad('Those assumptions are not numbers.');
+  const T = a.lev ?? 3, Y = a.years ?? 3, sc = resolveScenario(o.scenario); if (!sc) return bad('No such scenario.'); const run = (m) => projectCompany(S, coId, { years: Y, scenario: sc, policy: { relever: false, ...o.policy }, overrides: { ...o.overrides, margin: m } }), b = run(0); if (!b.ok) return b;
+  const last = (p) => p.q.at(-1), q = solve((m) => { const l = last(run(m)); return l.ttm > 0 ? Math.min(l.lev, 40) : 40; }, T, -.3, .45, { tol: 1e-3, steps: 12 }), z = last(run(q.x ?? 0)), z0 = last(b);
+  return { ok: q.ok, jump: !!q.jump, co: coId, lev: T, years: Y, base: { lev: z0.lev, ebitda: z0.ttm }, margin: q.x, ebitda: z.ttm, debt: z.debt, growth: b.q[0].ttm > 0 && z.ttm > 0 ? (z.ttm / b.q[0].ttm) ** (1 / Y) - 1 : null, msg: q.ok ? `Leverage of ${xmult(T)} by year ${num(Y)} needs ${money(z.ttm)} of EBITDA, ${money(Math.abs(z.ttm - z0.ttm))} ${z.ttm >= z0.ttm ? 'more' : 'less'} than the base case: a ${q.x >= 0 ? 'gain' : 'fall'} of ${pct(Math.abs(q.x))} of revenue in margin.` : `No plausible margin gets ${co.name} to ${xmult(T)} by year ${num(Y)}.` };
+}
+// The growth rate today's share price already assumes: a DCF run backwards.
+export function impliedGrowth(S, coId, a = {}) {
+  const co = S.cos[coId], b = dcf(S, coId, a); if (!b.ok) return b; const q = solve((g) => dcf(S, coId, { ...a, g1: g }).perShare, co.px, b.rows[0].g - .25, b.rows[0].g + .35, { tol: 1e-3, steps: 8 });
+  return { ok: q.ok, co: coId, base: b.rows[0].g, g1: q.x, msg: q.ok ? `At ${fpx(co.px)} the market is paying for ${pct(q.x)} growth next year, fading over ten. The pro forma has ${pct(b.rows[0].g)}.` : `No growth rate in a sane range explains ${fpx(co.px)}.` };
+}
+// Most new debt the company could carry before a limit binds: leverage, coverage, hazard or simply no bid.
+export function debtCapacity(S, coId, o = {}) {
+  const co = S.cos[coId], a = clean(o, { maxLev: [0, 20], minCov: [0, 50], maxAll: [0, 1], T: [1, 30], rank: [10, 50] }); if (!co) return bad('No such company.'); if (!a) return bad('Those assumptions are not numbers.');
+  const L = a.maxLev ?? 20, cov = a.minCov ?? 0, all = a.maxAll ?? .13, rank = a.rank ?? RANK.L1, e = Math.max(estEbitda(co), 1e-6), it = sum(debtsOf(S, co), (d) => d.face * effCpn(S, d)), test = (x) => { const q = quoteDebt(S, co, { kind: 'TL', rank, amt: x, T: a.T ?? 7, fix: false, use: 'out' }), c = e / Math.max(it + x * q.all, 1e-9); return { q, c, why: !q.ok ? q.why : q.lev > L ? `leverage passes ${xmult(L)}` : c < cov ? `coverage falls below ${xmult(cov)}` : q.all > all ? `the cost passes ${pct(all)}` : null }; };
+  let lo = 0, hi = e * 20; if (test(1e-3 * e).why) return { ok: true, co: coId, amt: 0, why: test(1e-3 * e).why, curve: [], msg: `${co.name} has no room: ${test(1e-3 * e).why}` }; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (test(m).why) hi = m; else lo = m; }
+  const w = test(hi).why.replace(/\.$/, ''), z = test(lo); return { ok: true, co: coId, amt: lo, why: w, all: z.q.all, lev: z.q.lev, cov: z.c, curve: Array.from({ length: 12 }, (_, i) => { const x = lo * (i + 1) / 10, t = test(x); return { x, all: t.q.all, lev: t.q.lev, cov: t.c, ok: !t.why }; }), msg: `${co.name} could add about ${money(lo)} at ${pct(z.q.all)} before the desk says stop: ${w.charAt(0).toLowerCase() + w.slice(1)}.` };
+}
+
+// ---------- option strategies ----------
+const isStock = (l) => l.cp === 'S';
+// legs: derivs.js format {und, cp:'C'|'P', k, exp, q, px?} plus an optional stock leg {und, cp:'S', q (mm shares), px?}.
+// opts: { days: [days ahead], vol: parallel shift in vol (.05 = 5 points), n: points, fill: true to pay the spread }
+export function optionPayoff(S, legs, opts = {}) {
+  if (!DV.optVal || !DV.surface) return bad('The derivatives desk is not open.'); if (!Array.isArray(legs) || !legs.length || legs.length > 12) return bad('One to twelve legs, please.');
+  const u = DV.undOf ? DV.undOf(S, legs[0]?.und) : legs[0]?.und; if (!u) return bad('There is nothing by that name to price.'); const same = (x) => { const y = DV.undOf(S, x); return y && y.t === u.t && y.id === u.id; }, dv = numIn(opts?.vol, 0, -.9, 2); if (dv == null) return bad('That is not a volatility.');
+  if (u.t === 'eq' && !(S.cos[u.id].shares > 0 && S.cos[u.id].status !== 'dead')) return bad('That company no longer trades.');
+  const L = []; for (const l of legs) { const q = +l?.q, k = +l?.k, exp = +l?.exp; if (!l || !same(l.und) || !Number.isFinite(q) || !q) return bad('Every leg needs the same underlying and a size.'); if (isStock(l)) { if (u.t !== 'eq') return bad('Only shares can be held outright.'); L.push({ ...l, q, mult: 1e6, px: Number.isFinite(l.px) ? l.px : S.cos[u.id].px }); continue; } if (!['C', 'P'].includes(l.cp) || !(k > 0) || !Number.isFinite(k) || !(exp > S.day)) return bad('A leg needs a side, a strike and an expiry that has not happened.'); const o = { ...l, und: u, k, exp, q, mult: l.mult || DV.multOf(u) }; let p = Number.isFinite(l.px) ? l.px : null; if (p == null && opts.fill) { const Q = DV.quoteOpt?.(S, opts.eid || 'P', { ...o, q: Math.trunc(q) || Math.sign(q) }); if (Q?.ok) p = Q.px; } o.px = p ?? DV.optPx(S, o); L.push(o); }
+  const O = L.filter((l) => !isStock(l)), first = O.length ? Math.min(...O.map((l) => l.exp)) : S.day + 65, span = first - S.day, days = (Array.isArray(opts.days) && opts.days.length ? opts.days : [0, Math.round(span / 2), span]).map((d) => clamp(Math.round(+d || 0), 0, span)), s0 = DV.spotOf(S, u, first), sf = DV.surface(S, u, Math.max(span / DAYS_YR, .01)), sd = clamp(sf.atm * Math.sqrt(Math.max(span, 5) / DAYS_YR), .05, .9);
+  const val = (x, day) => { let v = 0; for (const l of L) { const m = l.q * l.mult / 1e6; if (isStock(l)) { v += m * (x - l.px); continue; } const T = Math.max(0, l.exp - day) / DAYS_YR; if (T <= 1e-6) { v += m * (DV.intrinsic(l.cp, x, l.k) - l.px); continue; } const f = DV.surface(S, u, T), iv = Math.max(.03, DV.ivol(S, u, l.k * f.s / x, T) + dv); v += m * (DV.optVal(l.cp, x, l.k, T, f.r, f.b, iv, f.amer) - l.px); } return v; }; // sticky moneyness: the smile travels with the price
+  const ks = O.map((l) => l.k), lo = Math.max(.01, Math.min(s0 * Math.exp(-2.4 * sd), ...ks.map((k) => k * .9))), hi = Math.max(s0 * Math.exp(2.4 * sd), ...ks.map((k) => k * 1.1)), n = clamp(Math.round(+opts.n || 81), 21, 401), xs = [...new Set([...Array.from({ length: n }, (_, i) => lo + (hi - lo) * i / (n - 1)), ...ks, s0])].sort((a, b) => a - b);
+  const curves = days.map((d) => ({ days: d, label: d === 0 ? 'Today' : d >= span ? `At expiry, ${fmtMY(S, first)}` : `In ${d} days`, pts: xs.map((x) => ({ x, y: val(x, S.day + d) })) })), at = (x) => val(x, first), grid = [1e-4, ...xs, hi * 1.6, hi * 3].map((x) => [x, at(x)]), be = []; for (let i = 1; i < grid.length; i++) if (grid[i - 1][1] * grid[i][1] < 0) { const r = solve(at, 0, grid[i - 1][0], grid[i][0], { steps: 1 }); if (r.ok) be.push(r.x); }
+  const up = sum(L, (l) => (l.cp === 'C' || isStock(l) ? l.q * l.mult : 0)) / 1e6, eps = 1e-9 * Math.max(1, ...L.map((l) => Math.abs(l.q * l.mult / 1e6))), ys = grid.map((g) => g[1]), F = sf.F * 1, sT = sf.atm * Math.sqrt(Math.max(span, 1) / DAYS_YR); let pop = 0, ev = 0, W = 0; for (let z = -4; z <= 4.001; z += .05) { const w = Math.exp(-z * z / 2), y = at(F * Math.exp(z * sT - sT * sT / 2)); W += w; ev += w * y; if (y > 0) pop += w; }
+  const net = (k) => sum(L, (l) => (isStock(l) ? (k === 'delta' ? l.q : 0) : DV.greeks(S, l)[k] * l.q * l.mult / 1e6)), cost = sum(L, (l) => l.q * l.mult / 1e6 * l.px);
+  return { ok: true, und: u, name: DV.undName(S, u), spot: s0, exp: first, days: span, curves, breakevens: be, maxGain: up > eps ? null : Math.max(...ys), maxLoss: up < -eps ? null : Math.min(...ys), pop: pop / W, ev: ev / W, cost, vol: sf.atm, greeks: { delta: net('delta'), gamma: net('gamma'), vega: net('vega'), theta: net('theta') }, legs: L, // null max = unlimited
+    msg: `${cost >= 0 ? 'Costs' : 'Collects'} ${money(Math.abs(cost))}. ${up > eps ? 'Unlimited gain' : `Best case ${money(Math.max(...ys))}`}, ${up < -eps ? 'unlimited loss' : `worst case ${money(Math.min(...ys))}`}; ${pct(pop / W, 0)} chance of finishing ahead.` };
+}
+// Templates. z is the strike in standard deviations from the forward; far: the later expiry; S: stock leg, in lots.
+export const STRATEGIES = {
+  covered: { name: 'Covered call', view: 'Mildly bullish', blurb: 'Own the shares, rent out the upside.', legs: [['S', 1], ['C', -1, .6]] },
+  protective: { name: 'Protective put', view: 'Bullish, but insured', blurb: 'Own the shares and a floor under them.', legs: [['S', 1], ['P', 1, -.5]] },
+  collar: { name: 'Collar', view: 'Protect a holding cheaply', blurb: 'A put paid for with a call. Popular with founders.', legs: [['S', 1], ['P', 1, -.6], ['C', -1, .6]] },
+  straddle: { name: 'Long straddle', view: 'A large move, direction unknown', blurb: 'Pays if anything happens. Bleeds if nothing does.', legs: [['C', 1, 0], ['P', 1, 0]] },
+  strangle: { name: 'Long strangle', view: 'A very large move', blurb: 'A cheaper straddle that needs a bigger event.', legs: [['C', 1, .7], ['P', 1, -.7]] },
+  bullcall: { name: 'Bull call spread', view: 'Moderately bullish', blurb: 'Buy a call, sell a higher one, cap the ambition.', legs: [['C', 1, 0], ['C', -1, .9]] },
+  bearput: { name: 'Bear put spread', view: 'Moderately bearish', blurb: 'Buy a put, sell a lower one.', legs: [['P', 1, 0], ['P', -1, -.9]] },
+  bullput: { name: 'Bull put spread', view: 'It will not fall far', blurb: 'Collect premium above a hard floor.', legs: [['P', -1, -.4], ['P', 1, -1.2]] },
+  bearcall: { name: 'Bear call spread', view: 'It will not rise far', blurb: 'Collect premium below a hard ceiling.', legs: [['C', -1, .4], ['C', 1, 1.2]] },
+  calendar: { name: 'Calendar spread', view: 'Quiet now, restless later', blurb: 'Sell near time, own far time.', legs: [['C', -1, 0], ['C', 1, 0, 'far']] },
+  condor: { name: 'Iron condor', view: 'Nothing will happen', blurb: 'Collect from both sides and hope for boredom.', legs: [['P', 1, -1.5], ['P', -1, -.8], ['C', -1, .8], ['C', 1, 1.5]] },
+  butterfly: { name: 'Butterfly', view: 'It will land exactly here', blurb: 'Cheap, precise and usually wrong.', legs: [['C', 1, -.8], ['C', -2, 0], ['C', 1, .8, 'mirror']] },
+  riskrev: { name: 'Risk reversal', view: 'Strongly bullish, financed', blurb: 'A call paid for by promising to buy lower down.', legs: [['P', -1, -.7], ['C', 1, .7]] },
+  conversion: { name: 'Conversion', view: 'No view: arbitrage', blurb: 'Shares, a put, and a short call at one strike. A Treasury bill in disguise.', legs: [['S', 1], ['P', 1, 0], ['C', -1, 0]] },
+};
+for (const k in STRATEGIES) STRATEGIES[k].id = k;
+// o: { exp, far (expiry days), size (contracts per unit leg, default 10), shares (mm: sizes the options to a holding), width (stretches the strikes), dir -1 to reverse, own: true if the shares are already held }
+export function strategy(S, id, und, o = {}) {
+  const X = Object.hasOwn(STRATEGIES, id ?? '') ? STRATEGIES[id] : null; if (!X) return bad('No such strategy.'); if (!DV.expiries || !DV.strikes) return bad('The derivatives desk is not open.'); const u = DV.undOf(S, und); if (!u) return bad('There is nothing by that name to write an option on.'); const why = DV.listed?.(S, u); if (why) return bad(why);
+  const stock = X.legs.some((l) => l[0] === 'S'); if (stock && u.t !== 'eq') return bad(`A ${X.name.toLowerCase()} needs shares, and ${DV.undName(S, u)} has none.`);
+  const ex = DV.expiries(S), e1 = ex.includes(+o.exp) ? +o.exp : ex.find((d) => d - S.day >= 55) ?? ex.at(-1), e2 = ex.includes(+o.far) && +o.far > e1 ? +o.far : ex.find((d) => d >= e1 + 60) ?? ex.at(-1), w = numIn(o.width, 1, .2, 4), dir = +o.dir === -1 ? -1 : 1, mult = DV.multOf(u); if (w == null) return bad('That is not a width.'); if (X.legs.some((l) => l[3] === 'far') && e2 <= e1) return bad('There is no later expiry to buy.');
+  const sz = o.shares != null ? numIn(o.shares, 0, 0, 1e6) : null, n = sz != null ? Math.floor(sz * 1e6 / mult + 1e-6) : Math.round(numIn(o.size, 10, 1, 1e7) ?? 0); if (!(n >= 1)) return bad('Too small to buy even one contract.');
+  const at = (exp, z) => { const T = Math.max(exp - S.day, 1) / DAYS_YR, f = DV.surface(S, u, T), k = f.F * Math.exp(z * w * f.atm * Math.sqrt(T)), ks = DV.strikes(S, u, exp); return ks.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a)); }, legs = [], used = {};
+  for (const [cp, m, z, far] of X.legs) { if (cp === 'S') continue; const exp = far === 'far' ? e2 : e1, ks = DV.strikes(S, u, exp), near = (x) => ks.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)); let k = far === 'far' ? near(legs[0].k) : far === 'mirror' ? near(2 * legs[1].k - legs[0].k) : at(exp, z); const key = () => cp + k + exp; for (let g = 0; used[key()] && g < 5; g++) k = ks[clamp(ks.indexOf(k) + (z >= 0 ? 1 : -1), 0, ks.length - 1)]; if (used[key()]) return bad('The strikes are too far apart for that shape. Try a longer expiry.'); used[key()] = 1; legs.push({ und: u, cp, k, exp, q: m * n * dir }); }
+  const shares = stock ? dir * n * mult / 1e6 : 0, buy = stock && !o.own, P = optionPayoff(S, [...legs, ...(stock ? [{ und: u, cp: 'S', q: shares }] : [])], { fill: true, eid: o.eid, ...(o.payoff || {}) }); if (!P.ok) return P;
+  return { ok: true, id, name: X.name, view: X.view, blurb: X.blurb, legs, shares, acts: [...(buy ? [{ type: 'eq.trade', co: u.id, q: shares }] : []), { type: 'opt.combo', legs }], payoff: P, premium: sum(P.legs.filter((l) => !isStock(l)), (l) => l.q * l.mult / 1e6 * l.px), msg: `${X.name} on ${P.name}: ${P.msg}` };
+}
+export const strategyList = () => Object.values(STRATEGIES).map(({ id, name, view, blurb, legs }) => ({ id, name, view, blurb, stock: legs.some((l) => l[0] === 'S') }));

@@ -110,6 +110,7 @@ export function votesBy(S, co) { const m = {}; for (const k in co.holders) { con
 export function groupStake(S, eid, co) { let s = 0; for (const k in co.holders) if (k === eid || root(S, k) === eid) s += co.holders[k]; return co.shares > 0 ? s / co.shares : 0; }
 export const controls = (S, eid, coId) => eid === coId || S.cos[coId]?.ctrl === eid;
 export const groupOf = (S, eid) => S.order.filter((id) => S.cos[id].ctrl === eid && S.cos[id].status !== 'dead');
+let depth = 0; // a change of control cascades to everything the company itself controls
 export function refreshControl(S, co) {
   if (co.status === 'dead') return;
   if (co.status === 'ch11') return; // the court is in charge
@@ -120,7 +121,7 @@ export function refreshControl(S, co) {
   if (best && bq > co.shares * .5) now = best;
   else if (co.boardBy && (v[co.boardBy] || 0) >= co.shares * .08) now = co.boardBy; // board won by proxy fight
   if (!now) co.boardBy = null;
-  if (now !== was) { co.ctrl = now; co.ctrlDay = S.day; H.onControl?.(S, co, was, now); }
+  if (now !== was) { co.ctrl = now; co.ctrlDay = S.day; H.onControl?.(S, co, was, now); if (depth < 6) { depth++; try { for (const k of Object.keys(co.port.eq)) if (S.cos[k] && k !== co.id) refreshControl(S, S.cos[k]); } finally { depth--; } } }
 }
 
 // ---------- debt ----------
