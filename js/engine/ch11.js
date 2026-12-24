@@ -392,7 +392,7 @@ function describe(k, t, ev, p) {
 // will have changed. So the odds are taken at the hearing: expected cash in the estate, counsel's draft conformed as
 // it will be before the ballots go out, and the votes and section 1129 run at nine equally likely values.
 const ARITH = ['short', 'over', 'discrim', 'apr'], QN = [-1.593, -.967, -.589, -.282, 0, .282, .589, .967, 1.593]; // objections that amending to the court's number cures; midpoints of nine equal slices of a normal
-const DRIFT = .0165;       // standard deviation of a debtor's value over a day, in logs, measured over some 200 cases. The slide in ahead() is from the same runs
+const drift = (S) => .0095 + .0035 * clamp(S.mac.cr, .7, 3); // standard deviation of a debtor's value over a day, in logs: 1.3% in ordinary credit, 1.75% in bad, measured over 1,300 cases and horizons from a week to a quarter
 function calendar(S, c, draft = false) { // trading days until ballots go out, and until they are counted. draft: a plan not yet on file, whose filing may push the dates back (see filePlan)
   const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, Math.max(ct.day - S.day, draft ? 14 : 0)]; if (vt && !(draft && vt.day < S.day + 8)) return [vt.day - S.day, vt.day - S.day + 23 * pc];
   const d = (c.id == null || S.day - c.d0 >= 25 ? 0 : Math.max(2, 26 - (S.day - c.d0))) + Math.round((c.fails ? 14 : 27) * pc); return [d, d + 23 * pc]; // the same rounding as at(), so that filing a plan does not move its hearing
@@ -410,10 +410,10 @@ export function ahead(S, c, days, m = 1) { // the estate that many days on, if n
   q.sent += Math.log(v0 * Math.exp(q.sent - co.sent) * f / Math.max(marketEV(S, q), 1e-9)); return { ...S, cos: { ...S.cos, [co.id]: q } };
 }
 // Ballots on a prepack are counted a week after they go out, on that day's value and that day's cash. So the chance that they carry is averaged
-// over what a week does to a company in this state: about 1.4% a day either way, some of its gloom lifting, and, if a quarter closes in
-// between, the coupons paid and results that move the price by another 5%. Measured over some 700 weeks; the odds, over 1,500 counts.
+// over what a week does to a company in this state: its value moves either way, some of its gloom lifts, and, if a quarter closes in
+// between, the coupons are paid and results move the price by another 5%. Measured over some 700 weeks; the odds, over 3,000 counts.
 function carryOdds(S, c, p) {
-  const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = .014 * .014 * n;
+  const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = drift(S) ** 2 * n;
   for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += .0023; }
   return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes({ ...S, cos: { ...S.cos, [co.id]: { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) } } }, c, p, []).ok; }) / QN.length);
 }
@@ -431,7 +431,7 @@ function passes(S, c, p, keep = null) { // chance that the plan passes at the va
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
   if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; const W = sum(sets, (x) => x.w); for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(W > 0 ? odds / W * carryOdds(S, c, p) : 0, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
-  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, sd = (d, k) => Math.sqrt(DRIFT * DRIFT * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
+  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, q = p.auto && !p.sealed && dv > 0 ? conform(ahead(S, c, dv), c, p) : p, v1 = drift(S) ** 2, sd = (d, k) => Math.sqrt(v1 * d + (k ? 0 : .0009)), s = sd(p.auto && !p.sealed ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null]; let odds = 0, am = null;
   for (const z of QN) {
     const m = Math.exp(z * s), W = ahead(S, c, dh, m), r = passes(W, c, q); odds += r.ok / 9; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
     if (again && r.soft > .02) { if (am == null) { am = 0; const W0 = ahead(S, c, dh), a = { ...conform(W0, { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y of [-1.28, 0, 1.28]) am += passes(ahead(S, c, dh + 13, Math.exp(y * sd(13, true))), c, a).ok / 3; } odds += r.soft * am / 9; } // counsel may amend once to the court's number and ask again
@@ -597,7 +597,7 @@ function dipOffers(S, c) {
   } // the incumbent's defensive DIP: cheap to say yes to, expensive to live with
   const cover = top ? ev / (top.claim + c.need) : 9, third = Object.values(S.ents).filter((e) => e.kind === 'credit' && ['distressed', 'private'].includes(e.fk) && !grp.includes(e.id));
   for (const f of [pick(S, third), pick(S, third)]) if (f && !out.some((o) => o.by === f.id) && (cover > 1 || !top)) {
-    const prime = !top || cover > 1.35; mk({ by: f.id, name: f.name, amt: sig(c.need * rrange(S, .85, 1.1), 3), spread: sig((prime ? .085 : .105) + .015 * T + rrange(S, 0, .015), 3), fee: sig(prime ? .035 : .05, 3), roll: 0, prime, mile: rint(S, 130, 180), lenders: { [f.id]: 1 } });
+    const prime = !top || cover > 1.35; mk({ by: f.id, name: f.name, amt: sig(c.need * rrange(S, .85, 1.1), 3), spread: sig((prime ? .085 : .105) + .015 * T + rrange(S, 0, .015), 3), fee: sig(prime ? .035 : .05, 3), roll: 0, prime, contested: prime && !!top, mile: rint(S, 130, 180), lenders: { [f.id]: 1 } });
   }
   return out;
 }
@@ -1461,7 +1461,7 @@ const actions = {
     if (a.pick != null) {
       if (c.owner !== 'P') return no('Only the debtor chooses its lender.'); const o = c.offers.find((x) => x.id === a.pick); if (!o) return no('That offer is not on the table.'); c.pick = o.id; shut(S, c, 'dip'); return ok(`${o.name} it is, subject to the judge: ${money(o.amt)} at S+${Math.round(o.spread * 1e4)}.`);
     }
-    const f = previewDip(S, c.id, a); if (!f.ok) return no(f.why); c.offers = c.offers.filter((x) => x.by !== a.as); const id = 'p' + (c.offerN = (c.offerN || 0) + 1); c.offers.push({ id, ...f.terms }); if (c.owner === 'P') c.pick = id;
+    const f = previewDip(S, c.id, a); if (!f.ok) return no(f.why); c.offers = c.offers.filter((x) => x.by !== a.as); const id = 'p' + (c.offerN = (c.offerN || 0) + 1); c.offers.push({ id, ...f.terms, contested: !f.consent }); // the debtor adds up a priming fight the same way at the hearing as in the preview if (c.owner === 'P') c.pick = id;
     log(S, c, `${nameOf(S, a.as)} offers a DIP of ${money(f.terms.amt)}.`);
     return ok(f.wins || c.owner === 'P' ? `Your offer of ${money(f.terms.amt)} leads. The hearing is on ${fmtDate(S, pending(c, 'dip').day)}.` : `Your offer is on file, but a rival’s is cheaper all in. The debtor has a duty to notice.`, { offer: id, notes: f.notes });
   } },
