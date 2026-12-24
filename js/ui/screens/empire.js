@@ -327,10 +327,17 @@ const PRESETS = {
 };
 const same = (a, b) => DIALS.every(([k]) => Math.abs((a[k] ?? 0) - (b[k] ?? 0)) < .0251) && !!a.auto === !!b.auto;
 const MET = { eqv: ['Equity value', 'money'], ebitda: ['EBITDA', 'money'], fcf: ['Free cash flow', 'money'], rev: ['Revenue', 'money'], q: ['Quality', (v) => num(v * 100)] };
+// A new payout ratio moves the regular dividend at once, and the market reads a cut before it reads the reasons. Follows resetDividend in manage.js.
+function dividendNews(S, c, pay) {
+  if (Math.abs(pay - c.mg.pay) < .001) return null; const last = c.q.slice(-3), ni = last.length ? sum(last, (x) => x.ni) * 4 / last.length : Math.max(0, fcfRun(S, c)), was = c.div, tgt = sig(Math.max(0, ni) * pay / c.shares, 3), div = tgt < was || (c.h < .06 && fcfRun(S, c) > tgt * c.shares * .9) ? tgt : was;
+  if (div === was) return { was, div }; if (c.status !== 'public' || Math.abs(div - was) <= was * .05 + .005) return { was, div };
+  const X = { ...c, div, mg: { ...c.mg, pay }, sent: c.sent + (div < was ? -.02 : .005) }, p1 = M.snapshot({ ...S, cos: { ...S.cos, [c.id]: X } }, X).pps, p0 = M.snapshot(S, c).pps; return { was, div, d: p1 / p0 - 1, you: groupStake(S, 'P', c) * c.shares * (p1 - p0) };
+}
 function planSheet(id, d) {
-  const S = G.S, c = S.cos[id], st = { ...d };
+  const S = G.S, c = S.cos[id], st = { ...d }, dn = dividendNews(S, c, st.pay);
   sheet({ title: `New instructions for ${c.name}`, st, size: '', pre: () => { const p = M.previewPolicy(S, c, st); return p.ok ? { ...p, before: null, after: null, take: null } : p; }, act: () => ({ type: 'mg.policy', co: id, ...st }), label: () => 'Give the order', after: () => { delete local('emp:pol' + id).p; closeModal(true); },
-    ctl: (_, p) => [p.verdict && h('p.serif', { style: { fontSize: '17px' } }, p.verdict), h('table.e-ba', h('thead', h('tr', h('th', ''), h('th.n', 'Now'), h('th.n', 'New'))), h('tbody', DIALS.filter(([k]) => Math.abs(st[k] - c.mg[k]) > .001).map(([k, l, , f]) => h('tr', h('td', l), h('td.n', f(c.mg[k])), h('td.n', f(st[k])))), !!st.auto !== !!c.mg.auto && h('tr', h('td', 'Refinancing'), h('td.n', c.mg.auto ? 'management' : 'you'), h('td.n', st.auto ? 'management' : 'you'))))],
+    ctl: (_, p) => [p.verdict && h('p.serif', { style: { fontSize: '17px' } }, p.verdict), h('table.e-ba', h('thead', h('tr', h('th', ''), h('th.n', 'Now'), h('th.n', 'New'))), h('tbody', DIALS.filter(([k]) => Math.abs(st[k] - c.mg[k]) > .001).map(([k, l, , f]) => h('tr', h('td', l), h('td.n', f(c.mg[k])), h('td.n', f(st[k])))), !!st.auto !== !!c.mg.auto && h('tr', h('td', 'Refinancing'), h('td.n', c.mg.auto ? 'management' : 'you'), h('td.n', st.auto ? 'management' : 'you')), dn && dn.div !== dn.was && h('tr', h('td', 'Regular dividend, a share'), h('td.n', dn.was ? px(dn.was) : 'none'), h('td.n', dn.div ? px(dn.div) : 'none')))),
+      dn?.d < -.001 && note(`Shareholders read a dividend cut as a confession. The shares should open about ${pct(-dn.d, 0)} lower tomorrow, which is ${money(-dn.you)} off your stake.`, 'warn'), dn?.d > .001 && note(`A higher dividend is worth about ${pct(dn.d)} on the shares tomorrow.`, 'up')],
     big: (p) => p.delta && [['Free cash flow, year one', (p.delta[0].fcf >= 0 ? '+' : '') + money(p.delta[0].fcf), 'against leaving it alone', tone(p.delta[0].fcf)], ['Your stake, year five', (p.delta[2].take >= 0 ? '+' : '') + money(p.delta[2].take), 'against leaving it alone', tone(p.delta[2].take)]] });
 }
 const monogram = (n, s = 58) => Art(`ceo${n}|${s}`, () => seal(n, { size: s, letters: n.split(' ').map((w) => w[0]).join('').slice(0, 2) }), { style: { width: s + 'px', height: s + 'px', flex: 'none' } });
