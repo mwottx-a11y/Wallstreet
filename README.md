@@ -13,9 +13,11 @@ Built for a phone first; works on a desktop too.
 ## Play
 - One file: open `dist/covenant-lite.html` in a browser.
 - From source: `npm start`, then http://localhost:8080. No build step is needed.
+- Hosted over https, it installs to a phone's home screen and plays offline after one visit.
+- Careers are kept in the browser. Use Save to a file (More, then Save, load, sound) to keep one elsewhere or move it to another machine; Saved games on the front page loads it.
 
 ## Develop
-- `npm test` runs the engine and analytics tests; `npm run sim -- 6 bust` runs a headless economy check; `npm run build` rebuilds the single file.
+- `npm test` runs the engine, analytics and shell tests; `npm run sim -- 6 bust` runs a headless economy check; `npm run build` rebuilds the single file.
 - Design and contracts: `docs/ARCHITECTURE.md`, `docs/UI.md`, `docs/LMT_MODEL.md`, `docs/CH11_MODEL.md`. Module notes: `docs/api/`.
 
 Everything in the game is invented. The Codex is general information for a game, not legal or investment advice.
