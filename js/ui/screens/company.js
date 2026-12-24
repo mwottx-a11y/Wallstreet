@@ -2,19 +2,19 @@ import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, chip, note
 import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
-import { root, groupStake, controls, debtsOf, totalDebt, publicFloat, nameOf, ent, pos } from '../../engine/ledger.js';
-import { estEbitda, coRev, segEV, segMult, sotp, fundEV, congDisc, waterfall, fulcrum, rankName, RATINGS, spreadOf, yld } from '../../engine/valuation.js';
-import { effCpn, liquidity, fcfRun } from '../../engine/company.js';
+import { root, groupStake, controls, debtsOf, publicFloat, nameOf, pos } from '../../engine/ledger.js';
+import { segEV, segMult, sotp, congDisc, waterfall, fulcrum, rankName } from '../../engine/valuation.js';
+import { liquidity } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
 import { hsrView } from '../../engine/deals.js';
-import { pd1 } from '../../analytics/dealmath.js';
+import { pd1, facts } from '../../analytics/dealmath.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, fmtDate, fmtMY, fmtQtr, sum, DAYS_YR } from '../../engine/util.js';
 
 export const ttm = (c, k) => { const a = c.q.slice(-4); return a.length ? sum(a, (x) => x[k] || 0) * 4 / a.length : null; };
-export function stats(S, c) { // the market-visible numbers everyone quotes
-  const e = estEbitda(c), D = totalDebt(S, c), mc = c.px * c.shares, ev = mc + D - c.cash, ni = ttm(c, 'ni'), rev = coRev(c), it = sum(debtsOf(S, c), (d) => d.face * effCpn(S, d));
-  return { mc, ev, e, D, rev, nd: D - c.cash, evE: ev / e, pe: ni > 0 ? mc / ni : NaN, lev: D / Math.max(e, .01), cov: it > 0 ? e / it : NaN, yld: c.div / c.px, mgn: e / rev, ni, it };
+function stats(S, c) { // the numbers everyone quotes, from the fact sheet the screener, the reports and the deal room read. Earnings are as reported
+  const f = facts(S, c), ni = ttm(c, 'ni');
+  return { mc: f.mcap, ev: f.ev, e: f.ebitda, src: f.src, D: f.debt, rev: f.rev, evE: f.evx, pe: ni > 0 ? f.mcap / ni : NaN, lev: f.lev, cov: f.cov, yld: f.divy, mgn: f.margin, it: f.int };
 }
 const RNG = { '3m': 65, '9m': 195, '3y': 780, all: 1e9 };
 export function priceChart(c, st, hh = 270) { const S = G.S, d = st.rng === '3m' || st.rng === '9m', src = d ? c.pd.slice(-RNG[st.rng]) : c.pw.slice(-Math.ceil(RNG[st.rng] / 5)), n = src.length, x = src.map((_, i) => (d ? S.day - n + 1 + i : S.day - (n - 1 - i) * 5)); return n > 1 ? line({ series: [{ name: c.id, y: src, area: true }], x, xf: 'date', yf: 'px', h: hh, log: !d && Math.max(...src) / Math.min(...src) > 4, refs: c.deal ? [{ y: S.deals.find((z) => z.id === c.deal)?.px || c.px, label: 'Offer' }] : [] }) : empty('No trading history yet', 'Let the clock run a day or two.'); }
@@ -29,7 +29,7 @@ const T = {
   overview(c, st) {
     const S = G.S, s = stats(S, c), g = groupStake(S, 'P', c), last = c.q[c.q.length - 1], nx = (c.rd - S.day % 65 + 65) % 65 || 65;
     return h('div.grid', !phone() && yours(S, c), panel(null, h('div', h('div.row.mb', kpi('Share price', px(c.px), chg(c.px / c.p0 - 1), { big: true }), h('div.sp'), seg([['3m', '3 months'], ['9m', '9 months'], ['3y', '3 years'], ['all', 'All']], st.rng, (v) => { st.rng = v; G.rerender(); })), priceChart(c, st)), { w: 8 }),
-      phone() && yours(S, c), panel('The numbers', kv([['Market value', money(s.mc)], ['Enterprise value', money(s.ev), 'enterprise-value'], ['EV / EBITDA', mult(s.evE), 'ev-to-ebitda'], ['Price / earnings', s.pe ? mult(s.pe) : 'n/a', 'price-to-earnings'], ['Revenue run-rate', money(s.rev)], ['EBITDA, market estimate', `${money(s.e)} (${pct(s.mgn)})`, 'ebitda'], ['Debt / EBITDA', s.e > 0 ? mult(s.lev) : 'no EBITDA'], ['Interest cover', s.cov ? mult(s.cov) : 'no debt'], ['Dividend yield', c.div ? pct(s.yld) : 'none'], ['Cash', money(c.cash)], ['Volume, millions a day', num(c.adv, 2)], ['Next results', `${nx} trading day${nx === 1 ? '' : 's'}`]]), { w: 4 }),
+      phone() && yours(S, c), panel('The numbers', kv([['Market value', money(s.mc)], ['Enterprise value', money(s.ev), 'enterprise-value'], ['EV / EBITDA', s.evE ? mult(s.evE) : 'no EBITDA', 'ev-to-ebitda'], ['Price / earnings', s.pe ? mult(s.pe) : 'n/a', 'price-to-earnings'], ['Revenue run-rate', money(s.rev)], [`EBITDA, ${s.src === 'Street estimates' ? 'market estimate' : s.src}`, `${money(s.e)} (${pct(s.mgn)})`, 'ebitda'], ['Debt / EBITDA', s.D < .05 ? 'no debt' : s.e > 0 ? mult(s.lev) : 'no EBITDA'], ['Interest cover', s.cov ? mult(s.cov) : 'no debt'], ['Dividend yield', c.div ? pct(s.yld) : 'none'], ['Cash', money(c.cash)], ['Volume, millions a day', num(c.adv, 2)], ['Next results', `${nx} trading day${nx === 1 ? '' : 's'}`]]), { w: 4 }),
       panel('What it does', h('div.col', h('p.serif', { style: { fontSize: '16px' } }, c.desc), h('div.sm.mut', `${IND[c.ind].name} · ${c.hq} · founded ${c.founded}`), h('div.sm', h('b', c.ceo.name), h('span.mut', ', chief executive')), h('div.sm', h('span.mut', 'Crown jewel: '), c.ip.name), h('div.row.gap6', c.def.pill > 0 && chip(h('span', term('poison-pill', 'Pill'), ` at ${pct(c.def.pill, 0)}`), 'warn'), c.def.stag && chip(term('staggered-board', 'Staggered board'), 'warn'), c.def.chute > 0 && chip(term('golden-parachute', 'Golden parachutes')), c.tag === 'family' && chip('Family holds a block'), c.tag === 'lbo' && chip('Sponsor-owned'))), { w: 4 }),
       panel('Who owns it', ownTable(c, 6), { w: 4, right: h('a.sm', { onclick: () => { st.tab = 'holders'; G.rerender(); } }, 'All holders') }),
       panel('In the news', wire(S.news.filter((n) => n.cos.includes(c.id)).slice(-6).reverse()), { w: 4 }),
