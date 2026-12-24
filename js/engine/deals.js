@@ -14,7 +14,7 @@ import { rnd, rndn, rrange, rint, chance, pickW, shuffle, clamp, lerp, hash, sig
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, retireShares, addDebt, reduceDebt, removeDebt, cashOutEquity, publicFloat, heldLong, pos, root, groupStake, controls, refreshControl, debtsOf } from './ledger.js';
-import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc } from './valuation.js';
+import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
 import { quoteDebt, issueDebt, callCost, effCpn, minCash, TAX } from './company.js';
 import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment } from './corp.js';
@@ -241,7 +241,7 @@ function blocs(S, d, mode) {
     if (e?.kind === 'credit') { put(r, e.name, sh, 6 * (prem - .05) + 3 * vf + 1, .98, 'Never wanted equity'); continue; }
     put(r, nameOf(S, r), sh, 6 * Math.log(v / fair) + .6, .98, v >= fair ? 'Will take the money' : 'Thinks it is worth more');
   }
-  const pub = Math.max(0, co.shares - heldLong(co)), days = d.announced ? S.day - d.d0 : 15, arb = Math.min(.32, .04 + days * .009), rest = 1 - arb, sm = co.small;
+  const pub = Math.max(0, co.shares - heldLong(co)), days = d.announced ? Math.max(15, S.day - d.d0) : 15, arb = Math.min(.32, .04 + days * .009), rest = 1 - arb, sm = co.small;
   // Proxy adviser: recommends a merger that pays a real premium and is not an obvious steal.
   const adv = vote ? (v / sa > 1.12 && v > fair * .88 ? .4 : -.5) : 0, x0 = 9 * (prem - (vote ? .06 : .20)) + 3.5 * vf + .8 * hi + rec + adv + (d.pct < 1 ? .35 : 0); // a two-tier bid frightens holders into the front end
   put('IDX', 'Index funds', pub * rest * (sm ? .10 : .32), x0 - (vote ? -.3 : .3), vote ? .97 : .95, vote ? 'Vote with the adviser' : 'Tender on the last day');
@@ -728,7 +728,7 @@ export function raiseOffer(S, id, px, o = {}) { // px is the new headline price 
 // ---------- endings ----------
 function finish(S, d, out, why) {
   const co = S.cos[d.tgt], v = d.kind === 'proxy' ? 0 : offerVal(S, d); d.stage = out; S.deals = S.deals.filter((x) => x !== d);
-  const P = mem(S).past; P.push({ id: d.id, kind: d.kind, by: d.by, root: d.root, byName: who(S, d), tgt: d.tgt, tgtName: co.name, d0: d.d0, d1: S.day, px: v, eqv: v * co.shares, premium: v > 0 ? v / d.p0 - 1 : 0, hostile: d.hostile, announced: d.announced, out, why, log: d.log.slice(-12) }); if (P.length > 120) P.shift();
+  const P = mem(S).past; P.push({ id: d.id, kind: d.kind, by: d.by, root: d.root, byName: who(S, d), tgt: d.tgt, tgtName: co.name, d0: d.d0, d1: S.day, px: v, eqv: d.paid ?? v * co.shares, premium: v > 0 ? v / d.p0 - 1 : 0, hostile: d.hostile, announced: d.announced, out, why, log: d.log.slice(-12) }); if (P.length > 120) P.shift();
   if (co.deal === d.id) co.deal = null; stale(S, d, out === 'done' ? 'The deal has closed.' : 'The offer is gone.', [...ASKS, 'deal.drop', 'deal.greenmail', 'deal.remedy', 'deal.proxy']);
   if (co.status !== 'dead') { reprice(S, co); for (const x of dealsOn(S, co.id)) if (mine(x) && !((rival(S, x)?.v || 0) > offerVal(S, x))) stale(S, x, 'The other bidder has gone.', ASKS, 'topped'); }
   if (out === 'done' && d.announced && d.kind !== 'proxy') mem(S).walk[d.root]?.shift(); // closing one is how a bidder gets its name back
@@ -847,10 +847,10 @@ function tryClose(S, d, z = 0) { // money first, then paper, then champagne. Ret
     if (d.miss === 1 && mine(d)) mail(S, d, { subj: `${B.name} cannot close`, body: `${cause}. We have bought you five trading days, and can do so twice more. After that ${d.signed ? `the reverse fee of ${money(RULES.reverseFee * P.eqv || 0)} is due` : 'the offer lapses'}.` }); return wait(5);
   }
   if (d.hsr?.fix) { divest(S, d); P = finPlan(S, d, { soft: true }); }
-  const full = d.pct === 1, tk = tok(S, d), fx = { ...dealFacts(S, d), debt: P.debt > 0, listed: B.status === 'public' }, losers = dealsOn(S, B.id).filter((x) => x !== d), wasMine = groupStake(S, 'P', B), pay = pos(S, 'P', B.id) * P.v;
-  quietly(() => (full ? closeFull(S, d, P) : closePartial(S, d, P, z))); seen(S, B, d.root); d.paid = P.eqv;
+  const full = d.pct === 1, tk = tok(S, d), fx = { ...dealFacts(S, d), debt: P.debt > 0, listed: B.status === 'public' }, losers = dealsOn(S, B.id).filter((x) => x !== d), wasMine = groupStake(S, 'P', B), pay = pos(S, 'P', B.id) * P.v, sh0 = B.shares;
+  quietly(() => (full ? closeFull(S, d, P) : closePartial(S, d, P, z))); seen(S, B, d.root); d.paid = P.eqv; if (P.debt > 0 && B.status !== 'dead') B.rat = Math.max(B.rat, shadowNotch(S, B)); // agencies re-rate a buyout on the day the debt is drawn
   news(S, d.kind === 'tender' ? 'tender_success' : 'merger_close', tk, { cos: S.cos[d.by] ? [B.id, d.by] : [B.id], imp: front(S, d), facts: fx });
-  for (const x of losers) { if (mine(x) && x.kind !== 'proxy') mail(S, x, { subj: `${B.name} is gone`, body: `${who(S, d)} has closed at ${fpx(P.v)}. Your offer no longer has anything to be an offer for.` }); if (x.kind === 'proxy') finish(S, x, 'dead', 'moot'); else drop(S, x, 'lost to another bidder', { mute: true }); }
+  for (const x of losers) { const fee = x.signed && x.kind !== 'proxy' ? penalty(S, B.id, x.by, RULES.breakFee * offerVal(S, x) * sh0) : 0; x.signed = null; if (mine(x) && x.kind !== 'proxy') mail(S, x, { subj: `${B.name} is gone`, body: `${who(S, d)} has closed at ${fpx(P.v)}. Your offer no longer has anything to be an offer for.${fee > 0 ? ` You had an agreement, so ${B.name} pays you ${money(fee)} for breaking it.` : ''}` }); if (x.kind === 'proxy') finish(S, x, 'dead', 'moot'); else drop(S, x, 'lost to another bidder', { mute: true }); }
   finish(S, d, 'done', `closed at ${fpx(P.v)}`);
   if (mine(d)) mail(S, d, { subj: `${B.name} is yours`, body: `Paid: ${money(P.eqv)} for the equity${P.called > .1 ? `, ${money(P.called)} to lenders with change-of-control rights` : ''}, and ${money(P.adv + P.finFee)} to people who watched. ${P.cheque > 0 ? `${money(P.cheque)} of it was cash from ${d.by === 'P' ? 'you' : who(S, d)}. ` : ''}${P.pf.lev1 ? `Leverage is ${mult(P.pf.lev1)} and interest is covered ${P.pf.cov1 ? mult(P.pf.cov1) : 'amply'}. ` : ''}${full ? 'The keys are with the receptionist, who has been told.' : `You hold ${fpct(groupStake(S, 'P', B))} and the public holds the rest, which gives them the right to complain. A merger would remove them.`}` });
   else if (wasMine > .004 && full && root(S, B.id) !== 'P') mail(S, d, { subj: `${B.name}: paid out`, pause: false, body: `${who(S, d)} has closed. ${pay > 0 && !d.stock ? `${money(pay)} has been credited to your account at ${fpx(P.v)} a share.` : `Your shares have been exchanged on the agreed terms.`}` });
@@ -996,7 +996,7 @@ const LINE = `$${RULES.hsrSize}m`;
 export function previewHsr(S, eid, co, q) { // what happens to an order for q shares: {now, held, file, fee, until, text}. Pure
   const v = hsrView(S, eid, co), now = Math.min(q, v.room), held = q - now; if (!(held > co.shares * 1e-7)) return { now: q, held: 0, file: false, fee: 0, until: null, text: null };
   const file = v.until == null, until = v.until ?? S.day + RULES.hsrStd, fee = file ? filingFee((v.held + q) * co.px) : 0;
-  const some = now > held * 1e-6, more = some ? `${shs(now)} shares can be bought today. The other ${shs(held)}` : `These ${shs(held)} shares`, what = !v.plan ? `${more} would take the group past 10% of ${co.name}, and over the ${LINE} antitrust line` : !some && v.held * co.px >= RULES.hsrSize ? `The group already holds more than ${LINE} of ${co.name}, and these ${shs(held)} shares would add to it` : `${more} would take the group over the ${LINE} antitrust line`;
+  const some = now > held * 1e-6, more = some ? `${shs(now)} shares can be bought today. The other ${shs(held)}` : `These ${shs(held)} shares`, what = !v.plan ? (v.held + now > co.shares * .1 ? `${more} would take the group over the ${LINE} antitrust line, with more than 10% of ${co.name}` : `${more} would take the group past 10% of ${co.name}, and over the ${LINE} antitrust line`) : !some && v.held * co.px >= RULES.hsrSize ? `The group already holds more than ${LINE} of ${co.name}, and these ${shs(held)} shares would add to it` : `${more} would take the group over the ${LINE} antitrust line`;
   return { now, held, file, fee, until, text: `${what}. ${file ? `The law wants a filing first, at ${money(fee)}, and then a wait of ${until - S.day} trading days.` : `The filing is in, and ${until - S.day} trading days of the wait are left.`} ${v.plan ? `${v.plan}, so the exemption for passive holders below 10% is gone.` : 'Up to 10% you are taken for a passive investor, who is exempt.'}` };
 }
 function fileHsr(S, co, fee, more = {}) { const h = (mem(S).hsr[co.id] ||= {}); if (h.clear != null) return h; Object.assign(h, { d: S.day, clear: S.day + RULES.hsrStd, fee, ...more }); spent(S, 'P', fee); S.log.push({ d: S.day, t: `Antitrust filing made for ${co.name}. The waiting period ends in ${RULES.hsrStd} trading days.` }); return h; }

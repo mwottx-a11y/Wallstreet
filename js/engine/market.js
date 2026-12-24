@@ -1,6 +1,6 @@
 // The tape: daily price formation, order execution with price impact, worked orders, margin.
 import { IND } from '../data/industries.js';
-import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, DAYS_YR, DAYS_QTR } from './util.js';
+import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, shs, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls, accrued, accruedTo } from './ledger.js';
@@ -143,7 +143,8 @@ export function buyingPower(S, eid, asset = null) {
   const e = ent(S, eid); if (!e) return 0;
   if (isCo(S, eid)) return Math.max(0, e.cash - (H.derivMargin?.(S, e) || 0));
   if (e.kind === 'credit') return 1e9;
-  const a = account(S, eid); if (a.excess <= 0) return Math.max(0, Math.min(e.cash, a.excess));
+  const a = account(S, eid), sh = asset?.shares ? Math.max(0, -pos(S, eid, asset.id)) * asset.px : 0; if (sh > 0) return sh * 1.3 + Math.max(0, a.excess + sh * eqReq(S, asset, -1)) / Math.max(.5, eqReq(S, asset, 1)) * .98; // buying back a short frees its requirement, so a margin call never stands in the way
+  if (a.excess <= 0) return Math.max(0, Math.min(e.cash, a.excess));
   let r = .5; if (asset?.cpn !== undefined && asset.bench) r = clamp(.01 + asset.T * .0025, .02, .1); else if (asset?.rank !== undefined) r = Math.max(debtReq(S, asset), .2); else if (asset?.shares) r = Math.max(.5, eqReq(S, asset, 1));
   return Math.max(0, a.excess / r * .98);
 }
@@ -164,10 +165,11 @@ export function marginDaily(S, eid) {
   if (S.day >= e.mc.due) liquidate(S, eid, -a.excess * 1.15);
 }
 export function liquidate(S, eid, need) { // broker sells the most liquid things first
-  const e = ent(S, eid); let n = 0;
-  for (const k of Object.keys(e.port.gov)) { if (need <= 0) break; const g = S.govs[k]; tradeGov(S, eid, k, -e.port.gov[k].q); need -= g.px * .02; }
+  const e = ent(S, eid), did = []; let n = 0;
+  for (const k of Object.keys(e.port.gov)) { if (need <= 0) break; const g = S.govs[k], q0 = e.port.gov[k].q; if (tradeGov(S, eid, k, -q0).ok) did.push(`sold ${money(q0)} of the ${g.name}`); need -= g.px * .02; }
   const L = Object.keys(e.port.eq).map((k) => ({ co: S.cos[k], q: e.port.eq[k].q })).filter((x) => x.co.status !== 'private').sort((a, b) => Math.abs(a.q) / a.co.adv - Math.abs(b.q) / b.co.adv);
-  for (const x of L) { if (account(S, eid).excess > 0) break; const r = eqReq(S, x.co, x.q), v = Math.abs(x.q) * x.co.px, f = clamp(need / Math.max(v * r, 1e-6), .1, 1); const t = tradeEq(S, eid, x.co.id, -x.q * f, { force: true }); if (t.ok) { n++; need -= v * f * r; } }
-  for (const k of Object.keys(e.port.debt)) { if (account(S, eid).excess > 0) break; if (tradeDebt(S, eid, k, -e.port.debt[k].q).ok) n++; }
+  for (const x of L) { if (account(S, eid).excess > 0) break; const r = eqReq(S, x.co, x.q), v = Math.abs(x.q) * x.co.px, f = clamp(need / Math.max(v * r, 1e-6), .1, 1); const t = tradeEq(S, eid, x.co.id, -x.q * f, { force: true }); if (t.ok) { n++; need -= v * f * r; did.push(`${t.q > 0 ? 'bought back' : 'sold'} ${shs(Math.abs(t.q))} ${x.co.name} at ${fpx(t.avg)}`); } }
+  for (const k of Object.keys(e.port.debt)) { if (account(S, eid).excess > 0) break; const q0 = e.port.debt[k].q, D = S.debts[k]; if (tradeDebt(S, eid, k, -q0).ok) { n++; did.push(`sold ${money(q0)} face of ${S.cos[D.co].name} ${D.name}`); } }
+  if (eid === 'P' && did.length) inbox(S, { from: 'Prime brokerage', subj: 'We have closed some of your positions', kind: 'margin', body: `The call went unanswered, so we ${did.join('; ')}. The account is ${account(S, eid).excess >= 0 ? 'back above its requirement' : 'still short, and we shall go on tomorrow'}.` });
   if (eid === 'P' && n) S.log.push({ d: S.day, t: `Prime broker sold down ${n} position${n > 1 ? 's' : ''} to meet a margin call.` });
 }
