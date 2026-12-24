@@ -8,7 +8,7 @@ import { effCpn } from '../../engine/company.js';
 import { account, moved } from '../../engine/market.js';
 import { crossings } from '../../engine/trade.js';
 import { previewInsider } from '../../engine/legal.js';
-import { quoteSwap, swpMV, swapIM, swapLabel, previewClose, previewPhysical, cdsSpread, cdsCurve, cdxSpread, cdxNames, derivBook, hedgeNeeds, fairVar } from '../../engine/derivs.js';
+import { quoteSwap, swpMV, swapIM, swapLabel, previewClose, previewPhysical, cdsSpread, cdsCurve, cdsParts, cdxSpread, cdxNames, derivBook, hedgeNeeds, fairVar } from '../../engine/derivs.js';
 import { CMD } from '../../data/industries.js';
 import { money, pct, spct, px as fpx, num, mult, bps, shs, clamp, sig, sum, fmtDate, fmtMY, DAYS_YR } from '../../engine/util.js';
 
@@ -142,8 +142,8 @@ function needs(S) { // for the companies you run: floating debt that could be fi
   return groupOf(S, 'P').map((id) => ({ c: S.cos[id], n: hedgeNeeds(S, id) })).filter((x) => x.n && x.c.status !== 'ch11' && (x.n.floating - x.n.swapped > 1 || Math.abs(x.n.cmd[0]?.ebitda10 || 0) > .5));
 }
 function company(S, st) {
-  const c = S.cos[st.co]; if (!c || c.status === 'dead') return null; const cv = cdsCurve(S, c.id), q = quotable(S, c.id);
-  return h('section.panel.w12', h('div.grid', h('div.w5.col', h('div.row', { style: { flexWrap: 'nowrap' } }, Seal(c.id, 40), h('div', { style: { flex: 1 } }, h('h2', c.name), h('div.row.gap6', chip(c.status === 'ch11' ? 'D' : RATINGS[c.rat]), statusChip(c))), btn('Clear', () => { st.co = null; G.rerender(); }, { c: 'xs' })), q ? kv([['Five years of cover, a year', h('b', bps(cv[3].s))], ['Market-implied odds of default in that time', pct(cv[3].pd, 0), 'probability-of-default'], ['Debt outstanding', money(totalDebt(S, c))]]) : note(c.status === 'ch11' ? `${c.name} has already filed. Nobody insures a building that is on fire. Its debt can still be bought.` : c.dis ? `${failing(S, c)[1]} The desk will not insure that. It will quote the bonds.` : totalDebt(S, c) < 5 ? 'It owes nothing worth insuring.' : 'Cover would cost about what it pays. The desk would rather not.', 'warn'),
+  const c = S.cos[st.co]; if (!c || c.status === 'dead') return null; const cv = cdsCurve(S, c.id), q = quotable(S, c.id); const toll = cdsParts(S, c.id)?.toll || 0;
+  return h('section.panel.w12', h('div.grid', h('div.w5.col', h('div.row', { style: { flexWrap: 'nowrap' } }, Seal(c.id, 40), h('div', { style: { flex: 1 } }, h('h2', c.name), h('div.row.gap6', chip(c.status === 'ch11' ? 'D' : RATINGS[c.rat]), statusChip(c))), btn('Clear', () => { st.co = null; G.rerender(); }, { c: 'xs' })), q ? kv([['Five years of cover, a year', h('b', bps(cv[3].s))], toll > .002 && ['Of that, pay for carrying the name', bps(toll)], ['Market-implied odds of default in that time', pct(cv[3].pd, 0), 'probability-of-default'], ['Debt outstanding', money(totalDebt(S, c))]]) : note(c.status === 'ch11' ? `${c.name} has already filed. Nobody insures a building that is on fire. Its debt can still be bought.` : c.dis ? `${failing(S, c)[1]} The desk will not insure that. It will quote the bonds.` : totalDebt(S, c) < 5 ? 'It owes nothing worth insuring.' : 'Cover would cost about what it pays. The desk would rather not.', 'warn'),
       h('div.row', q && btn('Insure its debt', () => swapSheet('cds', { co: c.id }), { c: 'pri' }), c.status === 'public' && btn('Own the shares quietly', () => swapSheet('trs', { co: c.id }), { c: q ? '' : 'pri' }), c.status === 'ch11' && btn('Go to court', () => G.go('court', c.id)))),
     cv.length > 0 && q && h('div.w7', h('h4.mb', 'Price of cover by length'), line({ series: [{ name: 'Premium', y: cv.map((x) => x.s), area: true }], x: cv.map((x) => x.T + 'y'), yf: 'bps', zero: true, h: 180, label: 'Default swap curve' }))));
 }
