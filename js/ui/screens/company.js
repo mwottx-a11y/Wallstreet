@@ -7,6 +7,7 @@ import { estEbitda, coRev, segEV, segMult, sotp, fundEV, congDisc, waterfall, fu
 import { effCpn, liquidity, fcfRun } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
+import { hsrView } from '../../engine/deals.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, fmtDate, fmtMY, fmtQtr, sum, DAYS_YR } from '../../engine/util.js';
 
 export const ttm = (c, k) => { const a = c.q.slice(-4); return a.length ? sum(a, (x) => x[k] || 0) * 4 / a.length : null; };
@@ -18,9 +19,9 @@ const RNG = { '3m': 65, '9m': 195, '3y': 780, all: 1e9 };
 export function priceChart(c, st, hh = 270) { const S = G.S, d = st.rng === '3m' || st.rng === '9m', src = d ? c.pd.slice(-RNG[st.rng]) : c.pw.slice(-Math.ceil(RNG[st.rng] / 5)), n = src.length, x = src.map((_, i) => (d ? S.day - n + 1 + i : S.day - (n - 1 - i) * 5)); return n > 1 ? line({ series: [{ name: c.id, y: src, area: true }], x, xf: 'date', yf: 'px', h: hh, log: !d && Math.max(...src) / Math.min(...src) > 4, refs: c.deal ? [{ y: S.deals.find((z) => z.id === c.deal)?.px || c.px, label: 'Offer' }] : [] }) : empty('No trading history yet', 'Let the clock run a day or two.'); }
 
 function yours(S, c) { // what the player has here, what it cost, and what it has set running
-  const L = holdings('P').filter((r) => r.c === c), g = groupStake(S, 'P', c), O = S.orders.some((o) => o.co === c.id && root(S, o.eid) === 'P'), say = g >= .005 && c.status === 'public' && c.ctrl !== 'P' ? stakeSays(S, c) : null; if (!L.length && !O && g < 5e-4) return null;
+  const L = holdings('P').filter((r) => r.c === c), g = groupStake(S, 'P', c), O = S.orders.some((o) => o.co === c.id && root(S, o.eid) === 'P'), wait = c.status === 'public' && hsrView(S, 'P', c).until != null, say = wait || (g >= .005 && c.status === 'public' && c.ctrl !== 'P') ? stakeSays(S, c) : null; if (!L.length && !O && g < 5e-4 && !wait) return null;
   return panel('Your position', h('div.col', say && note(h('div.col', { style: { gap: '8px' } }, h('span', say[1], '.'), say[2] && h('div.row', say[2])), say[0]),
-    L.length > 0 && table([{ k: 'name', label: 'Holding', cell: (r) => (r.t === 'Stock' ? h('span', `Shares, ${pct(r.pct, r.pct < .1 ? 2 : 1)} of the company`) : r.t === 'Debt' ? r.name.slice(c.name.length + 1) : r.name) }, { k: 'q', label: 'Size', n: true, sort: false, m: 'sub' }, { k: 'px', label: 'Price', n: true, sort: false, m: 'sub' }, { k: 'v', label: 'Value', fmt: 'money', m: 'main' }, { k: 'g', label: 'Gain', n: true, m: 'sub', cell: (r) => h('span', { class: tone(r.g) }, money(r.g), r.gp != null && ' ' + spct(r.gp, 0)) }, { k: 'x', label: '', sort: false, m: 'act', cell: (r) => (r.t === 'Stock' ? null : btn(r.t === 'Debt' ? 'Trade' : 'Manage', r.sell, { c: 'xs' })) }], L, { id: 'yours', nosort: true }),
+    L.length > 0 && table([{ k: 'name', label: 'Holding', cell: (r) => (r.t === 'Stock' ? h('span', r.v < 0 ? 'Shares sold short' : `Shares, ${pct(r.pct, r.pct < .1 ? 2 : 1)} of the company`) : r.t === 'Debt' ? r.name.slice(c.name.length + 1) : r.name) }, { k: 'q', label: 'Size', n: true, sort: false, m: 'sub' }, { k: 'px', label: 'Price', n: true, sort: false, m: 'sub' }, { k: 'v', label: 'Value', fmt: 'money', m: 'main' }, { k: 'g', label: 'Gain', n: true, m: 'sub', cell: (r) => h('span', { class: tone(r.g) }, money(r.g), r.gp != null && ' ' + spct(r.gp, 0)) }, { k: 'x', label: '', sort: false, m: 'act', cell: (r) => (r.t === 'Stock' ? null : btn(r.t === 'Debt' ? 'Trade' : 'Manage', r.sell, { c: 'xs' })) }], L, { id: 'yours', nosort: true }),
     Math.abs(g - (L.find((r) => r.t === 'Stock')?.pct || 0)) > 5e-4 && h('p.sm.mut', `The group as a whole owns ${pct(g, 2)}.`), O && orderList({ co: c.id })), { w: 12, key: 'yours' });
 }
 const T = {
