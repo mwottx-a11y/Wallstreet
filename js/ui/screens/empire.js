@@ -15,6 +15,7 @@ import { hedgeNeeds, futList, quoteFut, quoteSwap } from '../../engine/derivs.js
 import { lmtActive } from '../../engine/lmt.js';
 import { biddable } from '../../engine/deals.js';
 import { covenant } from '../../analytics/screener.js';
+import { pd1 } from '../../analytics/dealmath.js';
 import { IND, CMD } from '../../data/industries.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, clamp, sig, sum, fmtDate, fmtMY, DAYS_YR } from '../../engine/util.js';
 
@@ -86,7 +87,7 @@ function issues(S, c, x = read(S, c)) {
   const k = covenant(S, c, x.e); if (k && k.on && k.room < .15) add(k.room < 0 ? 87 : 64, k.room < 0 ? 'down' : 'warn', k.room < 0 ? 'Over the leverage covenant' : 'Close to the leverage covenant', `The ${k.name} allows ${mult(k.max)}; the lenders’ own arithmetic says ${mult(k.lev)}. ${k.room < 0 ? '' : `EBITDA can fall ${pct(k.fall, 0)}.`}`, 'Pay some down', () => repaySheet(id));
   if (c.liq < 1) add(78, c.liq < .6 ? 'down' : 'warn', 'Short of cash', `Cash and credit lines cover ${mult(c.liq)} of the next year’s needs.`, 'Raise money', () => borrowSheet(id));
   else if (x.fcf < 0 && c.cash > 0 && c.cash / -x.fcf < 1.5) add(66, 'warn', 'Burning cash', `It loses ${money(-x.fcf)} a year and has ${money(c.cash)}.`, 'Change the plan', go(id, 'run'));
-  if (c.h > .12) add(70, 'warn', 'Priced for trouble', `The market puts default at ${pct(1 - Math.exp(-c.h))} a year.`, 'Read the documents', () => G.go('lmt', id));
+  if (c.h > .12) add(70, 'warn', 'Priced for trouble', `The market’s prices put default at ${pct(pd1(c))} a year.`, 'Read the documents', () => G.go('lmt', id));
   if (x.v <= .5) add(60, 'warn', 'Control without a majority', `You run the board with ${pct(x.v)} of the votes. Somebody else could do the same.`, 'Buy more', () => G.go('company', id)); else if (x.v < .53) add(45, 'warn', 'A thin majority', `${pct(x.v)} of the votes. One share issue would lose it.`, 'Buy more', () => G.go('company', id));
   const su = S.suits.filter((s) => s.status === 'open' && (s.dft === id || (s.dft === 'P' && s.co === id))); if (su.length) add(58, 'warn', su.length > 1 ? `${su.length} open lawsuits` : 'In litigation', `${su[0].title || 'A suit'}, for ${money(su[0].amt)}.`, 'See the docket', () => G.go('court', id));
   for (const w of (S.flags.sweeps || []).filter((z) => z.co === id && z.exp - S.day < 130)) add(56, 'warn', `${money(w.left)} must be reinvested by ${fmtDate(S, w.exp)}`, 'It is asset-sale money. After that date the first-lien lenders take it at par.', 'Buy something', () => buySegSheet(id));
@@ -112,7 +113,7 @@ function ideas(S, c, x) {
 
 // ---------- the pieces every sheet shares ----------
 // Company before and after. Rows that do not move are dropped, except the four a lender would ask about.
-const BA = [['ebitda', 'EBITDA', money, 1], ['fcf', 'Free cash flow, a year', money, 1], ['cash', 'Cash', money, 1], ['debt', 'Debt', money, -1], ['lev', 'Debt / EBITDA', X, -1, true, 'leverage-ratio'], ['cov', 'Interest cover', X, 1, true, 'interest-coverage'], ['pd', 'Implied default risk, a year', (v) => pct(v, v < .01 ? 2 : 1), -1, true, 'probability-of-default'], ['rating', 'Fair rating', (v) => v, 0, true], ['shares', 'Shares', shs, 0], ['pps', 'Value per share', px, 1]];
+const BA = [['ebitda', 'EBITDA', money, 1], ['fcf', 'Free cash flow, a year', money, 1], ['cash', 'Cash', money, 1], ['debt', 'Debt', money, -1], ['lev', 'Debt / EBITDA', X, -1, true, 'leverage-ratio'], ['cov', 'Interest cover', X, 1, true, 'interest-coverage'], ['pd', 'Market-implied default, a year', (v) => pct(v, v < .01 ? 2 : 1), -1, true, 'probability-of-default'], ['rating', 'Fair rating', (v) => v, 0, true], ['shares', 'Shares', shs, 0], ['pps', 'Value per share', px, 1]];
 function beforeAfter(b, a, title) {
   if (!b || !a) return null; const rows = BA.filter(([k, , , , keep]) => keep || Math.abs(a[k] - b[k]) > Math.abs(b[k]) * .002 + 1e-6);
   return h('div', h('h4.mb', title || 'The company, before and after'), h('table.e-ba', h('thead', h('tr', h('th', ''), h('th.n', 'Now'), h('th.n', 'After'))), h('tbody', rows.map(([k, l, f, good, , t]) => { const d = k === 'rating' ? b.rat - a.rat : (a[k] - b[k]) * good, same = f(a[k]) === f(b[k]); return h('tr', { key: k }, h('td', t ? term(t, l) : l), h('td.n', f(b[k])), h('td.n', { class: same || !d ? '' : d > 0 ? 'up' : 'down' }, f(a[k]))); }))));

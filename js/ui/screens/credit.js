@@ -12,7 +12,7 @@ import { cdsSpread } from '../../engine/derivs.js';
 import * as lmt from '../../engine/lmt.js';
 import * as court from '../../engine/ch11.js';
 import { previewInsider } from '../../engine/legal.js';
-import { bondMath, capTable, trancheRating } from '../../analytics/dealmath.js';
+import { bondMath, capTable, trancheRating, pd1 } from '../../analytics/dealmath.js';
 import { docScore, covenant } from '../../analytics/screener.js';
 import { rateFan, scenarioList } from '../../analytics/forecast.js';
 import { IND, IND_IDS } from '../../data/industries.js';
@@ -64,7 +64,7 @@ function outcomes(S, D, p = D.px) {
     { label: 'Nothing changes', get: null, ret: b.year.total, note: 'A year of coupon, repriced on an unchanged curve and spread' },
     { label: 'Defaults now', get: D.rec, ret: D.rec / p - 1, note: `Estimated recovery ${cents(D.rec)}, after a year or so in court` }];
 }
-const lifePd = (S, D) => (S.cos[D.co].status === 'ch11' ? 1 : 1 - Math.exp(-D.h * T(S, D)));
+const lifePd = (S, D) => (S.cos[D.co].status === 'ch11' ? 1 : pd1(D.h * T(S, D)));
 
 // ---------- tickets ----------
 const accounts = (S, not) => [['P', 'Yourself'], ...groupOf(S, 'P').filter((c) => c !== not).map((c) => [c, S.cos[c].name])];
@@ -215,7 +215,7 @@ function overview(S, c, D, st) {
   return h('div.grid', h('section.panel.board.w7', h('div.col', h('div.row.top', { style: { flexWrap: 'nowrap' } }, kpi('Price, cents on the dollar', cents(D.px), H.length > 5 && chg(D.px / H[Math.max(0, H.length - 53)] - 1, (v) => `${spct(v)} ${H.length > 53 ? 'in a year' : 'since issue'}`), { big: true }), h('div', { style: { flex: 1 } }, kpis(kpi('Yield', ch ? 'None' : yp(D.ytm), ch ? 'interest stopped' : null, { term: 'yield-to-worst' }), kpi('Recovery', pct(D.rec, 0), null, { term: 'recovery-rate' }), !phone() && kpi('Spread', ch ? 'n/a' : bps(D.ytm - yld(S, t)), null, { term: 'credit-spread' }), !phone() && kpi('Default odds', pct(lifePd(S, D), 0), 'market-implied, to maturity', { term: 'probability-of-default' })))),
       H.length > 2 ? line({ series: [{ name: 'Price', y: H, c: '#fbe3d6' }], x, xf: 'date', yf: 'cents', refs, h: 240, label: 'Price history' }) : h('p.mut', 'Newly issued. The chart starts when it has something to say.'), D.hist.length > 60 && h('div.row', seg([['1y', 'Year'], ['3y', '3 years'], ['all', 'All']], st.rng, (v) => { st.rng = v; G.rerender(); }, { label: 'Range' })))),
     D.kind !== 'RCF' && panel('What you make from here', h('div.col', bars({ cats: O.map((o) => o.label), series: [{ name: 'Return on what you pay today', v: O.map((o) => o.ret) }], horiz: true, signed: true, yf: (v) => spct(v, 0), h: O.length * 34 + 6, label: 'Return by outcome' }), h('div', O.map((o) => h('p.sm.mut', { style: { margin: '0 0 3px' } }, h('b', { style: { color: 'var(--ink)' } }, o.label + ': '), o.note + '.'))), ch ? null : h('p.sm', `The price implies a ${pct(lifePd(S, D), 0)} chance of default before ${fmtMY(S, D.mat)}.`, D.rec > D.px ? ' It also costs less than the estimated recovery, which is a comfortable place to be wrong.' : '')), { w: 5 }),
-    panel('What to watch', h('div.col', h('div', sg.map(([x, z]) => h('div.cr-li', { class: z }, h('i'), h('span', x)))), kv([['Debt / EBITDA', estEbitda(c) > 0 ? mult(totalDebt(S, c) / estEbitda(c)) : 'no EBITDA', 'leverage-ratio'], ['Cash and undrawn revolver', money(liquidity(S, c)), 'liquidity'], ['Default odds the market implies', ch ? 'already happened' : pct(1 - Math.exp(-c.h)) + ' a year', 'probability-of-default'], ['Five-year protection', cdsSpread(S, c.id) ? bps(cdsSpread(S, c.id)) : 'not quoted', 'credit-default-swap']])), { w: 5 }),
+    panel('What to watch', h('div.col', h('div', sg.map(([x, z]) => h('div.cr-li', { class: z }, h('i'), h('span', x)))), kv([['Debt / EBITDA', estEbitda(c) > 0 ? mult(totalDebt(S, c) / estEbitda(c)) : 'no EBITDA', 'leverage-ratio'], ['Cash and undrawn revolver', money(liquidity(S, c)), 'liquidity'], ['Market-implied default odds', ch ? 'already happened' : pct(pd1(c)) + ' a year', 'probability-of-default'], ['Five-year protection', cdsSpread(S, c.id) ? bps(cdsSpread(S, c.id)) : 'not quoted', 'credit-default-swap']])), { w: 5 }),
     panel('Where it stands', h('div.col', h('p', `${rankName(D.rank)}${D.silo ? ', at a ring-fenced subsidiary' : ''}. ${ahead > .5 ? `${money(ahead)} is paid first` : 'Nobody is paid first'}, ${beside > .5 ? `${money(beside)} shares alongside` : 'nobody shares alongside'}, ${behind > .5 ? `and ${money(behind)} absorbs losses before it does` : 'and only the shareholders are underneath'}.`), h('div.row.gap6', loose(D) && chip(`${loose(D).w} documents`, loose(D).tone), D.claimX > 1 && chip('Two claims', 'warn'), D.pik && chip('Pays in kind', 'warn'), D.conv && chip('Convertible')), h('div.row', btn('See the waterfall', () => { st.tab = 'recovery'; G.rerender(); }), btn('Read the terms', () => { st.tab = 'terms'; G.rerender(); }))), { w: 3 }),
     panel('In the news', wire(S.news.filter((n) => n.cos.includes(c.id)).slice(-4).reverse()), { w: 4 }));
 }
