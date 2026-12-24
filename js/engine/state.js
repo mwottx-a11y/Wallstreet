@@ -144,7 +144,7 @@ export function newGame(opts = {}) {
   const o = { seed: 'covenant', name: 'The Player', firm: '', scenario: 'modern', difficulty: 'partner', years: 15, look: null, ...opts };
   const sc = SCENARIOS[o.scenario] || SCENARIOS.modern, df = DIFFICULTY[o.difficulty] || DIFFICULTY.partner;
   const S = {
-    v: VERSION, seed: String(o.seed), rng: hash(String(o.seed) + o.scenario + o.difficulty), nid: 0, day: 0, start: sc.start, endDay: o.years ? o.years * DAYS_YR : null,
+    v: VERSION, seed: String(o.seed), rng: hash(String(o.seed) + o.scenario + o.difficulty), nid: 0, day: 0, start: o.prologue ? `${+sc.start.slice(0, 4) - 1}${sc.start.slice(4)}` : sc.start, endDay: o.years ? o.years * DAYS_YR : null,
     opts: o, diff: { ai: df.ai, heat: df.heat }, loose: sc.loose, levX: sc.levX, over: null,
     mac: { phase: sc.phase, phaseDay: 0, gap: sc.gap, gdp: .022, infl: sc.infl, unemp: .043 - .45 * sc.gap, short: sc.short, neutral: sc.neutral, tp: sc.tp, lvlShock: 0, cr: Math.exp(sc.cr), crL: sc.cr, mkt: sc.mkt, vix: sc.phase === 'rec' ? 38 : 17, nextFed: 18, fedPath: 0 },
     script: { inflShock: sc.inflShock || 0, crash: !!sc.crash },

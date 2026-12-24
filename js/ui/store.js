@@ -1,0 +1,11 @@
+// Saves live in this browser (IndexedDB), with a copy-and-paste export for moving between machines.
+import { VERSION } from '../engine/state.js';
+const DB = 'covenant-lite', open = () => new Promise((ok, no) => { const r = indexedDB.open(DB, 1); r.onupgradeneeded = () => { r.result.createObjectStore('saves'); r.result.createObjectStore('meta'); }; r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+const tx = async (mode, fn) => { const db = await open(); return new Promise((ok, no) => { const t = db.transaction(['saves', 'meta'], mode), out = fn(t.objectStore('saves'), t.objectStore('meta')); t.oncomplete = () => { db.close(); ok(out?.result); }; t.onerror = t.onabort = () => { db.close(); no(t.error); }; }); };
+let mem = {}; // fallback when storage is blocked (private windows, strict frames)
+export async function save(slot, S, meta) { const m = { ...meta, slot, at: Date.now(), v: VERSION }; try { await tx('readwrite', (s, k) => { s.put(S, slot); k.put(m, slot); }); return true; } catch { mem[slot] = { S: structuredClone(S), m }; return false; } }
+export async function load(slot) { try { return (await tx('readonly', (s) => s.get(slot))) || mem[slot]?.S || null; } catch { return mem[slot]?.S || null; } }
+export async function list() { try { const a = await tx('readonly', (s, k) => k.getAll()); return (a || []).sort((x, y) => y.at - x.at); } catch { return Object.values(mem).map((x) => x.m); } }
+export async function remove(slot) { try { await tx('readwrite', (s, k) => { s.delete(slot); k.delete(slot); }); } catch { delete mem[slot]; } }
+export async function pack(S) { const z = new Blob([JSON.stringify(S)]).stream().pipeThrough(new CompressionStream('gzip')), b = new Uint8Array(await new Response(z).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 32768) s += String.fromCharCode(...b.subarray(i, i + 32768)); return 'CL1:' + btoa(s); }
+export async function unpack(t) { t = t.trim(); if (!t.startsWith('CL1:')) throw new Error('That does not look like a Covenant Lite save.'); const b = Uint8Array.from(atob(t.slice(4)), (c) => c.charCodeAt(0)); const S = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); if (!S?.cos || S.v !== VERSION) throw new Error('This save is from an incompatible edition.'); return S; }

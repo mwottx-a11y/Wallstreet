@@ -1,0 +1,110 @@
+// A very small UI layer. Screens are functions that return DOM; morph() patches the page to match,
+// so inputs keep focus and scroll positions survive while the market ticks underneath.
+import { money, pct, spct, px, num, mult, bps, cents, shs, fmtDate, fmtMY } from '../engine/util.js';
+import { icon } from './art.js';
+
+// ---------- elements ----------
+// h('div.panel.flush', {onclick, title, style:{...}, html:'<svg…>' (trusted art only), key}, ...children)
+const SVGNS = 'http://www.w3.org/2000/svg';
+export function h(tag, props, ...kids) {
+  if (props instanceof Node || typeof props !== 'object' || Array.isArray(props)) { kids.unshift(props); props = null; }
+  const [t, ...cls] = tag.split('.'), el = t === 'svg' ? document.createElementNS(SVGNS, 'svg') : document.createElement(t || 'div');
+  if (cls.length) el.setAttribute('class', cls.join(' '));
+  for (const k in props || {}) {
+    const v = props[k]; if (v == null || v === false) continue;
+    if (k.startsWith('on')) { el[k] = v; (el.__h ||= {})[k] = v; }
+    else if (k === 'html') { el.innerHTML = v; el.__html = v; }
+    else if (k === 'style' && typeof v === 'object') { for (const s in v) s.startsWith('--') ? el.style.setProperty(s, v[s]) : (el.style[s] = v[s]); }
+    else if (k === 'class') el.setAttribute('class', [el.getAttribute('class'), v].filter(Boolean).join(' '));
+    else if (k === 'key') el.__key = String(v);
+    else if (k === 'value') { el.__val = v; if (t !== 'select') el.value = v; }
+    else if (k === 'checked') el.checked = !!v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  add(el, kids); if (t === 'select' && props?.value != null) el.value = props.value;
+  return el;
+}
+function add(el, kids) { for (const k of kids) { if (k == null || k === false || k === true) continue; if (Array.isArray(k)) add(el, k); else el.appendChild(k instanceof Node ? k : document.createTextNode(String(k))); } }
+export const frag = (...k) => { const f = document.createDocumentFragment(); add(f, k); return f; };
+
+export function morph(a, b) { // make a look like b; returns the live node
+  if (a.nodeType !== b.nodeType || a.nodeName !== b.nodeName || a.__key !== b.__key) { a.replaceWith(b); return b; }
+  if (a.nodeType === 3) { if (a.data !== b.data) a.data = b.data; return a; }
+  if (a.nodeType !== 1) return a;
+  for (const { name, value } of [...b.attributes]) if (a.getAttribute(name) !== value && !(name === 'open' && a.nodeName === 'DETAILS')) a.setAttribute(name, value);
+  for (const { name } of [...a.attributes]) if (!b.hasAttribute(name) && name !== 'open' && !(a.__chart && name === 'style')) a.removeAttribute(name);
+  for (const k in { ...(a.__h || {}), ...(b.__h || {}) }) a[k] = b.__h?.[k] || null; a.__h = b.__h;
+  if (b.__chart) { a.__chart = b.__chart; requestPaint(a); return a; }
+  if (b.__html != null) { if (a.__html !== b.__html) { a.innerHTML = b.__html; a.__html = b.__html; } return a; }
+  const act = document.activeElement === a;
+  if (a.nodeName === 'INPUT' || a.nodeName === 'TEXTAREA') { if (!act && a.value !== b.value) a.value = b.value; if (a.checked !== b.checked) a.checked = b.checked; return a; }
+  let i = 0; const A = [...a.childNodes], B = [...b.childNodes];
+  for (; i < B.length; i++) { if (i < A.length) morph(A[i], B[i]); else a.appendChild(B[i]); }
+  for (; i < A.length; i++) A[i].remove();
+  if (a.nodeName === 'SELECT' && !act && b.__val != null) a.value = b.__val;
+  return a;
+}
+let painter = null; export const setPainter = (f) => { painter = f; };
+const q = new Set(); let raf = 0;
+export function requestPaint(el) { q.add(el); if (!raf) raf = requestAnimationFrame(() => { raf = 0; for (const e of q) if (e.isConnected) painter?.(e); q.clear(); }); }
+export function paintAll(root) { for (const e of root.querySelectorAll('.chart')) if (e.__chart) requestPaint(e); }
+
+// ---------- state shared by screens ----------
+const LOC = {}; // per-view scratch state: survives re-render, not saved with the game
+export const local = (key, init = {}) => (LOC[key] ||= typeof init === 'function' ? init() : { ...init });
+export const G = { S: null, go: null, act: null, rerender: () => {} }; // filled in by app.js
+export const set = (o, k, v) => () => { o[k] = v; G.rerender(); };
+
+// ---------- formatting ----------
+export const FMT = { money, pct, spct, px, num, mult, bps, cents, shs, int: (x) => num(x), n1: (x) => num(x, 1), n2: (x) => num(x, 2), date: (d) => (d == null ? '' : fmtDate(G.S, d)), my: (d) => fmtMY(G.S, d), text: (x) => x ?? '' };
+export const tone = (x) => (x > 0 ? 'up' : x < 0 ? 'down' : 'mut');
+export const chg = (x, f = spct) => h('span.nw', { class: tone(Math.abs(x) < 5e-5 ? 0 : x) }, f(x));
+export const ic = (n, s = 18) => h('span', { html: icon(n, s), style: { display: 'inline-flex' }, 'aria-hidden': 'true' });
+export const term = (id, text) => h('span.term', { 'data-term': id, tabindex: 0 }, text || id);
+
+// ---------- components ----------
+export const btn = (label, onclick, o = {}) => h('button.btn', { type: 'button', onclick, class: o.c, disabled: o.off, title: o.tip, 'aria-label': o.aria }, o.ic && ic(o.ic, 16), label);
+export const panel = (title, body, o = {}) => h('section.panel', { class: [o.c, o.w && 'w' + o.w].filter(Boolean).join(' '), key: o.key }, title && h('header', h('h3', title), o.sub && h('span.sm', o.sub), o.right), body);
+export const kpi = (label, value, sub, o = {}) => h('div.kpi', { class: o.big && 'big' }, h('small', o.term ? term(o.term, label) : label), h('b', { class: o.tone }, value), sub != null && h('i', { class: o.subTone || 'mut' }, sub));
+export const kpis = (...k) => h('div.kpis', ...k);
+export const chip = (t, c = '') => h('span.chip', { class: c }, t);
+export const note = (t, c = '') => h('div.note', { class: c }, t);
+export const empty = (title, body, action) => h('div.empty', h('span.serif', title), body && h('p', { style: { margin: '0 auto 10px' } }, body), action);
+export function seg(options, value, onpick, o = {}) { return h('div.seg', { role: 'group', 'aria-label': o.label }, options.map((x) => { const [v, l] = Array.isArray(x) ? x : [x, x]; return h('button', { type: 'button', 'aria-pressed': String(v === value), onclick: () => onpick(v) }, l); })); }
+export function tabs(options, value, onpick) { return h('div.tabs', { role: 'tablist' }, options.map(([v, l]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(v === value), onclick: () => onpick(v) }, l))); }
+export const select = (options, value, onpick, o = {}) => h('select', { value, id: o.id, 'aria-label': o.label, onchange: (e) => onpick(e.target.value) }, options.map((x) => { const [v, l] = Array.isArray(x) ? x : [x, x]; return h('option', { value: v, selected: String(v) === String(value) }, l); }));
+export const field = (label, control, v) => h('label.f', h('span', label, v != null && h('span.v', v)), control);
+export const slider = (label, value, [min, max, step], oninput, fmt = (x) => x, o = {}) => field(o.term ? term(o.term, label) : label, h('input', { type: 'range', min, max, step, value, id: o.id, oninput: (e) => oninput(+e.target.value) }), fmt(value));
+export const number = (value, oninput, o = {}) => h('input', { type: 'number', value, min: o.min, max: o.max, step: o.step || 'any', id: o.id, inputmode: 'decimal', 'aria-label': o.label, oninput: (e) => oninput(e.target.value === '' ? 0 : +e.target.value) });
+export const check = (label, value, onpick) => h('label.ck', h('input', { type: 'checkbox', checked: value, onchange: (e) => onpick(e.target.checked) }), label);
+export const kv = (rows) => h('table.kv', h('tbody', rows.filter(Boolean).map(([k, v, t]) => h('tr', h('td', t ? term(t, k) : k), h('td', v)))));
+export const meter = (frac, c = 'var(--s1)', o = {}) => h('div.bar', { title: o.tip }, h('i', { style: { width: Math.max(0, Math.min(1, frac)) * 100 + '%', background: c } }));
+
+// Sortable, paged table. cols: [{k, label, fmt?, cell?(row), n?, sort?(row)|false, tip?, term?, c?}]
+// Numbers right-align automatically when fmt is numeric. opts: {id, sort:'k'|'-k', onRow, limit, sel, empty, cls}
+const NUMF = new Set(['money', 'pct', 'spct', 'px', 'num', 'mult', 'bps', 'cents', 'shs', 'int', 'n1', 'n2']);
+export function table(cols, rows, o = {}) {
+  const st = local('tbl:' + (o.id || cols.map((c) => c.k).join()), { sort: o.sort || null, lim: o.limit || 60 }); cols = cols.filter(Boolean);
+  const isN = (c) => c.n ?? NUMF.has(c.fmt), val = (c, r) => (c.sort ? c.sort(r) : r[c.k]);
+  if (st.sort) { const d = st.sort[0] === '-' ? -1 : 1, k = st.sort.replace('-', ''), c = cols.find((x) => x.k === k); if (c) rows = [...rows].sort((a, b) => { const x = val(c, a), y = val(c, b); if (x == null || (typeof x === 'number' && isNaN(x))) return 1; if (y == null || (typeof y === 'number' && isNaN(y))) return -1; return (x < y ? -1 : x > y ? 1 : 0) * d; }); }
+  const shown = rows.slice(0, st.lim);
+  return h('div.scroll', { class: o.cls }, h('table', h('thead', h('tr', cols.map((c) => { const on = st.sort?.replace('-', '') === c.k, can = c.sort !== false && !o.nosort; return h('th', { class: [isN(c) && 'n', can && 's', c.c].filter(Boolean).join(' '), title: c.tip, 'aria-sort': on ? (st.sort[0] === '-' ? 'descending' : 'ascending') : null, onclick: can ? () => { st.sort = on ? (st.sort[0] === '-' ? c.k : '-' + c.k) : isN(c) ? '-' + c.k : c.k; G.rerender(); } : null }, c.term ? term(c.term, c.label) : c.label, on && h('span.ar', st.sort[0] === '-' ? '▼' : '▲')); }))),
+    h('tbody', shown.length ? shown.map((r) => h('tr', { class: [o.onRow && 'l', r._c, o.sel && o.sel(r) && 'sel'].filter(Boolean).join(' '), onclick: o.onRow ? (e) => { if (!e.target.closest('button,a,input,select')) o.onRow(r); } : null }, cols.map((c) => { let v = c.cell ? c.cell(r) : c.fmt ? FMT[c.fmt](r[c.k]) : r[c.k]; const cl = [isN(c) && 'n', c.c, c.tone && tone(c.tone === true ? r[c.k] : c.tone(r))].filter(Boolean).join(' '); return h('td', { class: cl }, v); }))) : h('tr', h('td', { colspan: cols.length }, h('div.empty', o.empty || 'Nothing here.'))))),
+    rows.length > st.lim && h('div.c', { style: { padding: '8px' } }, btn(`Show more (${rows.length - st.lim} hidden)`, () => { st.lim += 100; G.rerender(); }, { c: 'xs ghost' })));
+}
+
+// ---------- dialogs, toasts, tooltips ----------
+const stack = []; const $ = (id) => document.getElementById(id);
+export const modalOpen = () => stack.length > 0;
+// modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim', onclose?}) — body re-renders with the game
+export function modal(m) { stack.push({ ...m, prev: document.activeElement }); drawModal(true); $('modal').scrollTop = 0; setTimeout(() => $('modal').querySelector('[autofocus],.dlg .body input,.dlg .btn.pri,.x')?.focus({ preventScroll: true }), 30); }
+export function closeModal(all = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); G.rerender(); }
+export function drawModal(fresh = false) {
+  const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); if (!m) { el.replaceChildren(); return; }
+  const d = h('div.dlg', { class: m.size, role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', m.body(() => closeModal())), m.foot && h('footer', m.foot(() => closeModal())));
+  if (fresh || !el.firstChild) { el.replaceChildren(d); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
+}
+export function confirmBox(title, text, label, fn, c = 'pri') { modal({ title, size: 'slim', body: () => (typeof text === 'string' ? h('p', text) : text()), foot: (close) => [btn('Cancel', close), btn(label, () => { close(); fn(); }, { c })] }); }
+export function toast(msg, ok = true) { const t = h('div.toast', { class: ok ? '' : 'down', role: 'status', onclick: () => t.remove() }, msg); $('toasts').append(t); while ($('toasts').children.length > 4) $('toasts').firstChild.remove(); setTimeout(() => t.remove(), 3800 + msg.length * 38); }
+export function showTip(node, x, y) { const t = $('tip'); t.replaceChildren(node); t.style.display = 'block'; const w = t.offsetWidth, hh = t.offsetHeight; t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 14)) + 'px'; t.style.top = (y + hh + 22 > innerHeight ? y - hh - 12 : y + 16) + 'px'; }
+export const hideTip = () => { $('tip').style.display = 'none'; };
