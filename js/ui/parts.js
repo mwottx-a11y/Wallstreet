@@ -87,13 +87,13 @@ export const fileBtn = (S, as, c) => { const f = hsrAhead(S, as, c); return f &&
 // What the antitrust rules do to a purchase, as a [tone, node] for notes(), or null when nothing would be held. H: the hsr
 // field of an engine preview, or a number of shares.
 export const hsrFor = (S, as, c, q) => { const H = q > 0 ? previewHsr(S, as, c, q) : null; return H?.held > 0 ? H : null; };
-export function hsrNote(S, as, c, H, more) { if (typeof H === 'number') H = hsrFor(S, as, c, H); const b = H?.file && fileBtn(S, as, c); return H?.text ? ['warn', h('div.col', { style: { gap: '8px' } }, h('span', H.text, more && ' ' + more, ' ', term('hsr-act', 'The rule')), b && h('div.row', b, h('span.sm.mut', { style: { flex: '1 1 150px' } }, 'and buy it all in one go when the wait is over.')))] : null; }
+export function hsrNote(S, as, c, H, more) { if (typeof H === 'number') H = hsrFor(S, as, c, H); const b = H?.file && fileBtn(S, as, c), dear = b && hsrAhead(S, as, c).fee > H.fee + 1e-9; return H?.text ? ['warn', h('div.col', { style: { gap: '8px' } }, h('span', H.text, more && ' ' + more, ' ', term('hsr-act', 'The rule')), b && h('div.row', b, h('span.sm.mut', { style: { flex: '1 1 150px' } }, `and buy it all in one go when the wait is over.${dear ? ' Filing ahead covers half the company, so the fee is larger.' : ''}`)))] : null; }
 // The same for a rights plan. Half the votes is no shelter once the line has been crossed on the way there.
 export function pillNote(S, as, c, q) { const r = pillRoom(S, as, c); if (!(q > r + 1e-9)) return null; const g = groupStake(S, root(S, as), c), s = g + q / c.shares; return ['down', h('span', 'This goes through the ', term('poison-pill', 'poison pill'), ` at ${pct(g + r / c.shares, 0)}. You would have three trading days to sell back under it. After that every other holder gets a free share for each one owned, and your ${pct(s)} becomes ${pct(s / (2 - s))}, worth ${pct(1 - 1 / (2 - s), 0)} less.${s > .5 ? ' Passing half does not save you: a new board may not call off rights already tripped.' : ''} Stop short of the line, or have the plan withdrawn first, by an agreed bid or a won proxy fight.`)]; }
 const offPill = (L) => (L || []).filter((x) => !/poison pill/.test(x.t)); // pillNote says it with the numbers
 
 // What a worked order should cost. The engine has no preview for one, so this walks its own pricing forward a day at a time:
-// each day's slice pays the usual impact, three quarters of which stays in the price and fades with a half-life of eight weeks.
+// each day's slice pays the usual impact, about a sixth of which stays in the price and fades with a half-life of eight weeks.
 export function workPath(S, c, side, q, part) {
   const day = Math.max(c.adv * part, 1e-9), n = Math.max(1, Math.ceil(q / day - 1e-9)), Q = quoteEq(S, { ...c, tf: null }, side * Math.min(day, q)), last = q - (n - 1) * day; let flow = 0, cost = 0;
   for (let d = 0; d < Math.min(n, 1040); d++) { cost += (d === n - 1 ? last : Math.min(day, q)) * Q.avg * Math.exp(flow); flow = (flow + side * Q.impact * WORKED) * (1 - 1 / 55); }

@@ -27,6 +27,11 @@ Sheets show the engine preview: before/after, your take, consent, document tests
 
 Uncontrolled, chapter 11, dead and unknown companies each get their own page. A company in a pending deal shows a notice, with the frozen actions disabled.
 
+## Since the engine fixes
+- A missed maturity says that principal has no grace period; a missed coupon that thirty days have started.
+- `room()` now also finds the most that passes the solvency test. "Special dividend" and the Cash tab no longer offer money that would be refused, and say what to do first.
+- "Within reach" is `biddable`, so debt called by the change of control is counted.
+
 ## Verified
 - **Actions**: 35 flows tapped on an iPhone profile. All succeeded, audit clean, no console errors. I re-ran only 4 of them after the last layout tweaks.
 - **Layout**: no page overflow and no control under 34 px at 390 and 360. Viewed at 390, 360, 720, 1024 and 1440 px. Not every tab and sheet was seen in both themes.

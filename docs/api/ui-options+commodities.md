@@ -35,6 +35,11 @@ The param is a company id, a commodity id, or none (the index). An optional thir
   - Who it moves, with companies and industries.
 - **Futures ticket:** contracts stepper, value or hedge-percentage presets, plus or minus 10% and any other move, open-interest bar (watched, corner, limit), margin, roll, and distance to exhausting collateral. Closing uses the same sheet.
 
+## Since the engine fixes
+- Taking shares by exercise passes the antitrust and pill notes from parts.js, with "File now", and is refused until the wait is over.
+- While your own offer for a company is open, its options page says that calls settle at no more than the price before it.
+- The futures ticket says that the last day settles in cash too. There is no first notice and no delivery in the game.
+
 ## Speed in this container
 - Typical render is 0.2 to 1.7 ms.
 - Three ideas cost about 10 ms when recomputed. The first forecast costs about 40 ms, on demand only.

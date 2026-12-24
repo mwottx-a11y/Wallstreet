@@ -28,6 +28,21 @@ Every existing export still works.
 - **`debtTicket`** uses `previewDebt` and shows class-share marks, recovery against price paid, and rate risk. It also handles Treasuries.
 - **New exports**: `researchSheet`, `orderList({co, none})`, `peekSheet(co, {list, name, onScreen})`, `nameCell`, `stakeTrack`, `workPath`, `pxLine`, `partsCss`. `asPicker` takes an optional third argument, a company id to leave out.
 
+### What a ticket promises (`test/tickets.test.mjs` holds it to this)
+- **At once** quotes the average fill, the bill with commission, and "The screen will say": the price once the order is done, from `previewEq().moved`. Bought on margin, it
+  also says how far the share could fall before the broker calls, and warns when that is under 20%.
+- **Antitrust.** `previewEq().hsr` splits an order: `q`, `notional` and the rest describe today's part, and the ticket adds what rests, until when, and the filing fee. Blocks, swap delivery and
+  exercise are all or nothing, so they are refused with the reason. `hsrNote(S, as, co, H | shares, more?)` writes the note (`H` is the `hsr` field of any engine preview), `hsrFor` gives the hold for a number of
+  shares, `fileBtn(S, as, co)` is the "File now, $35k" button (`deal.file`), or null when no filing can be made today, and `hsrAhead` its fee.
+- **Pills.** `pillNote(S, as, co, shares)` names the line, the three days to sell back, and the stake and value after the rights flip in. It returns null whenever the board would not object.
+- **A bidder's own shares.** While the group's offer is open every way of selling says so and the button is off (`bidLock`). Worked sales wait; `heldUp(S, order)` says why an order is resting.
+- **Bonds.** `previewDebt().cost` includes the accrued interest; `accrRow(p)` and `accrNote(p)` show it apart. Treasuries pay daily and carry none. The term lights up once the Codex has an entry
+  called `accrued-interest`.
+- `goWhere({screen, params})` follows a link written as data (missions, advice): a string is the screen's param, `{co|id}` too, and `{tab}` goes on as the third argument. `poss(name)` is the possessive.
+- `workPath` follows the engine's worked orders: a sixth of each day's impact stays in the price (`WORKED`).
+
+The phone's tile map is one tab stop: arrows move between tiles, Enter opens one. Its colours come in two bands, so that text uses `--ink` on the pale one and `--on-up` or `--on-down` on the strong one.
+
 ## Checks
 - I drove these with taps on phone profiles at 390 and 360 px: `eq.trade` (buy, sell, short, cover), `eq.order`, `eq.cancel`, `block.buy`, `block.sell`, `swp.open`, `debt.trade`, `gov.trade`, `research.buy`, `tip.buy`, `watch.toggle`. All succeeded.
 - There were no console errors, no page overflow, and no button, select or input under 34 px. The one exception is the kit's 22 px checkbox, which sits in a 44 px label.
@@ -44,7 +59,7 @@ Every existing export still works.
 - I did not run the `test/` suite.
 
 ## Engine bugs and requests
-1. **Working an order costs more than trading at once.**
+1. **Working an order costs more than trading at once.** (Fixed since: `WORKED` in market.js.)
    - Buying 1% of a company at 20% of volume averaged 1.9 to 3.3% over a no-trade twin run, against 1.4 to 1.8% at once. At 5% it was 6.9 to 18%, against 2.8 to 4.0%.
    - Impact is concave in size, and 75% of each day's impact stays in `co.flow`. The codex says the opposite ("lower rates cost less").
    - I measured this just before commit 943d608; the ticket's estimates on current code show the same. Suggest a much smaller lasting impact in `ordersDaily`.
