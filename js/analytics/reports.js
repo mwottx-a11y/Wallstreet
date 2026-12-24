@@ -374,7 +374,7 @@ function breakupReport(S, { co: id, premium }) {
             { k: 'Tax', sale: money(R.tax), spin: 'None, if done properly' }, { k: 'Bidders’ premium', sale: pct(R.premium, 0), spin: 'None' },
             { k: 'Cash arrives', sale: 'At closing', spin: 'When holders sell' }]), text('How to read it',
           `Divisions are valued as separate businesses at today’s industry multiples, adjusted for size, growth and quality. The buyer’s premium follows the credit market: lenders set prices, bankers announce them. Each division’s tax basis is its share of book value.`)],
-    act: inCourt(co) ? `In chapter 11 ${R.single ? 'the business is' : 'the divisions are'} sold on a motion to the court, and the creditors are paid first.` : R.single ? 'Nothing to break up. The buyout and comparables reports are the ones to read.' : R.bestUp > .15 ? (controls(S, 'P', id) ? 'You control it, so the choice is yours: divisions are sold and spun off from its page in the empire.' : `It is worth ${spct(R.bestUp, 0)} in pieces only to someone who can make it happen. That takes a stake, a letter to the board and possibly a vote.`) : R.bestUp > 0 ? 'The gap is real, and too small for the year and the argument it would take. Leave it whole.' : 'Leave it whole. If anything, it should be buying.' };
+    act: inCourt(co) ? `In chapter 11 ${R.single ? 'the business is' : 'the divisions are'} sold on a motion to the court, and the creditors are paid first.` : R.single ? 'Nothing to break up. The buyout and comparables reports are the ones to read.' : R.bestUp > .15 ? (controls(S, 'P', id) ? `You control it, so the choice is yours: divisions are sold and spun off from its page in the empire.${debtsOf(S, co).some((x) => x.rank < 40 && x.face > .5) ? ' The secured lenders may have first call on what a sale brings in.' : ''}` : `It is worth ${spct(R.bestUp, 0)} in pieces only to someone who can make it happen. That takes a stake, a letter to the board and possibly a vote.`) : R.bestUp > 0 ? 'The gap is real, and too small for the year and the argument it would take. Leave it whole.' : 'Leave it whole. If anything, it should be buying.' };
 }
 function breakupScreen(S, { n }) {
   const all = M.breakupCandidates(S, 999), R = all.slice(0, n), good = all.filter((r) => r.upside > .15), free = R.find((r) => !r.ctrl); return { title: 'Break-up candidates',
@@ -474,7 +474,7 @@ function projection(S, a) {
             'debt|Debt|money', 'lev|Leverage|mult|main', 'px|Share price|px'], P.y, { grid: true }),
         G?.ok && table('The same company in other economies', ['name|Scenario', 'px1|Price|px|main', 'vs|Against consensus|spct|sub', 'lev1|Leverage then|mult|sub',
             'pd|Market-implied default|pct|sub', 'minCov|Least cover|mult|hide'], [...G.rows].sort(by((r) => -r.px1)),
-          { note: 'Market-implied odds are what lenders would charge for along that path, and run well above the share of the 600 futures that actually ends badly. A price is not a forecast.' }),
+          { note: 'Market-implied odds are what lenders would charge for along that path. The 600 futures count what happens in them, exchanges out of court included, so the two will not agree. One is a price and the other a tally.' }),
         table('What to expect along the way', ['when|When', 't|What|text|main'], [...P.breaks.map((b) => ({ when: b.label, t: bare(b.label, b.why) })),
             ...P.notes.slice(0, 8).map((n) => ({ when: P.q[n.i]?.label || 'Now', t: bare(P.q[n.i]?.label, n.t) }))], { empty: 'Nothing breaks. The model is not licensed to worry beyond that.' })],
     act: P.breaks.length ? `The date to plan around is ${P.breaks[0].label}. ${controls(S, 'P', a.co) ? 'Raise the money or make the peace well before it, while you still have a choice of lenders.' : 'Whoever is long the shares by then is long the refinancing too.'}` : span > .6 ? `The price leans hard on the economy: ${hi0.name.toLowerCase()} is worth ${spct(hi0.vs, 0)} and ${lo0.name.toLowerCase()} ${spct(lo0.vs, 0)}. Hold it only with a view on which.` : 'The company matters more here than the economy does. The research report makes both sides of that argument.' };
@@ -672,7 +672,7 @@ function distressed(S, { n }) {
           { link: 'id', empty: 'In every case the debt is covered, on paper.' }), text('How to use this',
           'The pivotal tranche is the first that would not be repaid in full. Its holders usually receive the equity of the reorganised company, so buying it is a way of buying the business, with litigation.',
           'Recoveries assume today’s enterprise value. Time, professional fees and other creditors are all against you.',
-          'Default odds are the ones the price of the debt implies. They include what lenders charge for worrying, so fewer companies fail than they suggest.')] };
+          'Default odds are the ones the price of the debt implies. That is a price and not a forecast: it includes what lenders charge for worrying.')] };
 }
 function wall(S) {
   const cos = alive(S).filter((c) => totalDebt(S, c) > .5 && !inCourt(c)), mine = new Set(groupOf(S, 'P')), L = ladder(S, cos), T = sum(cos, (c) => totalDebt(S, c)), tot = L.ys.map((_, i) => sum(L.series, (s) => s.v[i])),
@@ -926,7 +926,7 @@ function portfolio(S, { eid, window: win }) {
     act: !you ? (X.length ? 'These belong to the company and to its creditors before they belong to you. Selling them raises cash for the business; only a dividend raises it for you.' : 'The company holds no investments. Its cash is for the business until somebody declares a dividend.')
       : A.excess < 0 ? (X.length ? 'Post cash or sell something liquid within three trading days of the call. After that the broker chooses, and does not choose well.' : 'There is nothing left to sell. What remains is a negotiation.')
       : A.loan > 0 && A.excess < A.equity * .25 ? `Raise cash now, while you choose what goes. ${S1[0] ? `The largest position is ${S1[0].name}.` : ''}`
-      : S1[0] && S1[0].mv > A.nw * .35 ? `${S1[0].name} is ${pct(S1[0].wt, 0)} of what you are worth. If you would not buy that much of it today, the risk report prices the hedges.`
+      : S1[0] && S1[0].mv > A.nw * .35 ? `${S1[0].name} is ${pct(S1[0].wt, 0)} of what you are worth. ${S1[0].co && S.cos[S1[0].co]?.ctrl === 'P' && pos(S, 'P', S1[0].co) > S.cos[S1[0].co].shares * .51 ? 'You can sell down to just over half and still be in control.' : 'If you would not buy that much of it today, the risk report prices the hedges.'}`
       : A.cash > A.nw * .7 ? 'Most of you is in cash, which earns a little under the policy rate and never surprises anyone.' : 'Sell what you would not buy today at today’s price. The gain since you bought it is a tax question and nothing more.' };
 }
 function outlook(S, { eid, years, scenario }) {
@@ -987,7 +987,7 @@ function risk(S, { eid }) {
         table('Time to sell', ['label|Bucket', 'mv|Value|money|sub', 'pct|Share|pct|main'], E.liquidity.buckets,
           { note: `At a fifth of daily volume. Selling everything at once would cost about ${money(E.liquidity.cost)}.` }),
         table('What would help', ['title|Hedge', 'why|Reason|text|sub', 'cost|Cost|money|main'], (R.hedges?.ideas || []).slice(0, 8).map((x) => ({ ...x, why: x.blocked ? `${x.why} Refused today: ${x.blocked}` : x.why })), { empty: 'Nothing here needs hedging.', note: 'Priced by the desk each would be sent to, and cut to what its limits allow. A negative cost is money received. The Lab will place them.' })],
-    act: eid === 'P' && R.margin?.called ? 'Meet the call first. Everything else here assumes that you still own the positions.' : E.concentration.top[0]?.pct > .35 ? `Most of this is ${E.concentration.top[0].label}. Owning less of it does more than any hedge above, and costs less.` : w && w.pnl < -N * .25 ? `Decide whether you could sit through a loss of ${money(-w.pnl)}. If not, the time to pay for one of the hedges is while the market does not expect ${low(w.label)}.` : 'Nothing in the scenarios would change your life. There is room for a position you believe in.' };
+    act: eid === 'P' && R.margin?.called ? 'Meet the call first. Everything else here assumes that you still own the positions.' : E.concentration.top[0]?.pct > .35 ? `The largest part of this is ${E.concentration.top[0].label}. Owning less of it does more than any hedge above, and costs less.` : w && w.pnl < -N * .25 ? `Decide whether you could sit through a loss of ${money(-w.pnl)}. If not, the time to pay for one of the hedges is while the market does not expect ${low(w.label)}.` : 'Nothing in the scenarios would change your life. There is room for a position you believe in.' };
 }
 function performance(S) {
   const h = S.hist, t0 = S.flags.t0 || 0, after = h.d.findIndex((d) => d > t0), i0 = Math.max(0, (after < 0 ? h.d.length : after) - 1), x = h.d.slice(i0), nw = h.nw.slice(i0), ix = h.idx.slice(i0), today = account(S, 'P').nw, wk = x.length;
@@ -1133,7 +1133,7 @@ const scrub = (x) => { if (typeof x === 'string') return flat0(x); if (typeof x 
 const flat0 = (s) => s.replace(/(^|[^\d.])[−+-](\$?0(?:\.0+)?)(?=$|[^\d.])/g, '$1$2'); // nothing is minus nought
 const tidy = (s) => flat0(String(s)).replace(/\s+([.,;])/g, '$1').replace(/\s{2,}/g, ' ').trim();
 // s is already our own copy: every cell exists, even if only to be empty
-const finish = (S, s) => { const me = S.ents.P.name; if (!s.note) delete s.note; if (s.kind === 'table') for (const row of s.rows) for (const c of s.cols) { row[c.key] ??= null; if (row[c.key] === me) row[c.key] = 'You'; } if (s.kind === 'bar') s.cats = s.cats.map((c) => (c === me ? 'You' : c)); return s; };
+const finish = (S, s) => { const me = S.ents.P.name; if (!s.note) delete s.note; if (s.kind === 'table') for (const row of s.rows) for (const c of s.cols) { row[c.key] ??= null; if (row[c.key] === me) row[c.key] = 'You'; if (c.fmt === 'spct' && row[c.key] < 0 && row[c.key] > -.0005) row[c.key] = 0; } if (s.kind === 'bar') s.cats = s.cats.map((c) => (c === me ? 'You' : c)); return s; };
 function produce(S, r, given) { // validate the parameters, write the report, and turn a refusal into a polite one
   const head = { id: r.id, day: S.day, asof: fmtDate(S, S.day) }; try {
     if (given != null && typeof given !== 'object') refuse('Those are not parameters.'); const p = {};
