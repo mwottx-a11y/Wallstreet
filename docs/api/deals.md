@@ -116,7 +116,7 @@ Bidder is `as`, default 'P'.
 - **Pill trip**: 3 trading days to cure, then one free share per share to everyone else (two rights at half price, settled cashless). AI holders sell back automatically.
 - **Antitrust**: only 35% of IND.tam counts as the relevant market. On the full figure no merger would ever reach the 1800/100 test.
 - **AI bolt-ons**: drawn weekly rather than quarterly, so arbitrage supply is spread out. AI companies avoid 'high' antitrust risk.
-- **Displayed odds**: include price drift to the count date and about 10% attrition over a normal timetable.
+- **Displayed odds**: include price drift to the count date. For other people's bids, about 10% attrition over a normal timetable as well. For the player's own they are the chance if nothing more is done: a tender is counted up to four times (`counts`: the first count and three extensions, each with a fresh mood), a pill holds until the directors give way (`refused`), and rivals come as often as `crowd` says. `tenderOdds` is the first count alone.
 
 ## Limitations
 - Buying past 50% in the open market does not trigger bond puts or loan refinancing. Only deals do.

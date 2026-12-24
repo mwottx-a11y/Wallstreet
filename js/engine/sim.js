@@ -1,7 +1,7 @@
 // The clock. step(S) advances one trading day; act(S, a) is the single entry point for decisions.
 import { DAYS_QTR, DAYS_YR, sig } from './util.js';
 import { macroDaily, macroWeekly } from './macro.js';
-import { opsWeekly, closeQuarter, distress, minCash, raiseEmergency, cashYield } from './company.js';
+import { opsWeekly, closeQuarter, distress, balloting, minCash, raiseEmergency, cashYield } from './company.js';
 import { marketDaily, ordersDaily, carryDaily, marginDaily, settleTax, netWorth } from './market.js';
 import { yld } from './valuation.js';
 import { ent, controls, reduceDebt, drawDebt, debtsOf } from './ledger.js';
@@ -32,7 +32,7 @@ export function step(S) {
   record(S);
   return S;
 }
-function maturityCheck(S, co) { if (co.status === 'ch11') return; for (const i of co.debt) { const D = S.debts[i]; if (D && D.mat <= S.day && D.kind !== 'RCF' && D.face > 0) { matured(S, co, D); return; } } }
+function maturityCheck(S, co) { if (co.status === 'ch11') return; for (const i of co.debt) { const D = S.debts[i]; if (D && D.mat <= S.day && D.kind !== 'RCF' && D.face > 0) { if (balloting(co)) distress(S, co, 'maturity'); else matured(S, co, D); return; } } }
 function matured(S, co, D) {
   if (co.cash < D.face + minCash(co) * .5) { for (const R of debtsOf(S, co)) if (R.kind === 'RCF' && R.mat > S.day) drawDebt(S, R, D.face + minCash(co) - co.cash); if (co.cash < D.face) raiseEmergency(S, co, D.face - co.cash + minCash(co)); }
   if (co.cash >= D.face) reduceDebt(S, D, D.face, 1); else distress(S, co, 'maturity');

@@ -2,6 +2,7 @@
 import { prologue, step, act } from '../engine/index.js';
 import { account, netWorth } from '../engine/market.js';
 import { groupOf } from '../engine/ledger.js';
+import { yld } from '../engine/valuation.js';
 import { fmtDate, fmtQtr, money, spct, px, pct, DAYS_QTR } from '../engine/util.js';
 import { CODEX, codexLookup } from '../data/codex.js';
 import { CMD } from '../data/industries.js';
@@ -128,7 +129,7 @@ function more() { const S = G.S, own = groupOf(S, 'P'), it = (i) => h('button.ti
 let tapeSet = null, tapeDay = -99; function drawTape() {
   const S = G.S; if (!tapeSet || S.day - tapeDay > 21 || tapeSet.S !== S) { const own = Object.keys(S.ents.P.port.eq), all = S.order.filter((i) => S.cos[i].status === 'public'), big = [...all].sort((a, b) => S.cos[b].px * S.cos[b].shares - S.cos[a].px * S.cos[a].shares).slice(0, 24), mv = [...all].sort((a, b) => Math.abs(S.cos[b].px / S.cos[b].p0 - 1) - Math.abs(S.cos[a].px / S.cos[a].p0 - 1)).slice(0, 14); tapeSet = { S, ids: [...new Set([...own, ...S.watch, ...mv, ...big])].slice(0, 46) }; tapeDay = S.day; }
   const it = (nm, p, c, go) => h('a', { onclick: go, tabindex: -1 }, h('b', nm), p + ' ', h('span', { class: c >= 0 ? 'up' : 'down' }, spct(c, 2)));
-  const one = () => [it('INDEX', S.idx.toFixed(1), S.idxR || 0, () => G.go('stocks')), it('10Y', pct(S.govs && S.hist.y10.at(-1) || 0, 2), 0, () => G.go('credit')), ...tapeSet.ids.filter((i) => S.cos[i] && S.cos[i].status !== 'dead').map((i) => it(i, px(S.cos[i].px), S.cos[i].px / S.cos[i].p0 - 1, () => G.go('company', i))), ...['CL', 'GC', 'HG', 'ZC'].map((c) => it(CMD[c].name.toUpperCase(), px(S.cmd[c].px), S.cmd[c].p0 ? S.cmd[c].px / S.cmd[c].p0 - 1 : 0, () => G.go('commodities', c)))];
+  const one = () => [it('INDEX', S.idx.toFixed(1), S.idxR || 0, () => G.go('stocks')), it('10Y', pct(yld(S, 10), 2), 0, () => G.go('credit')), ...tapeSet.ids.filter((i) => S.cos[i] && S.cos[i].status !== 'dead').map((i) => it(i, px(S.cos[i].px), S.cos[i].px / S.cos[i].p0 - 1, () => G.go('company', i))), ...['CL', 'GC', 'HG', 'ZC'].map((c) => it(CMD[c].name.toUpperCase(), px(S.cmd[c].px), S.cmd[c].p0 ? S.cmd[c].px / S.cmd[c].p0 - 1 : 0, () => G.go('commodities', c)))];
   morph($('tape'), h('div', { id: 'tape', 'aria-hidden': 'true' }, h('div.run', { style: { '--dur': '150s' } }, one(), one())));
 }
 

@@ -1,8 +1,8 @@
 // The derivatives desk: options, futures and swaps, with the margin that keeps them honest.
 //
 // Nothing here has its own theory of value. Equity vol is the model's asset vol levered through the
-// same equity-as-an-option used to price the shares; default swaps read the same hazard and recovery
-// as the bonds; the interest-rate swap discounts on the Treasury curve; commodity vol is the exact
+// same equity-as-an-option used to price the shares; default swaps read the same hazard, recovery and
+// toll as the bonds; the interest-rate swap discounts on the Treasury curve; commodity vol is the exact
 // average of the one-factor futures curve. So a hedge hedges, and a relative-value trade is one.
 //
 // Money in $mm. An option's premium is contracts x mult x px / 1e6.
@@ -11,13 +11,13 @@ import { clamp, sig, sum, hash, chance, ncdf, npdf, money, pct, num, px as fpx, 
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, realize, uid, root, nameOf, moveShares, pos, publicFloat, refreshControl, debtsOf, totalDebt, groupOf, groupStake } from './ledger.js';
-import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG } from './valuation.js';
+import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll } from './valuation.js';
 import { futPx } from './macro.js';
 import { account, impact, quoteEq, eqReq, COMM, ownBid } from './market.js';
 import * as legal from './legal.js';
 import * as deals from './deals.js';
 import { bump } from './career.js';
-import { noteCost } from './trade.js';
+import { noteCost, tenderLock } from './trade.js';
 import { defaultState } from './ch11.js';
 
 const MM = 1e6, IDX_DIV = .02, TICKET = .65e-6; // $mm per contract, commission
@@ -37,6 +37,10 @@ const heat = (S, eid, amt, why) => { if (amt > 0) legal.addHeat?.(S, root(S, eid
 // contract comes due in the meantime: the market before the offer, if that is lower.
 const barred = (S, eid, coId, what) => (ownBid(S, eid, coId) ? no(`Your own offer for ${S.cos[coId].name} is open, and ${what} would be selling into the price it made. Withdraw it first, or wait for somebody to bid more.`) : null);
 const bidMark = (S, eid, co) => { const d = ownBid(S, eid, co.id); return d ? Math.min(co.px, d.p0 || co.px) : co.px; };
+// Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
+// the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
+const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`Your tender offer for ${S.cos[coId].name} is open. Until it expires you may buy the shares only through it, and ${why} (Rule 14e-5).`) : null);
+const lateOption = (S, eid, o) => { const d = o.q > 0 && S.deals.find((x) => x.kind === 'tender' && x.tgt === o.und.id && x.announced && x.stage === 'open' && x.root === root(S, eid)); return d && o.day > d.d0 ? tendering(S, eid, o.und.id, 'these options were bought after you announced it, so they cannot be exercised either') : null; };
 // Shares delivered under a contract are shares acquired: the antitrust filing comes first here too. {hsr, msg} or null.
 const antitrust = (S, eid, co, q) => { const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
 const inside = (S, eid, coId, amt, side) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell'); };
@@ -156,7 +160,7 @@ function adj(S, coId) {
   return { n, div: div + spun, special: (sp > .02 * co.px ? sp : 0) + spun };
 }
 const track = (S, coId) => { const co = S.cos[coId], o = (S.flags.otc ||= {}); if (co) o[coId] = { d: S.day, sh: co.shares, px: co.px, dv: -(co.cf.div || 0), st: co.status, sh0: o[coId]?.st === 'ch11' ? o[coId].sh0 ?? co.shares : co.shares }; };
-// o.sq: how much of the price its holder's own corner has added (log), by squeezing and by the buying that came first. Such a call is worth, settles at and sells for what
+// o.sq: how much of the price its holder's own squeeze has added (log); o.sqx: the part of that still to unwind once the squeeze is over. Such a call is worth, settles at and sells for what
 // it would without the squeeze, since everybody on the other side knows whose squeeze it is.
 const terms = (S, o) => { if (o.und.t !== 'eq') return o.sq ? { ...o, k: o.k * Math.exp(o.sq), mult: o.mult * Math.exp(-o.sq) } : o; const a = adj(S, o.und.id); return a.n === 1 && !a.special ? o : { ...o, k: (o.k - a.special) / a.n, mult: o.mult * a.n }; };
 function applyActions(S) {
@@ -243,7 +247,7 @@ function bookRisk(S, u, opts, futs, shares) { // {scan: worst loss, net: options
 export function swapIM(S, w) { // initial margin on one swap
   const T = Math.max(yrs(S, w.exp), .05);
   if (w.kind === 'irs') return w.n * .0075 * Math.min(T, 12) ** .85;
-  if (w.kind === 'cds') { const co = S.cos[w.co], h = hz(co, T), a = annuity(yld(S, T) + h, T), s = parCds(S, co, T); return w.dir > 0 ? w.n * clamp(.35 * s * a, .01, .25) : w.n * clamp(.025 + .7 * s * a, .03, 1 - recov(S, co) * .8); }
+  if (w.kind === 'cds') { const co = S.cos[w.co], a = rpv(S, co, T), s = parCds(S, co, T); return w.dir > 0 ? w.n * clamp(.35 * s * a, .01, .25) : w.n * clamp(.025 + .7 * s * a, .03, 1 - recov(S, co) * .8); }
   if (w.kind === 'cdx') { const s = cdxSpread(S, T, w.names), k = w.names.length / w.n0; return w.n * k * (w.dir > 0 ? .012 : clamp(.02 + .5 * s * annuity(.08, T), .03, .4)); }
   if (w.kind === 'trs') { const co = S.cos[w.co]; return w.q * co.px * clamp(eqReq(S, co, w.dir * w.q) * .7, .2, .8); }
   return w.n * 100 * w.k * (w.dir > 0 ? .3 : .6) * Math.sqrt(clamp(yrs(S, w.exp) / ((w.exp - w.d0) / DAYS_YR), .15, 1));
@@ -280,7 +284,7 @@ const sameOpt = (o, l) => o.exp === l.exp && o.cp === l.cp && Math.abs(o.k - l.k
 const optLimit = (S, u) => (u.t === 'eq' ? publicFloat(S.cos[u.id]) * .25 : u.t === 'cmd' ? CMD[u.id].oi * .5 : 400000); // shares (mm) for stock, contracts otherwise
 const optSize = (S, eid, u) => sum(clan(S, eid), (e) => sum(e.port.opt.filter((o) => keyOf(o.und) === keyOf(u)), (o) => Math.abs(o.q) * (u.t === 'eq' ? o.mult / MM : 1)));
 // One leg, priced to trade now. leg: {und,cp,k,exp,q} or {id,q} for an existing position. Pure.
-export function quoteOpt(S, eid, leg) {
+export function quoteOpt(S, eid, leg, run = {}) { // run: what earlier legs of the same ticket have done to a commodity
   const e = ent(S, eid); if (!e || !leg) return no('No such account.');
   let q = Math.trunc(numOf(leg.q)); const p = leg.id != null ? e.port.opt.find((o) => o.id === leg.id) : null; if (leg.id != null && !p) return no('You hold no such option.');
   const u = p ? p.und : undOf(S, leg.und); if (!u) return no('There is nothing by that name to write an option on.');
@@ -291,7 +295,8 @@ export function quoteOpt(S, eid, leg) {
   if (u.t === 'eq' && u.id === eid) return no('A company does not trade options on itself. That is what the treasurer is for.');
   if (u.t === 'eq' && q * (cp === 'C' ? 1 : -1) < 0) { const b = barred(S, eid, u.id, cp === 'C' ? 'selling a call' : 'buying a put'); if (b) return b; }
   if (!closing) {
-    const why = listed(S, u); if (why) return no(why); if (u.t === 'cmd' && cp === 'C' && cornering(S, eid, u.id)) return no(`Nobody will make a price in ${CMD[u.id].name} calls to the group that is cornering ${CMD[u.id].name}.`); if (p) return no('Adjusted contracts can only be closed.');
+    const tl = u.t === 'eq' && q * (cp === 'C' ? 1 : -1) > 0 && tendering(S, eid, u.id, cp === 'C' ? 'a call counts as the shares it buys' : 'a put you write is a promise to buy them'); if (tl) return tl;
+    const why = listed(S, u); if (why) return no(why); if (u.t === 'cmd' && cornering(S, eid, u.id)) return no(`Nobody will make a price in ${CMD[u.id].name} options to the group that ${S.cmd[u.id].pos?.acc > 0 ? 'is cornering' : 'has just cornered'} ${CMD[u.id].name}.`); if (p) return no('Adjusted contracts can only be closed.');
     if (!expiries(S).includes(exp)) return no('That is not a listed expiry.');
     const ks = strikes(S, u, exp), hit = ks.find((x) => Math.abs(x - k) < 1e-6 * k); if (!hit && !cur) { const near = ks.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a)); return no(`No such strike is listed. The nearest is ${u.t === 'idx' ? num(near, 1) : fpx(near)}.`, { near }); }
     const lim = optLimit(S, u), use = optSize(S, eid, u) + Math.abs(q) * (u.t === 'eq' ? mult / MM : 1); if (use > lim) return no(u.t === 'eq' ? `Position limits: the group may control options on ${sig(lim, 3)}m ${S.cos[u.id].name} shares, a quarter of the float.` : `Position limits stop the group at ${num(lim)} contracts.`);
@@ -299,19 +304,20 @@ export function quoteOpt(S, eid, leg) {
   const T = yrs(S, exp), t = terms(S, l), f = surface(S, u, T), Q = side(S, u, cp, t.k, T, f), n = Math.abs(q), d = Math.sign(q), dl = Math.abs(Q.delta);
   // Size moves vol; the dealer's delta hedge moves the underlying, and the bill comes to you.
   let slip = Q.vega * 1.8 * (n / Q.oi) ** .6, im = 0;
-  if (u.t === 'eq') { im = impact(S, S.cos[u.id], dl * n * t.mult / MM); slip += dl * f.s * im * .45; } else if (u.t === 'cmd') { im = .5 * CMD[u.id].vol * (dl * n / CMD[u.id].oi) ** .75; slip += dl * f.s * im * .35; }
+  if (u.t === 'eq') { im = impact(S, S.cos[u.id], dl * n * t.mult / MM); slip += dl * f.s * im * .45; } 
+  const cur0 = cur && cur.und.t === 'cmd' ? cur : null, v1 = u.t === 'cmd' ? sizeAfter(cur0?.q || 0, cur0 ? optShare(S, cur0) : 0, q, (cp === 'C' ? 1 : -1) * dl / CMD[u.id].oi) : null, W = v1 == null ? null : walk(S, eid, u.id, v1 - (cur0 ? optShare(S, cur0) : 0), run); if (W) slip += dl * f.s * Math.abs(W.m);
   const px = Math.max(d > 0 ? .0001 : 0, (d > 0 ? Q.ask : Q.bid) + d * slip), fee = n * TICKET;
-  const z = l.sq ? Math.exp(-l.sq) : 1; return { ...Q, ok: true, und: u, cp, k, exp, mult, T, q, id: p?.id, mid: Q.px * z, px: px * z, slip, hedge: im * d * (cp === 'C' ? 1 : -1), prem: q * px * t.mult / MM, fee, closing, label: optLabel(S, l), had, phys: !!leg.phys };
+  const z = l.sq ? Math.exp(-l.sq) : 1; return { ...Q, ok: true, und: u, cp, k, exp, mult, T, q, id: p?.id, mid: Q.px * z, px: px * z, slip, hedge: W ? W.x : im * d * (cp === 'C' ? 1 : -1), ...(W ? { v: v1 } : {}), prem: q * px * t.mult / MM, fee, closing, label: optLabel(S, l), had, phys: !!leg.phys };
 }
 function postOpt(list, S, l) { // pure position update; returns [new list, realised gain or null, position]
   const out = list.map((o) => ({ ...o })); let p = l.id ? out.find((o) => o.id === l.id) : out.find((o) => sameOpt(o, l)), gain = null, held = 0;
   if (!p) out.push(p = { id: l.nid || 'new', und: l.und, cp: l.cp, k: l.k, exp: l.exp, q: 0, avg: 0, mult: l.mult, day: S.day, phys: !!l.phys });
   if (p.q === 0 || Math.sign(p.q) === Math.sign(l.q)) { const a = Math.abs(p.q), b = Math.abs(l.q); p.avg = (p.avg * a + l.px * b) / (a + b); p.day = (p.day * a + S.day * b) / (a + b); p.q += l.q; if (l.phys) p.phys = true; }
   else { const c = Math.min(Math.abs(l.q), Math.abs(p.q)) * Math.sign(l.q), rest = l.q - c; gain = -c * (l.px - p.avg) * p.mult / MM; held = p.q > 0 ? S.day - p.day : 0; p.q += c; if (rest) Object.assign(p, { q: rest, avg: l.px, day: S.day }); }
-  return [out.filter((o) => o.q !== 0), gain, held, p];
+  if (l.v != null) p.v = l.v; return [out.filter((o) => o.q !== 0), gain, held, p];
 }
-const nudge = (S, u, x) => { // what the dealer's hedge does to the underlying
-  if (!x) return; if (u.t === 'eq') { const co = S.cos[u.id]; co.flow += x * .4; co.px = Math.max(.01, co.px * Math.exp(x * .4)); } else if (u.t === 'cmd') S.cmd[u.id].press = (S.cmd[u.id].press || 0) + x * .08;
+const nudge = (S, eid, u, x) => { // what the dealer's hedge does to the underlying
+  if (!x) return; if (u.t === 'eq') { const co = S.cos[u.id]; co.flow += x * .4; co.px = Math.max(.01, co.px * Math.exp(x * .4)); } else if (u.t === 'cmd') shove(S, eid, u.id, x);
 };
 function fillOpts(S, eid, Q) {
   const e = ent(S, eid); let gain = 0, cost = 0; const ps = [];
@@ -320,11 +326,11 @@ function fillOpts(S, eid, Q) {
     const [list, g, held, p] = postOpt(e.port.opt, S, l); e.port.opt = list; ps.push(p.id); if (g != null) { taxOpt(S, eid, l.und, g, held); gain += g; }
     flow(S, eid, -l.prem - l.fee); realize(S, eid, -l.fee, 0); cost += l.prem + l.fee;
   }
-  for (const l of Q) nudge(S, l.und, l.hedge); return { gain, cost, ids: ps };
+  for (const l of Q) nudge(S, eid, l.und, l.hedge); return { gain, cost, ids: ps };
 }
 function quoteLegs(S, eid, legs) { // price and margin a whole ticket together, so a spread is judged as a spread
   if (!Array.isArray(legs) || !legs.length) return no('A combination needs at least one leg.'); if (legs.length > 8) return no('Eight legs is the limit. It is also the limit of anyone explaining it.');
-  const Q = legs.map((l) => quoteOpt(S, eid, l)), bad = Q.find((x) => !x.ok); if (bad) return bad;
+  const run = {}, Q = legs.map((l) => quoteOpt(S, eid, l, run)), bad = Q.find((x) => !x.ok); if (bad) return bad;
   let list = ent(S, eid).port.opt; for (const l of Q) [list] = postOpt(list, S, l);
   const dc = -sum(Q, (l) => l.prem + l.fee), R = room(S, eid, { opt: list }, dc), closing = Q.every((l) => l.closing);
   if (!R.ok && !(closing && (!isCo(S, eid) || ent(S, eid).cash + dc >= 0))) return no(short(S, eid, R), { legs: Q, room: R });
@@ -367,7 +373,7 @@ export function previewExercise(S, eid, o0, n = Math.abs(o0.q)) {
   const out = { ok: false, n: c, sh, dir, cash: -dir * sh * o.k, intrinsic: itm, timeValue: Math.max(0, optPx(S, o0) - itm), stake: groupStake(S, root(S, eid), co) + dir * sh / co.shares }; if (!(c > 0)) return { ...out, msg: 'At least one contract, and no more than you have.' };
   if (co.status !== 'public' && co.status !== 'ch11') return { ...out, msg: `${co.name} shares are not being delivered to anyone.` };
   if (dir > 0 && sh > publicFloat(co) * .999) return { ...out, msg: `The float is only ${sig(publicFloat(co), 3)}m shares. There is not enough stock to deliver.` };
-  const hs = dir > 0 && antitrust(S, eid, co, sh); if (hs) return { ...out, ...hs };
+  const hs = dir > 0 && (lateOption(S, eid, o0) || antitrust(S, eid, co, sh)); if (hs) return { ...out, ...hs };
   if (dir < 0 && pos(S, eid, co.id) < sh - 1e-9) return { ...out, msg: `Delivery takes ${sig(sh, 3)}m shares and ${eid === 'P' ? 'you own' : 'it owns'} ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.` };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dir * sh, opt = e.port.opt.map((x) => (x.id === o0.id ? { ...x, q: x.q - Math.sign(x.q) * c } : x)).filter((x) => x.q), dReq = isCo(S, eid) ? dir * sh * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1);
   const R = room(S, eid, { opt }, out.cash + dir * sh * co.px - dReq); return R.ok || dir < 0 ? { ...out, ok: true, room: R } : { ...out, room: R, msg: `Exercise costs ${money(sh * o.k)}. ${short(S, eid, R)}` };
@@ -386,6 +392,19 @@ function expireOptions(S, notes) {
 }
 
 // ---------- futures ----------
+// What a group's own trades do to a commodity. The push depends on what the group holds net in the end, every contract and every option at its delta, as a share
+// of open interest, so cutting an order into slices changes nothing. A trade pays for what its push will add to everything the group holds by then, and for whatever
+// it did earlier and the price has yet to show. Contracts settle in cash and nobody has to sell them back, so otherwise anyone could push a price up and be paid for it.
+const PUSH = .2, REACH = .8; // of a year's volatility, at the whole of the open interest; what is left of a push after each day, delivered over about a week
+const pushAt = (c, v) => Math.sign(v) * PUSH * CMD[c].vol * Math.min(Math.abs(v), 1) ** .75;
+const shove = (S, eid, c, x) => { if (!x) return; const q = S.cmd[c], r = root(S, eid), w = ((q.own ||= {})[r] ||= { p: 0 }); q.press = (q.press || 0) + x * (1 - REACH); w.p += x; };
+const futShare = (S, f) => f.v ?? f.q / futOI(S, f.c, f.exp), optShare = (S, o) => o.v ?? o.q * greeks(S, o).delta / CMD[o.und.id].oi;
+const sizeAfter = (q0, v0, q, unit) => (!q0 || Math.sign(q0) === Math.sign(q) ? v0 + q * unit : Math.abs(q) <= Math.abs(q0) ? v0 * (1 + q / q0) : (q0 + q) * unit); // closing takes away what opening put there
+const netShare = (S, eid, c) => { const left = (exp) => 1 - REACH ** Math.max(0, exp - S.day); return sum(clan(S, eid), (e) => sum(e.port.fut.filter((f) => f.c === c), (f) => futShare(S, f) * left(f.exp)) + sum(e.port.opt.filter((o) => o.und.t === 'cmd' && o.und.id === c), (o) => optShare(S, o) * left(o.exp))); }; // a contract about to settle will not live to see the push
+function walk(S, eid, c, s, run = {}) { // s: signed size of the trade. x: how far it moves the price in the end (log). m: what it pays over the market, or gets under it
+  const w = (run[c] ||= { v: netShare(S, eid, c), p: S.cmd[c].own?.[root(S, eid)]?.p || 0 }), v1 = w.v + s, g0 = pushAt(c, w.v), g1 = pushAt(c, v1), x = g1 - g0, m = s ? w.p + (v1 * g1 - w.v * g0) / s - g0 : 0;
+  w.v = v1; w.p += x; return { x, m: s > 0 ? Math.max(0, m) : Math.min(0, m) };
+}
 const futOI = (S, c, exp) => Math.round(CMD[c].oi / (1 + 1.2 * yrs(S, exp)));
 const futIM = (S, c, exp) => futMark(S, c, exp) * CMD[c].size / MM * scanRange(S, { t: 'cmd', id: c }); // per contract
 const groupFut = (S, eid, c, exp = null) => sum(clan(S, eid), (e) => sum(e.port.fut.filter((f) => f.c === c && (exp == null || f.exp === exp)), (f) => f.q));
@@ -400,10 +419,11 @@ const LIMIT = .65, ACCT = .25; // hard cap and accountability level, share of a 
 export function quoteFut(S, eid, a) {
   const e = ent(S, eid), c = a?.c, q = Math.trunc(numOf(a?.q)), exp = numOf(a?.exp); if (!e || !has(S.cmd, c)) return no('No such contract.'); if (!Number.isFinite(q) || !q) return no('Futures trade in whole contracts, and at least one of them.');
   const cur = e.port.fut.find((f) => f.c === c && f.exp === exp), had = cur?.q || 0, closing = had !== 0 && Math.sign(q) !== Math.sign(had) && Math.abs(q) <= Math.abs(had); if (!closing && !futExps(S).includes(exp)) return no('That delivery month is not listed.');
-  const C = CMD[c], mark = futMark(S, c, exp), oi = futOI(S, c, exp), n = Math.abs(q), d = Math.sign(q), frac = n / oi, L = .5 * C.vol * frac ** .75, px = mark * (1 + d * (.0003 + .24 / C.oi + .5 * L)), after = groupFut(S, eid, c, exp) + q;
+  const C = CMD[c], mark = futMark(S, c, exp), oi = futOI(S, c, exp), n = Math.abs(q), d = Math.sign(q), v0 = cur ? futShare(S, cur) : 0, v1 = sizeAfter(had, v0, q, 1 / oi), W = walk(S, eid, c, v1 - v0), px = mark * (1 + d * (.0003 + .24 / C.oi + .05 * C.vol * (n / oi) ** .75) + W.m), after = groupFut(S, eid, c, exp) + q;
   if (!closing && Math.abs(after) > LIMIT * oi) return no(`The exchange will not let one group hold more than ${pct(LIMIT, 0)} of a contract. You would have ${pct(Math.abs(after) / oi, 0)}.`);
-  const fee = n * 2e-6, slip = n * C.size * Math.abs(px - mark) / MM, x = { id: cur?.id || 'new', c, exp, q: had + q, avg: px, last: mark, mult: C.size };
-  const fut = e.port.fut.filter((f) => f !== cur).concat(x.q ? x : []), pend = cur ? (mark - cur.last) * had * C.size / MM : 0, R = room(S, eid, { fut }, pend - slip - fee), out = { c, exp, q, mark, px, impact: L, oi, share: Math.abs(after) / oi, group: after, notional: n * mark * C.size / MM, slip, fee, margin: R.m1 - R.m0, room: R, closing, label: `${C.name} ${fmtMY(S, exp)}` };
+  if (!closing && q < 0 && cornering(S, eid, c)) return no(`The exchange takes no new ${C.name} shorts from the group that ${S.cmd[c].pos?.acc > 0 ? 'is cornering it' : 'has just cornered it'}.`);
+  const fee = n * 2e-6, slip = n * C.size * Math.abs(px - mark) / MM, x = { id: cur?.id || 'new', c, exp, q: had + q, avg: px, last: mark, mult: C.size, v: v1 };
+  const fut = e.port.fut.filter((f) => f !== cur).concat(x.q ? x : []), pend = cur ? (mark - cur.last) * had * C.size / MM : 0, R = room(S, eid, { fut }, pend - slip - fee), out = { c, exp, q, mark, px, push: W.x, v: v1, oi, share: Math.abs(after) / oi, group: after, notional: n * mark * C.size / MM, slip, fee, margin: R.m1 - R.m0, room: R, closing, label: `${C.name} ${fmtMY(S, exp)}` };
   if (!R.ok && !(closing && (!isCo(S, eid) || e.cash + pend - slip - fee >= 0))) return { ...out, ...no(short(S, eid, R)) };
   return { ...out, ok: true, msg: '' };
 }
@@ -412,8 +432,8 @@ function mark(S, eid, f, px = futMark(S, f.c, f.exp)) { const v = (px - f.last) 
 function fillFut(S, eid, Q) {
   const e = ent(S, eid); let f = e.port.fut.find((x) => x.c === Q.c && x.exp === Q.exp); if (f) mark(S, eid, f, Q.mark); else e.port.fut.push(f = { id: uid(S, 'fu'), c: Q.c, exp: Q.exp, q: 0, avg: 0, last: Q.mark, mult: CMD[Q.c].size, day: S.day });
   const n0 = f.q, n1 = n0 + Q.q; if (n0 === 0 || Math.sign(n0) === Math.sign(Q.q)) f.avg = (f.avg * Math.abs(n0) + Q.px * Math.abs(Q.q)) / Math.abs(n1); else if (Math.sign(n1) === Math.sign(Q.q)) { f.avg = Q.px; f.day = S.day; }
-  f.q = n1; pickFut(S, eid, -Q.slip - Q.fee); if (!f.q) e.port.fut = e.port.fut.filter((x) => x !== f);
-  S.cmd[Q.c].press = (S.cmd[Q.c].press || 0) + Math.sign(Q.q) * Q.impact * .12; return f; // cmdDaily delivers five times this over about a week
+  f.v = Q.v ?? futShare(S, f) * (n0 ? n1 / n0 : 0); f.q = n1; pickFut(S, eid, -Q.slip - Q.fee); if (!f.q) e.port.fut = e.port.fut.filter((x) => x !== f);
+  shove(S, eid, Q.c, Q.push || 0); return f;
 }
 function futTrade(S, a) {
   const Q = quoteFut(S, a.as, a); if (!Q.ok) return Q; const f = fillFut(S, a.as, Q); if (!a.ai && mine(S, a.as)) bump(S, 'fut');
@@ -426,28 +446,30 @@ function futuresDaily(S, notes) {
 // A corner: one group long more than 40% of the front contract as delivery approaches. The shorts pay
 // up to get out, surveillance opens a file, and at some point the exchange may simply change the rules.
 function corners(S) {
+  for (const [, e] of books(S)) for (const o of e.port.opt) if (o.sqx) { const d = o.sqx * (1 - REACH); o.sq -= d; o.sqx = o.sqx < 1e-5 ? 0 : o.sqx - d; if (!o.sqx) delete o.sqx; }
   const roots = {}; for (const [eid, e] of books(S)) for (const f of e.port.fut) if (f.q > 0) (roots[f.c] ||= new Set()).add(root(S, eid));
   for (const c of CMD_IDS) {
-    const q = S.cmd[c], p = q.pos || (q.pos = {});
-    if (p.exp && S.day > p.exp) { q.press = (q.press || 0) - p.acc * .14; for (const [, o] of ownCalls(S, p.who, c)) delete o.sq; q.pos = {}; continue; } // the squeeze was a queue, not a shortage: most of it unwinds
+    const q = S.cmd[c], p = q.pos || (q.pos = {}); for (const r in q.own) { const w = q.own[r]; w.p = Math.abs(w.p) < 1e-5 ? 0 : w.p * REACH; if (!w.p && !(w.bar > S.day)) delete q.own[r]; }
+    if (p.exp && S.day > p.exp) { for (const [, o] of ownCalls(S, p.who, c)) if (o.sq) o.sqx = p.acc * .7; settleDown(S, p.who, c, p.acc * .7); q.pos = {}; continue; } // the squeeze was a queue, not a shortage: most of it unwinds, and with it what the calls were not paid for
     if (!roots[c]) continue; const exp = futExps(S)[0]; if (exp - S.day > 10) continue;
     for (const who of roots[c]) { const share = groupFut(S, who, c, exp) / futOI(S, c, exp); if (share >= .4) squeeze(S, c, who, exp, share); }
   }
 }
 const ownCalls = (S, who, c) => clan(S, who).flatMap((e) => e.port.opt.filter((o) => o.und.t === 'cmd' && o.und.id === c && o.cp === 'C' && o.q > 0).map((o) => [e, o]));
-const cornering = (S, eid, c) => { const p = S.cmd[c].pos; return p?.acc > 0 && S.day <= p.exp && p.who === root(S, eid); };
+const settleDown = (S, who, c, x) => { if (!(x > 0)) return; shove(S, who, c, -x); S.cmd[c].own[root(S, who)].bar = S.day + 10; }; // the way down is as foreseeable as the way up, so whoever made it takes no side in it
+const cornering = (S, eid, c) => { const p = S.cmd[c].pos, r = root(S, eid); return p?.acc > 0 && S.day <= p.exp && p.who === r || S.cmd[c].own?.[r]?.bar > S.day; };
 function squeeze(S, c, who, exp, share) {
   const q = S.cmd[c], C = CMD[c], p = q.pos, month = fmtMY(S, exp);
   if (p.exp !== exp || p.who !== who) {
     Object.assign(p, { who, exp, acc: 0, d: S.day }); news(S, 'cmd_corner', { cmd: C.name, pct: pct(share, 0), px: fpx(q.px) }, { imp: 2 }); heat(S, who, 6 + 12 * (share - .4), `cornering the ${C.name} ${month} contract`);
     if (who === 'P') inbox(S, { from: 'Exchange surveillance', subj: `Your position in ${C.name}`, pause: false, kind: 'corner', body: `Your group is long ${num(groupFut(S, who, c, exp))} ${month} contracts, ${pct(share, 0)} of open interest, with ${exp - S.day} trading days to settlement. The exchange reminds members that prices are supposed to be discovered rather than arranged. It reserves the right to order liquidation, raise margins, or both, and it has exercised that right before.` });
   }
-  const lift = C.vol * (share - .3) * .11; p.acc += lift; q.press = (q.press || 0) + lift * .2; for (const [, o] of ownCalls(S, who, c)) o.sq = p.acc + .3 * C.vol * share ** .75; heat(S, who, .5, `squeezing ${C.name} shorts`);
+  const lift = C.vol * (share - .3) * .11; p.acc += lift; shove(S, who, c, lift); for (const [, o] of ownCalls(S, who, c)) o.sq = (o.sq || 0) + lift; heat(S, who, .5, `squeezing ${C.name} shorts`);
   if (!chance(S, .08 + .5 * (share - .4))) return;
   const m = futMark(S, c, exp), cut = 1 - ACCT / share; // liquidation only: cut to the accountability level, 2.5% below the market
-  for (const e of clan(S, who)) for (const f of [...e.port.fut]) if (f.c === c && f.exp === exp && f.q > 0) { const x = Math.min(f.q, Math.ceil(f.q * cut)); fillFut(S, e.id, { c, exp, q: -x, mark: m, px: m * .975, slip: x * C.size * m * .025 / MM, fee: 0, impact: 0 }); }
+  for (const e of clan(S, who)) for (const f of [...e.port.fut]) if (f.c === c && f.exp === exp && f.q > 0) { const x = Math.min(f.q, Math.ceil(f.q * cut)); fillFut(S, e.id, { c, exp, q: -x, mark: m, px: m * .975, slip: x * C.size * m * .025 / MM, fee: 0 }); }
   let calls = 0; for (const [e, o] of ownCalls(S, who, c)) { calls += o.q; settleCash(S, e.id, o, optPx(S, o)); } // the calls go in the same order, at a price without the squeeze in it
-  q.press -= p.acc * .16; p.acc = 0;
+  settleDown(S, who, c, p.acc * .8); p.acc = 0;
   news(S, 'cmd_corner', {}, { hl: `Exchange orders liquidation in ${C.name}`, body: 'New long positions are barred and the largest holder has been told to become a smaller one. The exchange said the rules had not changed. They had been updated.', imp: 2 });
   if (who === 'P') inbox(S, { from: 'Exchange surveillance', subj: `${C.name}: liquidation only`, kind: 'corner', body: `The board met this morning without you. Your group's ${month} position has been reduced to ${pct(ACCT, 0)} of open interest at two and a half per cent below the market.${calls ? ` Its ${num(calls)} ${C.name} calls have been closed as well, at the price the exchange thinks there would have been without you.` : ''} The members on the other side of the trade voted in favour, having declared their interest.` });
 }
@@ -456,15 +478,24 @@ function squeeze(S, c, who, exp, share) {
 const refOb = (S, co) => { // reference obligation: the biggest senior unsecured issue, else the most junior loan that is not subordinated
   const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50 && !x.tc); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
 };
-const recov = (S, co) => clamp(refOb(S, co)?.rec ?? .4, .02, .93);
+const recov = (S, co, D = refOb(S, co)) => clamp(D?.rec ?? .4, .02, .93);
 const hz = (co, T) => co.h * clamp(Math.max(T, .25) / 3, .3, 3) ** clamp(.15 - 2 * (co.h - .02), -.12, .15); // healthy curves slope up, distressed ones invert
-const parCds = (S, co, T) => hz(co, T) * (1 - recov(S, co)) * (1 + .03 * (S.mac.cr - 1)) + .0008; // the loss leg, plus a small basis
+// Protection on a doubtful name carries the toll its bonds carry, since whoever sells it takes the same risk that few may hold. The bond pays it on
+// what the bond costs and the swap on the hundred, so it is converted: what the toll takes off the price of the reference bond, spread over the
+// years that company is expected to last. Insured bond and Treasury then earn the same, and the hedge still hedges when the toll moves.
+const rpv = (S, co, T) => annuity(yld(S, T) + hz(co, T), T); // a dollar a year until default or the end
+function premium(S, co, T) {
+  const D = refOb(S, co), R = recov(S, co, D), x = toll(S, co.h, R); if (!(x > 0)) return 0;
+  const h = hz(co, T), y = yld(S, T), c = D ? (D.fix ? D.cpn : S.mac.short + D.cpn) : .08, P = (z) => (c + h * R) * annuity(z + h, T) + Math.exp(-(z + h) * T); return (P(y) - P(y + x)) / annuity(y + h, T);
+}
+const parCds = (S, co, T) => hz(co, T) * (1 - recov(S, co)) * (1 + .03 * (S.mac.cr - 1)) + premium(S, co, T) + .0008; // the loss leg, the toll, and a small basis
 export function cdsSpread(S, coId, T = 5) { const co = has(S.cos, coId) ? S.cos[coId] : null; return !co || co.status === 'dead' || co.status === 'ch11' ? null : parCds(S, co, T); }
 export const cdsCurve = (S, coId) => { const co = S.cos[coId]; return !co || co.status === 'dead' || co.status === 'ch11' ? [] : [1, 2, 3, 5, 7, 10].map((T) => ({ T, s: parCds(S, co, T), pd: 1 - Math.exp(-hz(co, T) * T) })); };
+export const cdsParts = (S, coId, T = 5) => { const s = cdsSpread(S, coId, T), co = S.cos[coId]; return s == null ? null : { s, toll: premium(S, co, Math.max(T, .02)), rec: recov(S, co), h: hz(co, T) }; }; // what the premium pays for: the expected loss, and carrying a name most funds may not
 export function cdxNames(S) { // the forty high-yield companies with the most debt
   return S.order.filter((id) => { const c = S.cos[id]; return (c.status === 'public' || c.status === 'private') && !isIG(c.rat) && !c.dis; }).map((id) => [id, totalDebt(S, S.cos[id])]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 40).map((x) => x[0]);
 }
-const cdxLegs = (S, names, T) => { let loss = 0, rpv = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = annuity(yld(S, T) + hz(co, T), T); rpv += a; loss += a * parCds(S, co, T); } return { loss, rpv }; };
+const cdxLegs = (S, names, T) => { let loss = 0, ann = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = rpv(S, co, T); ann += a; loss += a * parCds(S, co, T); } return { loss, rpv: ann }; };
 export function cdxSpread(S, T = 5, names = null) { const x = cdxLegs(S, names || cdxNames(S), Math.max(T, .02)); return x.rpv ? x.loss / x.rpv : 0; } // intrinsic: weighted by risky annuity
 function auction(S, co, kind) { // recovery fixed at a dealer auction: the cheapest deliverable bond sets it for everyone
   const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50 && !d.tc); if (!ds.length) return .4; // bonds and loans are deliverable, trade claims are not
@@ -510,7 +541,7 @@ export function fairVar(S, T) { // variance strike from the option strip: 2/T ti
 export function swpMV(S, w) { // value to the holder, including accruals
   const T = yrs(S, w.exp);
   if (w.kind === 'irs') { const next = ((w.exp - S.day - 1) % DAYS_QTR + 1) / DAYS_YR; return T <= 0 ? w.acc : w.dir * w.n * (1 - disc(S, T) - w.rate * coupons(S, w.exp)) + w.acc * disc(S, next); }
-  if (w.kind === 'cds') { const co = S.cos[w.co]; if (!co || co.status === 'dead') return w.acc; if (co.status === 'ch11') return w.dir * w.n * (1 - recov(S, co)) + w.acc; return w.dir * w.n * (parCds(S, co, T) - w.rate) * annuity(yld(S, T) + hz(co, T), T) + w.acc; }
+  if (w.kind === 'cds') { const co = S.cos[w.co]; if (!co || co.status === 'dead') return w.acc; if (co.status === 'ch11') return w.dir * w.n * (1 - recov(S, co)) + w.acc; return w.dir * w.n * (parCds(S, co, T) - w.rate) * rpv(S, co, T) + w.acc; }
   if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, Math.max(T, 1e-4)); return w.dir * w.n / w.n0 * (x.loss - w.rate * x.rpv) + w.acc; }
   if (w.kind === 'trs') { const co = S.cos[w.co]; if (!co) return w.acc; const a = adj(S, w.co); return w.dir * w.q * (co.px * a.n - w.px0 + a.div * a.n) + w.acc; }
   const d = w.exp - w.d0, left = Math.max(0, w.exp - S.day); return w.dir * w.n * 100 * (Math.min((w.rv * DAYS_YR + (left ? left * fairVar(S, left / DAYS_YR) : 0)) / d, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k) * disc(S, T);
@@ -537,13 +568,13 @@ export function quoteSwap(S, spec) {
   if (kind === 'cds') {
     const late = co.dis && defaultState(S, co); if (late && late.kind !== 'looming') return no(`${co.name} is already in default. The desk will quote you the bonds.`); if (co.dis) return no(late ? `The ${late.name} falls due on ${fmtDate(S, S.day + late.left)} and nobody will refinance it. ${co.name} has not defaulted, but the desk will not sell that insurance.` : `${co.name} is talking to its creditors. The desk will not make a price until it has finished.`); if (co.h > .9) return no(`At these levels protection on ${co.name} costs about what it pays. The desk would rather not.`);
     const D = totalDebt(S, co), m = parCds(S, co, T), hs = Math.max(.0003, m * .03) * (1 + 2 * n / Math.max(D, 50)); lim = Math.max(25, D * .75); if (D < 5) return no(`${co.name} owes nothing worth insuring.`);
-    Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), cs01: n * annuity(yld(S, T) + hz(co, T), T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
+    Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), toll: premium(S, co, T), cs01: n * rpv(S, co, T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
   }
   if (kind === 'cdx') { const names = cdxNames(S), m = cdxSpread(S, T, names), hs = Math.max(.0004, m * .012); if (names.length < 10) return no('There are not enough high-yield names left to make an index.'); Object.assign(out, { mid: m, bid: m - hs, ask: m + hs, names: names.length, cs01: n * cdxLegs(S, names, T).rpv / names.length / 1e4 }); Object.assign(w, { names, n0: names.length, rate: dir > 0 ? m + hs : m - hs }); out.carry = -dir * n * w.rate; lim = 10000; }
   if (kind === 'trs') {
     if (co.status !== 'public') return no(`${co.name} does not trade, so the desk cannot hedge it.`); let q = numOf(spec.q); if (!(q > 0) && n > 0) q = n / co.px; if (!(q > 0) || !Number.isFinite(q)) return no('State a number of shares or a notional.');
     if (dir > 0 && deals.standstill?.(S, eid, co.id)) return no(`A standstill covers ${co.name}, and counsel says "derivatives" is the fourth word of the definition.`);
-    if (dir < 0) { const b = barred(S, eid, co.id, 'a short swap'); if (b) return b; }
+    const b = dir < 0 ? barred(S, eid, co.id, 'a short swap') : tendering(S, eid, co.id, 'a swap would have the bank buy them for you'); if (b) return b;
     const fl = publicFloat(co), used = sum(clan(S, eid), (x) => sum(x.port.swp.filter((y) => y.kind === 'trs' && y.co === co.id && y.dir === dir), (y) => y.q)), mx = fl * (dir > 0 ? .3 : .2); if (used + q > mx) return no(`The desk can hedge ${sig(Math.max(0, mx - used), 3)}m more shares of ${co.name}, and no further.`);
     const Q = quoteEq(S, co, dir * q), spr = dir > 0 ? .0075 + (co.small ? .0075 : 0) + .0005 * S.mac.vix / 17 : -(.006 + (co.small ? .01 : 0) + Math.max(0, (co.short || 0) / Math.max(fl, 1e-6) - .1)); Object.assign(w, { co: co.id, q, px0: Q.avg, spr, n: q * Q.avg }); n = w.n; fee = n * COMM;
     Object.assign(out, { mid: co.px, bid: quoteEq(S, co, -q).avg, ask: quoteEq(S, co, q).avg, px0: Q.avg, q, impact: Q.impact, rate: S.mac.short + spr, stake: q / co.shares, disclosed: groupStake(S, root(S, eid), co), carry: -dir * n * (S.mac.short + spr) + dir * q * co.div }); min = .25;
@@ -563,7 +594,7 @@ function swapOpen(S, a) {
 }
 export function previewClose(S, eid, id, force = false) { // what unwinding a swap would pay today. force: a broker is doing it
   const w = ent(S, eid)?.port.swp.find((x) => x.id === id); if (!w) return no('No such swap.'); const T = yrs(S, w.exp), mv = swpMV(S, w); let cost = 0, im = 0; const co = w.co ? S.cos[w.co] : null;
-  if (w.kind === 'irs') cost = w.n * coupons(S, w.exp) * .0001; if (w.kind === 'cds' && co) cost = w.n * Math.max(.0003, parCds(S, co, T) * .03) * annuity(yld(S, T) + hz(co, T), T); if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, T); cost = w.n / w.n0 * Math.max(.0004 * x.rpv, x.loss * .012); } if (w.kind === 'var') cost = w.n * .4 * T / Math.max(T, (w.exp - w.d0) / DAYS_YR);
+  if (w.kind === 'irs') cost = w.n * coupons(S, w.exp) * .0001; if (w.kind === 'cds' && co) cost = w.n * Math.max(.0003, parCds(S, co, T) * .03) * rpv(S, co, T); if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, T); cost = w.n / w.n0 * Math.max(.0004 * x.rpv, x.loss * .012); } if (w.kind === 'var') cost = w.n * .4 * T / Math.max(T, (w.exp - w.d0) / DAYS_YR);
   if (w.kind === 'trs' && co?.status === 'public') { const Q = quoteEq(S, co, -w.dir * w.q); cost = w.q * Math.abs(Q.avg - co.px) + w.q * co.px * COMM; im = Q.impact; }
   const out = { ok: true, msg: '', mv, cost, pays: mv - cost, impact: im, label: swapLabel(S, w) }, b = !force && w.kind === 'trs' && w.dir > 0 && barred(S, eid, co.id, 'closing the swap'); return b ? { ...out, ...b } : out;
 }
@@ -577,7 +608,7 @@ export function previewPhysical(S, eid, id) { // settle the swap to market and t
   const w = ent(S, eid)?.port.swp.find((x) => x.id === id); if (!w || w.kind !== 'trs') return no('No such total return swap.'); const co = S.cos[w.co], q = w.q * adj(S, w.co).n, dq = w.dir * q, mv = swpMV(S, w), own = groupStake(S, root(S, eid), co), out = { co: co.id, q: dq, px: co.px, mv, cost: dq * co.px - mv, own0: own, own1: own + dq / co.shares };
   if (co.status !== 'public') return { ...out, ...no(`${co.name} shares are not being delivered to anyone.`) };
   if (dq > 0 && q > publicFloat(co) * .999) return { ...out, ...no(`The desk's hedge has been lent out from under it: only ${sig(publicFloat(co), 3)}m shares are free.`) };
-  const hs = dq > 0 && antitrust(S, eid, co, dq); if (hs) return { ...out, ...hs };
+  const hs = dq > 0 && (tendering(S, eid, co.id, 'taking the bank’s shares would be buying outside it') || antitrust(S, eid, co, dq)); if (hs) return { ...out, ...hs };
   if (dq < 0 && pos(S, eid, co.id) < q - 1e-9) return { ...out, ...no(`Delivery takes ${sig(q, 3)}m shares and you own ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.`) };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dq, dReq = isCo(S, eid) ? dq * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1), R = room(S, eid, { swp: e.port.swp.filter((x) => x !== w) }, mv - dReq);
   return R.ok || dq < 0 ? { ...out, ok: true, msg: '', room: R } : { ...out, room: R, ...no(`Taking delivery costs ${money(dq * co.px)}. ${short(S, eid, R)}`) };
@@ -706,7 +737,7 @@ export default {
     'opt.exercise': run((S, a) => {
       const o = held(S, a), n = a.q == null ? Math.abs(o?.q || 0) : Math.trunc(numOf(a.q)); if (!o) return no('You hold no such option.'); if (o.q < 0) return no('That option is yours to worry about, not to exercise.'); if (!(n > 0) || n > o.q) return no('That is not a number of contracts you have.');
       if (o.und.t === 'idx') return no('Index options are European. They wait for the day.'); const t = terms(S, o), v = intrinsic(o.cp, spotOf(S, o.und, o.exp), t.k); if (!(v > 0)) return no('Exercising that would be a donation.');
-      const lab = optLabel(S, o); if (o.und.t === 'cmd') { const part = { ...o, q: n }; ent(S, a.as).port.opt.push(part); o.q -= n; if (!o.q) ent(S, a.as).port.opt = ent(S, a.as).port.opt.filter((x) => x !== o); const amt = settleCash(S, a.as, part, v); return { ok: true, msg: `Exercised ${cnt(n)} of the ${lab} for ${money(amt)}.`, cash: amt }; }
+      const lab = optLabel(S, o); if (o.und.t === 'cmd') { const part = { ...o, q: n, ...(o.v != null ? { v: o.v * n / o.q } : {}) }; ent(S, a.as).port.opt.push(part); if (o.v != null) o.v *= 1 - n / o.q; o.q -= n; if (!o.q) ent(S, a.as).port.opt = ent(S, a.as).port.opt.filter((x) => x !== o); const amt = settleCash(S, a.as, part, v); return { ok: true, msg: `Exercised ${cnt(n)} of the ${lab} for ${money(amt)}.`, cash: amt }; }
       const x = previewExercise(S, a.as, o, n); if (!x.ok) return no(x.msg); const co = S.cos[o.und.id], px = co.px; deliver(S, a.as, o, n); inside(S, a.as, co.id, x.sh * px, x.dir);
       return { ok: true, msg: `Exercised ${cnt(n)}: ${x.dir > 0 ? 'bought' : 'delivered'} ${sig(x.sh, 4)}m ${co.name} shares at ${fpx(t.k)}. The group owns ${pct(x.stake, 1)}.${x.timeValue * x.sh > .01 ? ` That abandoned ${money(x.timeValue * x.sh)} of time value.` : ''}`, sh: x.dir * x.sh, stake: x.stake };
     }),

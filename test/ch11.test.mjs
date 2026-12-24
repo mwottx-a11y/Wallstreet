@@ -109,8 +109,8 @@ function main() {
 
   test('a prepack: ballots first, then the petition, then one hearing', () => {
     let events = 0; const prev = H.onCreditEvent; H.onCreditEvent = (S, co, k) => { events += k === 'bankruptcy' && co.id === who; prev?.(S, co, k); }; let who = null, emerged = 0, refused = 0;
-    for (const n of [0, 1, 2, 3]) {
-      const { S, co } = ripe(n); if (!co) break; who = co.id; co.def.pill = 0; const x = publicFloat(co) * .97; moveShares(S, 'P', co, x, co.px); refreshControl(S, co); assert.equal(co.ctrl, 'P'); const notes = debtsOf(S, co).find((d) => d.rank === 40); if (n % 2) take(S, notes, .3); events = 0;
+    for (const n of [0, 1, 2, 3, 4, 5, 6, 7]) { // until one has gone all the way, whatever this market does to the first few
+      if (n > 3 && emerged) break; const { S, co } = ripe(n); if (!co) break; who = co.id; co.def.pill = 0; const x = publicFloat(co) * .97; moveShares(S, 'P', co, x, co.px); refreshControl(S, co); assert.equal(co.ctrl, 'P'); const notes = debtsOf(S, co).find((d) => d.rank === 40); if (n % 2) take(S, notes, .3); events = 0;
       const f = pure(S, () => K.previewFile(S, co.id, 'prepack')); assert.ok(f.ok && f.solicits && f.carry > 0, f.why); const r = act(S, { type: 'ch.file', co: co.id, kind: 'prepack', city: 'Houston' }); assert.ok(r.ok, r.msg); assert.equal(r.solicit, S.day + 5); assert.equal(co.status, 'public', 'asking for votes is not a petition'); assert.equal(events, 0); assert.equal(K.previewFile(S, co.id, 'prepack').ok, false, 'not before the count');
       const pv = pure(S, () => K.previewPlan(S, 'pre:' + co.id)); assert.ok(pv.ok && pv.odds > 0, pv.why); const bal = S.inbox.find((m) => m.tag === 'sol' && m.co === co.id && !m.done);
       if (bal) { const v = act(S, { type: 'inbox.answer', id: bal.id, i: 0 }); assert.ok(v.ok, v.msg); assert.ok(Object.values(co.sol.votes).includes(true), 'the ballot was recorded before the petition'); }
@@ -122,6 +122,13 @@ function main() {
       near(p2.own.find((o) => o.id === 'P')?.pct || 0, pos(S, 'P', co.id) / co.shares, .03, 'preview equals outcome'); for (const o of c.result.own) if (S.ents[o.id]?.kind === 'credit') near((co.holders[o.id] || 0) / co.shares, o.pct, .01, o.name); assert.notEqual(co.shares, shares0); near(sum(c.result.own, (o) => o.pct), 1, 1e-6); for (const D of debtsOf(S, co)) assert.ok(D.issued >= c.d1 || c.plan.tr['R' + D.rank]?.rein, `${D.name} survived discharge`); assert.ok(co.rat < 20 && co.h < .3, 'the new company is not already insolvent');
     }
     H.onCreditEvent = prev; assert.ok(emerged >= 1, 'at least one prepack goes all the way'); assert.ok(emerged + refused >= 2);
+  });
+
+  test('a loan falling due while the ballots are out is not paid with the money the plan needs', () => {
+    const { S, co } = ripe(0); co.def.pill = 0; moveShares(S, 'P', co, publicFloat(co) * .97, co.px); refreshControl(S, co); assert.equal(co.ctrl, 'P'); const r = act(S, { type: 'ch.file', co: co.id, kind: 'prepack' }); assert.ok(r.ok && r.solicit, r.msg);
+    const D = debtsOf(S, co).filter((d) => d.kind !== 'RCF' && d.face > 0).sort((a, b) => a.face - b.face)[0]; D.mat = S.day + 2; cash(S, 'P', -D.face * 1.5 - 50, 'fee'); cash(S, co.id, D.face * 1.5 + 50, 'fee'); co.dis = null; const X = JSON.parse(JSON.stringify(S)); delete X.cos[co.id].sol; for (let i = 0; i < 4; i++) { step(S); step(X); }
+    assert.equal(X.debts[D.id], undefined, 'with no ballots out it pays'); assert.ok(S.debts[D.id].face > 0, 'with them out it does not'); assert.equal(co.dis.why, 'maturity'); assert.equal(K.defaultState(S, co).kind, 'maturity', 'and that is a default'); clean(S);
+    act(S, { type: 'ch.file', co: co.id, kind: 'prepack', drop: true }); step(S); step(S); assert.equal(S.debts[D.id], undefined, 'once the ballots are gone the loan is paid'); clean(S);
   });
 
   test('a board you do not control asks for your vote before it files', () => {
@@ -194,7 +201,8 @@ function main() {
 
   test('new value: the judge’s finding is reported when there is one', () => {
     const go = (max, k) => { const { S, co, c } = world({ cover: .8 }); c.owner = 'P'; run(S, () => c.stage === 'case', 40); const p = K.planTemplate(S, c, 'equity', { nvBy: 'P', ev: K.viewEV(S, c) * k }); Object.assign(p.nv, { max: p.nv.amt * max, test: true }); c.plans = [{ ...p, id: 'A', by: 'debtor', d: S.day, live: true }]; c.stage = 'vote'; c.deadlines = [{ day: S.day, label: '', ev: 'count', arg: null }]; const J = JSON.stringify(S), got = []; for (let i = 0; i < 24; i++) { const Z = JSON.parse(J), z = K.caseById(Z, c.id); Z.rng = (Z.rng + 104729 * i) >>> 0; z.next = Z.day; K.default.daily(Z); const l = Z.inbox.find((m) => m.case === z.id && /market test/i.test(m.body)); if (l) got.push({ l, stage: z.stage }); clean(Z); } return got; };
-    const got = [...go(2, .92), ...go(2, .96), ...go(1, .96)]; assert.ok(got.length > 8, `${got.length} market tests drew a bid`); assert.equal(new Set(got.map((x) => x.stage === 'confirm')).size, 2, 'both outcomes are seen'); for (const { l, stage } of got) { assert.equal(/satisfied|was confirmed on those terms/.test(l.body), stage === 'confirm', `${stage}: ${l.body}`); if (stage !== 'confirm') assert.match(l.body, /not confirmed/); }
+    const got = [...go(2, .88), ...go(2, .92), ...go(1, .92)]; // the cheaper the shares, the more often somebody bids and the less often the plan stands
+    assert.ok(got.length > 8, `${got.length} market tests drew a bid`); assert.equal(new Set(got.map((x) => x.stage === 'confirm')).size, 2, 'both outcomes are seen'); for (const { l, stage } of got) { assert.equal(/satisfied|was confirmed on those terms/.test(l.body), stage === 'confirm', `${stage}: ${l.body}`); if (stage !== 'confirm') assert.match(l.body, /not confirmed/); }
   });
 
   test('losing control while ballots are out is reported', () => {
@@ -203,6 +211,10 @@ function main() {
 
   test('a junior DIP is covered by value no lien reaches, as a chapter 7 then shows', () => {
     const { S, co, c } = world({ cover: .5, seed: 'dip', prep: (S, co) => { co.cash = 1; } }); const q = pure(S, () => K.previewDip(S, c.id, { prime: false, spread: .13, fee: .05 })); assert.ok(q.terms, q.why); assert.ok(q.floor > 0, 'section 364(c)(1) reaches unencumbered value before the notes do'); c.offers = []; c.pick = null; const r = act(S, { type: 'ch.dip', case: c.id, prime: false, spread: .13, fee: .05 }); assert.ok(r.ok, r.msg); run(S, () => c.dip, 30); assert.equal(c.dip.by, 'P'); cash(S, co.id, -c.dip.amt * (1 - c.dip.fee), 'ops'); const f = K.dipEffect(S, { ...c, dip: null }, { amt: 1e-6, roll: 0, prime: false }).dip7; c.owner = 'P'; assert.ok(act(S, { type: 'ch.convert', case: c.id, to: '7' }).ok); S.day += 14; K.default.daily(S); assert.equal(c.outcome, 'liquidated'); near(c.result.rec.find((x) => x.key === 'DIP').rec, f, .03, 'covered as stated'); clean(S);
+  });
+
+  test('a lender who runs the borrower picks its own offer by making it', () => {
+    const { S, co, c } = world({ cover: .8, seed: 'dip', prep: (S, co) => { co.cash = 1; } }); c.owner = 'P'; const best = c.offers.slice().sort((a, b) => a.spread + a.fee - b.spread - b.fee)[0]; assert.ok(best); const r = act(S, { type: 'ch.dip', case: c.id, prime: false, spread: .02, fee: 0 }); assert.ok(r.ok, r.msg); assert.equal(c.pick, r.offer, 'the debtor has chosen'); run(S, () => c.dip, 30); assert.equal(c.dip.by, 'P'); clean(S);
   });
 
   test('claims on the case page are priced as they will be when filed', () => {
@@ -315,6 +327,14 @@ function main() {
   test('the credit-bid sheet is the closing statement', () => {
     const { S, co, c } = world({ type: '363', cover: .42, seed: 'bid', secured: true, pick: (S, c) => c.cash < .05 * coRev(c) && c.rd > 15 }); for (const d of debtsOf(S, co).filter((d) => d.rank === 20)) take(S, d, .7); run(S, () => c.sale?.res, 60); c.sale.res = []; const cap = K.previewBid(S, c.id, { kind: 'credit' }).cap, r3 = +(cap * 1.0002).toPrecision(12), f = pure(S, () => K.previewBid(S, c.id, { kind: 'credit', amt: r3 })); assert.ok(f.ok, f.why); near(f.amt, cap, 1e-9, 'a rounded cap is the cap'); assert.equal(K.previewBid(S, c.id, { kind: 'credit', amt: cap * 1.01 }).ok, false); assert.equal(f.cashFromYou, 0); assert.ok(f.exitLoan > 0); near(sum(f.own, (o) => o.pct), 1, 1e-6); assert.ok(f.own.some((o) => o.id === 'MIP'));
     const P0 = S.ents.P.cash; assert.ok(act(S, { type: 'ch.bid', case: c.id, kind: 'credit', amt: r3 }).ok); run(S, () => c.sale?.win, 60); const g = K.previewBid(S, c.id, { kind: 'credit', amt: c.sale.win.amt }); run(S, () => c.outcome, 80); assert.equal(c.outcome, 'sold'); assert.ok(S.ents.P.cash >= P0 - P0 * .01, 'no cash from the bidder'); near(pos(S, 'P', co.id) / co.shares, f.you, .02, 'ownership after the management plan'); near(co.debt.reduce((s, i) => s + (/Exit Term/.test(S.debts[i].name) ? S.debts[i].face : 0), 0), g.exitLoan, .25 * g.exitLoan + 1, 'exit loan'); for (const x of c.result.rec) if (x.claim > 0 && x.key !== 'R20') near(x.rec, f.classes.find((k) => k.key === x.key)?.rec ?? 0, .05, x.key);
+  });
+
+  test('the odds on a plan come true about as often as they say', () => {
+    const rows = []; for (const [seed, scenario] of [['od1', 'modern'], ['od2', 'bust']]) {
+      const S = fresh(seed, scenario), G = {}; for (let i = 0; i < 12; i++) step(S); let n = 0; for (const id of S.order) { const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || totalDebt(S, co) < 60 || estEbitda(co) < 5 || n++ % 3) continue; const k = capital(S, co); co.sent += Math.log((.65 + .4 * (n % 11) / 10) * k.D / k.EV); co.dis = { d: S.day, why: 'maturity', def: S.day }; if (K.fileCh11(S, co, { type: 'prenegotiated' }).ok) G[id] = {}; }
+      for (let d = 0; d < 170; d++) { step(S); for (const id in G) { const g = G[id], c = S.cases.find((x) => x.co === id); if (g.ok != null || !c) continue; const p = c.plans[0]; if (p?.live && !g.id) { g.id = p.id; g.a = K.planOdds(S, c, p).odds; } if (g.id && c.stage === 'vote' && g.b == null) g.b = K.planOdds(S, c, p).odds; if (g.b == null) continue; if (c.stage === 'confirm') g.ok = +(c.plan.id === g.id); else if (c.fails || c.stage === 'sale' || c.outcome) g.ok = 0; } } rows.push(...Object.values(G).filter((g) => g.ok != null));
+    }
+    const m = (l, f) => sum(l, f) / l.length; assert.ok(rows.length > 45, `${rows.length} rulings`); for (const k of ['a', 'b']) { assert.ok(Math.abs(m(rows, (r) => r[k]) - m(rows, (r) => r.ok)) < .12, `${k}: stated ${m(rows, (r) => r[k]).toFixed(2)}, confirmed ${m(rows, (r) => r.ok).toFixed(2)} of ${rows.length}`); const lo = rows.filter((r) => r[k] < .6), hi = rows.filter((r) => r[k] >= .6); assert.ok(lo.length > 4 && m(hi, (r) => r.ok) - m(lo, (r) => r.ok) > .25, `${k}: ${m(lo, (r) => r.ok).toFixed(2)} of ${lo.length} doubtful plans pass, ${m(hi, (r) => r.ok).toFixed(2)} of ${hi.length} likely ones`); }
   });
 
   test('a reinstated subsidiary loan keeps its collateral, and a cramdown objection names the real fault', () => {

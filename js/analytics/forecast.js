@@ -355,7 +355,7 @@ export function projectCompany(S, coId, opts = {}) {
         rev += s.rev * W; eb += s.rev * s.mgn * W; segR[j][0] += s.rev * W; segR[j][1] += s.rev * s.mgn * W;
       });
     }
-    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); // day: the close inside this quarter C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0);
+    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0); // day: the close inside this quarter
     const inv0 = rows.at(-1).invst; if (Object.keys(C.port.eq).length || Object.keys(C.port.debt).length) { remark(S, V, [...Object.keys(C.port.eq), ...Object.keys(C.port.debt).map((i) => S.debts[i]?.co)].filter((x) => x && x !== coId)); bind(V); }
     const R = { i: q, t: q / 4, d: V.day, label: fmtQtr(S, V.day - 1), rev, ebitda: eb, margin: eb / Math.max(rev, 1e-9) }, st = co.status === 'ch11'; hist.push(eb);
     // income statement
@@ -471,13 +471,13 @@ export function solve(f, target, lo, hi, { tol = 1e-7, steps = 24 } = {}) {
 // is priced as r + h(1 - R) with today's recoveries, against the lending limits company.js publishes
 // (LEND); nobody bids, sues, strikes or invents anything.
 // Trouble goes the way the engine sends it. Boards that see a wall coming attempt an exchange (lmt.js scan),
-// and DEAL is the share of attempts that close; boards whose debt is worth more than the company may simply
-// file (ch11.js strategic, the same odds). A company that cannot pay or refinance is not automatically dead
+// and DEAL is the share of attempts that close, fewer the worse the credit, because there is less to offer; boards whose debt is worth
+// more than the company may simply file (ch11.js strategic, the same odds). A company that cannot pay or refinance is not automatically dead
 // either: RESCUE holds the odds that a first and a second failure end in an extension, with debt barely
 // smaller and the shares still alive. The rest go to court, where the common gets absolute-priority value.
-// DEAL and RESCUE were fitted to sixty two-year runs of the full engine and checked on others (docs/api).
+// DEAL and RESCUE were fitted to 39 two-year runs of the full engine and checked on 18 more (docs/api).
 // Companies the player runs get none of this: those decisions are the player's, and until one is made failure means court.
-const RESCUE = [.4, .3], DEAL = .6, PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
+const RESCUE = [.5, .4], DEAL = (h) => .5 * Math.exp(-6 * (h - .07)), PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
 // A price that the model cannot account for (a bid on the table, a print it has not caught up with) wears off as order flow does.
 const tapeGap = (k, yrs) => k ** Math.exp(-DAYS_YR / TAPE.days * yrs);
 let askFee = 0; // the fee on the last quote ask() gave
@@ -533,7 +533,7 @@ function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, book = false } = {
       }
       let file = false; if (!fail && boards && h > .07) { // boards that see it coming: an exchange before the wall (lmt.js scan), or a filing once the debt is worth more than the company (ch11.js strategic)
         let wall = 0; for (let j = 0; j < nd; j++) if (mt[j] < 1.54) wall += f[j]; const near = wall > cash * .8 || liq < 1.1;
-        if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL) D += swap(t, mc); }
+        if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL(h)) D += swap(t, mc); }
         if (h > .15 && V < D && liq < 3.5 && rnd(R) < .05 + .75 * (1 - V / D) + (liq < 1 ? .1 : 0)) fail = file = true;
       }
       if (fail && !file && rnd(R) < (saves[tries] ?? 0)) { tries++; fail = false; D += swap(t, mc); }
@@ -651,8 +651,8 @@ export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1
   for (const w of P.swp) {
     const T0 = Math.max(0, w.exp - S.day) / DAYS_YR, mv0 = fin(DV.swpMV?.(S, w)), X = w.co && C[w.co]; let g = () => 0;
     if (w.kind === 'irs') { const val = (p, t) => { const T = Math.max(0, T0 - tY(t)); if (T <= 0) return 0; const y = yAt(M, p, t, T); return w.dir * w.n * (1 - Math.exp(-y * T) - w.rate * (1 - Math.exp(-y * T)) / y); }, b = val(0, 0), fl = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) fl[i * L + t] = fl[i * L + t - 1] + v.short[i * L + t] * M.dt; g = frozen(w.exp, (p, t) => val(p, t) - b + w.dir * w.n * (fl[p] - w.rate * tY(t))); }
-    else if (w.kind === 'cds' && X) { const s0 = fin(DV.cdsSpread?.(S, w.co, Math.max(T0, .1)), S.cos[w.co].h * .6), h0 = Math.max(X.h[0], 1e-5), R = clamp(1 - s0 / Math.max(S.cos[w.co].h, .001), .1, .7), val = (p, t) => { const T = Math.max(0, T0 - tY(t)); return w.dir * w.n * (s0 * X.h[p] / h0 - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + X.h[p], T); }, b = val(0, 0); g = frozen(w.exp, (p, t, i) => (X.dflt[i] >= 0 && t >= X.dflt[i] ? w.dir * w.n * (1 - R - w.rate * tY(X.dflt[i])) - b : val(p, t) - b - w.dir * w.n * w.rate * tY(t))); }
-    else if (w.kind === 'cdx') { const names = w.names || [], bs = {}, sp = (x) => DV.cdxSpread?.(remark(S, shockView(S, x), names, { base: bs }), Math.max(T0, .1), names) ?? .04, s0 = sp({}), bc = Math.log(sp({ cr: .2 }) / s0) / .2, bm = Math.log(sp({ mkt: -.1 }) / s0) / -.1, val = (p, t) => { const T = Math.max(0, T0 - tY(t)), s = s0 * Math.exp(clamp(bc * (v.crL[p] - S.mac.crL) + bm * (v.mkt[p] - S.mac.mkt), -2, 2.5)); return [w.dir * w.n * (names.length / w.n0) * (s - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + s / .6, T), s]; }, b = val(0, 0)[0], ls = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) ls[i * L + t] = ls[i * L + t - 1] + val(i * L + t, t)[1] * .7 * M.dt; g = frozen(w.exp, (p, t) => val(p, t)[0] - b + w.dir * w.n * (names.length / w.n0) * (ls[p] - w.rate * tY(t))); } // realised losses run at about 70% of what spreads imply
+    else if (w.kind === 'cds' && X) { const s0 = fin(DV.cdsSpread?.(S, w.co, Math.max(T0, .1)), S.cos[w.co].h * .6), h0 = Math.max(X.h[0], 1e-5), z = DV.cdsParts?.(S, w.co, Math.max(T0, .1)), R = z ? z.rec : clamp(1 - s0 / Math.max(S.cos[w.co].h, .001), .1, .7), z0 = tollAt(S.mac.cr, h0, R), kt = !z ? 0 : z0 > .001 ? z.toll / z0 : .8, sh = (h, cr) => h * (1 - R) + kt * tollAt(cr, h, R), s1 = s0 / sh(h0, S.mac.cr), val = (p, t) => { const T = Math.max(0, T0 - tY(t)); return w.dir * w.n * (s1 * sh(X.h[p], Math.exp(v.crL[p])) - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + X.h[p], T); }, b = val(0, 0); g = frozen(w.exp, (p, t, i) => (X.dflt[i] >= 0 && t >= X.dflt[i] ? w.dir * w.n * (1 - R - w.rate * tY(X.dflt[i])) - b : val(p, t) - b - w.dir * w.n * w.rate * tY(t))); }
+    else if (w.kind === 'cdx') { const names = w.names || [], bs = {}, sp = (x) => DV.cdxSpread?.(remark(S, shockView(S, x), names, { base: bs }), Math.max(T0, .1), names) ?? .04, s0 = sp({}), pz = names.map((i) => DV.cdsParts?.(S, i, Math.max(T0, .1))).filter(Boolean), real = pz.length ? 1 - sum(pz, (x) => x.toll) / sum(pz, (x) => x.s) : 1, bc = Math.log(sp({ cr: .2 }) / s0) / .2, bm = Math.log(sp({ mkt: -.1 }) / s0) / -.1, val = (p, t) => { const T = Math.max(0, T0 - tY(t)), s = s0 * Math.exp(clamp(bc * (v.crL[p] - S.mac.crL) + bm * (v.mkt[p] - S.mac.mkt), -2, 2.5)); return [w.dir * w.n * (names.length / w.n0) * (s - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + s * real / .6, T), s]; }, b = val(0, 0)[0], ls = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) ls[i * L + t] = ls[i * L + t - 1] + val(i * L + t, t)[1] * real * .7 * M.dt; g = frozen(w.exp, (p, t) => val(p, t)[0] - b + w.dir * w.n * (names.length / w.n0) * (ls[p] - w.rate * tY(t))); } // realised losses run at about 70% of what spreads imply. real: the part of the premium that is for losses and not the toll on doubtful names (cdsParts in derivs.js)
     else if (w.kind === 'trs' && X) g = frozen(w.exp, (p, t) => w.dir * w.q * (X.px[p] - S.cos[w.co].px + S.cos[w.co].div * tY(t) - w.px0 * (S.mac.short + (w.spr || 0)) * tY(t)));
     else if (w.kind === 'var') { const rv = new Float64Array(N), B = indexBeta(S), dv = (p) => (B.mkt * .115 * v.vix[p] / 17) ** 2 * 1.12 + .0006, done = (w.d0 != null ? S.day - w.d0 : 0) / DAYS_YR, all = done + T0; for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) rv[i * L + t] = rv[i * L + t - 1] + dv(i * L + t) * M.dt; const val = (p, t) => { const left = Math.max(0, T0 - tY(t)); return w.dir * w.n * 100 * (Math.min(((w.rv || 0) + rv[p] + left * ((v.vix[p] / 100) ** 2 * .5 + .5 * .04)) / all, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k); }, b = val(0, 0); g = frozen(w.exp, (p, t) => val(p, t) - b); }
     add('swp', DV.swapLabel?.(S, w) || w.kind.toUpperCase(), mv0, loop(g), { id: w.id });

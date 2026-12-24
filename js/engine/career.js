@@ -175,7 +175,7 @@ export function score(S) { // pure. 0-1000 before the handicap, graded on the on
     { k: 'rivals', label: 'Against the rivals', v: pts(75 * b.rivals.beat / Math.max(1, b.rivals.of) + 75 * poorer, 150), max: 150, note: `outgrew ${b.rivals.beat} of ${b.rivals.of}` },
     { k: 'empire', label: 'Empire', v: pts(f.own.length * 6, 60) + pts(won * 8, 40), max: 100, note: `${f.own.length} controlled, ${won} bids won` },
     { k: 'conduct', label: 'Conduct', v: pts(f.P.rep, 100), max: 100, note: f.P.rep >= 70 ? 'references available' : f.P.rep >= 35 ? 'references on request' : 'references declined' },
-    { k: 'craft', label: 'Craft', v: pts(50 * n / GOALS.length + 50 * A / ACHIEVEMENTS.length, 100), max: 100, note: `${n} missions, ${A} distinctions` },
+    { k: 'craft', label: 'Craft', v: pts(50 * n / GOALS.length + 50 * A / ACHIEVEMENTS.length, 100), max: 100, note: `${n} mission${n === 1 ? '' : 's'}, ${A} distinction${A === 1 ? '' : 's'}` },
   ];
   const handicap = HANDICAP[S.opts?.difficulty] ?? 1, total = Math.round(Math.min(1000, sum(parts, (p) => p.v) * handicap)), grade = [[850, 'AAA'], [740, 'AA'], [630, 'A'], [520, 'BBB'], [410, 'BB'], [300, 'B'], [200, 'CCC'], [100, 'CC']].find((g) => total >= g[0])?.[1] || 'D';
   return { total, grade, handicap, parts, bench: b };

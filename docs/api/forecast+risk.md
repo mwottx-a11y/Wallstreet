@@ -72,8 +72,18 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 - `hedgeIdeas(S, eid)` -> `{ideas:[{id,factor,title,why,unit,before,after,cost,margin,carry?,blocked?,act}]}`. act is ready for act(), including `as`. `blocked` means the desk refused, with the reason. Option hedges are cut to the largest size `previewOpt` accepts, so position limits, insider rules and margin are already in the size, the cost and `after`; `why` says when that is less than the hedge asked for.
 
 ## Calibration
-- Not fitted: the engine's own equations at monthly steps. Checked against 30 two-year forward runs of the full engine (3 starting states): price percentiles close to uniform, chapter 11 frequency 0.3-0.8% simulated vs 0.04-0.5% actual.
-- RESCUE odds (.8 first failure, .5 second, settled by an exchange or extension) come from only about 25 observed distress events. Re-estimate them if lmt.js or ch11.js behaviour changes. They are zero when H.onDistress is unset.
+- Company mood (`co.sent`) and order flow fade at the engine's rates in `projectCompany` and in `monteCarlo`, so the central case and the median future agree: within a few per cent at three years for sound companies, where one out of favour used to differ by a fifth and a levered one by half.
+- Otherwise not fitted: the engine's own equations at monthly steps. Checked against 30 two-year forward runs of the full engine (3 starting states): price percentiles close to uniform, chapter 11 frequency 0.3-0.8% simulated vs 0.04-0.5% actual.
+- Exchanges and court. `DEAL(h)`, the share of attempted exchanges that close (half at the threshold, fewer the worse the credit), and `RESCUE`, the odds that a first and a second failure end in an extension, were fitted to 39 two-year runs of the engine from 13 starting states and checked on 18 runs from six fresh ones. The table pools all 57 (12 Present day and 7 After the flood starts, 2,466 two-year runs of a company with market-implied odds over 3%). Re-estimate them if lmt.js or ch11.js behaviour changes. They are zero when H.onDistress is unset.
+
+| Market-implied odds, a year | Any restructuring in year 1: model, engine | Court in year 1 | Any by year 2 | Court by year 2 |
+|---|---|---|---|---|
+| 3% to 6% | 6%, 9% | 1%, 1% | 13%, 15% | 2%, 3% |
+| 6% to 12% | 19%, 19% | 2%, 1% | 31%, 34% | 7%, 6% |
+| 12% to 25% | 36%, 34% | 9%, 8% | 53%, 51% | 18%, 20% |
+| over 25% | 64%, 56% | 35%, 32% | 83%, 72% | 48%, 46% |
+
+  So a stressed name does restructure about twice as often as its market-implied default odds. The two count different things: most of the restructurings are exchanges, in which lenders lose little and the shares survive, and the price of debt charges only for losses. The model used to overstate the middle rows by half (29% and 58% in year 1). It still counts too many extensions for the weakest names.
 - Macro means and spreads match the engine in most checks; recession odds are roughly calibrated.
 
 ## Speed (warm, with other agents loading the machine)
@@ -86,6 +96,7 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 | monteCarlo 2000 x 3y | about 120 ms |
 | riskReport | about 140 ms |
 | monteCarloPortfolio | about 550 ms (280 ms at lower load) |
+| monteCarloPortfolio, five years, about eleven companies | 0.7 to 1.3 s, and 1.3 to 1.9 s the first time (1.4 to 2.2 and 2.7 to 3.5 before the inner loops were given flat arrays) |
 
 First calls are 2-6x slower while the JIT warms up (monteCarlo about 400 ms, monteCarloPortfolio about 1.3 s). Use a spinner or defer them.
 

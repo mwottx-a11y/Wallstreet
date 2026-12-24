@@ -5,6 +5,8 @@ import deals, * as D from '../js/engine/deals.js';
 import { H } from '../js/engine/hooks.js';
 import { moveShares, cash, pos, groupStake, publicFloat, refreshControl, totalDebt } from '../js/engine/ledger.js';
 import { account, netWorth, placeOrder } from '../js/engine/market.js';
+import * as T from '../js/engine/trade.js';
+import { gatecrash } from '../js/engine/ai.js';
 import { sig } from '../js/engine/util.js';
 import { coRev, trueEbitda } from '../js/engine/valuation.js';
 import { cashYield, closeQuarter } from '../js/engine/company.js';
@@ -218,6 +220,22 @@ test('the odds on the screen are the odds in the engine', () => {
   for (let i = 0; i < n; i++) { const X = JSON.parse(js); X.rng = (X.rng + i * 2654435) >>> 0; tick(X); if (X.cos[B.id].ctrl === 'P') hit++; } assert.ok(Math.abs(hit / n - o) < .16, `said ${o}, got ${hit / n}`);
 });
 
+test('a tender comes off as often as its odds say, extensions, pills and refusals included', () => {
+  const W = world(); for (const k in W.ents) if (W.ents[k].kind === 'raider') W.ents[k].bust = true; const T = plain(W, 150, 2500).slice(0, 24), js = JSON.stringify(W); // rivals and knights are mostly financiers, whose part ai.js plays and this test leaves out
+  for (const [premium, hostile, lo, hi] of [[.1, false, -.13, .13], [.18, false, -.12, .12], [.18, true, -.05, .32]]) { let n = 0, said = 0, got = 0; // no knight comes here, so a hostile bid does better than its odds
+    T.forEach((B, i) => { for (let z = 0; z < 4; z++) { const S = JSON.parse(js); S.rng = (i * 7919 + z * 104729 + 5) >>> 0; const sp = { kind: 'tender', by: 'P', tgt: B.id, premium, pct: .51, hostile }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); for (let g = 0; g < 80 && S.deals.includes(r.deal); g++) tick(S); n++; said += p.odds; got += S.cos[B.id].ctrl === 'P' ? 1 : 0; } });
+    assert.ok(n > 80, String(n)); const gap = (got - said) / n; assert.ok(gap > lo && gap < hi, `${premium} ${hostile ? 'hostile' : 'friendly'}: said ${(said / n).toFixed(2)}, got ${(got / n).toFixed(2)}`); }
+});
+
+test('a buyout the board has agreed to can still be topped, and the odds say so', () => { // counted over 784 scripted buyouts: topped as often as gatecrash() says, signed or not
+  const S = world(); let n = 0; for (const B of plain(S, 60, 2500)) { const X = JSON.parse(JSON.stringify(S)), r = D.startDeal(X, { kind: 'lbo', by: 'P', tgt: B.id, premium: .3 }); if (!r.ok) continue; const d = r.deal, co = X.cos[B.id]; d.board = 'for'; const g = gatecrash(X, co, D.offerVal(X, d), d.p0, d); if (g < .15) continue; n++; const o = D.dealOdds(X, d); assert.ok(o < 1 - .7 * g, `${B.id}: said ${o}, with a ${g} chance of a rival`); if (n > 7) break; } assert.ok(n > 3, String(n));
+});
+
+test('every extension used up shortens the odds, and a second look at a price costs a rival nothing', () => {
+  const S = world(), B = plain(S, 200, 2500)[2], d = bid(S, B, { premium: .15 }); d.hsr = { status: 'cleared', day: S.day }; d.board = 'against'; B.def.pill = .15; const at = (ext) => { d.ext = ext; return D.dealOdds(S, d); }; const a = at(0), b = at(2), c = at(3); assert.ok(a > b && b > c && c > 0, [a, b, c].join());
+  d.kind = 'merger'; d.stage = 'talks'; assert.ok(D.dealOdds(S, d) < .05, 'a refused letter does not answer itself');
+});
+
 test('launching a bid does not change its odds', () => {
   const W = world(), L = plain(W, 100, 3000); let n = 0; for (let i = 0; i < L.length && n < 24; i += 2) for (const [premium, pct, hostile] of [[.35, .51, true], [.5, 1, false]]) {
     const S = world(), a = { co: L[i].id, premium, pct, hostile }, p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: a.co, ...a, max: false }); if (!p.ok) continue; const r = act(S, { type: 'deal.tender', ...a }); if (!r.ok) continue;
@@ -228,6 +246,13 @@ test('launching a bid does not change its odds', () => {
 test('an order left resting in the market buys nothing while the bidder\'s own offer is open', () => {
   const S = world(), B = plain(S, 200, 1500)[0], o = placeOrder(S, { eid: 'P', co: B.id, side: 1, q: B.shares * .02, part: .2 }), p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: B.id, premium: .3 }); assert.ok(p.warnings.some((w) => /14e-5/.test(w)));
   step(S); const had = o.done; assert.ok(had > 0); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); for (let i = 0; i < 5; i++) step(S); assert.equal(o.done, had); assert.ok(S.orders.includes(o)); for (const d of [...S.deals]) if (d.tgt === B.id) D.dropDeal(S, d.id, 'test'); step(S); assert.ok(o.done > had || !S.orders.includes(o)); clean(S);
+});
+
+test('during its own tender a bidder buys no blocks, no notes that convert and no new shares either', () => {
+  const S = world(), who = Object.values(S.ents).find((e) => e.kind === 'raider').id, B = plain(S, 200, 1500, (c) => !c.holders[who] && publicFloat(c) > c.shares * .9)[0]; buy(S, who, B, B.shares * .06); const id = Object.keys(S.debts).find((i) => S.debts[i].co === B.id && S.debts[i].kind !== 'RCF' && (S.debts[i].holders.ST || 0) > 1), N = S.debts[id], ask = { eid: 'P', co: B.id, from: who, q: B.shares * .01 };
+  assert.ok(!/14e-5/.test(T.quoteBlock(S, ask).msg)); assert.ok(T.previewDebt(S, { debt: id, face: 1 }).ok); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); const d = S.deals.find((x) => x.tgt === B.id); assert.ok(d.announced && d.stage === 'open');
+  const J = JSON.stringify(S), no = (r) => { assert.equal(r.ok, false); assert.match(r.msg, /14e-5/); }; no(T.quoteBlock(S, ask)); no(act(S, { type: 'block.buy', co: B.id, from: who, q: B.shares * .01 })); assert.ok(T.previewDebt(S, { debt: id, face: 1 }).ok, 'plain notes are not the shares'); N.conv = { px: B.px * 1.3 }; no(T.previewDebt(S, { debt: id, face: 1 })); no(act(S, { type: 'debt.trade', debt: id, face: 1 })); N.conv = null; assert.equal(JSON.stringify(S), J);
+  B.ctrl = 'P'; no(T.previewContribute(S, { co: B.id, amt: 5 }));
 });
 
 test('a deal can be drawn up before the first bell', () => {
