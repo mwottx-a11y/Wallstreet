@@ -18,8 +18,8 @@ engine items are in `needs-2.md`. All of it is merged on this branch. One item i
 
 - **Tests:** all 361 pass, in fourteen files, each run by itself on the final engine.
 - **Balance:** 58 games on ten seeds nobody had tuned on, in `docs/BALANCE.md`. The books balanced in every one. Nothing beats the index by 15 points on the median; raiding beats it by 7 in the present day and 9 after the flood.
-- **Exploit scripts:** block1, block2, tender2, gov1, coupon3, corner3, cds3, park2 and selfmerge, each once on the final engine: none pays. `block1` was stopped for time after 160 trading days without a flip.
-- **Old saves:** six saves from earlier engines, some with futures, options and swaps open, load, play on for 150 days and balance.
+- **Exploit scripts:** block1, block2, tender2, gov1, coupon3, corner3, cds3, park2 and selfmerge, each once: none pays. `block1` ran one fix before the final engine and was stopped for time after 160 trading days without a flip.
+- **Old saves:** six saves from earlier engines, some with futures, options and swaps open, load and balance. Five play on for 150 days; the sixth is a finished game.
 - **Odds:** buyouts within 3 points in every band over 336 bids in six fresh worlds. Ballots on companies the player runs: 97% stated, 98% came true, over 1,265 counts, and within
   about 3 points from 55% up; under that the counts are too few to say. Tenders and contested plans were counted on their own branches, before the merge.
 - **Phone:** every screen at 390 wide in both themes, the futures sheet also at 360, and five random players who took about 6,600 steps between them, two on the final code. No console error, no overflow, no accounting break.
