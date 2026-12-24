@@ -577,7 +577,7 @@ function related(S, boss, seller, buyerId, px, fair) {
 function undervalue(S, boss, seller, px, fair) {
   const g = solvency(snapshot(S, seller)).grade; if (px < fair * .95 && totalDebt(S, seller) > 0 && (g !== 'sound' || px < fair * .8)) (seller.legalFT ||= []).push({ d: S.day, amt: fair - px, kind: 'undervalue', to: boss, grade: g });
 }
-function selfDeal(S, boss, co, dmg, dev, what) {
+export function selfDeal(S, boss, co, dmg, dev, what) {
   L.addHeat?.(S, boss, clamp(2 + dmg / 20, 2, 15), `Self-dealing at ${co.name}: ${what}`);
   if (chance(S, clamp(.25 + 1.3 * Math.abs(dev), 0, .92))) L.fileSuit?.(S, { kind: 'fiduciary', plf: 'PUB', dft: boss, co: co.id, amt: dmg * 1.5, merit: clamp(.3 + Math.abs(dev), .3, .85), days: rint(S, 180, 420), title: `In re ${co.name} Stockholders Litigation` });
 }
