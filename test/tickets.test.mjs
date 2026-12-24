@@ -44,3 +44,27 @@ test('a pill and the antitrust line are named with their numbers, and a filing c
   c.def.pill = 0; parts.stockTicket(c.id, 1, { q: c.shares * .3, route: 'now' }); await settle(); const rest = row('Rests until'), bill = row('Cost today'), c1 = S.ents.P.cash; act().click(); await settle(); const o = S.orders.find((x) => x.co === c.id); assert.ok(rest.startsWith(fmtDate(S, D.hsrView(S, 'P', c).until)) && o && Math.abs(o.q - p.hsr.held) < 1e-6); assert.equal(bill, money(c1 - S.ents.P.cash));
   assert.match(parts.heldUp(S, o), /Resting until/);
 });
+test('tickets open on a size that fits the purse', async () => {
+  for (const difficulty of ['intern', 'heir']) {
+    const S = await world({ seed: 'tk7', difficulty }, 2), by = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal).sort((a, b) => cap(b) - cap(a)), nw = M.account(S, 'P').nw;
+    const m = Math.floor(by.length / 2); for (const [c, side, most] of [[by[0], 1, .1], [by[m], 1, .1], [by[1], -1, .05], [by[m + 1], -1, .05]]) { parts.stockTicket(c.id, side); await settle(); assert.equal(act().hasAttribute('disabled'), false, `${difficulty} ${c.id} ${side}: ${text().slice(0, 200)}`); const q0 = L.pos(S, 'P', c.id), px0 = c.px; act().click(); await settle(); const v = Math.abs(L.pos(S, 'P', c.id) - q0) * px0; assert.ok(v > 0 && v <= nw * most * 1.03, `${difficulty}: ${v} of ${nw}`); await shut(); }
+    const D = Object.values(S.debts).filter((d) => d.kind === 'NOTE' && d.px > .6).sort((a, b) => b.face - a.face)[0]; for (const open of [credit.tradeSheet, parts.debtTicket]) { open(D.id, 1); await settle(); const h0 = D.holders.P || 0; act().click(); await settle(); const v = ((D.holders.P || 0) - h0) * D.px; assert.ok(v > 0 && v <= nw * .11, `${difficulty} bond: ${v}`); await shut(); }
+  }
+});
+test('a short says what the borrowed shares cost, and that is what is charged', async () => {
+  const S = await world({ seed: 'tk8' }, 2), c = pick(S, (x) => cap(x) > 200 && cap(x) < 500), q = L.publicFloat(c) * .25; parts.stockTicket(c.id, -1, { q, route: 'now' }); await settle(); const says = row('Fee for the borrowed shares'); act().click(); await settle(); assert.equal(sheet(), null);
+  const v = -L.pos(S, 'P', c.id) * c.px, fee = S.ents.P.cf.fee || 0; step(S); const day = (fee - (S.ents.P.cf.fee || 0)) * 260; assert.ok(Math.abs(day / v / (parseFloat(says) / 100) - 1) < .1, `${says} against ${(day / v * 100).toFixed(2)}% charged`);
+});
+test('the Desk names the trade that answers a margin call, and it does', async () => {
+  const S = await world({ seed: 'tk9', difficulty: 'associate' }, 2), c = pick(S, (x) => cap(x) > 250 && cap(x) < 400); let q = L.publicFloat(c) * .3; while (!G.act({ type: 'eq.trade', co: c.id, q: -q }).ok) q *= .9;
+  while (M.account(S, 'P').excess >= 0) c.px *= 1.02; G.go('desk'); await settle(); const main = document.querySelector('#main'); assert.match(main.textContent, /Margin call: \$.* short/); const b = all('#main button').find((x) => /^Buy back/.test(x.textContent)); assert.ok(b, 'a button'); b.click(); await settle();
+  const n = parseFloat(document.querySelector('#modal input[type=number]')?.value) / 100 * c.shares; await shut(); assert.ok(n > 0 && n < -L.pos(S, 'P', c.id)); assert.ok(M.tradeEq(S, 'P', c.id, n, { force: true }).ok); assert.ok(M.account(S, 'P').excess >= -1e-3, `${M.account(S, 'P').excess} left`);
+});
+test('a maturity that cannot be refinanced is not called a default until it falls due', async () => {
+  const S = await world({ seed: 'tk10' }, 2), c = pick(S, (x) => x.debt.some((i) => S.debts[i].face > 20 && S.debts[i].kind !== 'RCF')), D = S.debts[c.debt.find((i) => S.debts[i].face > 20 && S.debts[i].kind !== 'RCF')]; for (const i of c.debt) if (i !== D.id) S.debts[i].mat = S.day + 1500;
+  c.dis = { d: S.day, why: 'maturity' }; D.mat = S.day + 90; assert.equal(parts.failing(S, c)[0], 'Cannot refinance'); assert.match(parts.failing(S, c)[1], /90 trading days.*not a default until then/); assert.equal(parts.statusChip(c).textContent, 'Cannot refinance'); D.mat = S.day; assert.equal(parts.failing(S, c)[0], 'In default'); delete c.dis; assert.equal(parts.failing(S, c), null);
+});
+test('a tripped pill is on the company page, with what selling back takes', async () => {
+  const S = await world({ seed: 'tk11' }, 3), c = pick(S, (x) => cap(x) > 200 && cap(x) < 500 && L.publicFloat(x) > x.shares * .8); c.def.pill = .15; assert.ok(G.act({ type: 'eq.trade', co: c.id, q: c.shares * .17 }).ok); step(S); G.go('company', c.id); await settle();
+  assert.match(document.querySelector('#main').textContent, /Your position.*Over the pill/); const b = all('#main button').find((x) => /back, about/.test(x.textContent)), says = b.textContent.match(/about (.*)$/)[1], c0 = S.ents.P.cash; b.click(); await settle(); assert.ok(L.groupStake(S, 'P', c) < .15); assert.equal(says, money(S.ents.P.cash - c0));
+});
