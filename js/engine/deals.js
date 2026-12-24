@@ -470,7 +470,7 @@ const pillBlocks = (co, d) => co.def.pill > 0 && !['for', 'own'].includes(d.boar
 const resist = (S, co, d) => (co.def.pill > 0 ? (d.min > co.def.pill ? 1 : 0) : co.ctrl === 'P' || S.day - (co.def.court ?? -999) < RULES.repill ? 0 : d.hostile ? .95 : .75);
 function crowd(S, co, d) {
   if (co.status !== 'public' || d.freeze) return 0; const v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co) * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * .55);
-  return 1 - (1 - trade) * (1 - (d.root === 'P' && (AI.gatecrash?.(S, co, v, d.p0) || 0)) * (d.announced ? .5 : 1)); // after the first week those who meant to have mostly done so
+  return 1 - (1 - trade) * (1 - (d.root === 'P' && (AI.gatecrash?.(S, co, v, d.p0) || 0)) * (d.announced ? .5 : 1) * (d.kind === 'tender' ? .6 : 1)); // a tender is over in four weeks, which is too soon for some of them; after the first week those who meant to have mostly done so
 }
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
 export function dealOdds(S, x) {
@@ -1116,7 +1116,7 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // Selling the whole company. The controller hires a bank, the bank rings everybody who could want it and pay, and whoever is
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
-const SHOP = { wait: 130, prem: [.18, .34], seat: .25, ripe: 1.25 };
+const SHOP = { wait: 130, prem: [.20, .38], seat: .25, ripe: 1.25 };
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]
   const v = mcap(co), r = root(S, co.id), out = [];
