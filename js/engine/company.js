@@ -154,7 +154,7 @@ export function closeQuarter(S, co) {
 export function distress(S, co, why, unpaid = 0) { // idempotent: starts (or continues) a grace period
   if (co.status === 'ch11' || co.status === 'dead') return;
   if (co.dis && unpaid > 0) co.dis.arr = (co.dis.arr || 0) + unpaid;
-  if (!co.dis) { co.dis = { d: S.day, why, ...(unpaid > 0 ? { arr: unpaid } : {}) }; if (why === 'missed') news(S, 'missed_coupon', { co: co.name, amt: money(totalDebt(S, co)) }, { cos: [co.id], imp: 2 }); }
+  if (!co.dis) { co.dis = { d: S.day, why, ...(unpaid > 0 ? { arr: unpaid } : {}) }; if (why === 'missed') news(S, 'missed_coupon', { co: co.name, amt: money(totalDebt(S, co)) }, { cos: [co.id], imp: 2, facts: { able: unpaid > 0 && co.cash >= unpaid } }); }
   if (H.onDistress) H.onDistress(S, co, why); else fallbackRestructure(S, co);
 }
 export function financing(S, co, missed = 0) {
@@ -186,7 +186,7 @@ export function financing(S, co, missed = 0) {
   // 5. dividends: smoothed toward a payout target, protected until they cannot be
   const last = co.q.slice(-3), niA = (sum(last, (x) => x.ni)) * (4 / Math.max(1, last.length)), tgt = Math.max(0, niA) * co.mg.pay / co.shares;
   if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12)) { const cut = co.h > .12 || run < 0 ? co.div : co.div * .5; co.div = sig(co.div - cut, 3); co.sent -= .02; if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
-  else if (last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0 }); }
+  else if (last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
   if (co.div > 0) payDividend(S, co, co.div / 4);
   // 6. surplus: paydown when over target, buybacks when under. Healthy, under-levered companies re-lever.
   // Loans inside their call protection are left alone, and a stressed company keeps cash against what falls due within
@@ -201,15 +201,16 @@ export function financing(S, co, missed = 0) {
   if (lev < co.mg.lev * (lbo ? .9 : .78) && co.h < (lbo ? .06 : .025) && S.mac.cr < 1.5 && e > 5 && !co.deal && chance(S, (lbo ? .3 : .2) * clamp(1.6 - S.mac.cr * .6, .2, 1.2))) { // recapitalise back up to target: this is where future distress comes from
     const amt = Math.min((co.mg.lev * 1.05 - lev) * e, co.px * co.shares * (lbo ? .4 : .2)); const sp = { kind: ig || co.small ? 'NOTE' : 'TL', fix: ig || co.small, rank: ig ? RANK.UN : RANK.L1, amt, T: rrange(S, 6, 10) };
     if (co.small && amt < 60) { sp.kind = 'TL'; sp.fix = false; } const q = quoteDebt(S, co, sp);
-    if (amt > 3 && q.ok && q.all < (lbo ? .12 : .095)) { issueDebt(S, co, sp, q); if (amt > 700) news(S, 'debt_issue', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1 }); if (lbo && chance(S, .6)) payDividend(S, co, amt * .85 / co.shares); else if (co.status === 'public') buyback(S, co, Math.min(amt * .7, co.px * publicFloat(co) * .08)); }
+    if (amt > 3 && q.ok && q.all < (lbo ? .12 : .095)) { issueDebt(S, co, sp, q); if (amt > 700) news(S, 'debt_issue', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1, facts: { notes: sp.kind === 'NOTE' } }); if (lbo && chance(S, .6)) payDividend(S, co, amt * .85 / co.shares); else if (co.status === 'public') buyback(S, co, Math.min(amt * .7, co.px * publicFloat(co) * .08)); }
   }
 }
 export function buyback(S, co, amt) {
   const p = co.px * 1.006, q = Math.min(amt / p, publicFloat(co) * .12); if (q <= 0) return 0;
   retireShares(S, co, q, p); co.flow += Math.min(.03, .35 * q / co.shares); if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
 }
+export const hasPaid = (co) => !!co.paid || co.q.some((q) => q.div < 0); // has it ever paid a dividend? The quarters reach back eleven years, co.paid further
 export function payDividend(S, co, dps) {
-  const tot = dps * co.shares; if (tot <= 0) return 0;
+  const tot = dps * co.shares; if (tot <= 0) return 0; co.paid = true;
   cash(S, co.id, -tot, 'div');
   for (const k in co.holders) income(S, k, co.holders[k] * dps, 'div');
   for (const k in S.ents) { const p = S.ents[k].port.eq[co.id]; if (p && p.q < 0) cash(S, k, p.q * dps, 'fee'); }
@@ -224,7 +225,7 @@ export function raiseEmergency(S, co, need) {
 }
 export function seo(S, co, amt, disc = null) { // follow-on offering to the public
   const mc = co.px * co.shares, d = disc ?? clamp(.03 + .35 * amt / mc, .03, .28), p = co.px * (1 - d), q = amt / (p * (1 - .045));
-  issueShares(S, co, q, p, 'PUB', .045); co.flow -= d * .55; co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1 }); return { q, p };
+  issueShares(S, co, q, p, 'PUB', .045); co.flow -= d * .55; co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
 }
 // Last resort if no restructuring module is loaded: lenders swap into equity.
 export function fallbackRestructure(S, co) {

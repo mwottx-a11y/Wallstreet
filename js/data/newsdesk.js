@@ -321,7 +321,7 @@ export const HEADLINES = {
     { h: "{who} takes {pct} of {co}", b: "A regulatory filing described the shares as undervalued and the holder as open to conversation. Companies generally prefer shareholders who are not." },
     { h: "{who} discloses {pct} stake in {co}", b: "The filing reserves the right to seek board seats, strategic alternatives or a change of control. It is otherwise a passive investment." },
     { if: { first: true }, h: "{co} has a new shareholder: {who}", b: "The holding stands at {pct}. The company said it welcomed dialogue with all investors and has retained defence advisers." },
-    { if: { first: true }, h: "{who} surfaces at {co}", b: "The position of {pct} was built over several weeks through three brokers. The board learned of it from this newspaper's early edition." },
+    { if: { first: true }, h: "{who} surfaces at {co}", b: "The position of {pct} was built through three brokers. The board learned of it from this newspaper's early edition." },
     { h: "{who} builds {pct} position in {co}", b: "The accompanying letter to directors began with a compliment and ended on page six. The shares opened higher." },
     { h: "Raider on the register at {co}", b: "{who} now holds {pct}. The investor relations office, a staff of one, has asked for an assistant." },
     { h: "{co} told to expect a call from {who}", b: "The buyer of {pct} of the company said it was interested only in value. The last board to hear this now meets by reunion." },
@@ -350,7 +350,7 @@ export const HEADLINES = {
     { h: "{who} opens tender for {co} at {px}", b: "The offer represents a premium of {pct} and expires in twenty business days. Arbitrage desks have ordered in." },
     { h: "Bid battle looms as {who} offers {px} for {co}", b: "At {amt}, the price is {pct} above last night's close. The stock is already trading higher, which tells you what the market thinks of round one." },
     { if: { hostile: true }, h: "{who} appeals over the board's head at {co}", b: "Full-page notices will invite holders to tender at {px}. The company will respond with full-page notices of its own, to the benefit of page owners everywhere." },
-    { if: { pill: true }, h: "{co} under siege from {who}", b: "The {amt} tender is conditional on financing, regulatory approval and removal of the poison pill. It is not conditional on being liked." },
+    { if: { pill: true }, h: "{co} under siege from {who}", b: "The {amt} tender is conditional, among other things, on removal of the poison pill. It is not conditional on being liked." },
     { h: "{who} puts {pct} premium on the table for {co}", b: "The offer is {px} a share. The chairman said the bid undervalued the company, and has been asked where he was when the market did." },
     { if: { hostile: true }, h: "Unsolicited {amt} bid lands at {co}", b: "{who} calls the {px} offer full and fair. In the vocabulary of takeovers this means there is a little more." },
     { h: "{who} moves on {co}", b: "Shareholders have been offered {px}, or {pct} over the market. The board has moved to a hotel for the duration." },
@@ -404,7 +404,7 @@ export const HEADLINES = {
   merger_break: [
     { h: "{who} and {tgt} call off {amt} merger", b: "The parties said that market conditions had changed. The parties had also met each other." },
     { h: "{tgt} deal collapses", b: "The {amt} agreement with {who} has been terminated. Lawyers are considering whether a fee is payable, at rates that may consume it." },
-    { if: { why: "withdrawn" }, h: "{who} walks away from {tgt}", b: "The {amt} transaction foundered on diligence. A box of documents requested in week one was delivered in week eleven and explained a good deal." },
+    { if: { why: "withdrawn" }, h: "{who} walks away from {tgt}", b: "The {amt} transaction is off, at the buyer's choice. A box of documents requested in week one was delivered in week eleven, and is being returned unopened." },
     { h: "No wedding for {who} and {tgt}", b: "The agreement worth {amt} is at an end. Arbitrage funds are understood not to have been consulted." },
     { h: "{amt} tie-up between {who} and {tgt} is off", b: "Each side blamed the other in statements of identical length. Shares in the target opened sharply lower." },
     { if: { why: "vote" }, h: "{tgt} holders vote down the {amt} deal", b: "Shareholders decided that they could do better than {who}, or that {who} could do better than this." },
@@ -436,7 +436,7 @@ export const HEADLINES = {
 
   pill: [
     { if: { foe: true }, h: "{co} adopts poison pill", b: "Rights will be triggered if any holder passes {pct}. The board said the plan was not aimed at any particular person, and spelled {who} correctly." },
-    { if: { foe: true }, h: "{co} board swallows hard, issues rights plan", b: "Any buyer crossing {pct} would be severely diluted. {who} called the measure an insult to shareholders and stopped just below it." },
+    { if: { foe: true }, h: "{co} board swallows hard, issues rights plan", b: "Any buyer crossing {pct} would be severely diluted. {who} called the measure an insult to shareholders and asked to see the small print." },
     { h: "Directors at {co} reach for the pill", b: "The shareholder rights plan sets a ceiling of {pct}. Its name follows the convention that whatever is done to shareholders is a right." },
     { if: { foe: true }, h: "{co} puts up the shutters against {who}", b: "A rights plan with a trigger at {pct} was adopted overnight without a vote. The company expects holders to be grateful when told." },
     { if: { foe: true }, h: "{co} plans to be indigestible", b: "The new defence takes effect at {pct}. Governance advisers disapproved, as did {who}, and the board said this was how it knew the thing worked." },
@@ -714,28 +714,34 @@ export const HEADLINES = {
     { if: { rsa: true }, h: "Chapter 11 for {co}", b: "The company filed just after midnight in {city} with a restructuring support agreement covering most of its secured debt. The unsecured creditors were asleep, and are now a class." },
     { h: "{co} files, blames balance sheet", b: "A declaration from the restructuring officer traces the collapse to {amt} of borrowings and a loss of confidence. The borrowings were unanimous." },
     { h: "Judge in {city} takes charge of {co}", b: "The company sought relief with {amt} of debts. The court allowed it to go on spending its cash until the first of the arguments." },
-    { if: { type: "free-fall" }, h: "{co} enters bankruptcy after talks fail", b: "Lenders and bondholders could not agree on how to divide {amt} of claims against rather less than that. They will continue not to agree in {city}, before a judge." },
+    { if: { type: "free-fall" }, h: "{co} enters bankruptcy without an agreement", b: "Nobody has settled how {amt} of claims should be divided. The holders will continue not to agree in {city}, before a judge." },
     { h: "{co} runs out of road", b: "The company filed in {city} listing liabilities of {amt}. Shareholders were reminded that they come last, a position they had previously called upside." },
     { if: { type: "free-fall" }, h: "Freefall filing by {co}", b: "The petition reached the clerk in {city} without a lender agreement, a plan or a completed cover sheet. Debts are put at {amt}." },
     { if: { type: "prepack" }, h: "{co} files prepackaged Chapter 11", b: "Creditors voted before the case began, and the company hopes to leave court within weeks, lighter than it came. It owes {amt}. The judge's welcome was brisk." },
     { h: "{amt} of {co} debt frozen as company files", b: "The stay took effect on filing in {city}. Holders of default protection were the only creditors to describe the morning as satisfactory." },
     { h: "{co} goes to {city} to see a judge", b: "Counsel chose the venue, and the company has been asked to remember a connection with it. Funded debt stands at {amt}." },
     { if: { type: "prepack" }, h: "{co} has the votes before it has the judge", b: "The plan was accepted before the petition was filed in {city}. The court is being asked to bless {amt} of debt already agreed over." },
-    { if: { type: "prenegotiated" }, h: "{co} files with a deal in its pocket", b: "The main lenders have agreed terms, and the petition in {city} asks a court to make everyone else agree too. Debts are {amt}." },
-    { if: { type: "prenegotiated" }, h: "{co} arrives in court with most of the answers", b: "Terms were negotiated before the filing in {city}, and the vote comes after it. Holders of the {amt} of debt who were not consulted will find it all in the exhibits." },
+    { if: { type: "prenegotiated", rsa: true }, h: "{co} files with a deal in its pocket", b: "The main lenders have agreed terms, and the petition in {city} asks a court to make everyone else agree too. Debts are {amt}." },
+    { if: { type: "prenegotiated", balked: false }, h: "{co} arrives in court with most of the answers", b: "Terms were negotiated before the filing in {city}, and the vote comes after it. Holders of the {amt} of debt who were not consulted will find it all in the exhibits." },
     { if: { type: "363" }, h: "{co} files to sell itself", b: "The company arrived in {city} looking for a buyer. It has {amt} of debt, a timetable and a data room." },
     { if: { type: "363" }, h: "{co} goes to court, and up for sale", b: "The business is to be auctioned free of its debts, {amt} of which will stay behind in {city} with the lawyers." },
-    { if: { dip: true }, h: "{co} files with a loan waiting", b: "Lenders have agreed to finance the case in {city}. The company owed {amt} already and found that this was no obstacle." },
-    { if: { by: "creditors" }, h: "Creditors push {co} into court", b: "The petition in {city} was filed by people who are owed money, which is their privilege. Debts are put at {amt}." },
+    { if: { offers: true }, h: "{co} files with a loan waiting", b: "Lenders have offered to finance the case in {city}. The company owed {amt} already and found that this was no obstacle." },
+    { if: { balked: true }, h: "{co} files without the votes it went looking for", b: "A prepackaged plan was put to creditors before the petition, and did not carry. The company will now try to persuade them in {city}, where persuasion costs more. Debts are {amt}." },
+  ],
+
+  ch11_invol: [
+    { h: "Creditors push {co} into court", b: "The petition in {city} was filed by people who are owed money, which is their privilege. Debts are put at {amt}." },
+    { h: "{co} bankrupt, and not by choice", b: "Creditors filed an involuntary petition in {city}. The company, which owes {amt}, had been considering its options, and now has fewer to consider." },
+    { h: "{co} creditors stop waiting", b: "They have asked a court in {city} to put the company into Chapter 11, with {amt} of debt outstanding. Nobody chose the judge, a fact each side has mentioned separately." },
   ],
 
   ch11_dip: [
     { if: { prime: true }, h: "Judge approves {amt} bankruptcy loan for {co}", b: "The debtor-in-possession facility from {who} goes in ahead of the existing liens. The holders of those liens were given adequate protection, which is a phrase." },
     { h: "{co} borrows {amt} to go bankrupt properly", b: "The financing comes from {who}, with superpriority status, a budget and eleven milestones. The company may miss none of them, and has already asked about the second." },
-    { if: { roll: true }, h: "{co} secures DIP financing", b: "Alongside {amt} of new money, old loans held by {who} are rolled up into the facility. The committee has objected to the part that is not money." },
+    { if: { roll: true }, h: "{co} secures DIP financing", b: "Alongside {amt} of new money, old loans held by {who} are rolled up into the facility. Holders who were not lending again have been invited to admire the arrangement." },
     { h: "Lifeline of {amt} for {co}", b: "The loan pays wages and suppliers while the case proceeds. A carve-out for professional fees ranks ahead of everything, and was not controversial among the professionals." },
     { h: "New hands on the wheel at {co}", b: "The bankruptcy loan of {amt} from {who} requires a sale or a plan by a fixed date. Control, the lender's counsel explained, was too strong a word, and then listed the covenants." },
-    { if: { rivals: true }, h: "Rival lenders fight over {co} financing", b: "{who} prevailed with {amt}. The losers had offered cheaper terms and a longer list of conditions." },
+    { if: { rivals: true }, h: "Rival lenders fight over {co} financing", b: "{who} prevailed with {amt}. The losers have asked how the terms were compared, and been told that they were." },
     { if: { prime: false }, h: "{co} finds a loan that will wait its turn", b: "The {amt} from {who} ranks behind the existing first lien. It is paid more for the view." },
   ],
 
@@ -749,54 +755,57 @@ export const HEADLINES = {
   ],
 
   ch11_bid: [
-    { if: { stalk: true }, h: "{who} named stalking horse for {co}", b: "The {amt} bid sets the floor for a court-supervised auction. It comes with a break-up fee, in case somebody else has the misfortune to win." },
-    { h: "{who} offers {amt} for {co} out of bankruptcy", b: "The buyer would take the assets free and clear of liens and leave the liabilities behind, where they will be well looked after." },
-    { if: { credit: true }, h: "{who} makes credit bid for {co}", b: "The lender will pay with {amt} of secured debt it already holds. Cash bidders have been invited to match this with actual cash." },
-    { h: "Bidder emerges for {co}", b: "{who} has put {amt} on the table and asked for exclusivity. The debtor offered it a deadline instead." },
+    { if: { stalk: true, fee: true }, h: "{who} named stalking horse for {co}", b: "The {amt} bid sets the floor for a court-supervised auction. It comes with a break-up fee, in case somebody else has the misfortune to win." },
+    { if: { credit: false }, h: "{who} offers {amt} for {co} out of bankruptcy", b: "The buyer would take the assets free and clear of liens and leave the liabilities behind, where they will be well looked after." },
+    { if: { credit: true }, h: "Credit bid for {co} from {who}", b: "The price of {amt} is to be paid in secured debt rather than money, as the code allows. Cash bidders have been invited to match it with actual cash." },
+    { h: "Bidder emerges for {co}", b: "An offer of {amt} from {who} is on the table, with a request for exclusivity. The debtor offered a deadline instead." },
     { h: "Rival suitors eye {co}", b: "{who} opened at {amt}. Competing bids must be higher or otherwise better, the second of which has kept lawyers fed for decades." },
   ],
 
   ch11_sale363: [
     { h: "Court approves sale of {co} to {who}", b: "The {amt} transaction was approved in {city}, free and clear of liens, claims and most regrets." },
-    { if: { auction: true }, h: "{who} buys {co} assets at bankruptcy auction", b: "Bidding ended at {amt}. The proceeds go first to secured lenders, and are expected to remain there." },
+    { if: { credit: false, contested: true }, h: "{who} buys {co} at bankruptcy auction", b: "Bidding ended at {amt}. The money goes to creditors in the order the statute prefers, and is not expected to reach the end of the list." },
     { h: "{co} sold for {amt}", b: "The judge in {city} overruled nine objections and thanked the parties for their brevity, none of which was in evidence. The buyer is {who}." },
     { h: "Sale hands {co} to {who}", b: "The order protects the winner as a good-faith purchaser for {amt}. The committee reserved its rights and collected its papers." },
-    { if: { backup: true }, h: "Gavel falls on {co}", b: "{who} won with {amt}. The back-up bidder is obliged to stay interested for thirty days, and is managing." },
-    { h: "{co} business survives; {co} does not", b: "{who} takes the operations for {amt} and hires most of the staff. The corporate shell remains in {city} with the lawsuits." },
+    { if: { credit: true }, h: "Lenders take {co} for the debt", b: "The winning bid of {amt} came from {who}, and was made in loans rather than money. The secured lenders will own the shares, and have asked what the company makes." },
+    { if: { credit: false, merged: true }, h: "{co} business survives; {co} does not", b: "{who} takes the operations for {amt} and hires most of the staff. The corporate shell remains in {city} with the lawsuits." },
   ],
 
   ch11_plan: [
-    { if: { eq: true }, h: "{co} files reorganisation plan", b: "The plan would convert {amt} of debt into equity. {who}, holding most of the fulcrum security, would own most of what comes out." },
-    { if: { eq: true, warrants: true }, h: "{co} plan gives keys to {who}", b: "Secured lenders are to be paid in new notes, the fulcrum class in shares and everyone below in warrants. The warrants are struck at a price that is best thought of as decorative." },
+    { if: { eq: true }, h: "{co} files reorganisation plan", b: "The plan would convert {amt} of debt into equity. {who} would own more of what comes out than any other holder with a name." },
+    { if: { eq: true, warrants: true, notes: true, majority: true }, h: "{co} plan gives keys to {who}", b: "Secured lenders are to receive new notes, the class where the value runs out shares, and the one behind it warrants. The warrants are struck at a price that is best thought of as decorative." },
     { h: "Creditors to vote on {co} plan", b: "The disclosure statement runs to 380 pages and concludes that the plan is in everybody's interest. {who} supports it, having written much of it." },
-    { if: { eq: true }, h: "{who} backs plan to shed {amt} at {co}", b: "Impaired classes have four weeks to vote. The company's valuation places the value break squarely in the class that commissioned the valuation." },
-    { if: { eq: true }, h: "Exit route mapped for {co}", b: "The proposal would eliminate {amt} of debt and distribute new equity to {who} and other fulcrum holders. Old shareholders receive releases, which is to say they give them." },
+    { if: { nv: true }, h: "New money offered for a seat at {co}", b: "The plan sells a stake in the reorganised company for cash, beside whatever creditors receive. The court will want to know who else was asked." },
+    { if: { eq: true }, h: "{who} backs plan to shed {amt} at {co}", b: "Impaired classes will be asked to vote once the court is satisfied that they can follow it. The valuation runs to ninety pages and one conclusion." },
+    { if: { eq: true, nv: false }, h: "Exit route mapped for {co}", b: "The proposal would eliminate {amt} of debt and distribute new equity to {who} and other creditors. Old shareholders receive releases, which is to say they give them." },
     { h: "Valuation fight looms over {co} plan", b: "{who} says the company is worth just enough to pay it. Junior creditors have found an expert who thinks it is worth a good deal more." },
     { h: "A plan is on file at {co}", b: "It says who gets what, and at what valuation, and runs long on the second. {who} is said to be in favour." },
   ],
 
   ch11_cramdown: [
-    { h: "Judge crams down {co} plan", b: "The plan was confirmed over the objection of a dissenting class. One impaired class had accepted, as the code requires, and {who} had taken care to be in it." },
+    { h: "Judge crams down {co} plan", b: "The plan was confirmed over the objection of a dissenting class. One impaired class had accepted, as the code requires. The code does not require two." },
     { h: "{co} plan confirmed over creditor protest", b: "The court in {city} found it fair and equitable and free of unfair discrimination. The dissenting class found otherwise, but was not wearing the robe." },
     { h: "Cramdown at {co}", b: "A class voted no and will receive what the plan gives it anyway. The absolute priority rule was considered at length, and found to have been followed." },
-    { if: { cls: "secured" }, h: "{co} secured lenders handed new paper", b: "The judge confirmed the plan with replacement notes at a rate the lenders called theoretical. {who}, as plan sponsor, called it the law." },
-    { h: "Dissenters overruled at {co}", b: "After a good deal of valuation testimony in {city}, the court chose a figure and moved on. {who} sponsored the plan, and is pleased with the figure." },
+    { if: { secured: true, notes: true }, h: "{co} secured lenders handed new paper", b: "The judge confirmed the plan with replacement notes at a rate the lenders called theoretical. The plan's supporters called it the law." },
+    { h: "Dissenters overruled at {co}", b: "After a good deal of valuation testimony in {city}, the court chose a figure and moved on. {who} comes out with the largest stake, and is pleased with the figure." },
+    { if: { nothing: true }, h: "{co} plan confirmed over a dissent", b: "A class voted no, and nobody ranking behind it receives anything. That is the rule, and the judge in {city} needed only two sentences to say so." },
   ],
 
   ch11_exit: [
-    { h: "{co} leaves bankruptcy", b: "The company emerged with {amt} less debt and {who} as its largest shareholder. Staff were told it was a new chapter, and asked which one." },
-    { h: "{co} emerges, lighter by {amt}", b: "The plan went effective this morning. New shares, a new board and a new term loan were issued, the last of them within the hour." },
-    { h: "{who} takes ownership of reorganised {co}", b: "The former creditor now holds most of the equity. It intends to manage for the long term, or until the shares are listed." },
-    { h: "{co} exits Chapter 11", b: "Some {amt} of liabilities have been discharged. The professionals' final fee applications will be heard next month, in the larger courtroom." },
+    { if: { cut: true }, h: "{co} leaves bankruptcy", b: "The company emerged with {amt} less debt and {who} as its largest shareholder. Staff were told it was a new chapter, and asked which one." },
+    { if: { cut: true }, h: "{co} emerges, lighter by {amt}", b: "The plan went effective this morning. New shares, a new board and a new term loan were issued, the last of them within the hour." },
+    { if: { creditor: true, majority: true }, h: "{who} takes ownership of reorganised {co}", b: "The former creditor now holds most of the equity. It intends to manage for the long term, or until the shares are listed." },
+    { h: "{co} exits Chapter 11", b: "The plan went effective this morning and the discharge applies. The professionals' final fee applications will be heard next month, in the larger courtroom." },
     { h: "Fresh start for {co}", b: "The company left court protection with a clean balance sheet and, under {who}, an appetite to do something about it." },
   ],
 
   ch11_liquidate: [
     { h: "{co} to be liquidated", b: "The case was converted to Chapter 7 in {city}. A trustee will sell what remains against {amt} of claims." },
-    { if: { auction: true }, h: "No buyer for {co}", b: "The auction drew three visitors and no bids. The assets will be sold in lots to creditors' faint applause, with {amt} still owed." },
-    { h: "{co} closes its doors", b: "Staff were told at noon. Secured lenders will recover part of {amt}; everyone else has been sent a claim form and a date in the distant future." },
+    { if: { how: "nobid" }, h: "No buyer for {co}", b: "The auction drew three visitors and no bids. The assets will be sold in lots to creditors' faint applause, with {amt} still owed." },
+    { h: "{co} closes its doors", b: "Staff were told at noon. Creditors are owed {amt}, and have been sent a claim form and a date in the distant future." },
+    { if: { how: "cash" }, h: "{co} runs out of money to be bankrupt with", b: "The estate could no longer pay its own bills. The case becomes a Chapter 7, and the {amt} of claims a longer wait." },
     { h: "End of the line for {co}", b: "A judge in {city} has ordered the company broken up. The remaining asset of note is a view about who is to blame." },
-    { h: "{co} auctioned by the pallet", b: "The sale of equipment began this morning. The boardroom table, around which {amt} was borrowed, went for sixty dollars to a school." },
+    { h: "{co} auctioned by the pallet", b: "The equipment will be sold within the month. The boardroom table, around which {amt} was borrowed, is expected to fetch sixty dollars from a school." },
   ],
 
   // --------------------------------------------------------------------- MACRO
@@ -1133,13 +1142,13 @@ export const HEADLINES = {
 //                     amt = NEW MONEY in uptier, dropdown, doubledip, pariplus, lmt_suit, lmt_upheld,
 //                     lmt_unwound, lmt_settled; amt = the award in lmt_damages; amt = EXISTING DEBT concerned in lmt_rumor,
 //                     coop_signed, ae_prorata, exchange_offer
-//   ch11_file, ch11_liquidate   amt = debt owed
+//   ch11_file, ch11_invol, ch11_liquidate   amt = debt owed. An involuntary petition is news of its own, because nothing the others say of the company's choices is so
 //   ch11_dip          who = DIP lender, amt = facility size
 //   ch11_ucc          amt = unsecured claims
 //   ch11_bid, ch11_sale363      who = bidder or buyer, amt = price
 //   ch11_plan, ch11_exit        who = main fulcrum holder / new owner, amt = debt eliminated ($0 if a plan converts none)
 //   asset_sale        who = the buyer, and only with the fact buyer: true
-//   ch11_cramdown     who = plan sponsor
+//   ch11_cramdown     who = the largest holder afterwards
 //   rate_*            val = the new policy rate ("4.25%"); infl_* val = annual inflation rate
 //   crash, rally, market_*      val = index move, unsigned ("1.8%")
 //   vix_spike         val = volatility index level ("41.2")
@@ -1222,6 +1231,7 @@ export const TOKENS = {
   lmt_damages:     ["co", "who", "amt"],
   lmt_settled:     ["co", "who", "amt"],
   ch11_file:       ["co", "amt", "city"],
+  ch11_invol:      ["co", "amt", "city"],
   ch11_dip:        ["co", "who", "amt"],
   ch11_ucc:        ["co", "amt"],
   ch11_bid:        ["co", "who", "amt"],
@@ -1302,14 +1312,15 @@ export const FACTS = {
   lmt_unwound:    { kind: "LMT_KINDS key", how: "as uptier", first: "as uptier" },
   lmt_damages:    { how: "as uptier" },
   lmt_settled:    { third: "the excluded rolled into third-out", fee: "the company paid the old lenders", first: "as uptier" },
-  // Chapter 11. {prepack: true} and the like are accepted for {type: 'prepack'}.
-  ch11_file:      { type: "'prepack' (votes in before the petition) | 'prenegotiated' (terms agreed, vote to come) | 'free-fall' (neither) | '363' (a sale)", rsa: "a signed restructuring support agreement covers most of the secured debt", dip: "DIP money is committed at filing", by: "'creditors' if the petition is involuntary" },
-  ch11_dip:       { prime: "primes existing liens (false: ranks behind them)", roll: "rolls up old loans", rivals: "another lender bid and lost" },
-  ch11_bid:       { stalk: "stalking horse, with a break-up fee", credit: "a credit bid" },
-  ch11_sale363:   { auction: "there was an auction", backup: "a back-up bidder is bound" },
-  ch11_plan:      { eq: "converts debt into equity", warrants: "juniors get warrants" },
-  ch11_cramdown:  { cls: "'secured' if the dissenting class is secured" },
-  ch11_liquidate: { auction: "an auction found no buyer" },
+  // Chapter 11. ch11.js passes {type, rsa, balked, invol, dip, prime, roll, ucc} with every key, and the extras below. {prepack: true} is accepted for {type: 'prepack'}.
+  ch11_file:      { type: "'prepack' (votes in before the petition) | 'prenegotiated' (terms agreed, vote to come) | 'free-fall' (neither) | '363' (a sale)", rsa: "creditors holding most of the secured debt have agreed terms", balked: "a prepackaged plan was voted on first and did not carry", offers: "somebody has offered a DIP loan" },
+  ch11_dip:       { prime: "primes existing liens (false: ranks behind them)", roll: "rolls up old loans", rivals: "another lender offered and was not chosen" },
+  ch11_bid:       { stalk: "stalking horse", fee: "with a break-up fee", credit: "a credit bid" },
+  ch11_sale363:   { credit: "a credit bid won", contested: "more than one bidder", merged: "the buyer is a company, which absorbs the business" },
+  ch11_plan:      { eq: "converts debt into equity", warrants: "a junior class gets warrants", notes: "secured creditors get new notes", nv: "a stake is sold for new money", majority: "{who} would own more than half" },
+  ch11_cramdown:  { secured: "a dissenting class is secured", notes: "and is given new notes", nothing: "no class behind the dissenters receives anything" },
+  ch11_exit:      { cut: "debt fell by a tenth or more", creditor: "{who} was a creditor", majority: "{who} owns more than half" },
+  ch11_liquidate: { how: "'nobid' (an auction found no buyer) | 'cash' (the estate ran out) | 'doomed' | 'motion' | 'debtor' | 'court'" },
   sec_probe:      { trades: "about logged trades, with {amt} of profit", why: "{why} says what else it is about" },
   sec_charge:     { trades: "about logged trades", why: "{why} is known" },
   sec_clear:      { trades: "about logged trades" },

@@ -4,7 +4,7 @@ import { pick } from './util.js';
 import { uid } from './ledger.js';
 
 const TONE = { earnings_beat: 1, guidance_up: 1, div_raise: 1, div_init: 1, buyback: 1, upgrade: 1, breakthrough: 1, trial_win: 1, contract_win: 1, lawsuit_win: 1, tender_launch: 1, tender_raise: 1, expansion: 1, recession_end: 1, rally: 1, credit_thaw: 1, market_up: 1, sec_clear: 1, antitrust_clear: 1, strike_end: 1, ch11_exit: 1, infl_cool: 1, rate_cut: 1,
-  earnings_miss: -1, guidance_down: -1, div_cut: -1, offering: -1, downgrade: -1, fallen_angel: -1, recall: -1, trial_fail: -1, strike: -1, fraud: -1, lawsuit: -1, lawsuit_loss: -1, hack: -1, plant_fire: -1, merger_break: -1, antitrust_block: -1, antitrust_probe: -1, covenant_breach: -1, ch11_file: -1, ch11_liquidate: -1, missed_coupon: -1, recession_start: -1, infl_hot: -1, crash: -1, vix_spike: -1, credit_crunch: -1, sec_probe: -1, sec_charge: -1, margin_call: -1, market_down: -1, rate_hike: -1, liquidation: -1, lmt_rumor: -1 };
+  earnings_miss: -1, guidance_down: -1, div_cut: -1, offering: -1, downgrade: -1, fallen_angel: -1, recall: -1, trial_fail: -1, strike: -1, fraud: -1, lawsuit: -1, lawsuit_loss: -1, hack: -1, plant_fire: -1, merger_break: -1, antitrust_block: -1, antitrust_probe: -1, covenant_breach: -1, ch11_file: -1, ch11_invol: -1, ch11_liquidate: -1, missed_coupon: -1, recession_start: -1, infl_hot: -1, crash: -1, vix_spike: -1, credit_crunch: -1, sec_probe: -1, sec_charge: -1, margin_call: -1, market_down: -1, rate_hike: -1, liquidation: -1, lmt_rumor: -1 };
 
 export function fillTpl(str, tok) { return str.replace(/\{(\w+)\}/g, (m, k) => (tok[k] != null ? String(tok[k]) : '')).replace(/\s{2,}/g, ' ').replace(/\s+([,.;:])/g, '$1').trim(); }
 

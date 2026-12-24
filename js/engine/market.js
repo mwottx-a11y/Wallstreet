@@ -111,6 +111,7 @@ export function ordersDaily(S) {
     if (!co || co.status === 'dead' || co.status === 'private') { drop('cancelled'); continue; } if (S.day > o.exp) { drop('expired'); continue; }
     if (o.limit && (o.side > 0 ? co.px > o.limit : co.px < o.limit) || o.side < 0 && ownBid(S, o.eid, o.co)) continue; // a sell order waits while its owner is bidding for the company
     let q = Math.min(o.q - o.done, co.vol * o.part); if (o.side > 0 && publicFloat(co) < q * 1.02) q = publicFloat(co) * .5; if (o.side < 0 && !o.short) q = Math.min(q, Math.max(0, pos(S, o.eid, o.co)));
+    if (o.side > 0 && q > 1e-7) { q = Math.min(q, (H.buyRoom?.(S, o.eid, co) ?? Infinity) + Math.max(0, -pos(S, o.eid, o.co))); if (q < 1e-7) continue; } // resting at the antitrust line until the waiting period ends
     if (q < 1e-7) { drop(o.done ? 'finished early' : 'cancelled'); continue; }
     const r = tradeEq(S, o.eid, o.co, o.side * q, { worked: true }); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
     o.done += Math.abs(r.q); o.cost += Math.abs(r.q) * r.avg; if (o.done >= o.q * .9999) drop('filled');
