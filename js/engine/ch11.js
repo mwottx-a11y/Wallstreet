@@ -434,17 +434,18 @@ function dipNeed(S, c) { // new money for thirteen weeks and change: vendors on 
   const co = S.cos[c.co], ev = base(S, c), run = trueEbitda(co) - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, n = minCash(co) * 2.5 + coRev(co) * .012 + Math.max(0, feeRun(c, ev) * 12 - run) - co.cash;
   return n < .012 * ev ? 0 : sig(Math.min(n, .14 * ev), 3);
 }
-export function previewFile(S, coId, type = 'free-fall') {
+export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan: a draft of the player's own to ballot, for a prepack
   const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
   if (co.status === 'ch11') return { ok: false, why: `${co.name} is already in chapter 11. Once is usually enough.` };
   const D = totalDebt(S, co), k = capital(S, co), sol = type === 'prepack' ? co.sol : null; if (type !== 'prepack') { const x = vendorPull(co), o = owedBy(co), more = o > .01; S = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - x, nwc: co.nwc + x, ...(more ? { debt: [...co.debt, '_stub'] } : {}) } }, ...(more ? { debts: { ...S.debts, _stub: { ...STUB, id: '_stub', co: co.id, face: o, commit: o, issued: S.day, mat: S.day + 1300, holders: { ST: o }, claimX: 1, h: 1, rec: .4 } } } : {}) }; } // the estate as it will stand on the evening of the petition
   const c = blankCase(S, S.cos[coId], type), cs = classesOf(S, c), V = base(S, c), d = dist(S, c, V, { cs }), l7 = dist7(S, c, cs), r = recs(cs, d);
-  const solvent = !co.dis && k.V > 1.55 * k.D && co.liq > 1.2, p = sol?.plan || planTemplate(S, c, 'debtor', { ride: type === 'prepack' }), votes = poll(S, c, p, cs, null), t = planTests(S, c, springTrap(p, votes), viewEV(S, c), votes, cs), supp = type === 'prepack' || type === 'prenegotiated';
+  const solvent = !co.dis && k.V > 1.55 * k.D && co.liq > 1.2, own = type === 'prepack' && plan && !sol ? normPlan(S, c, plan) : null, p = sol?.plan || own?.plan || planTemplate(S, c, 'debtor', { ride: type === 'prepack' }), votes = poll(S, c, p, cs, null), t = planTests(S, c, springTrap(p, votes), viewEV(S, c), votes, cs), supp = type === 'prepack' || type === 'prenegotiated';
   let why = null; if (!TYPES[type]) why = 'The court recognises four kinds of filing: free-fall, prenegotiated, prepack and 363.'; else if (!cs.some((x) => x.debts.length)) why = 'There is no debt to restructure.';
   else if (solvent) why = `${co.name} is solvent and current. The petition would be dismissed as a bad-faith filing, with remarks.`;
   else if (sol && !sol.res) why = `Ballots on the prepackaged plan are out until ${fmtDate(S, sol.due)}. Nothing is filed before they are counted.`;
   else if (sol && !sol.res.ok) why = `The ballots came back short. ${sol.res.why || 'No impaired class accepted.'} File without a prepackaged plan.`;
-  else if (supp && !sol && !(t.ok && t.accepted.length)) why = 'There is no plan the impaired creditors would sign today. File without one.';
+  else if (own?.err) why = own.err;
+  else if (supp && !sol && !(t.ok && t.accepted.length)) why = own ? `The impaired creditors would not sign that. ${t.issues[0]?.t || ''}`.trim() : 'There is no plan the impaired creditors would sign today. File without one.';
   else if (type === 'prepack' && !sol && S.day - (co.solDay ?? -999) < 65) why = 'These creditors were balloted a few weeks ago. They remember how it went.';
   const T = TYPES[type] || TYPES['free-fall'];
   return {
@@ -524,7 +525,8 @@ function solicit(S, co, o = {}) {
 }
 export const petition = (S, co, o) => (o.type === 'prepack' && canVote(S, co) ? solicit(S, co, o) : fileCh11(S, co, o)); // a board you do not control asks for your vote before it files
 function solDaily(S, co) { // true while the ballots are out or the count is fresh
-  const s = co.sol, P = root(S, co.id) === 'P'; if (!s) return false; if (s.own !== P || S.day > s.due + STALE) { delete co.sol; return false; }
+  const s = co.sol, P = root(S, co.id) === 'P'; if (!s) return false;
+  if (s.own !== P || S.day > s.due + STALE) { delete co.sol; for (const m of S.inbox) if (['sol', 'solres'].includes(m.tag) && m.co === co.id && !m.done) Object.assign(m, { done: true, lapsed: true, result: s.own !== P ? 'The company has changed hands, and its new owner has other plans.' : 'The ballots went stale.' }); return false; }
   if (!s.res && S.day >= s.due) {
     s.res = seal(S, co, s.plan, s.votes); s.res.own = !s.auto; for (const m of S.inbox) if (m.tag === 'sol' && m.co === co.id && !m.done) Object.assign(m, { done: true, lapsed: true });
     if (!s.own) { const r = s.res; fileCh11(S, co, { type: 'prepack', sealed: r, city: s.city, why: s.why }); return true; }
@@ -1382,7 +1384,7 @@ const actions = {
     const co = S.cos[a.co]; if (!co || co.status === 'dead') return no('No such company.'); if (co.status === 'ch11') return no(`${co.name} is already in chapter 11.`); const type = String(a.kind ?? a.mode ?? 'free-fall');
     if (a.city && !JUDGES.some((j) => j.city === a.city)) return no('There is no bankruptcy court of note there.');
     if (co.ctrl !== 'P') return involuntary(S, co); if (a.drop) { if (!co.sol) return no('There is no solicitation to drop.'); delete co.sol; for (const m of S.inbox) if (['sol', 'solres'].includes(m.tag) && m.co === co.id && !m.done) m.done = true; return ok('Nothing is filed. The ballots go in a drawer.'); }
-    const f = previewFile(S, co.id, type); if (!f.ok) return no(f.why); if (type !== 'prepack') return fileCh11(S, co, { type, city: a.city });
+    const f = previewFile(S, co.id, type, a.plan); if (!f.ok) return no(f.why); if (type !== 'prepack') return fileCh11(S, co, { type, city: a.city });
     if (co.sol) return fileCh11(S, co, { type, city: a.city || co.sol.city, sealed: co.sol.res }); const n = a.plan ? normPlan(S, blankCase(S, co, type), a.plan) : {}; if (n.err) return no(n.err); return solicit(S, co, { city: a.city, plan: n.plan });
   } },
   'ch.dip': { run(S, a) {
