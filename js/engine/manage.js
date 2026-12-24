@@ -202,11 +202,11 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
   return { path, rows: [1, 3, 5].filter((y) => y <= years).map((y) => { const r = at(y); return { ...r, y, irr: Math.pow(Math.max(r.eqv, 1e-6) / v0, 1 / y) - 1 }; }) };
 }
 // What a company spends on running itself beyond what a lean operator in its trade would, read off its accounts, so anybody
-// may look: {share (of the usual margin), pts and peer (shares of revenue), usd (a year), settle (pts this management drifts towards), months(cost)}
+// may look: {share (of the usual margin), pts and peer (shares of revenue), usd (a year), find (usd a year that cuts would find before they turn on the business), settle (pts this management drifts towards), months(cost)}
 // months: how long cuts at that strength go on finding overhead before they start to find the business.
 export function overheads(S, co) {
   co = C(S, co); const rev = coRev(co), w = sum(co.segs, (s) => s.rev * IND[s.ind].mgn) / Math.max(rev, 1e-9), share = fatOf(co);
-  return { share, pts: share * w, peer: OVERHEAD.base * w, usd: share * w * rev, settle: fatNorm(co) * w, months: (cost) => { let f = share, n = 0; while (f > LEAN && n < 520) { f = fatStep(co, { ...co.mg, cost }, W1, f); n++; } return n >= 520 ? null : Math.round(n * 12 / 52); } };
+  return { share, pts: share * w, peer: OVERHEAD.base * w, usd: share * w * rev, find: Math.max(0, share - LEAN) * w * rev, settle: fatNorm(co) * w, months: (cost) => { let f = share, n = 0; while (f > LEAN && n < 520) { f = fatStep(co, { ...co.mg, cost }, W1, f); n++; } return n >= 520 ? null : Math.round(n * 12 / 52); } };
 }
 const LEAN = .05, W1 = 1 / 52;
 // What a new owner could make of the overheads: the equity gained in three years by cutting at half strength until they are gone, against leaving
@@ -219,7 +219,7 @@ export function previewPolicy(S, co, policy = {}) {
   co = C(S, co); const err = shut(S, co); if (err) return no(err); const R = readPolicy(co, policy); if (R.err) return no(R.err);
   const now = project(S, co), next = project(S, co, { mg: R.mg }), P = pro(S, co, (c) => { c.mg = R.mg; }), who = root(S, policy.as || 'P'), own = interest(S, who, co), warn = [];
   const d = next.rows.map((r, i) => ({ y: r.y, rev: r.rev - now.rows[i].rev, ebitda: r.ebitda - now.rows[i].ebitda, fcf: r.fcf - now.rows[i].fcf, q: r.q - now.rows[i].q, eqv: r.eqv - now.rows[i].eqv, take: (r.eqv - now.rows[i].eqv) * own }));
-  const a = d[0], z = d[d.length - 1], verdict = Math.abs(a.eqv) + Math.abs(z.eqv) < P.before.eqv * .002 ? 'No material change to the plan.' : a.fcf > 0 && z.eqv < 0 ? `Milking: ${money(a.fcf)} more free cash flow in year one, ${money(-z.eqv)} less company in year ${z.y}.` : a.fcf < 0 && z.eqv > 0 ? `Growing: ${money(-a.fcf)} less free cash flow in year one, ${money(z.eqv)} more equity value by year ${z.y}.` : z.eqv >= 0 ? `Better on both counts: worth ${money(z.eqv)} more by year ${z.y}.` : `Worse on both counts: worth ${money(-z.eqv)} less by year ${z.y}.`;
+  const a = d[0], z = d[d.length - 1], verdict = Math.abs(a.eqv) + Math.abs(z.eqv) < P.before.eqv * .002 ? 'No material change to the plan.' : a.fcf > 0 && z.eqv < 0 ? `Milking: ${money(a.fcf)} more free cash flow in year one, ${money(-z.eqv)} less company in year ${z.y}.` : a.fcf < 0 && z.eqv > 0 ? `${a.rev < 0 ? 'Paying to be leaner' : 'Growing'}: ${money(-a.fcf)} less free cash flow in year one, ${money(z.eqv)} more equity value by year ${z.y}.` : z.eqv >= 0 ? `Better on both counts: worth ${money(z.eqv)} more by year ${z.y}.` : `Worse on both counts: worth ${money(-z.eqv)} less by year ${z.y}.`;
   if (R.mg.cost > 0) {
     const O = overheads(S, co), n = O.months(R.mg.cost); warn.push(O.share < LEAN ? `There is no overhead left worth the name. ${R.mg.stop ? 'With the order to stop when it is gone, the cuts would end within the week.' : 'Further cuts come out of quality, and the margin they add goes when they stop.'}` : `Overheads run about ${money(O.usd)} a year above a lean operator's, ${pct(O.pts)} of revenue against a usual ${pct(O.peer)}. ${n == null ? 'At this strength they never quite go.' : `At this strength they are gone in about ${n < 1 ? 'a month' : plural(n, 'month')}, and most of the saving lasts. ${R.mg.stop ? 'The cuts stop there.' : 'After that the cuts find the business.'}`}`);
     if (R.mg.cost > .5 && !R.mg.stop) warn.push('Deep cuts lift margins within a quarter. Left on, they erode quality for years: the margin is on the slide, the quality is in the footnotes.');
