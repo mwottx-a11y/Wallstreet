@@ -6,6 +6,7 @@ import { icon } from './art.js';
 // ---------- elements ----------
 // h('div.panel.flush', {onclick, title, style:{...}, html:'<svg…>' (trusted art only), key}, ...children)
 const SVGNS = 'http://www.w3.org/2000/svg';
+const enter = (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); e.currentTarget.click(); } };
 export function h(tag, props, ...kids) {
   if (props instanceof Node || typeof props !== 'object' || Array.isArray(props)) { kids.unshift(props); props = null; }
   const [t, ...cls] = tag.split('.'), el = t === 'svg' ? document.createElementNS(SVGNS, 'svg') : document.createElement(t || 'div');
@@ -21,6 +22,7 @@ export function h(tag, props, ...kids) {
     else if (k === 'checked') el.checked = !!v;
     else el.setAttribute(k, v === true ? '' : v);
   }
+  if (props?.onclick && (t === 'a' && props.href == null || t === 'tr' || t === 'th') && props.tabindex == null) { el.setAttribute('tabindex', 0); if (t === 'a' && !props.role) el.setAttribute('role', 'link'); if (!props.onkeydown) { el.onkeydown = enter; (el.__h ||= {}).onkeydown = enter; } } // links, rows and column heads that act on a click answer the keyboard too
   add(el, kids); if (t === 'select' && props?.value != null) el.value = props.value;
   return el;
 }
@@ -108,7 +110,7 @@ function cards(cols, rows, shown, st, o, isN) {
   const use = cols.filter((c) => c.m !== 'hide'), title = use.find((c) => c.m === 'title') || use[0], acts = use.filter((c) => c.m === 'act' || (!c.label && c !== title)), rest = use.filter((c) => c !== title && !acts.includes(c)), main = rest.find((c) => c.m === 'main') || rest.find(isN) || rest[0], marked = rest.filter((c) => c.m === 'sub'), sub = marked.length ? marked : rest.filter((c) => c !== main).slice(0, 3);
   const sorts = o.nosort ? [] : cols.filter((c) => c.sort !== false && c.label), cur = st.sort?.replace('-', '');
   return h('div.cards', { class: o.cls }, sorts.length > 1 && rows.length > 6 && h('div.cardsort', h('select', { 'aria-label': 'Sort by', value: cur || '', onchange: (e) => { const c = cols.find((x) => x.k === e.target.value); st.sort = (c && isN(c) ? '-' : '') + e.target.value; G.rerender(); } }, !cur && h('option', { value: '' }, 'Sort by'), sorts.map((c) => h('option', { value: c.k, selected: c.k === cur }, 'Sort: ' + c.label))), cur && h('button.btn', { type: 'button', 'aria-label': 'Reverse order', onclick: () => { st.sort = st.sort[0] === '-' ? cur : '-' + cur; G.rerender(); } }, st.sort[0] === '-' ? '\u25BC' : '\u25B2')),
-    shown.length ? shown.map((r) => h('div.card', { class: [o.onRow && 'l', r._c, o.sel && o.sel(r) && 'sel'].filter(Boolean).join(' '), role: o.onRow ? 'button' : null, tabindex: o.onRow ? 0 : null, onclick: o.onRow ? (e) => { if (!e.target.closest('button,a,input,select')) o.onRow(r); } : null, onkeydown: o.onRow ? (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) o.onRow(r); } : null },
+    shown.length ? shown.map((r) => h('div.card', { class: [o.onRow && 'l', r._c, o.sel && o.sel(r) && 'sel'].filter(Boolean).join(' '), role: o.onRow ? 'button' : null, tabindex: o.onRow ? 0 : null, onclick: o.onRow ? (e) => { if (!e.target.closest('button,a,input,select')) o.onRow(r); } : null, onkeydown: o.onRow ? (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); e.stopPropagation(); o.onRow(r); } } : null },
       h('div.ct', put(title, r)), main && h('div.cm', { class: cls(main, r) }, put(main, r), h('small', main.label)), sub.length > 0 && h('div.cs', sub.map((c) => { const v = put(c, r); return v == null || v === '' ? null : h('span', h('i', c.label + ' '), h('b', { class: cls(c, r) }, v)); })), acts.length > 0 && h('div.ca', acts.map((c) => put(c, r))))) : h('div.empty', o.empty || 'Nothing here.'),
     rows.length > st.lim && h('div.c', { style: { padding: '10px 0' } }, btn(`Show more (${rows.length - st.lim} hidden)`, () => { st.lim += 40; G.rerender(); }, { c: 'ghost' })));
 }
@@ -118,18 +120,29 @@ const stack = []; const $ = (id) => document.getElementById(id);
 export const modalOpen = () => stack.length > 0;
 // modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim', onclose?}) — body re-renders with the game
 // Each open sheet owns one history entry, so the phone's back gesture closes it instead of leaving the screen.
-let swallow = 0; export const backPending = () => swallow > 0; const hs = () => history.state?.sheet || 0;
-export function sheetBack() { if (swallow > 0) { swallow--; return true; } if (stack.length > hs()) { closeModal(false, true); return true; } return false; } // called on popstate; true = handled
-function unwind() { if (hs() > stack.length) { try { swallow++; history.go(stack.length - hs()); setTimeout(() => { swallow = 0; }, 500); } catch { swallow = 0; } } }
-export function modal(m) { if (phone()) $('toasts').replaceChildren(); stack.push({ ...m, prev: document.activeElement }); try { hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (touch() && !m.keyboard) return; const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
-export function closeModal(all = false, fromBack = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); if (!fromBack) setTimeout(unwind, 0); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); G.rerender(); }
+// One traversal at a time: browsers finish history.go() later, and a second call before then would walk out of the game.
+let swallow = 0, late = 0, owed = false; export const backPending = () => swallow > 0 || owed; const settle = () => { owed = true; setTimeout(square, 0); }; const hs = () => history.state?.sheet || 0;
+export function sheetBack() { if (swallow > 0) { swallow = 0; clearTimeout(late); settle(); return true; } if (stack.length > hs()) { closeModal(false, true); return true; } return false; } // called on popstate; true = handled
+function square() { // make the history agree with the sheets that are open
+  owed = false; if (swallow > 0) return; try { const n = hs() - stack.length; if (n > 0) { swallow = 1; late = setTimeout(() => { swallow = 0; }, 500); history.go(-n); } else if (n < 0) history.pushState({ sheet: stack.length }, ''); } catch { swallow = 0; /* sandboxed frame */ } }
+// While a sheet is open the page behind it is inert. Focus goes to the first field with a mouse, to the sheet itself on a touch screen (no keyboard pops up).
+const hold = () => $('modal').querySelector('.dlg')?.focus({ preventScroll: true });
+export function modal(m) { if (phone()) $('toasts').replaceChildren(); const me = { ...m, prev: document.activeElement }; stack.push(me); try { if (!swallow) hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (stack[stack.length - 1] !== me) return; if (touch() && !m.keyboard) return hold(); const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input:not([type=file])') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
+export function closeModal(all = false, fromBack = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); if (!fromBack) settle(); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); if (stack.length && !$('modal').contains(document.activeElement)) hold(); G.rerender(); }
 export function drawModal(fresh = false) {
-  const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); if (!m) { el.replaceChildren(); return; }
-  const d = h('div.dlg', { class: m.size, role: 'dialog', 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', m.body(() => closeModal())), m.foot && h('footer', m.foot(() => closeModal())));
+  const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); $('app').inert = !!m; if (!m) { el.replaceChildren(); return; }
+  const made = (f, or) => { try { return f(); } catch (e) { console.error(e); return or(); } };
+  const d = h('div.dlg', { class: m.size, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', made(() => m.body(() => closeModal()), () => empty('This sheet failed to print', 'Close it and open it again. Whatever you last confirmed stands.'))), m.foot && h('footer', made(() => m.foot(() => closeModal()), () => btn('Close', () => closeModal()))));
   if (fresh || !el.firstChild) { el.replaceChildren(d); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
 }
 export function confirmBox(title, text, label, fn, c = 'pri') { modal({ title, size: 'slim', body: () => (typeof text === 'string' ? h('p', text) : text()), foot: (close) => [btn('Cancel', close), btn(label, () => { close(); fn(); }, { c })] }); }
-export function toast(msg, ok = true) { const t = h('div.toast', { class: ok ? '' : 'down', role: 'status', onclick: () => t.remove() }, msg); $('toasts').append(t); while ($('toasts').children.length > (phone() ? 2 : 4)) $('toasts').firstChild.remove(); setTimeout(() => t.remove(), 3800 + msg.length * 38); }
+// toast(msg, ok, {go, more, from, ms}): says one thing and gets out of the way. On a phone it holds three lines for six seconds at most; a tap
+// shows the rest and holds it, another closes it. With `go` the tap follows it instead.
+export function toast(msg, ok = true, o = {}) {
+  const box = $('toasts'), small = touch() || phone(), text = h('div.tm', msg); let tm; const end = () => { clearTimeout(tm); t.remove(); };
+  const t = h(o.go ? 'button.toast' : 'div.toast', { class: ok ? '' : 'down', type: o.go && 'button', onclick: () => { if (o.go) { end(); o.go(); } else if (!t.classList.contains('full') && text.scrollHeight > text.clientHeight + 2) { clearTimeout(tm); t.classList.add('full'); } else end(); } }, o.from && h('b', o.from), text, o.more && h('div.tmore', o.more));
+  box.append(t); while (box.children.length > (small ? 2 : 4)) box.firstChild.remove(); tm = setTimeout(end, Math.min(small ? 6000 : 12000, o.ms || 2600 + String(msg).length * 45)); return t;
+}
 export function showTip(node, x, y, lift = touch()) { const t = $('tip'); t.replaceChildren(node); t.style.display = 'block'; const w = t.offsetWidth, hh = t.offsetHeight; if (lift) { t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x - w / 2)) + 'px'; t.style.top = Math.max(6, y - hh - 34) + 'px'; return; } // above the thumb
   t.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 14)) + 'px'; t.style.top = (y + hh + 22 > innerHeight ? y - hh - 12 : y + 16) + 'px'; }
 export const hideTip = () => { $('tip').style.display = 'none'; };
