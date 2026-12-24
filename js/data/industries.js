@@ -41,7 +41,7 @@ export const IND = {
   INET: { name: 'Internet Platforms', sec: 'Technology', mgn: .28, mult: 16.0, g: .080, cap: .085, da: .070, nwc: -.03, cyc: .6, vol: .32, beta: 1.25, rs: -11, lev: .6, tam: 220000, floor: 1.4, cmd: {} },
   TELE: { name: 'Telecom & Cable', sec: 'Communications', mgn: .36, mult: 7.0, g: .004, cap: .160, da: .150, nwc: .01, cyc: .15, vol: .16, beta: .45, rs: -5, lev: 3.1, tam: 220000, floor: .9, cmd: {} },
   MDIA: { name: 'Media & Entertainment', sec: 'Communications', mgn: .20, mult: 8.6, g: .012, cap: .030, da: .050, nwc: .12, cyc: .8, vol: .25, beta: .95, rs: -5, lev: 3.2, tam: 110000, floor: .5, cmd: {} },
-  UTIL: { name: 'Electric Utilities', sec: 'Utilities', mgn: .36, mult: 11.0, g: .012, cap: .210, da: .130, nwc: .03, cyc: .1, vol: .11, beta: .25, rs: -5, lev: 4.1, tam: 160000, floor: 1.4, cmd: { NG: -.04 } },
+  UTIL: { name: 'Electric Utilities', sec: 'Utilities', mgn: .36, mult: 11.0, g: .012, cap: .210, da: .130, nwc: .03, cyc: .1, vol: .11, beta: .25, rs: -4, lev: 4.1, tam: 160000, floor: 1.4, cmd: { NG: -.04 } },
   BANK: { name: 'Banks', sec: 'Financials', mgn: .42, mult: 7.4, g: .015, cap: .025, da: .025, nwc: .00, cyc: 1.1, vol: .20, beta: 1.0, rs: 3, lev: 2.4, tam: 260000, floor: .8, cmd: {} },
   INSR: { name: 'Insurance', sec: 'Financials', mgn: .16, mult: 8.6, g: .015, cap: .008, da: .010, nwc: -.04, cyc: .3, vol: .17, beta: .70, rs: 2, lev: 1.6, tam: 280000, floor: .4, cmd: {} },
   BRKR: { name: 'Brokers & Asset Managers', sec: 'Financials', mgn: .33, mult: 9.8, g: .028, cap: .018, da: .022, nwc: .04, cyc: 1.2, vol: .25, beta: 1.3, rs: -2, lev: 1.6, tam: 120000, floor: .9, cmd: {} },

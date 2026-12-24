@@ -97,13 +97,14 @@ export function portMV(S, e) {
 const HZ = 3; // years to the notional reckoning
 export function bsCall0(V, K, sT) { if (K <= 0) return V; if (V <= 0) return 0; const d1 = Math.log(V / K) / sT + sT / 2; return V * ncdf(d1) - K * ncdf(d1 - sT); }
 export function equityValue(V, D, vol) { return bsCall0(V, D, vol * Math.sqrt(HZ)); }
-export function hazard(S, V, D, vol, liqRatio = 2) { // annual risk-neutral default intensity
+export const hazard = (S, V, D, vol, liqRatio = 2) => hazardAt(S.mac.cr, V, D, vol, liqRatio);
+export function hazardAt(cr, V, D, vol, liqRatio) { // annual risk-neutral default intensity
   if (D <= 0) return .0004;
   if (V <= 0) return 2;
   const s = vol * 1.12, sT = s * Math.sqrt(HZ), d2 = (Math.log(V / (.84 * D)) + (.02 - s * s / 2) * HZ) / sT;
   let h = -Math.log(Math.max(ncdf(d2), .004)) / HZ;
   if (liqRatio < 1) h += .22 * (1 - Math.max(0, liqRatio));
-  return clamp(h * (.55 + .45 * S.mac.cr) + .0004 * S.mac.cr, .0003, 2.2);
+  return clamp(h * (.55 + .45 * cr) + .0004 * cr, .0003, 2.2);
 }
 
 // ---------- the recovery waterfall ----------
@@ -176,7 +177,7 @@ export function fulcrum(wf) { // first tranche in priority order that is not pai
 // default risk itself, more when credit is scarce. Claims on a company in court carry the same toll while the plan is argued over.
 export const TOLL = { max: .16, from: .06, over: .11, court: .14, years: .9 };
 // Paper that would be paid in full anyway is nobody's problem, so the toll is on what could be lost.
-export const toll = (S, h, R = 0) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * clamp(1.8 * (1 - R), .1, 1) * Math.min(1.6, Math.sqrt(S.mac.cr));
+export const toll = (S, h, R = 0) => tollAt(S.mac.cr, h, R), tollAt = (cr, h, R) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * clamp(1.8 * (1 - R), .1, 1) * Math.min(1.6, Math.sqrt(cr));
 // Clean price per 1 of par with constant hazard h and recovery R, plus a liquidity premium.
 export function debtPx(S, D, h, R, day = S.day) {
   const T = Math.max((D.mat - day) / DAYS_YR, .02), y = yld(S, T);

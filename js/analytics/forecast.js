@@ -7,7 +7,7 @@
 //           -> company pro formas, DCF, Monte Carlo, portfolio Monte Carlo, option payoffs
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { rnd, mkRng, hash, clamp, sum, ncdf, by, money, pct, spct, bps, mult as xmult, px as fpx, num, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, BASE10Y, capital, equityValue, hazard, waterfall, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, fundEV, growX, toll, EASE, AHEAD, lasting, tide, push, soak, taken, cap } from '../engine/valuation.js';
+import { yld, BASE10Y, capital, equityValue, hazard, waterfall, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, fundEV, growX, hazardAt, tollAt, EASE, AHEAD, lasting, tide, push, soak, taken, cap } from '../engine/valuation.js';
 import { ent, isCo, root, controls, debtsOf, totalDebt, nameOf, paidTo, owedBy, accrued } from '../engine/ledger.js';
 import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
 import { depLife } from '../engine/state.js';
@@ -126,10 +126,10 @@ const p1 = (x) => x * (1 - x / 2 + x * x / 6); // 1 - exp(-x) for small x
 // Standard normals by table: 4,096 equal-probability bins, interpolated. Same generator as util.rnd,
 // inlined; about four times faster than Box-Muller, and the tails run to 3.6 sigma.
 const QN = (() => { const a = new Float64Array(4097), z = (p) => { let lo = -6, hi = 6; for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2; if (ncdf(m) < p) lo = m; else hi = m; } return (lo + hi) / 2; }; for (let i = 0; i <= 4096; i++) a[i] = z(clamp(i / 4096, .00015, .99985)); return a; })();
-function normals(R, Z) {
-  let s = R.rng >>> 0;
+const normals = (R, Z) => { R.rng = draw(R.rng >>> 0, Z); };
+function draw(s, Z) {
   for (let q = 0; q < Z.length; q++) { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); t = (t ^ (t >>> 14)) >>> 0; const k = t >>> 20, u = (t & 0xfffff) / 1048576; Z[q] = QN[k] + (QN[k + 1] - QN[k]) * u; }
-  R.rng = s;
+  return s;
 }
 
 // ---------- the macro simulator ----------
@@ -334,9 +334,9 @@ export function projectCompany(S, coId, opts = {}) {
     refreshLiquidity(V, C); const k = capital(V, C), ttm = sum(hist.slice(-4)); let EV = k.EV;
     if (ov.multiple) EV = ov.multiple * Math.max(ttm, 0); else if (ov.multipleX) EV *= 1 + ov.multipleX;
     const val = Math.max(k.V - k.EV + EV, .02 * EV + 1e-6), st = co.status === 'ch11'; C.h = st ? 1 : hazard(V, val, k.D, k.vol, C.liq); repriceDebt(V, C, { ...k, EV, V: val });
-    const E = st ? equityValue(val, k.D * 1.08, k.vol) * .16 : Math.max(equityValue(val, k.D, k.vol), val * .0015); return { EV, V: val, D: k.D, inv: k.inv, E, px: Math.max(.01, E / C.shares * Math.exp(flow)), ttm };
+    const E = st ? equityValue(val, k.D * 1.08, k.vol) * .16 : Math.max(equityValue(val, k.D, k.vol), val * .0015); return { EV, V: val, D: k.D, inv: k.inv, E, px: Math.max(.01, E / C.shares * Math.exp(flow) * tapeGap(off, t)), ttm };
   };
-  const p0 = price(0); if (!dl && !ov.multiple && !ov.multipleX) p0.px = co.px;
+  let off = 1; const p0 = price(0); if (!dl && !ov.multiple && !ov.multipleX) { if (co.status !== 'ch11') off = co.px / p0.px; p0.px = co.px; }
   const bal = () => ({ cash: C.cash, nwc: C.nwc - carry, ppe: C.ppe, intang: C.intang, otherL: C.otherL, shares: C.shares }), ratios = (r, P, eb, it) => {
     const sec = sum(C.debt, (i) => (mine[i].rank < 40 ? mine[i].face : 0)), e = Math.max(P.ttm, 1e-6), rc = sum(C.debt, (i) => (mine[i].kind === 'RCF' ? Math.max(0, mine[i].commit - mine[i].face) : 0));
     return Object.assign(r, bal(), { invst: P.inv, debt: P.D, netDebt: P.D - C.cash, eq: C.cash + C.nwc - carry + C.ppe + C.intang + P.inv - P.D - C.otherL, ttm: P.ttm, lev: P.D / e, netLev: (P.D - C.cash) / e, secLev: sec / e, cov: it > 1e-9 ? eb / it : 99, h: C.h, liqx: C.liq, liq: C.cash + rc, ev: P.EV, evx: P.EV / e, eqv: P.E, mcap: P.px * C.shares, px: P.px, rat: RATINGS[shadowNotch(V, { ...C, segs: C.segs })] });
@@ -478,93 +478,115 @@ export function solve(f, target, lo, hi, { tol = 1e-7, steps = 24 } = {}) {
 // DEAL and RESCUE were fitted to sixty two-year runs of the full engine and checked on others (docs/api).
 // Companies the player runs get none of this: those decisions are the player's, and until one is made failure means court.
 const RESCUE = [.4, .3], DEAL = .6, PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
-const HAZ = { mac: { cr: 1 } }; // scratch object: hazard() reads only the credit multiplier
+// A price that the model cannot account for (a bid on the table, a print it has not caught up with) wears off as order flow does.
+const tapeGap = (k, yrs) => k ** Math.exp(-DAYS_YR / TAPE.days * yrs);
 let askFee = 0; // the fee on the last quote ask() gave
 function ask(D, V, vol, liq, eb, cr, y7, amt, repl, R, turns) { // all-in cost of new money, or -1 if there is none to be had: quoteDebt() for a public deal, then a private one
-  const D1 = D + amt - repl, V1 = V + Math.max(0, amt - repl), h = hazard(HAZ, V1, D1, vol, amt > repl * 1.05 ? Math.max(liq, 1.2) : liq), all = y7 + h * (1 - R) + toll(HAZ, h, R);
+  const D1 = D + amt - repl, V1 = V + Math.max(0, amt - repl), h = hazardAt(cr, V1, D1, vol, amt > repl * 1.05 ? Math.max(liq, 1.2) : liq), all = y7 + h * (1 - R) + tollAt(cr, h, R);
   if ((D1 > V1 * .3 && D1 > turns * eb) || (eb <= 0 && D1 > V1 * .25)) return -1;
   if (all <= LEND.cap && D1 <= V1 * LEND.ltv && !(cr > 2.5 && h > .035)) { askFee = feeOf(h); return all; }
   if (all + .018 <= LEND.capPriv && D1 <= V1 * LEND.ltvPriv) { askFee = feeOf(h, true); return all + .018; } return -1;
 }
-function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, detail = true } = {}) {
+// book: monthly marks for a portfolio. After the first year only quarter ends are priced and the months between are drawn in,
+// which leaves the ends of the paths alone and halves the time a long projection takes.
+const F64 = (a) => Float64Array.from(a);
+function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, book = false } = {}) {
+  if (book) every = 1;
   const n = M.n, T = M.T, K = Math.floor(T / every), L = K + 1, dt = M.dt, w = 52 * dt, R = mkRng(seed ^ hash(co.id)), mg = co.mg, ns = co.segs.length, kb = kB ?? basis(S, co).k, st = co.status === 'ch11';
-  const out = { n, K, L, px: new Float64Array(n * L), eb: new Float64Array(n * L), lev: new Float64Array(n * L), h: new Float64Array(n * L), evd: new Float64Array(n * L), dflt: new Int16Array(n).fill(-1), lme: new Int16Array(n).fill(-1), rec: {}, cal: 1 }, own = controls(S, 'P', co.id), boards = !!H.onDistress && !own, saves = boards ? RESCUE : [0, 0];
-  const DS = debtsOf(S, co), nd = DS.length, F0 = DS.map((d) => d.face), X = nd, f = new Float64Array(nd + 1), c = new Float64Array(nd + 1), mt = new Float64Array(nd + 1), fx = new Uint8Array(nd + 1), rR = [...DS.map((d) => clamp(d.rec || .4, .05, 1)), .55], ri = DS.findIndex((d) => d.kind === 'RCF'), rcM = ri >= 0 ? DS[ri].commit : 0, pik = DS.map((d) => !!d.pik), turns = Math.max(8.5, IND[co.ind].lev * 2.4), nc = toClose(S, co), yr1 = [...DS.map((d) => clamp((S.day + nc - paidTo(S, d)) / DAYS_YR, 0, 5)), 0], owed = owedBy(co), qx0 = co.qx.one + co.qx.inv - co.qx.fee, ci0 = co.ac.ci, call0 = DS.map((d) => Math.max(0, (d.callDay - S.day - nc + DAYS_QTR) / DAYS_YR)), am = [...DS.map((d) => d.amort || 0), 0], ranks = [...DS.map((d) => d.rank), co.h < .015 ? RANK.UN : RANK.L1];
-  if (detail) for (const d of DS) out.rec[d.id] = new Float32Array(n).fill(-1);
-  const sg = co.segs.map((s) => { const I = IND[s.ind], id = .10 + I.vol * .26 + (1 - s.q) * .05, cq = Object.keys(I.cmd); return { I, D: M.ind[s.ind], cm: cq.map((q) => M.cmd[q]), cb: cq.map((q) => I.cmd[q]), cl: cq.map(lasting), at: S.ind[s.ind].at ?? tide(S, s.ind), al: sum(cq, (q) => I.cmd[q] * (1 - (1 - AHEAD.now) * lasting(q)) * ((I.cmd[q] > 0 ? S.cmd[q].ap : S.cmd[q].ac) ?? cap(I.cmd[q], S.cmd[q].x))), r0: s.rev, m0: s.mgn * kb, g0: s.g, q0: s.q, sr: id * .35 * Math.sqrt(dt), sm: I.mgn * .30 * id * Math.sqrt((1 - .945 ** (2 * w)) / (52 * (1 - .945 ** 2))), sz0: clamp(.94 + .025 * Math.log10(Math.max(1, s.rev) / 500), .86, 1.08), wf: .12 * I.mgn * I.mult }; });
+  const out = { n, K, L, px: new Float64Array(n * L), eb: book ? null : new Float64Array(n * L), lev: book ? null : new Float64Array(n * L), h: new Float64Array(n * L), evd: new Float64Array(n * L), dflt: new Int16Array(n).fill(-1), lme: new Int16Array(n).fill(-1), rec: {} }, own = controls(S, 'P', co.id), boards = !!H.onDistress && !own, saves = F64(boards ? RESCUE : [0, 0]);
+  const DS = debtsOf(S, co), nd = DS.length, F0 = F64(DS.map((d) => d.face)), cp0 = F64(DS.map((d) => d.cpn)), fx0 = F64(DS.map((d) => +!!d.fix)), tl0 = F64(DS.map((d) => +(d.kind === 'TL'))), X = nd, f = new Float64Array(nd + 1), c = new Float64Array(nd + 1), mt = new Float64Array(nd + 1), fx = new Uint8Array(nd + 1), rR = F64([...DS.map((d) => clamp(d.rec || .4, .05, 1)), .55]), ri = DS.findIndex((d) => d.kind === 'RCF'), rcM = ri >= 0 ? DS[ri].commit : 0, pik = F64([...DS.map((d) => +!!d.pik), 0]), turns = Math.max(8.5, IND[co.ind].lev * 2.4), nc = toClose(S, co), yr1 = F64([...DS.map((d) => clamp((S.day + nc - paidTo(S, d)) / DAYS_YR, 0, 5)), 0]), owed = owedBy(co), qx0 = co.qx.one + co.qx.inv - co.qx.fee, ci0 = co.ac.ci, call0 = F64(DS.map((d) => Math.max(0, (d.callDay - S.day - nc + DAYS_QTR) / DAYS_YR))), am = F64([...DS.map((d) => d.amort || 0), 0]), ranks = F64([...DS.map((d) => d.rank), co.h < .015 ? RANK.UN : RANK.L1]);
+  for (const d of DS) out.rec[d.id] = new Float32Array(n).fill(-1);
   const am1 = (1 - EASE) ** w, aG = Math.exp(-OUTLOOK.k * dt), sG = OUTLOOK.sd * Math.sqrt((1 - aG * aG) / (2 * OUTLOOK.k)), sQ = .035 * Math.sqrt(dt), aS = Math.exp(-TAPE.k * dt), I0 = IND[co.ind], sS = TAPE.sent * I0.vol * Math.sqrt((1 - aS * aS) / (2 * TAPE.k)), kF = DAYS_YR / TAPE.days, aF = Math.exp(-kF * dt), sF = TAPE.flow * (co.small ? TAPE.thin : 1) * Math.sqrt(DAYS_YR * (1 - aF * aF) / (2 * kF));
-  const dg = runGrowth(mg, co.ceo) - (st ? .09 : 0), kC = OVERHEAD.bill * OVERHEAD.trim * mg.cost, fats = [fatOf(co)]; for (let t = 0; t < T; t++) fats.push(fatStep(co, mg, dt, fats[t])); const hq = hqCost(co), cd = 1 - congDisc(co), beta = assetBeta(co), vb = assetVol({ mac: { vix: 17 } }, co), life = depLife(co.ind), inv0 = capital(S, co).inv, mk0 = S.mac.mkt, sm = co.small ? .006 : 0, tagC = co.tag === 'cash', lbo = co.tag === 'lbo', auto = !mg.manual && !st, pub = co.status === 'public', fltr = Math.max(0, 1 - Object.values(co.holders).reduce((a, x) => a + x, 0) / co.shares);
-  const nz = ns * 4 + 2, Z = new Float64Array(T * nz), rv = new Float64Array(ns), mgn = new Float64Array(ns), sgG = new Float64Array(ns), sq = new Float64Array(ns), tA = new Float64Array(ns), cA = new Float64Array(ns), mats = DS.map((d) => (d.mat - S.day - nc + DAYS_QTR) / DAYS_YR), cl = new Float64Array(nd + 1), tl = new Uint8Array(nd + 1), v = M.v; // mats, cl: years left at a close, and when each loan may first be repaid
-  const path = (i) => { // a function per path, so the optimiser sees something it can finish
-    const odd = i & 1, z1 = odd ? -1 : 1, o = i * M.L, oo = i * L; if (!odd) normals(R, Z);
-    for (let j = 0; j < ns; j++) { rv[j] = sg[j].r0; mgn[j] = sg[j].m0; sgG[j] = sg[j].g0; sq[j] = sg[j].q0; tA[j] = sg[j].at; cA[j] = sg[j].al; }
-    for (let j = 0; j < nd; j++) { f[j] = F0[j]; c[j] = DS[j].cpn; fx[j] = DS[j].fix ? 1 : 0; mt[j] = mats[j]; cl[j] = call0[j]; tl[j] = DS[j].kind === 'TL' ? 1 : 0; } f[X] = 0; c[X] = .07; fx[X] = 1; mt[X] = 99; cl[X] = 99; tl[X] = 0;
-    let sent = co.sent, flow = co.flow, cash = co.cash, sh = co.shares, ppe = co.ppe, nwc = co.nwc, itg = co.intang, nol = co.nol, div = co.div, ni4 = 0, nn = 0, revA = 0, ebA = 0, h = co.h, liq = co.liq, dead = false, pxL = co.px, avail = rcM, scar = 0, tries = 0, carry = qx0, vt = 0;
+  const dg = runGrowth(mg, co.ceo) - (st ? .09 : 0), kC = OVERHEAD.bill * OVERHEAD.trim * mg.cost, fats = new Float64Array(T + 1).fill(fatOf(co)); for (let t = 0; t < T; t++) fats[t + 1] = fatStep(co, mg, dt, fats[t]); const hq = hqCost(co), cd = 1 - congDisc(co), beta = assetBeta(co), vb = assetVol({ mac: { vix: 17 } }, co), life = depLife(co.ind), inv0 = capital(S, co).inv, mk0 = S.mac.mkt, sm = co.small ? .006 : 0, tagC = co.tag === 'cash', lbo = co.tag === 'lbo', auto = !mg.manual && !st, pub = co.status === 'public', fltr = Math.max(0, 1 - Object.values(co.holders).reduce((a, x) => a + x, 0) / co.shares);
+  // The inner loops see flat arrays of numbers and nothing else: companies differ in shape, and an optimiser that meets a new shape starts again.
+  const col = (g) => F64(co.segs.map((s) => g(IND[s.ind], s))), noise = (I, s) => .10 + I.vol * .26 + (1 - s.q) * .05, aMult = col((I) => I.mult), aRs = col((I) => I.rs), aFl = col((I) => I.floor * .55), aM = col((I) => I.mgn), aCyc = col((I) => I.cyc), aDa = col((I) => I.da), aCap = col((I) => I.cap), aNw = col((I) => I.nwc), aWf = col((I) => .12 * I.mgn * I.mult), aGr = col((I) => I.g * GROW.ind + dg), aSg = col((I) => sG * I.vol), aSr = col((I, s) => noise(I, s) * .35 * Math.sqrt(dt)), aSm = col((I, s) => I.mgn * .30 * noise(I, s) * Math.sqrt((1 - (1 - EASE) ** (2 * w)) / (52 * (1 - (1 - EASE) ** 2)))),
+    r0 = col((I, s) => s.rev), m0 = col((I, s) => s.mgn * kb), g0 = col((I, s) => s.g), q0 = col((I, s) => s.q), t0 = col((I, s) => S.ind[s.ind].at ?? tide(S, s.ind)), sz0 = col((I, s) => clamp(.94 + .025 * Math.log10(Math.max(1, s.rev) / 500), .86, 1.08)), dL = co.segs.map((s) => M.ind[s.ind].lvl), dG = co.segs.map((s) => M.ind[s.ind].g), dM = co.segs.map((s) => M.ind[s.ind].m);
+  // runMargin and drift are straight lines in quality and in the tide, so two points of each will do
+  const zero = -.72 / .56, aK = col((I) => (runMargin(I, .5, 0, mg, co.ceo, 0) - runMargin(I, zero, 0, mg, co.ceo, 0)) / I.mgn), aB = new Float64Array(ns * (T + 1)), dA = fats.map((x) => drift(0, mg, co.ceo, x)), dB = drift(1, mg, co.ceo, 0) - drift(0, mg, co.ceo, 0); co.segs.forEach((s, j) => { const I = IND[s.ind]; for (let t = 0; t <= T; t++) aB[j * (T + 1) + t] = runMargin(I, zero, 0, mg, co.ceo, fats[t]) - (st ? I.mgn * .12 : 0); });
+  // commodities: x series, margin per unit, what is paid for of it before and after margins have it (valuation.js ahead)
+  const cs = co.segs.flatMap((s, j) => Object.keys(IND[s.ind].cmd).map((c) => ({ j, c, b: IND[s.ind].cmd[c] }))), cX = cs.map((z) => M.cmd[z.c]), cB = F64(cs.map((z) => z.b)), cN = F64(cs.map((z) => z.b * lasting(z.c) * AHEAD.now)), cT = F64(cs.map((z) => 1 - (1 - AHEAD.now) * lasting(z.c))), cE = F64(co.segs.map((s, j) => cs.filter((z) => z.j <= j).length)), l0 = F64(co.segs.map((s, j) => sum(cs.filter((z) => z.j === j), (z) => z.b * (1 - (1 - AHEAD.now) * lasting(z.c)) * ((z.b > 0 ? S.cmd[z.c].ap : S.cmd[z.c].ac) ?? cap(z.b, S.cmd[z.c].x)))));
+  const sent0 = co.sent, flow0 = co.flow, cash0 = co.cash, sh0 = co.shares, ppe0 = co.ppe, nwc0 = co.nwc, itg0 = co.intang, nol0 = co.nol, div0 = co.div, hz0 = co.h, liq0 = co.liq, px0 = co.px, othL = co.otherL || 0, small = !!co.small, capex = mg.capex, payR = mg.pay, bbR = mg.bb, levT = mg.lev, mL = M.L;
+  const nz = ns * 4 + 2, Z = new Float64Array(T * nz), rv = new Float64Array(ns), mgn = new Float64Array(ns), sgG = new Float64Array(ns), sq = new Float64Array(ns), tA = new Float64Array(ns), cA = new Float64Array(ns), mats = F64(DS.map((d) => (d.mat - S.day - nc + DAYS_QTR) / DAYS_YR)), cl = new Float64Array(nd + 1), tl = new Uint8Array(nd + 1), { short: vS, lvl: vL, crL: vC, mkt: vM, vix: vV, infl: vI, gdp: vG, gap: vP } = M.v, vN = M.neutral, tp = M.tp; // mats, cl: years left at a close, and when each loan may first be repaid
+  // The quarter closes; the treasurer does what treasurers do. Kept out of the monthly loop, which then stays as fast as it can be made.
+  // Q: 0 cash, 1 shares, 2 order flow, 3 liquidity, 4 failed, 5 what the shares fetched, 6 debt, and what only this function reads: fixed and
+  // working capital, intangibles, tax losses, dividend, average income and how many quarters are in it, the revolver, rescues, fees to expense, no new deal before
+  const Q = new Float64Array(18), close = (i, t, p, ev, eb, rev, vol, cr, short, nu, inv, revA, ebA, h, pxL) => {
+    let cash = Q[0], sh = Q[1], flow = Q[2], liq = Q[3], dead = false, scar = 0, D = Q[6], ppe = Q[7], nwc = Q[8], itg = Q[9], nol = Q[10], div = Q[11], ni4 = Q[12], nn = Q[13], avail = Q[14], tries = Q[15], carry = Q[16], vt = Q[17];
     const swap = (t, mc) => { // extend everything due inside two years, at a price, with new money on top. Returns the new debt
       if (out.lme[i] < 0) out.lme[i] = t; for (let j = 0; j <= nd; j++) { if (f[j] > 0 && mt[j] < 2) mt[j] = 3; if (f[j] > 0 && !(j === ri)) c[j] += .0125; } if (ri >= 0 && mt[ri] < 1) mt[ri] = 2.5;
       const x = cash < mc ? mc * 2 - cash : 0; if (x) { f[X] += x; c[X] = Math.max(c[X], .11); cash += x; } return x;
     };
+      const rQ = revA * .25 / 3, eQ = ebA * .25 / 3, mc = rev * .012 + .3; let it = t === 3 ? owed : 0, pk = 0, need = 0, fee = 0, itY = 0;
+      for (let j = 0; j <= nd; j++) { mt[j] -= .25; const y = f[j] * (fx[j] ? c[j] : short + c[j]), a = y * (t === 3 ? yr1[j] : .25); it += a; if (pik[j]) { f[j] += a; pk += a; } else itY += y; need += mt[j] < 1 ? f[j] : f[j] * am[j]; }
+      if (ri >= 0) it += Math.max(0, avail - f[ri]) * .00125;
+      let da0 = 0, cx0 = 0, nw = 0; for (let j = 0; j < ns; j++) { const r = rv[j]; da0 += r * aDa[j]; cx0 += r * aCap[j]; nw += r * aNw[j]; }
+      const da = Math.min(ppe, da0 * .1 + ppe / life * .15), ic = t === 3 && ci0 != null ? ci0 + Math.max(0, cash) * Math.max(0, short - .004) * nc / DAYS_YR : Math.max(0, cash) * Math.max(0, short - .004) * .25, ebt = eQ - da - itg * .004 - it + ic + carry, bs = ebt + it - Math.min(it, Math.max(0, eQ) * .3 + ic); let tb = bs; if (bs < 0) nol -= bs; else { const u = Math.min(nol, bs * .8); nol -= u; tb -= u; }
+      const tax = Math.max(0, tb) * TAX, dn = (nw - nwc) * .5, cpx = cx0 * .25 * capex * (liq < .8 ? .6 : 1), ni = ebt - tax; nwc += dn; cash += eQ - dn + ic - tax - cpx - it + pk; ppe += cpx - da; itg *= .996; ni4 = nn ? ni4 + (ni - ni4) / Math.min(3, ++nn) : (nn = 1, ni);
+      const run = eb - cx0 * capex - itY - Math.max(0, (eb - ppe / life - itY) * TAX), resv = mc * 2 + (tagC ? Math.max(0, eb) * 1.5 : 0) + Math.max(0, -run) * .5, yq = t / 12, y7 = nu + (short - nu) * .303 + (tp + vL[p]) * .753 + sm + .0015, yS = y7 + .0045 * cr, yU = y7 + .006 * cr, V = Math.max(ev + cash + inv - othL, .02 * ev); let fail = false; carry = 0; // last quarter's fees have now been expensed
+      if (cash < mc) { if (ri >= 0) { const x = Math.min(avail - f[ri], mc * 2 - cash); if (x > 0) { f[ri] += x; cash += x; D += x; } } if (cash < mc) { const nd1 = mc * 3 - cash, x = nd1 * 1.3, a = ask(D, V, vol, liq, eb, cr, yS, x, 0, .6, turns); if (a > 0) { c[X] = (c[X] * f[X] + a * x) / (f[X] + x); f[X] += x; D += x; cash += x * (1 - askFee); fee += x * askFee; tl[X] = 1; cl[X] = yq + .5; } else if (pub && !own && nd1 < pxL * sh * .35 && pxL > .4) { const y = nd1 * 1.2, d = clamp(.03 + .35 * y / (pxL * sh), .03, .28); sh += y / (pxL * (1 - d) * .955); cash += y; flow -= d * .55; } else if (cash < 0) fail = true; } }
+      for (let j = 0; j < nd && !fail; j++) {
+        if (am[j] && cash > f[j] * am[j] * .25 + mc) { const x = f[j] * am[j] * .25; f[j] -= x; cash -= x; D -= x; }
+        if (mt[j] > 1.54 || (f[j] <= 0 && j !== ri)) continue;
+        if (j === ri) { if (h >= .1 && mt[j] >= .31) continue; if (h < .22 && cr < 4) { mt[j] = 4.5; avail = newLine(avail, f[j], eb); cash -= avail * .004; fee += avail * .004; } else if (mt[j] < .26) { if (cash - f[j] > mc || f[j] <= 0) { cash -= f[j]; D -= f[j]; f[j] = 0; avail = 0; mt[j] = 99; } else fail = true; } continue; }
+        if (cash > f[j] * 1.02 + resv) { cash -= f[j]; D -= f[j]; f[j] = 0; continue; } if (mt[j] > 1.154 && h >= .015 && rnd(R) < .4) continue;
+        const pay = Math.max(0, Math.min(cash - resv, f[j] * .3)), a = ask(D, V, vol, liq, eb, cr, ranks[j] < 40 ? yS : yU, f[j] - pay, f[j], rR[j], turns); if (a > 0) { const x = f[j] - pay; D -= pay; cash -= pay + x * askFee; fee += x * askFee; f[j] = x; c[j] = a; fx[j] = 1; mt[j] = 6.5; cl[j] = yq + (tl[j] ? .5 : 2); } else if (mt[j] < .52) fail = true;
+      }
+      let file = false; if (!fail && boards && h > .07) { // boards that see it coming: an exchange before the wall (lmt.js scan), or a filing once the debt is worth more than the company (ch11.js strategic)
+        let wall = 0; for (let j = 0; j < nd; j++) if (mt[j] < 1.54) wall += f[j]; const near = wall > cash * .8 || liq < 1.1;
+        if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL) D += swap(t, mc); }
+        if (h > .15 && V < D && liq < 3.5 && rnd(R) < .05 + .75 * (1 - V / D) + (liq < 1 ? .1 : 0)) fail = file = true;
+      }
+      if (fail && !file && rnd(R) < (saves[tries] ?? 0)) { tries++; fail = false; D += swap(t, mc); }
+      if (fail) { dead = true; out.dflt[i] = t; { const wf = waterfall(S, co, { ev: ev * .9, cash: Math.max(0, cash) * .5, admin: ev * .045, debts: DS.map((d, j) => ({ ...d, face: f[j] })).concat(f[X] > 0 ? [{ id: '_x', rank: ranks[X], face: f[X] }] : []).filter((d) => d.face > 0) }); for (const id in wf.rec) if (out.rec[id]) out.rec[id][i] = wf.rec[id]; scar = wf.eq * .8 / sh; } }
+      else if (auto) {
+        if (ri >= 0 && f[ri] > 0 && cash > resv) { const x = Math.min(f[ri], cash - resv); f[ri] -= x; cash -= x; D -= x; }
+        const tg = Math.max(0, ni4 * 4) * payR / sh; if (div > 0 && (run < div * sh * .55 && cash < resv * 1.6 || h > .12)) div = h > .12 || run < 0 ? 0 : div * .5; else if (t % 12 === 0 && tg > div * 1.04 && run > tg * sh && h < .06) div += (tg - div) * .5;
+        cash -= div * .25 * sh; const e = Math.max(eb, .01); let lev = D / e, due = 0; if (h > .03) for (let j = 0; j <= nd; j++) if (mt[j] < 2) due += f[j]; const spare = cash - resv * 1.3 - due;
+        if (spare > rev * .01) { if (lev > levT * 1.1 || h > .03) { let x = spare * .7; for (let g = 0; g <= nd && x > 0; g++) { let j = -1, w = -1; for (let i = 0; i <= nd; i++) if (tl[i] && f[i] > 0 && cl[i] <= yq) { const r = fx[i] ? c[i] : short + c[i]; if (r > w) { w = r; j = i; } } if (j < 0) break; const y = Math.min(x, f[j]); f[j] -= y; cash -= y; D -= y; x -= y; } } else if (bbR > .05 && pub) { const x = Math.min(spare * bbR, pxL * sh * fltr * .025); sh -= x / pxL; cash -= x; } }
+        if (lev < levT * (lbo ? .9 : .78) && h < (lbo ? .06 : .025) && cr < 1.5 && e > 5 && rnd(R) < (lbo ? .3 : .2) * clamp(1.6 - cr * .6, .2, 1.2)) { const amt = Math.min((levT * 1.05 - lev) * e, pxL * sh * (lbo ? .4 : .2)), a = ask(D, V, vol, liq, eb, cr, ranks[X] < 40 ? yS : yU, amt, 0, rR[X], turns); if (amt > 3 && a > 0 && a < (lbo ? .12 : .095)) { c[X] = (c[X] * f[X] + a * amt) / (f[X] + amt); f[X] += amt; D += amt; cash += amt * (1 - askFee); fee += amt * askFee; tl[X] = ranks[X] < 40 && !small ? 1 : 0; cl[X] = yq + .5; if (lbo) { if (rnd(R) < .6) cash -= amt * .85; } else if (pub) { const b = Math.min(amt * .7, pxL * sh * fltr * .08); sh -= b / pxL; cash -= b; } } }
+      }
+      carry = -fee; need += Math.max(0, -run); let have = Math.max(0, cash) + (ri >= 0 && mt[ri] > .5 ? Math.max(0, avail - f[ri]) : 0); if (need > 0 && h < .05) have += need * .9 * clamp(1.4 - cr * .25, .3, 1); liq = need > .01 ? clamp(have / need, 0, 5) : 5;
+    Q[0] = cash; Q[1] = sh; Q[2] = flow; Q[3] = liq; Q[4] = +dead; Q[5] = scar; Q[6] = D; Q[7] = ppe; Q[8] = nwc; Q[9] = itg; Q[10] = nol; Q[11] = div; Q[12] = ni4; Q[13] = nn; Q[14] = avail; Q[15] = tries; Q[16] = carry; Q[17] = vt;
+  };
+  const path = (i) => { // a function per path, so the optimiser sees something it can finish
+    const odd = i & 1, z1 = odd ? -1 : 1, o = i * mL, oo = i * L; if (!odd) normals(R, Z);
+    for (let j = 0; j < ns; j++) { rv[j] = r0[j]; mgn[j] = m0[j]; sgG[j] = g0[j]; sq[j] = q0[j]; tA[j] = t0[j]; cA[j] = l0[j]; }
+    for (let j = 0; j < nd; j++) { f[j] = F0[j]; c[j] = cp0[j]; fx[j] = fx0[j]; mt[j] = mats[j]; cl[j] = call0[j]; tl[j] = tl0[j]; } f[X] = 0; c[X] = .07; fx[X] = 1; mt[X] = 99; cl[X] = 99; tl[X] = 0;
+    let sent = sent0, flow = flow0, cash = cash0, sh = sh0, revA = 0, ebA = 0, h = hz0, liq = liq0, dead = false, pxL = px0, scar = 0;
+    Q[4] = Q[5] = 0; Q[7] = ppe0; Q[8] = nwc0; Q[9] = itg0; Q[10] = nol0; Q[11] = div0; Q[12] = Q[13] = 0; Q[14] = rcM; Q[15] = 0; Q[16] = qx0; Q[17] = 0;
     for (let t = 0; ; t++) {
-      const p = o + t, pr = t % every === 0, qe = t % 3 === 0 && t > 0;
+      const p = o + t, pr = book ? t <= 12 || t % 3 === 0 || t === T : t % every === 0, qe = t % 3 === 0 && t > 0;
       if (pr || qe) {
-        const short = v.short[p], y10 = M.neutral[t] + (short - M.neutral[t]) * E10 + (M.tp + v.lvl[p]) * TP10, cr = Math.exp(v.crL[p]); let ev = 0, hc = 0, rev = 0, eb = 0, px = .01;
+        const short = vS[p], nu = vN[t], y10 = nu + (short - nu) * E10 + (tp + vL[p]) * TP10, cr = Math.exp(vC[p]), gapN = vP[p] * 5.5; let ev = 0, hc = 0, rev = 0, eb = 0, px = .01;
         for (let j = 0; j < ns; j++) { // valuation.js segEV and ahead, inlined for speed. cA: what margins have taken in of commodities, less what the market pays for of it
-          const s = sg[j], r = rv[j], lv = Math.exp(s.D.lvl[p]), m = s.I.mult * growX(sgG[j]) * (.8 + .4 * sq[j]) * (s.sz0 + .01086 * (r / s.r0 - 1)) * Math.exp(s.I.rs * (y10 - BASE10Y)) * lv, fl = s.I.floor * .55 * (.6 + .8 * sq[j]) * lv; let on = s.I.mgn * (.72 + .56 * sq[j]) * AHEAD.now * (s.I.cyc * v.gap[p] * 5.5 + s.D.m[p] * .6 - tA[j]) - cA[j]; for (let a = 0; a < s.cm.length; a++) { const y = s.cm[a][p], b = s.cb[a]; on += b * s.cl[a] * AHEAD.now * (b > 0 ? clamp(y, -1.1, 1.3) : clamp(y, -.9, 1.4)); } const x = (clamp(mgn[j] + on, -.5, .82) * m - fl) / s.wf;
-          ev += r * ((x > 30 ? x : Math.log(Math.exp(x) + 1)) * s.wf + fl); hc += r * hq * m; rev += r; eb += r * mgn[j];
+          const r = rv[j], lv = Math.exp(dL[j][p]), k = .72 + .56 * sq[j], m = aMult[j] * growX(sgG[j]) * (.8 + .4 * sq[j]) * (sz0[j] + .01086 * (r / r0[j] - 1)) * Math.exp(aRs[j] * (y10 - BASE10Y)) * lv, fl = aFl[j] * (.6 + .8 * sq[j]) * lv; let on = aM[j] * k * AHEAD.now * (aCyc[j] * gapN + dM[j][p] * .6 - tA[j]) - cA[j];
+          for (let a = j ? cE[j - 1] : 0; a < cE[j]; a++) { const y = cX[a][p]; on += cN[a] * (cN[a] > 0 ? clamp(y, -1.1, 1.3) : clamp(y, -.9, 1.4)); } const x = (clamp(mgn[j] + on, -.5, .82) * m - fl) / aWf[j];
+          ev += r * ((x > 30 ? x : Math.log(Math.exp(x) + 1)) * aWf[j] + fl); hc += r * hq * m; rev += r; eb += r * mgn[j];
         }
-        eb -= rev * hq; ev = Math.max((ev - hc * .8) * cd, ev * .35) * Math.exp(beta * v.mkt[p] + sent);
-        const vol = vb * clamp(.75 + .25 * v.vix[p] / 17, .8, 1.7), inv = inv0 * Math.exp(v.mkt[p] - mk0); let D = 0; for (let j = 0; j <= nd; j++) D += f[j]; HAZ.mac.cr = cr;
-        if (qe && !dead && !st) { // the quarter closes; the treasurer does what treasurers do
-          const rQ = revA * .25 / 3, eQ = ebA * .25 / 3, mc = rev * .012 + .3; let it = t === 3 ? owed : 0, pk = 0, need = 0, fee = 0, itY = 0; revA = ebA = 0;
-          for (let j = 0; j <= nd; j++) { mt[j] -= .25; const y = f[j] * (fx[j] ? c[j] : short + c[j]), a = y * (t === 3 ? yr1[j] : .25); it += a; if (pik[j]) { f[j] += a; pk += a; } else itY += y; need += mt[j] < 1 ? f[j] : f[j] * am[j]; }
-          if (ri >= 0) it += Math.max(0, avail - f[ri]) * .00125;
-          let da0 = 0, cx0 = 0, nw = 0; for (let j = 0; j < ns; j++) { const r = rv[j], I = sg[j].I; da0 += r * I.da; cx0 += r * I.cap; nw += r * I.nwc; }
-          const da = Math.min(ppe, da0 * .1 + ppe / life * .15), ic = t === 3 && ci0 != null ? ci0 + Math.max(0, cash) * Math.max(0, short - .004) * nc / DAYS_YR : Math.max(0, cash) * Math.max(0, short - .004) * .25, ebt = eQ - da - itg * .004 - it + ic + carry, bs = ebt + it - Math.min(it, Math.max(0, eQ) * .3 + ic); let tb = bs; if (bs < 0) nol -= bs; else { const u = Math.min(nol, bs * .8); nol -= u; tb -= u; }
-          const tax = Math.max(0, tb) * TAX, dn = (nw - nwc) * .5, cpx = cx0 * .25 * mg.capex * (liq < .8 ? .6 : 1), ni = ebt - tax; nwc += dn; cash += eQ - dn + ic - tax - cpx - it + pk; ppe += cpx - da; itg *= .996; ni4 = nn ? ni4 + (ni - ni4) / Math.min(3, ++nn) : (nn = 1, ni);
-          const run = eb - cx0 * mg.capex - itY - Math.max(0, (eb - ppe / life - itY) * TAX), resv = mc * 2 + (tagC ? Math.max(0, eb) * 1.5 : 0) + Math.max(0, -run) * .5, yq = t / 12, y7 = M.neutral[t] + (short - M.neutral[t]) * .303 + (M.tp + v.lvl[p]) * .753 + sm + .0015, yS = y7 + .0045 * cr, yU = y7 + .006 * cr, V = Math.max(ev + cash + inv - co.otherL, .02 * ev); let fail = false; carry = 0; // last quarter's fees have now been expensed
-          if (cash < mc) { if (ri >= 0) { const x = Math.min(avail - f[ri], mc * 2 - cash); if (x > 0) { f[ri] += x; cash += x; D += x; } } if (cash < mc) { const nd1 = mc * 3 - cash, x = nd1 * 1.3, a = ask(D, V, vol, liq, eb, cr, yS, x, 0, .6, turns); if (a > 0) { c[X] = (c[X] * f[X] + a * x) / (f[X] + x); f[X] += x; D += x; cash += x * (1 - askFee); fee += x * askFee; tl[X] = 1; cl[X] = yq + .5; } else if (pub && !own && nd1 < pxL * sh * .35 && pxL > .4) { const y = nd1 * 1.2, d = clamp(.03 + .35 * y / (pxL * sh), .03, .28); sh += y / (pxL * (1 - d) * .955); cash += y; flow -= d * .55; } else if (cash < 0) fail = true; } }
-          for (let j = 0; j < nd && !fail; j++) {
-            if (am[j] && cash > f[j] * am[j] * .25 + mc) { const x = f[j] * am[j] * .25; f[j] -= x; cash -= x; D -= x; }
-            if (mt[j] > 1.54 || (f[j] <= 0 && j !== ri)) continue;
-            if (j === ri) { if (h >= .1 && mt[j] >= .31) continue; if (h < .22 && cr < 4) { mt[j] = 4.5; avail = newLine(avail, f[j], eb); cash -= avail * .004; fee += avail * .004; } else if (mt[j] < .26) { if (cash - f[j] > mc || f[j] <= 0) { cash -= f[j]; D -= f[j]; f[j] = 0; avail = 0; mt[j] = 99; } else fail = true; } continue; }
-            if (cash > f[j] * 1.02 + resv) { cash -= f[j]; D -= f[j]; f[j] = 0; continue; } if (mt[j] > 1.154 && h >= .015 && rnd(R) < .4) continue;
-            const pay = Math.max(0, Math.min(cash - resv, f[j] * .3)), a = ask(D, V, vol, liq, eb, cr, ranks[j] < 40 ? yS : yU, f[j] - pay, f[j], rR[j], turns); if (a > 0) { const x = f[j] - pay; D -= pay; cash -= pay + x * askFee; fee += x * askFee; f[j] = x; c[j] = a; fx[j] = 1; mt[j] = 6.5; cl[j] = yq + (tl[j] ? .5 : 2); } else if (mt[j] < .52) fail = true;
-          }
-          let file = false; if (!fail && boards && h > .07) { // boards that see it coming: an exchange before the wall (lmt.js scan), or a filing once the debt is worth more than the company (ch11.js strategic)
-            let wall = 0; for (let j = 0; j < nd; j++) if (mt[j] < 1.54) wall += f[j]; const near = wall > cash * .8 || liq < 1.1;
-            if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL) D += swap(t, mc); }
-            if (h > .15 && V < D && liq < 3.5 && rnd(R) < .05 + .75 * (1 - V / D) + (liq < 1 ? .1 : 0)) fail = file = true;
-          }
-          if (fail && !file && rnd(R) < (saves[tries] ?? 0)) { tries++; fail = false; D += swap(t, mc); }
-          if (fail) { dead = true; out.dflt[i] = t; if (detail) { const wf = waterfall(S, co, { ev: ev * .9, cash: Math.max(0, cash) * .5, admin: ev * .045, debts: DS.map((d, j) => ({ ...d, face: f[j] })).concat(f[X] > 0 ? [{ id: '_x', rank: ranks[X], face: f[X] }] : []).filter((d) => d.face > 0) }); for (const id in wf.rec) if (out.rec[id]) out.rec[id][i] = wf.rec[id]; scar = wf.eq * .8 / sh; } }
-          else if (auto) {
-            if (ri >= 0 && f[ri] > 0 && cash > resv) { const x = Math.min(f[ri], cash - resv); f[ri] -= x; cash -= x; D -= x; }
-            const tg = Math.max(0, ni4 * 4) * mg.pay / sh; if (div > 0 && (run < div * sh * .55 && cash < resv * 1.6 || h > .12)) div = h > .12 || run < 0 ? 0 : div * .5; else if (t % 12 === 0 && tg > div * 1.04 && run > tg * sh && h < .06) div += (tg - div) * .5;
-            cash -= div * .25 * sh; const e = Math.max(eb, .01); let lev = D / e, due = 0; if (h > .03) for (let j = 0; j <= nd; j++) if (mt[j] < 2) due += f[j]; const spare = cash - resv * 1.3 - due;
-            if (spare > rev * .01) { if (lev > mg.lev * 1.1 || h > .03) { let x = spare * .7; for (let g = 0; g <= nd && x > 0; g++) { let j = -1, w = -1; for (let i = 0; i <= nd; i++) if (tl[i] && f[i] > 0 && cl[i] <= yq) { const r = fx[i] ? c[i] : short + c[i]; if (r > w) { w = r; j = i; } } if (j < 0) break; const y = Math.min(x, f[j]); f[j] -= y; cash -= y; D -= y; x -= y; } } else if (mg.bb > .05 && pub) { const x = Math.min(spare * mg.bb, pxL * sh * fltr * .025); sh -= x / pxL; cash -= x; } }
-            if (lev < mg.lev * (lbo ? .9 : .78) && h < (lbo ? .06 : .025) && cr < 1.5 && e > 5 && rnd(R) < (lbo ? .3 : .2) * clamp(1.6 - cr * .6, .2, 1.2)) { const amt = Math.min((mg.lev * 1.05 - lev) * e, pxL * sh * (lbo ? .4 : .2)), a = ask(D, V, vol, liq, eb, cr, ranks[X] < 40 ? yS : yU, amt, 0, rR[X], turns); if (amt > 3 && a > 0 && a < (lbo ? .12 : .095)) { c[X] = (c[X] * f[X] + a * amt) / (f[X] + amt); f[X] += amt; D += amt; cash += amt * (1 - askFee); fee += amt * askFee; tl[X] = ranks[X] < 40 && !co.small ? 1 : 0; cl[X] = yq + .5; if (lbo) { if (rnd(R) < .6) cash -= amt * .85; } else if (pub) { const b = Math.min(amt * .7, pxL * sh * fltr * .08); sh -= b / pxL; cash -= b; } } }
-          }
-          carry = -fee; need += Math.max(0, -run); let have = Math.max(0, cash) + (ri >= 0 && mt[ri] > .5 ? Math.max(0, avail - f[ri]) : 0); if (need > 0 && h < .05) have += need * .9 * clamp(1.4 - cr * .25, .3, 1); liq = need > .01 ? clamp(have / need, 0, 5) : 5;
-        }
-        const V = Math.max(ev + cash + inv - co.otherL, .02 * ev);
-        if (dead) px = Math.max(.01, scar); else if (st) px = Math.max(.01, equityValue(V, D * 1.08, vol) * .16 / sh * Math.exp(flow)); else { HAZ.mac.cr = cr; h = hazard(HAZ, V, D, vol, liq); px = Math.max(.01, Math.max(equityValue(V, D, vol), V * .0015) / sh * Math.exp(flow)); }
-        pxL = px; if (pr) { const q = oo + t / every; out.px[q] = px; out.eb[q] = eb; out.lev[q] = D <= .01 ? 0 : eb > 0 ? Math.min(D / eb, 30) : 30; out.h[q] = dead ? 1 : h; out.evd[q] = ev / Math.max(D, 1e-6); }
+        eb -= rev * hq; ev = Math.max((ev - hc * .8) * cd, ev * .35) * Math.exp(beta * vM[p] + sent);
+        const vol = vb * clamp(.75 + .25 * vV[p] / 17, .8, 1.7), inv = inv0 ? inv0 * Math.exp(vM[p] - mk0) : 0; let D = 0; for (let j = 0; j <= nd; j++) D += f[j];
+        if (qe && !dead && !st) { Q[0] = cash; Q[1] = sh; Q[2] = flow; Q[3] = liq; Q[6] = D; close(i, t, p, ev, eb, rev, vol, cr, short, nu, inv, revA, ebA, h, pxL); cash = Q[0]; sh = Q[1]; flow = Q[2]; liq = Q[3]; dead = Q[4] > 0; scar = Q[5]; D = Q[6]; revA = ebA = 0; }
+        const V = Math.max(ev + cash + inv - othL, .02 * ev);
+        if (dead) px = Math.max(.01, scar); else if (st) px = Math.max(.01, equityValue(V, D * 1.08, vol) * .16 / sh * Math.exp(flow)); else { h = hazardAt(cr, V, D, vol, liq); px = Math.max(.01, Math.max(equityValue(V, D, vol), V * .0015) / sh * Math.exp(flow)); }
+        pxL = px; if (pr) { const q = oo + t / every; out.px[q] = px; if (!book) { out.eb[q] = eb; out.lev[q] = D <= .01 ? 0 : eb > 0 ? Math.min(D / eb, 30) : 30; } out.h[q] = dead ? 1 : h; out.evd[q] = ev / Math.max(D, 1e-6); }
       }
       if (t === T) break;
-      const zi = t * nz, sv = Math.sqrt(v.vix[p + 1] / 17), infl = clamp(v.infl[p + 1], -.02, .1), gdp = v.gdp[p + 1] - .021, gap = v.gap[p + 1] * 5.5; let rm = 0, em = 0, bl = 0;
+      const zi = t * nz, sv = Math.sqrt(vV[p + 1] / 17), infl = clamp(vI[p + 1], -.02, .1), gdp = vG[p + 1] - .021, gap = vP[p + 1] * 5.5; let rm = 0, em = 0, bl = 0;
       for (let j = 0; j < ns; j++) {
-        const s = sg[j], I = s.I, q = zi + j * 4; const gx = (I.g * GROW.ind + infl * GROW.infl + I.cyc * gdp * 1.6 + s.D.g[p + 1] + sgG[j] + dg) * dt + s.sr * z1 * Z[q], r = rv[j] *= 1 + gx;
-        let cmd = 0, c1 = 0; for (let a = 0; a < s.cm.length; a++) { const x = s.cm[a][p + 1], b = s.cb[a], y = b * (b > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); cmd += y; c1 += y * (1 - (1 - AHEAD.now) * s.cl[a]); }
-        const td = I.cyc * gap + s.D.m[p + 1] * .6; tA[j] = td + (tA[j] - td) * am1; cA[j] = c1 + (cA[j] - c1) * am1;
-        const tg = runMargin(I, sq[j], td, mg, co.ceo, fats[t + 1]) + cmd - (st ? I.mgn * .12 : 0);
-        mgn[j] = clamp(tg + (mgn[j] - tg) * am1 + s.sm * z1 * Z[q + 1], -.5, .82); const gt = (sq[j] - .5) * OUTLOOK.pull; sgG[j] = gt + (sgG[j] - gt) * aG + sG * I.vol * z1 * Z[q + 2]; sq[j] = clamp(sq[j] + drift(sq[j], mg, co.ceo, fats[t + 1]) * dt + sQ * z1 * Z[q + 3], .03, .98);
-        rm += r; em += r * mgn[j]; bl += r * I.mgn;
+        const q = zi + j * 4, r = rv[j] *= 1 + (aGr[j] + infl * GROW.infl + aCyc[j] * gdp * 1.6 + dG[j][p + 1] + sgG[j]) * dt + aSr[j] * z1 * Z[q];
+        let cmd = 0, c1 = 0; for (let a = j ? cE[j - 1] : 0; a < cE[j]; a++) { const x = cX[a][p + 1], y = cB[a] * (cB[a] > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); cmd += y; c1 += y * cT[a]; }
+        const td = aCyc[j] * gap + dM[j][p + 1] * .6, tg = aM[j] * (.72 + .56 * sq[j]) * (aK[j] + td) + aB[j * (T + 1) + t + 1] + cmd; tA[j] = td + (tA[j] - td) * am1; cA[j] = c1 + (cA[j] - c1) * am1;
+        mgn[j] = clamp(tg + (mgn[j] - tg) * am1 + aSm[j] * z1 * Z[q + 1], -.5, .82); const gt = (sq[j] - .5) * OUTLOOK.pull; sgG[j] = gt + (sgG[j] - gt) * aG + aSg[j] * z1 * Z[q + 2]; sq[j] = clamp(sq[j] + (dA[t + 1] + dB * sq[j]) * dt + sQ * z1 * Z[q + 3], .03, .98);
+        rm += r; em += r * mgn[j]; bl += r * aM[j];
       }
       revA += rm; ebA += em - rm * hq - kC * fats[t] * bl; sent = sent * aS + sS * sv * z1 * Z[zi + ns * 4]; flow = flow * aF + sF * z1 * Z[zi + ns * 4 + 1];
     }
   };
   for (let i = 0; i < n; i++) path(i);
-  if (!st) { const k0 = out.px[0]; out.cal = co.px / k0; for (let i = 0; i < out.px.length; i++) out.px[i] = Math.max(.01, out.px[i] * out.cal); } // start exactly on the tape
+  if (book) for (let i = 0; i < n; i++) for (let a = 12; a < T; a += 3) { // the months between two marks: a steady move, unless the company failed in the later one
+    const b = Math.min(a + 3, T), p = i * L + a, q = i * L + b, w = out.dflt[i] === b ? 0 : 1 / (b - a), { px, h, evd } = out; for (let m = 1; m < b - a; m++) { const y = m * w; px[p + m] = px[p] + (px[q] - px[p]) * y; h[p + m] = h[p] + (h[q] - h[p]) * y; evd[p + m] = evd[p] + (evd[q] - evd[p]) * y; }
+  }
+  if (!st) for (let t = L - 1, k0 = co.px / out.px[0]; t >= 0; t--) { const g = tapeGap(k0, t * every * dt); if (Math.abs(g - 1) > 1e-12) for (let i = 0; i < n; i++) out.px[i * L + t] = Math.max(.01, out.px[i * L + t] * g); } // start exactly on the tape
   return out;
 }
 const macroNeeds = (cos) => { const I = new Set(), C = new Set(); for (const co of cos) for (const s of co.segs) { I.add(s.ind); for (const c in IND[s.ind].cmd) C.add(c); } return { inds: [...I], cmds: [...C] }; };
@@ -608,7 +630,7 @@ export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1
   const e = ent(S, eid), P = e.port, live = (id) => S.cos[id] && S.cos[id].status !== 'dead', refs = new Set();
   for (const k in P.eq) refs.add(k); for (const k in P.debt) if (S.debts[k]) refs.add(S.debts[k].co); for (const o of P.opt) if (o.und.t === 'eq') refs.add(o.und.id); for (const w of P.swp) if (w.co) refs.add(w.co);
   const cos = [...refs].filter(live).map((i) => S.cos[i]), nd = macroNeeds(cos); for (const f of P.fut) nd.cmds.push(f.c); for (const o of P.opt) if (o.und.t === 'cmd') nd.cmds.push(o.und.id);
-  const M = simMacro(S, { years, n, per: 12, scenario, seed, inds: nd.inds, cmds: [...new Set(nd.cmds)] }), L = M.L, N = n * L, C = {}, v = M.v; for (const c of cos) C[c.id] = coSim(S, c, M, { every: 1, seed });
+  const M = simMacro(S, { years, n, per: 12, scenario, seed, inds: nd.inds, cmds: [...new Set(nd.cmds)] }), L = M.L, N = n * L, C = {}, v = M.v; for (const c of cos) C[c.id] = coSim(S, c, M, { book: true, seed });
   const needIdx = P.opt.some((o) => o.und.t === 'idx') || P.swp.some((w) => w.kind === 'var'), idx = needIdx ? indexPath(S, M, indexBeta(S), seed) : null, A = account(S, eid), pos = [], tY = (t) => t * M.dt, vx = (p) => clamp(.75 + .25 * v.vix[p] / 17, .8, 1.7), vx0 = clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7);
   const add = (kind, label, mv0, f, extra = {}) => { const pnl = new Float64Array(N); f(pnl); pos.push({ kind, label, mv: mv0, pnl, ...extra }); };
   const loop = (g) => (a) => { for (let i = 0; i < n; i++) for (let t = 0, o = i * L; t < L; t++) a[o + t] = g(o + t, t, i); };
