@@ -1,0 +1,152 @@
+// The tape: daily price formation, order execution with price impact, worked orders, margin.
+import { IND } from '../data/industries.js';
+import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, DAYS_YR, DAYS_QTR } from './util.js';
+import { H } from './hooks.js';
+import { news, inbox } from './news.js';
+import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls } from './ledger.js';
+import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
+import { refreshLiquidity } from './company.js';
+
+export const COMM = .0004; // commission and half-spread floor, fraction of notional
+const FLOWV = .0075;
+
+// ---------- daily marks ----------
+export function priceCompany(S, co) {
+  const k = capital(S, co); co.ev = k.EV; co.v = k.V;
+  if (co.status === 'ch11') { // equity is an out-of-the-money option on a plan
+    const wf = waterfall(S, co, { ev: k.EV * .95, cash: co.cash, admin: k.EV * .05 }); co.h = 1; repriceDebt(S, co, k);
+    const opt = Math.max(wf.eq * .8, equityValue(k.V, k.D * 1.08, k.vol) * .16); co.p0 = co.px; co.px = Math.max(.01, opt / co.shares * Math.exp(co.flow)); co.flow = co.flow * .97 + rndn(S) * .03; return;
+  }
+  const wk = S.day % 5 === co.rd % 5; if (wk) refreshLiquidity(S, co);
+  co.h = hazard(S, k.V, k.D, k.vol, co.liq);
+  const E = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015), I = IND[co.ind];
+  co.flow = co.flow * (1 - 1 / 55) + (co.status === 'public' ? rndn(S) * FLOWV * (co.small ? 1.5 : 1) : 0);
+  let p = E / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
+  co.p0 = co.px; co.px = Math.max(.01, p);
+  if (wk || root(S, co.id) === 'P' || co.h > .12) repriceDebt(S, co, k);
+}
+export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - 1.05 * d) + .62 * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
+
+export function marketDaily(S) {
+  let num = 0, den = 0;
+  for (const id of S.order) {
+    const co = S.cos[id]; if (co.status === 'dead') continue;
+    if (co.status !== 'ch11') sentDaily(S, co);
+    const c0 = co.px * co.shares, p0 = co.px; priceCompany(S, co);
+    if (co.status === 'public') { num += c0 * (co.px / p0 - 1); den += c0; }
+    const vol = co.adv = co.adv * .97 + .03 * publicFloat(co) * .0052 * (1 + Math.min(6, Math.abs(co.px / p0 - 1) * 30)) * (1 + Math.min(2, co.dealV || 0));
+    co.vol = vol * (.6 + .8 * rnd(S));
+    co.pd.push(sig(co.px, 5)); if (co.pd.length > 196) co.pd.shift();
+    if (S.day % 5 === 4) { co.pw.push(sig(co.px, 4)); if (co.pw.length > 780) co.pw.shift(); for (const i of co.debt) { const D = S.debts[i]; if (D) { D.hist.push(sig(D.px, 4)); if (D.hist.length > 260) D.hist.shift(); } } }
+  }
+  const r = den ? num / den : 0; S.idx0 = S.idx; S.idx *= 1 + r; S.idxR = r;
+  if (r < -.045) news(S, r < -.08 ? 'crash' : 'market_down', { val: pct(-r) }, { imp: 3 }); else if (r > .045) news(S, 'rally', { val: pct(r) }, { imp: 2 });
+}
+
+// ---------- executing trades ----------
+export const cap = (co) => co.px * co.shares;
+export function impact(S, co, q) { // fractional price concession for taking q shares in one go
+  const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), part = Math.abs(q) / Math.max(co.adv, 1e-6), fl = Math.abs(q) / Math.max(publicFloat(co), 1e-6);
+  return clamp(.75 * s * Math.sqrt(part) + (q > 0 ? .22 * fl * fl + .06 * fl : .10 * fl), 0, .65);
+}
+export function quoteEq(S, co, q) { const im = impact(S, co, q), sp = co.small ? .004 : .0012, d = Math.sign(q); const avg = co.px * (1 + d * (im * .62 + sp)); return { avg, impact: im, notional: Math.abs(q) * avg, fee: Math.abs(q) * avg * COMM, days: Math.abs(q) / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) }; }
+export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allows shorts for people only.
+  const co = S.cos[coId], e = ent(S, eid); if (!co || !e || !q || !isFinite(q)) return { ok: false, msg: 'No such trade.' };
+  if (co.status === 'dead' || co.status === 'private') return { ok: false, msg: `${co.name} does not trade.` };
+  const have = pos(S, eid, coId);
+  if (eid === coId) return { ok: false, msg: 'A company buys its own stock through a buyback, not a trade.' };
+  if (q > 0) { const mx = publicFloat(co); if (mx < 1e-6) return { ok: false, msg: 'There is no float left to buy.' }; q = Math.min(q, mx * .98); }
+  if (q < 0 && have + q < -1e-9) { if (isCo(S, eid)) return { ok: false, msg: 'Companies may not sell short.' }; const lend = publicFloat(co) * .35 - (co.short || 0); if (-(have + q) > Math.max(0, lend) + Math.max(0, -have)) return { ok: false, msg: `No borrow: only ${sig(Math.max(0, lend), 3)}m shares can be located.` }; }
+  const Q = quoteEq(S, co, q); if (opts.limit && (q > 0 ? Q.avg > opts.limit : Q.avg < opts.limit)) return { ok: false, msg: 'Away from your limit.' };
+  const cost = q * Q.avg, fee = Math.abs(cost) * COMM;
+  if (q > 0 && !opts.force && cost + fee > buyingPower(S, eid, co) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}, have ${money(buyingPower(S, eid, co))}.` };
+  const gain = moveShares(S, eid, co, q, Q.avg); cash(S, eid, -cost - fee, isCo(S, eid) ? 'inv' : 'trade');
+  const perm = Math.sign(q) * Q.impact * .75; co.flow += perm; co.px *= Math.exp(perm);
+  refreshControl(S, co);
+  return { ok: true, q, avg: Q.avg, impact: Q.impact, fee, gain };
+}
+export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy
+  const D = S.debts[debtId], e = ent(S, eid); if (!D || !e || !face) return { ok: false, msg: 'No such bond.' };
+  const co = S.cos[D.co], ds = clamp(.0015 + (1 - Math.min(D.px, 1)) * .03 + (D.face < 200 ? .004 : 0), .001, .03);
+  if (D.kind === 'RCF') return { ok: false, msg: 'Revolver commitments do not trade.' };
+  if (face > 0) {
+    const forSale = sum(Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')), (k) => D.holders[k] * (k === 'ST' ? .85 : .55)); face = Math.min(face, forSale); if (face < 1e-6) return { ok: false, msg: 'No one is offering.' };
+    const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), cost = face * avg; if (!opts.force && cost > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}.` };
+    let left = face; const src = Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')).sort((a, b) => (a === 'ST' ? -1 : b === 'ST' ? 1 : D.holders[b] - D.holders[a]));
+    for (const k of src) { const f = Math.min(left, D.holders[k] * (k === 'ST' ? .85 : .55)); if (f <= 0) continue; moveDebt(S, k, eid, D, f, avg); if (ent(S, k)) cash(S, k, f * avg, 'trade'); left -= f; if (left < 1e-9) break; }
+    cash(S, eid, -cost, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 + .06 * frac; return { ok: true, q: face, avg };
+  }
+  face = Math.min(-face, D.holders[eid] || 0); if (face <= 0) return { ok: false, msg: 'You do not own that.' };
+  const frac = face / D.face, avg = D.px * (1 - ds - .12 * frac); moveDebt(S, eid, 'ST', D, face, avg); cash(S, eid, face * avg, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 - .05 * frac; return { ok: true, q: -face, avg };
+}
+export function tradeGov(S, eid, id, face) {
+  const g = S.govs[id], e = ent(S, eid); if (!g || !e || !face) return { ok: false, msg: 'No such issue.' };
+  const p = e.port.gov[id], avg = g.px * (1 + Math.sign(face) * .00015);
+  if (face > 0) { if (face * avg > buyingPower(S, eid, g) + 1e-6) return { ok: false, msg: 'Not enough buying power.' }; if (p) { p.day = (p.day * p.q + S.day * face) / (p.q + face); p.q += face; p.cost += face * avg; } else e.port.gov[id] = { q: face, cost: face * avg, day: S.day }; }
+  else { if (!p) return { ok: false, msg: 'You do not own that.' }; face = -Math.min(-face, p.q); const c = p.cost / p.q; realize(S, eid, -face * (avg - c), S.day - p.day); p.cost += face * c; p.q += face; if (p.q < 1e-9) delete e.port.gov[id]; }
+  cash(S, eid, -face * avg, isCo(S, eid) ? 'inv' : 'trade'); return { ok: true, q: face, avg };
+}
+
+// ---------- worked orders ----------
+export function placeOrder(S, o) { const x = { id: uid(S, 'o'), eid: 'P', co: null, side: 1, q: 0, done: 0, cost: 0, part: .2, limit: null, d: S.day, exp: S.day + 130, ...o }; S.orders.push(x); return x; }
+export function ordersDaily(S) {
+  for (const o of [...S.orders]) {
+    const co = S.cos[o.co], drop = (why) => { S.orders = S.orders.filter((x) => x !== o); o.end = why; if (o.eid === 'P' || root(S, o.eid) === 'P') S.log.push({ d: S.day, t: `${o.side > 0 ? 'Buy' : 'Sell'} order in ${co?.name || o.co} ${why}: ${sig(o.done, 4)}m of ${sig(o.q, 4)}m shares at ${o.done ? fpx(o.cost / o.done) : 'n/a'}.` }); };
+    if (!co || co.status === 'dead' || co.status === 'private') { drop('cancelled'); continue; } if (S.day > o.exp) { drop('expired'); continue; }
+    if (o.limit && (o.side > 0 ? co.px > o.limit : co.px < o.limit)) continue;
+    let q = Math.min(o.q - o.done, co.vol * o.part); if (o.side > 0 && publicFloat(co) < q * 1.02) q = publicFloat(co) * .5; if (o.side < 0 && !o.short) q = Math.min(q, Math.max(0, pos(S, o.eid, o.co)));
+    if (q < 1e-7) { drop(o.done ? 'finished early' : 'cancelled'); continue; }
+    const r = tradeEq(S, o.eid, o.co, o.side * q); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
+    o.done += Math.abs(r.q); o.cost += Math.abs(r.q) * r.avg; if (o.done >= o.q * .9999) drop('filled');
+  }
+}
+
+// ---------- margin ----------
+// Requirement by asset. People may borrow against marketable assets; companies may not (they have
+// lenders for that), so for a company buying power is simply its free cash.
+export function eqReq(S, co, q) { // maintenance fraction for a stock position
+  let r = .27 + clamp((assetVol(S, co) - .18) * .9, 0, .3); if (co.px < 5) r += .15; if (co.px < 1.5 || co.status === 'ch11') r = 1; if (Math.abs(q) / co.shares > .1) r = Math.max(r, .5); if (co.status === 'private') r = 1; return Math.min(1, q < 0 ? r + .12 : r);
+}
+const debtReq = (S, D) => { const co = S.cos[D.co]; return co.status === 'ch11' || D.px < .6 ? .65 : isIG(co.rat) ? .14 : D.px < .85 ? .45 : .28; };
+export function account(S, eid) { // snapshot: assets, loan, requirement, excess, buying power base
+  const e = ent(S, eid), P = e.port; let eqL = 0, eqS = 0, debt = 0, gov = 0, req = 0;
+  for (const k in P.eq) { const co = S.cos[k]; if (!co) continue; const v = P.eq[k].q * co.px; if (v >= 0) eqL += v; else eqS += v; req += Math.abs(v) * eqReq(S, co, P.eq[k].q); }
+  for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const v = P.debt[k].q * D.px; debt += v; req += v * debtReq(S, D); }
+  for (const k in P.gov) { const g = S.govs[k]; if (!g) continue; const v = P.gov[k].q * g.px; gov += v; req += v * clamp(.01 + g.T * .0025, .01, .08); }
+  const deriv = H.derivMV?.(S, e) || 0, dreq = H.derivMargin?.(S, e) || 0, tax = accruedTax(S, eid); req += dreq;
+  const equity = e.cash + eqL + eqS + debt + gov + deriv;
+  return { cash: e.cash, eqL, eqS, debt, gov, deriv, dreq, equity, req, excess: equity - req - tax, tax, nw: equity - tax, loan: Math.max(0, -e.cash) };
+}
+export const netWorth = (S, eid) => account(S, eid).nw;
+export function buyingPower(S, eid, asset = null) {
+  const e = ent(S, eid); if (!e) return 0;
+  if (isCo(S, eid)) return Math.max(0, e.cash - (H.derivMargin?.(S, e) || 0));
+  if (e.kind === 'credit') return 1e9;
+  const a = account(S, eid); if (a.excess <= 0) return Math.max(0, Math.min(e.cash, a.excess));
+  let r = .5; if (asset?.cpn !== undefined && asset.bench) r = clamp(.01 + asset.T * .0025, .02, .1); else if (asset?.rank !== undefined) r = Math.max(debtReq(S, asset), .2); else if (asset?.shares) r = Math.max(.5, eqReq(S, asset, 1));
+  return Math.max(0, a.excess / r * .98);
+}
+// ---------- personal tax ----------
+export const PTAX = { st: .37, lt: .20, ord: .37, div: .20 };
+export function accruedTax(S, eid) { const t = ent(S, eid)?.tax; if (!t) return 0; let st = t.st, lt = t.lt - (t.carry || 0); if (st < 0) { lt += st; st = 0; } else if (lt < 0) { st += lt; lt = 0; } return Math.max(0, st) * PTAX.st + Math.max(0, lt) * PTAX.lt + Math.max(0, t.ord) * PTAX.ord + Math.max(0, t.div) * PTAX.div; }
+export function settleTax(S, eid) { // annual, on the last trading day of the year
+  const e = ent(S, eid), t = e.tax, due = accruedTax(S, eid), net = t.st + t.lt - (t.carry || 0); if (due > 0) cash(S, eid, -due, 'tax'); t.paid += due; e.tax = { st: 0, lt: 0, ord: 0, div: 0, carry: net < 0 ? -net : 0, paid: t.paid, last: due }; return due;
+}
+export function carryDaily(S, eid) { // interest on cash balances, stock borrow
+  const e = ent(S, eid); if (e.kind === 'credit' || e.kind === 'block') return; const s = S.mac.short, d = 1 / DAYS_YR;
+  if (e.cash > 0) { const x = e.cash * Math.max(0, s - .003) * d; e.cash += x; e.tax.ord += x; e.cf.int = (e.cf.int || 0) + x; } else if (e.cash < 0) { const x = -e.cash * (s + (e.cash < -500 ? .0125 : .02)) * d; e.cash -= x; e.tax.ord -= x; e.cf.int = (e.cf.int || 0) - x; }
+  for (const k in e.port.eq) { const p = e.port.eq[k]; if (p.q < 0) { const co = S.cos[k], u = (co.short || 0) / Math.max(publicFloat(co), 1e-6), fee = .004 + (u > .1 ? (u - .1) * 1.2 : 0); const x = -p.q * co.px * fee * d; e.cash -= x; e.cf.fee = (e.cf.fee || 0) - x; } }
+}
+export function marginDaily(S, eid) {
+  const e = ent(S, eid), a = account(S, eid); if (a.excess >= 0) { e.mc = null; return; }
+  if (!e.mc) { e.mc = { d: S.day, due: S.day + 3 }; if (eid === 'P') { news(S, 'margin_call', { who: e.name, amt: money(-a.excess) }, { imp: 2 }); inbox(S, { from: 'Prime brokerage', subj: `Margin call: ${money(-a.excess)}`, body: `Your account is ${money(-a.excess)} under its maintenance requirement. Post cash or cut positions within three trading days. After that we choose what to sell, and we do not choose well.`, exp: S.day + 3, kind: 'margin' }); } return; }
+  if (S.day >= e.mc.due) liquidate(S, eid, -a.excess * 1.15);
+}
+export function liquidate(S, eid, need) { // broker sells the most liquid things first
+  const e = ent(S, eid); let n = 0;
+  for (const k of Object.keys(e.port.gov)) { if (need <= 0) break; const g = S.govs[k]; tradeGov(S, eid, k, -e.port.gov[k].q); need -= g.px * .02; }
+  const L = Object.keys(e.port.eq).map((k) => ({ co: S.cos[k], q: e.port.eq[k].q })).filter((x) => x.co.status !== 'private').sort((a, b) => Math.abs(a.q) / a.co.adv - Math.abs(b.q) / b.co.adv);
+  for (const x of L) { if (account(S, eid).excess > 0) break; const r = eqReq(S, x.co, x.q), v = Math.abs(x.q) * x.co.px, f = clamp(need / Math.max(v * r, 1e-6), .1, 1); const t = tradeEq(S, eid, x.co.id, -x.q * f, { force: true }); if (t.ok) { n++; need -= v * f * r; } }
+  for (const k of Object.keys(e.port.debt)) { if (account(S, eid).excess > 0) break; if (tradeDebt(S, eid, k, -e.port.debt[k].q).ok) n++; }
+  if (eid === 'P' && n) S.log.push({ d: S.day, t: `Prime broker sold down ${n} position${n > 1 ? 's' : ''} to meet a margin call.` });
+}

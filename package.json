@@ -1,0 +1,14 @@
+{
+  "name": "covenant-lite",
+  "version": "1.0.0",
+  "description": "A hostile-takeover and capital-structure simulator. Stocks, bonds, loans, commodities, options, swaps, and creditor-on-creditor violence.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node tools/serve.mjs",
+    "test": "node --test test/",
+    "sim": "node tools/simulate.mjs",
+    "build": "node tools/build.mjs"
+  },
+  "license": "MIT"
+}

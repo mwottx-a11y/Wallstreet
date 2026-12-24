@@ -1,0 +1,193 @@
+// What things are worth. One set of functions prices equity and debt for the live market and for
+// every report, so a projection and the tape can never use different theories of value.
+//
+//   segment cash flow -> enterprise value -> equity (a call on EV) and default risk -> debt prices
+//   recoveries come from waterfall(): the same function the bankruptcy court and the LMT lab use.
+import { IND, CMD } from '../data/industries.js';
+import { ncdf, clamp, DAYS_YR } from './util.js';
+
+export const BASE10Y = .042;
+
+// ---------- the Treasury curve ----------
+export function yld(S, T) { // zero-ish yield for maturity T years
+  const m = S.mac, a = .45, n = m.neutral;
+  const e = T < .02 ? 1 : (1 - Math.exp(-a * T)) / (a * T);
+  return Math.max(.0005, n + (m.short - n) * e + (m.tp + m.lvlShock) * (1 - Math.exp(-T / 5)));
+}
+export const disc = (S, T) => Math.exp(-yld(S, T) * T);
+export const annuity = (r, T) => (Math.abs(r) < 1e-7 ? T : (1 - Math.exp(-r * T)) / r);
+export function swapRate(S, T) { // par fixed rate for quarterly pay
+  let a = 0; const n = Math.max(1, Math.round(T * 4)), dt = T / n;
+  for (let i = 1; i <= n; i++) a += dt * disc(S, i * dt);
+  return (1 - disc(S, T)) / a;
+}
+export function fwdShort(S, T) { const e = .02; return Math.max(0, (yld(S, T + e) * (T + e) - yld(S, T) * T) / e); }
+
+// ---------- segments and enterprise value ----------
+export function segMult(S, seg) { // EV / EBITDA the market should pay for this segment today
+  const I = IND[seg.ind], x = S.ind[seg.ind];
+  const g = clamp(1 + (seg.g || 0) * 3, .7, 1.45), q = .8 + .4 * seg.q, sz = clamp(.94 + .025 * Math.log10(Math.max(1, seg.rev) / 500), .86, 1.08);
+  return I.mult * g * q * sz * Math.exp(I.rs * (yld(S, 10) - BASE10Y) + x.lvl);
+}
+export function segEV(S, seg, mgn = seg.mgn) {
+  const I = IND[seg.ind], m = segMult(S, seg);
+  // Earnings value, but never below option value on revenue; smooth between the two.
+  const ev = mgn * m, fl = I.floor * .55 * (.6 + .8 * seg.q) * Math.exp(S.ind[seg.ind].lvl), w = .12 * I.mgn * I.mult;
+  return seg.rev * (Math.log(Math.exp((ev - fl) / w) + 1) * w + fl);
+}
+export const hqCost = (co) => { const n = co.segs.length; return n > 1 ? .012 * (n - 1) : 0; }; // conglomerate overhead, share of revenue
+export const congDisc = (co) => { const n = new Set(co.segs.map((s) => IND[s.ind].sec)).size; return n <= 1 ? 0 : n === 2 ? .07 : .13; };
+export const coRev = (co) => { let r = 0; for (const s of co.segs) r += s.rev; return r; };
+export const trueEbitda = (co) => { let e = 0, r = 0; for (const s of co.segs) { e += s.rev * s.mgn; r += s.rev; } return e - r * hqCost(co); };
+export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs(t) * (Math.exp(co.hid) - 1); }; // what the market believes (co.hid = hidden log surprise)
+export function sotp(S, co, useTrue = false) { // sum of the parts, before any discount
+  const k = useTrue ? 1 : 1 - (Math.exp(co.hid) - 1); let v = 0;
+  for (const s of co.segs) v += segEV(S, s, s.mgn * k);
+  return v;
+}
+export function fundEV(S, co, useTrue = false) { // fundamental EV as a going concern
+  const k = useTrue ? 1 : 1 - (Math.exp(co.hid) - 1);
+  let v = 0, hq = 0; const h = hqCost(co);
+  for (const s of co.segs) { v += segEV(S, s, s.mgn * k); hq += s.rev * h * segMult(S, s); }
+  return Math.max((v - hq * .8) * (1 - congDisc(co)), v * .35);
+}
+export function assetBeta(co) { let b = 0, r = 0; for (const s of co.segs) { b += IND[s.ind].beta * s.rev; r += s.rev; } return r ? b / r : 1; }
+export function assetVol(S, co) { let v = 0, r = 0; for (const s of co.segs) { v += IND[s.ind].vol * s.rev; r += s.rev; } v = r ? v / r : .25; return v * (co.segs.length > 1 ? .9 : 1) * clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7); }
+export function marketEV(S, co) { return fundEV(S, co) * Math.exp(assetBeta(co) * S.mac.mkt + co.sent); }
+
+// Investments at market. Uses last prices, so circular cross-holdings settle over a day or two.
+export function portMV(S, e) {
+  let v = 0; const P = e.port;
+  for (const k in P.eq) v += P.eq[k].q * (S.cos[k]?.px || 0);
+  for (const k in P.debt) v += P.debt[k].q * (S.debts[k]?.px || 0);
+  for (const k in P.gov) v += P.gov[k].q * (S.govs[k]?.px || 0);
+  return v;
+}
+
+// ---------- equity as an option, and default risk ----------
+const HZ = 3; // years to the notional reckoning
+export function bsCall0(V, K, sT) { if (K <= 0) return V; if (V <= 0) return 0; const d1 = Math.log(V / K) / sT + sT / 2; return V * ncdf(d1) - K * ncdf(d1 - sT); }
+export function equityValue(V, D, vol) { return bsCall0(V, D, vol * Math.sqrt(HZ)); }
+export function hazard(S, V, D, vol, liqRatio = 2) { // annual risk-neutral default intensity
+  if (D <= 0) return .0004;
+  if (V <= 0) return 2;
+  const s = vol * 1.12, sT = s * Math.sqrt(HZ), d2 = (Math.log(V / (.84 * D)) + (.02 - s * s / 2) * HZ) / sT;
+  let h = -Math.log(Math.max(ncdf(d2), .004)) / HZ;
+  if (liqRatio < 1) h += .22 * (1 - Math.max(0, liqRatio));
+  return clamp(h * (.55 + .45 * S.mac.cr) + .0004 * S.mac.cr, .0003, 2.2);
+}
+
+// ---------- the recovery waterfall ----------
+// Pays each creditor from the value available to it, in order:
+//   1. unrestricted-subsidiary silos pay their own lenders first; the remainder flows up
+//   2. chapter 11 administrative costs and DIP loans
+//   3. secured debt by lien rank out of encumbered value
+//   4. unencumbered value (and any surplus collateral) shared pari passu by general unsecured
+//      claims: senior notes, trade and other liabilities, and secured deficiency claims
+//   5. subordinated debt, then equity
+// A tranche with claimX = 2 (a double-dip) asserts two claims but can never recover more than par.
+// A silo tranche with `guar` also asserts its full claim against the main group at that rank.
+export const RANK = { DIP: 0, SP1: 10, SP2: 12, SP3: 14, L1: 20, L2: 30, UN: 40, SUB: 50 };
+export const rankName = (r) => (r < 10 ? 'DIP' : r < 12 ? 'Super-priority first-out' : r < 14 ? 'Super-priority second-out' : r < 20 ? 'Super-priority third-out' : r < 30 ? 'First lien' : r < 40 ? 'Second lien' : r < 50 ? 'Senior unsecured' : 'Subordinated');
+function fill(pool, cl) { // cl: [{w: claim weight, cap, got}] — pro rata by weight, capped, surplus recycled
+  let left = pool;
+  for (let i = 0; i < 8 && left > 1e-9; i++) {
+    let W = 0; for (const c of cl) if (c.cap - c.got > 1e-9) W += c.w; if (W <= 0) break;
+    let used = 0; for (const c of cl) { const room = c.cap - c.got; if (room > 1e-9) { const x = Math.min(room, left * c.w / W); c.got += x; used += x; } }
+    left -= used; if (used < 1e-9) break;
+  }
+  return left;
+}
+export function siloShare(S, co) { // fraction of total EV sitting in each silo
+  const out = {}; if (!co.silos) return out;
+  const tot = co.segs.reduce((a, s) => a + segEV(S, s), 0) || 1;
+  for (const id in co.silos) { const z = co.silos[id]; let v = 0; for (const s of co.segs) if (s.silo === id) v += segEV(S, s) / tot; if (z.ip) v += z.ip; out[id] = Math.min(v, .9); }
+  return out;
+}
+export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other = null, unenc = null, accrued = 0 } = {}) {
+  const ds = debts || co.debt.map((i) => S.debts[i]).filter((d) => d && d.face > 0), sh = siloShare(S, co), rows = [];
+  let main = Math.max(0, ev);
+  for (const d of ds) rows.push({ id: d.id, name: d.name, rank: d.rank, silo: d.silo, face: d.face * (1 + accrued), got: 0, w: d.face * (d.claimX || 1), cap: d.face * (1 + accrued), guar: d.guar });
+  for (const id in sh) {
+    const v = Math.max(0, ev) * sh[id]; main -= v; let left = v;
+    const mine = rows.filter((r) => r.silo === id).sort((a, b) => a.rank - b.rank);
+    for (let i = 0; i < mine.length;) { const t = mine.filter((r) => r.rank === mine[i].rank); left = fill(left, t); i += t.length; }
+    main += left;
+  }
+  main = Math.max(0, main) + Math.max(0, cash);
+  const adm = Math.min(admin, main); main -= adm;
+  const cl = rows.filter((r) => !r.silo || r.guar != null).map((r) => ({ r, rank: r.silo ? r.guar : r.rank, w: r.silo ? r.face : r.w, cap: r.cap - r.got, got: 0 }));
+  const u = unenc ?? co.unenc ?? .08;
+  const sec = cl.filter((c) => c.rank < 40);
+  const dip = fill(main, cl.filter((c) => c.rank < 10)); main = dip;
+  let enc = sec.length ? main * (1 - u) : 0, free = main - enc;
+  for (const rk of [...new Set(sec.filter((c) => c.rank >= 10).map((c) => c.rank))].sort((a, b) => a - b)) enc = fill(enc, sec.filter((c) => c.rank === rk));
+  free += enc;
+  const oth = { w: other ?? co.otherL ?? 0, cap: other ?? co.otherL ?? 0, got: 0 };
+  const uns = [oth];
+  for (const c of cl) if (c.rank < 50) { const w = c.rank >= 40 ? c.w : Math.max(0, c.w - c.got); if (w > 1e-9 && c.cap - c.got > 1e-9) { c.w = w; uns.push(c); } }
+  free = fill(free, uns);
+  free = fill(free, cl.filter((c) => c.rank >= 50));
+  for (const c of cl) c.r.got += c.got;
+  const byId = {}; for (const r of rows) { r.rec = r.face > 0 ? clamp(r.got / r.face, 0, 1) : 0; byId[r.id] = r.rec; }
+  return { rows: rows.sort((a, b) => a.rank - b.rank), rec: byId, eq: Math.max(0, free), guc: oth.cap > 0 ? oth.got / oth.cap : null, admin: adm };
+}
+export function fulcrum(wf) { // first tranche in priority order that is not paid in full but gets something
+  return wf.rows.find((r) => r.rec < .995 && r.rec > .02) || wf.rows.find((r) => r.rec < .995) || null;
+}
+
+// ---------- debt pricing ----------
+// Clean price per 1 of par with constant hazard h and recovery R, plus a liquidity premium.
+export function debtPx(S, D, h, R, day = S.day) {
+  const T = Math.max((D.mat - day) / DAYS_YR, .02), y = yld(S, T);
+  const liq = (D.rank < 40 ? .0045 : .006) * S.mac.cr + (D.co && S.cos[D.co]?.small ? .006 : 0);
+  const r = y + liq, c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
+  let p = c * a + Math.exp(-(r + h) * T) + Math.min(R, 1) * h * a;
+  if (D.callPrem != null && D.callDay != null && D.mat - day > 65) { // issuer's call caps the upside
+    const cap = 1 + D.callPrem + Math.max(0, (D.callDay - day) / DAYS_YR) * .012 + .01; if (p > cap) p = cap + (p - cap) * .15;
+  }
+  if (D.conv) { const co = S.cos[D.co], par = co.px / D.conv.px, v = .35 * Math.sqrt(Math.min(T, 3)); p = Math.max(p, 0) + bsCall0(par, Math.max(p, .2), v); }
+  return clamp(p, .005, 6);
+}
+const swapFast = (S, T) => yld(S, T * .55) * .5 + yld(S, T) * .5;
+export function debtYield(S, D, price = D.px) { // yield to maturity, Newton on continuous coupons
+  const T = Math.max((D.mat - S.day) / DAYS_YR, .02), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn; let y = c;
+  for (let i = 0; i < 24; i++) { const a = annuity(y, T), e = Math.exp(-y * T), f = c * a + e - price, df = (c * ((Math.abs(y) < 1e-6) ? -T * T / 2 : (T * e - a) / y)) - T * e; const ny = clamp(y - f / df, -.5, 12); if (Math.abs(ny - y) < 1e-7) { y = ny; break; } y = ny; }
+  return y;
+}
+export const spreadOf = (S, D) => debtYield(S, D) - yld(S, Math.max((D.mat - S.day) / DAYS_YR, .1));
+export const duration = (S, D) => { const T = Math.max((D.mat - S.day) / DAYS_YR, .02); return D.fix ? annuity(D.ytm, T) : Math.min(.25, T); };
+
+// ---------- ratings ----------
+export const RATINGS = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'D'];
+export const isIG = (n) => n <= 9;
+export function shadowNotch(S, co) { // where the rating "should" be; agencies move toward this one notch at a time
+  if (co.status === 'ch11') return 20;
+  const e = Math.max(estEbitda(co), 1e-6), D = co.debt.reduce((a, i) => a + (S.debts[i]?.face || 0), 0);
+  const lev = D / e, sizeP = clamp(4.2 - Math.log10(Math.max(coRev(co), 1)), 0, 3) * 1.8;
+  const hn = clamp(8 + 2.6 * Math.log2(Math.max(co.h, .0004) / .004), 0, 19), ln = trueEbitda(co) <= 0 && D > 0 ? 17 : clamp(1 + lev * 2.3, 0, 18);
+  return clamp(Math.round(.5 * hn + .35 * ln + sizeP * .8), 0, 19);
+}
+
+// ---------- one-stop refresh ----------
+export function capital(S, co) { // everything a pricing pass needs
+  const D = co.debt.reduce((a, i) => a + (S.debts[i]?.face || 0), 0), inv = portMV(S, co) + (H_deriv(S, co));
+  const EV = marketEV(S, co), V = Math.max(EV + co.cash + inv - (co.otherL || 0), .02 * EV);
+  return { D, inv, EV, V, vol: assetVol(S, co) };
+}
+let H_deriv = () => 0; export const setDerivMV = (f) => { H_deriv = f; };
+export function defaultEV(EV, D, V) { return Math.min(EV * .88, Math.max(.70 * D, EV * .22)); } // expected EV at the moment of default
+export function repriceDebt(S, co, k = null) {
+  k ||= capital(S, co);
+  if (k.D <= 0) return;
+  const st = co.status === 'ch11', dead = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V);
+  const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash : Math.min(co.cash, dead * .04), admin: dead * .05 });
+  for (const i of co.debt) {
+    const D = S.debts[i]; if (!D) continue;
+    const R = wf.rec[i] ?? .9; D.rec = R;
+    if (st) { D.h = 1; D.px = clamp(R * Math.exp(-.14 * S.mac.cr * .9), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
+    // near-dated paper that liquidity plainly covers is safer than the company
+    const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
+    D.h = h; D.px = debtPx(S, D, h, R); D.ytm = debtYield(S, D);
+  }
+}

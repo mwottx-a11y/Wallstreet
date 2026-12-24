@@ -1,0 +1,137 @@
+# Architecture
+
+Vanilla ES modules, no dependencies, no framework, no build step to run. `js/engine` is headless and
+deterministic (Node and browser), `js/analytics` is pure read-only maths on a state, `js/ui` renders.
+
+```
+data/*            content and parameters (industries, companies, people, newsdesk, codex)
+engine/util       rng, normal cdf, calendar, formatting          (pure)
+engine/hooks      H: late-bound callbacks so core never imports feature modules
+engine/ledger     cash, shares, debt registries, control, audit  (the ONLY place ownership changes)
+engine/valuation  curve, EV, equity-as-option, hazard, waterfall, debt pricing, ratings
+engine/state      worldgen, documents (genDocs), lenders, newGame
+engine/macro      cycle, central bank, curve, commodities (futPx)
+engine/company    weekly ops, closeQuarter, quoteDebt/issueDebt, routine financing, distress
+engine/market     daily marks, order execution, worked orders, margin, account(), tax
+engine/corp       sell/absorb/spin/list/kill: balance-sheet-correct surgery
+engine/news       news(), inbox()
+engine/sim        step(S), act(S, action), register(module)
+engine/index      imports every feature module and registers it
+--- feature modules (each owns one file) ---
+engine/trade      player-facing trading actions + capital movements
+engine/derivs     options, futures, swaps
+engine/deals      tenders, mergers, LBOs, proxy fights, greenmail, defences, antitrust, 13D
+engine/manage     running a company you control; divestitures, spin-offs, IPOs, start-ups
+engine/lmt        documents and liability-management transactions
+engine/ch11       bankruptcy court
+engine/legal      suits, SEC, inside information
+engine/ai         rivals and credit funds
+engine/events     company events, colour news, IPO pipeline, tips
+engine/career     missions, achievements, reputation, score, endings
+analytics/*       forecasts, deal maths, risk, reports, screener
+```
+
+## Conventions (non-negotiable)
+- **Units**: $ millions, shares in millions, price $/share, fractions for rates, debt price as fraction of par,
+  time = integer trading day (5/wk, 65/qtr, 260/yr).
+- **State `S` is plain JSON.** No functions, classes, Maps, Dates, NaN or Infinity in it. Store strings that name
+  handlers, not closures. Anything saved must survive `JSON.parse(JSON.stringify(S))`.
+- **Randomness** in the engine only through `rnd/rndn/chance/pick/...(S)`. Never `Math.random`, never `Date.now`.
+  `preview*`, `quote*`, analytics and anything the UI calls to *look* must not mutate S and must not draw from
+  `S.rng`. If a preview needs randomness use `mkRng(seed)`, passing that object where S.rng would be used.
+- **Money and ownership move only through ledger functions** (`cash`, `moveShares`, `transferShares`,
+  `issueShares`, `retireShares`, `addDebt`, `moveDebt`, `reduceDebt`, `drawDebt`, `removeDebt`...). `audit(S)` must
+  return [] after every action and every step. moveShares does not move cash; the caller does.
+- **Decisions go through `act(S, {type, as, ...})`.** Every action returns `{ok:boolean, msg:string, ...}`; `msg` is
+  a complete, human, slightly dry sentence suitable for a toast. Invalid input returns ok:false with a useful reason
+  and changes nothing. Every consequential action has a pure `preview...()` sibling with the numbers behind it.
+- AI actors use the same functions as the player (call run functions directly or `act` with `ai:true`).
+- A feature module exports `default { daily?, weekly?, quarterly?, yearly?, actions? }` plus named helpers.
+- Keep per-day cost small: whole tick is ~2 ms for 272 companies. Do heavy thinking weekly or quarterly.
+- Player-visible events: `news(S, key, tokens, {cos, imp})` (keys/tokens in data/newsdesk.js) and
+  `inbox(S, {from, subj, body, acts:[{label, act:{type,...}, tone?:'good'|'bad'}], exp, def, pause, cos, kind})`.
+  Inbox `acts[].act` are ordinary act() payloads; `def` is applied at `exp` if unanswered (career.js runs expiry).
+  Only send inbox letters to the player when a decision or a consequence actually concerns them.
+
+## State
+```
+S = { v, seed, rng, nid, day, start, endDay|null, opts, diff:{ai,heat}, loose, over:null|{...},
+  mac:{phase,gap,gdp,infl,unemp,short,neutral,tp,lvlShock,cr,crL,mkt,vix,nextFed,lastFed}, idx, idxR,
+  ind:{IND:{lvl,g,m,h[]}}, cmd:{CL:{x,trend,px,p0,carry,pd[],pw[],pos,shock,press}},
+  govs:{id:{name,bench,T,cpn,mat,px,y}}, cos:{TICK:Company}, order:[ids], debts:{id:Debt}, ents:{id:Ent},
+  orders[], deals[], lmts[], cases[], suits[], news[], inbox[], log[], hist:{d,idx,y3m,y2,y10,y30,vix,cr,infl,gdp,short,nw},
+  flags{}, goals{}, watch[], heat }
+Ent = { id:'P'|'R01'..|'F01'..|'FAM'|'SPN', kind:'player'|'raider'|'credit'|'block', name, firm, cash, port, cf, tax, stats, ... }
+      raiders: style,risk,ruth,pat,likes,mood   credit funds: fk('clo'|'distressed'|'private'|'mutual'|'insurer'|'bankdesk'),aggr,coop,lit,par,size,rel
+port = { eq:{TICK:{q,cost,day}}, debt:{debtId:{q:face,cost,day}}, gov:{id:{q,cost,day}}, fut:[], opt:[], swp:[] }
+Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'dead', shares,short,holders{},
+  px,p0,adv,vol,pd[],pw[], ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
+  cash,nwc,ppe,intang,otherL,nol, debt:[ids], unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
+  ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
+  def:{pill,stag,chute}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac }
+Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
+Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, mat,
+  amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[] }
+Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cfo,cfx,acq,inv,div,bb,eqi,dbt,oth,
+  cash,nwc,ppe,intang,invst,debt,otherL,eq,px,rat,segs[] }
+```
+`co.hid` is the hidden log gap between true and market-perceived EBITDA: it is revealed at the next report
+(`closeQuarter`). That is what inside information *is* in this game. `trueEbitda` vs `estEbitda`.
+Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
+`co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
+fundamentals (`seg.*`), or the capital structure.
+
+## Documents (`Debt.docs`, from `genDocs`)
+| field | meaning |
+|---|---|
+| thr | Required Lenders threshold (> .5 of the class) |
+| prs | `'aff'`: pro rata sharing can only be changed with each affected lender; `'req'`: Required Lenders can change it |
+| buy | exception allowing non-pro-rata repurchases: `'none'`, `'dutch'` (only offers open to all), `'open'` ("open market purchase": contested after Serta), `'purchase'` (bare "purchase"/assignment language: stronger, cf. Mitel) |
+| antiSub | true: subordinating the lien needs each affected lender (unless they are offered ratable participation) |
+| jc | J.Crew blocker: material IP cannot be moved to an unrestricted subsidiary |
+| chewy | a guarantor is not released merely by becoming non-wholly-owned |
+| dd | double-dip protection: intercompany claims against obligors must be subordinated |
+| unsub / nong / incr / rp | basket capacity x EBITDA: unrestricted-sub investments, non-guarantor debt, incremental pari debt, restricted payments |
+| mfn, port, addb, cov | MFN pricing; portability on change of control; EBITDA add-back cap; covenant {max leverage, spring} |
+
+## Cross-module contracts
+Modules are written in parallel. Rely on exactly these names. If you need something not listed, implement it
+inside your own file; do not edit files you do not own (tell the integrator in your final message instead).
+
+**trade.js** actions: `eq.trade {co,q}` (signed shares) · `eq.order {co,side,q,part,limit,days}` · `eq.cancel {id}` ·
+`debt.trade {debt,face}` · `gov.trade {gov,face}` · `cap.contribute {co,amt}` (owner buys new shares at market, or adds
+capital if 100% owned) · `cap.loan {from,to,amt}` (intercompany/affiliate loan as a Debt tranche held by the lender) ·
+`cap.repay {debt,face}` · `block.buy {co,from,q,px}` / `block.sell {co,to,q,px}` (negotiated blocks with raiders, FAM, SPN, companies:
+counterparty accepts or not; exports `quoteBlock(S,{co,from|to,q,eid})`).
+
+**derivs.js** exports `ivol(S,und,K,T)`, `optPx(S,o)`, `greeks(S,o)`, `expiries(S)`, `chain(S,und,exp)`, `futList(S,cmdId)`,
+`swpMV(S,w)`, `cdsSpread(S,coId,T)`, `cdxSpread(S)`, `quoteSwap(S,spec)`, and sets `H.derivMV`, `H.derivMargin`, `H.onCreditEvent`,
+`H.onDelist` (chain any existing handler), `setDerivMV`. `und` = `{t:'eq',id}|{t:'idx'}|{t:'cmd',id}`.
+Option position `{id,und,cp:'C'|'P',k,exp(day),q(contracts, signed),avg,mult}`; future `{id,c,exp,q,avg,last}`;
+swap `{id,kind:'irs'|'cds'|'cdx'|'trs'|'var',...,d0,exp,mv}`.
+Actions: `opt.trade {und,cp,k,exp,q}` · `opt.combo {legs:[...]}` · `opt.exercise {id,q}` (calls/puts on stock settle in shares) · `fut.trade {c,exp,q}` ·
+`swp.open {kind,...}` · `swp.close {id}` · `trs.physical {id}` (convert a TRS to shares).
+
+**deals.js** deal `{id,kind:'tender'|'merger'|'lbo'|'proxy',by,root,tgt,d0,exp,px,cash,stock:{co,ratio}|null,pct,min,fin,hostile,board,hsr,anti,stage,odds,log[]}`
+in `S.deals`; `co.deal = id` while pending. Exports `startDeal(S,spec)`, `previewDeal(S,spec)`, `raiseOffer(S,id,px)`, `dropDeal(S,id,why)`, `finPlan(S,spec)`,
+`tenderOdds`, `voteOdds`, `hhi(S,ind)`, `antitrustRisk(S,acquirerId,targetId)`, `dealSpread(S,deal)`; sets `H.dealPx`, `H.onStake` (13D/HSR/pill).
+Actions: `deal.tender`, `deal.merge`, `deal.lbo`, `deal.raise`, `deal.drop`, `deal.proxy`, `deal.greenmail {co}` (ask target to buy you out), `deal.answer {deal,yes}`
+(player's response when a company they control receives a bid or their shares are sought), `deal.defend {co,how:'pill'|'knight'|'pacman'|'crown'|'buyback'|'chute'}`.
+
+**manage.js** actions (all `as` a controlled company or on one via `co`): `mg.policy {co,capex,cost,rnd,pay,bb,lev,auto}` · `mg.dividend {co,amt}` (special) · `mg.recap {co,...}` ·
+`mg.borrow {co,...quoteDebt spec}` · `mg.repay {co,debt,face}` · `mg.tenderdebt {co,debt,px,max}` (discounted cash tender to all holders) · `mg.issue {co,amt}` · `mg.buyback {co,amt}` ·
+`mg.ceo {co}` (search; returns candidates) / `mg.hire {co,i}` · `mg.sellseg {co,seg,...}` / `mg.auction` · `mg.buyseg` · `mg.spin {co,segs,debt,...}` · `mg.ipo {co,...}` · `mg.startup {ind,amt,name}` ·
+`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews.
+
+**lmt.js** exports `docCheck(S,co)`, `previewLmt(S,spec)`, `launchLmt(S,spec)`, `voteTable(S,spec)`, `aiLmt(S,co)` (try to find and launch a deal for a non-player
+company; returns true if launched), `lmtActive(S,coId)`, `coopStatus(S,coId)`. State in `S.lmts`. Actions `lmt.launch`, `lmt.sweeten`, `lmt.drop`, `lmt.join`, `lmt.coop`, `lmt.propose`, `lmt.vote`, `lmt.sue`.
+**ch11.js** owns `H.onDistress`: AI company -> maybe `aiLmt` first -> otherwise `fileCh11`. Exports `fileCh11(S,co,opts)`, `caseOf(S,coId)`, `previewPlan(S,caseId,plan)`, `liquidationValue(S,co)`.
+Actions `ch.file`, `ch.dip`, `ch.bid`, `ch.plan`, `ch.vote`, `ch.challenge`, `ch.settle`, `ch.exclusivity`, `ch.convert`, `ch.committee`.
+**legal.js** exports `fileSuit(S,{kind,plf,dft,co,amt,merit,days,ref,title})` -> suit in `S.suits`, resolved after `days` or settled; `onSuit(kind, fn(S,suit,outcome:'win'|'lose'|'settle'))`
+registers a resolver by kind (call at module load); `addHeat(S,eid,amt,why)`, `insiderCheck(S,eid,coId,amt,side)` (called by trade.js and derivs.js after player trades), `isInsider(S,eid,coId)`.
+Actions `law.settle {suit,amt}`, `law.sue {co,kind}`, `law.lobby`, `law.cooperate`.
+**ai.js** exports `raiderQuip(S,id,key)`, `leaderboard(S)`, `consider(S,rid,offer)` (would this raider sell/buy a block?). **events.js** exports `companyEvent(S,co,key?)`, `buyTip(S,{co})`; actions `tip.buy`, `research.buy {co}` (legitimate deep-dive that
+narrows your estimate of true run-rate; stored at `S.flags.research[co]={d,est,err}`). **career.js** exports `GOALS`, `goalState(S)`, `score(S)`, `finish(S,how)`, `inboxExpiry`; actions `inbox.answer {id,i}`, `inbox.read {id}`, `watch.toggle {co}`, `goal.claim`, `game.retire`.
+
+Import cycles between feature modules are fine as long as nothing is *called* at module load except
+`onSuit(...)`, assignments to `H`, and constants.

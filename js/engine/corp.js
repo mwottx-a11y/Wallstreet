@@ -1,0 +1,94 @@
+// Corporate surgery: moving divisions, absorbing companies, spinning off, floating, killing.
+// These are mechanical and balance-sheet-correct. Whether they *should* happen is decided elsewhere.
+import { IND } from '../data/industries.js';
+import { rnd, rndn, rrange, chance, clamp, sig, sum, hash } from './util.js';
+import { H } from './hooks.js';
+import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity } from './ledger.js';
+import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
+import { makeCompany, depLife, newSeg } from './state.js';
+
+export function newTicker(S, name) {
+  const w = name.toUpperCase().replace(/[^A-Z ]/g, '').split(/\s+/).filter((x) => !['THE', 'OF', 'AND', 'INC', 'CORP'].includes(x)), all = w.join('');
+  const c = [w.map((x) => x[0]).join('').slice(0, 4), all.slice(0, 4), all.slice(0, 3), (w[0] || 'X').slice(0, 2) + (w[1] || 'CO').slice(0, 2)];
+  for (const t of c) if (t.length >= 2 && !S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t;
+  for (let i = 0; i < 999; i++) { const t = (all.slice(0, 2) || 'XX') + String.fromCharCode(65 + Math.floor(rnd(S) * 26)) + String.fromCharCode(65 + Math.floor(rnd(S) * 26)); if (!S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t; }
+}
+// Balance-sheet assets that travel with a segment, pro rata to revenue x capital intensity.
+export function segBook(co, seg) {
+  const w = (s) => s.rev * IND[s.ind].da * depLife(s.ind), W = sum(co.segs, w) || 1, R = coRev(co) || 1;
+  const ppe = co.ppe * w(seg) / W, nwT = sum(co.segs, (s) => s.rev * IND[s.ind].nwc), nwc = Math.abs(nwT) > 1e-9 ? co.nwc * (seg.rev * IND[seg.ind].nwc) / nwT : 0, intang = co.intang * seg.rev / R;
+  return { ppe, nwc, intang, book: ppe + nwc + intang };
+}
+// Sell a division for cash. `to` is a company id, or null for an unlisted buyer who takes it away.
+export function sellSegment(S, from, segId, to, price, feePct = .012) {
+  const seg = from.segs.find((s) => s.id === segId); if (!seg || from.segs.length < 2) return null;
+  const b = segBook(from, seg); from.segs = from.segs.filter((s) => s !== seg);
+  from.ppe -= b.ppe; from.nwc -= b.nwc; from.intang -= b.intang; seg.silo = null;
+  cash(S, from.id, price, 'ma'); cash(S, from.id, -price * feePct, 'fee'); from.qx.fee += price * feePct; from.qx.one += price - b.book; from.qx.dg = (from.qx.dg || 0) + price - b.book;
+  if (to) { const T = S.cos[to]; T.segs.push(seg); T.ppe += b.ppe; T.nwc += b.nwc; T.intang += Math.max(0, price - b.ppe - b.nwc); cash(S, to, -price, 'ma'); }
+  if (!from.segs.some((s) => s.ind === from.ind)) from.ind = [...from.segs].sort((x, y) => y.rev - x.rev)[0].ind;
+  return { seg, gain: price - b.book };
+}
+// Remove a company from the world. Any remaining holders of equity or debt are written off, so
+// settle consideration first (cashOutEquity, share exchange, reduceDebt...).
+export function killCompany(S, co, info = {}) {
+  H.onDelist?.(S, co, info);
+  wipeEquity(S, co); for (const d of debtsOf(S, co)) removeDebt(S, d);
+  for (const k of Object.keys(co.port.eq)) { const t = S.cos[k]; if (t) { moveShares(S, co.id, t, -co.port.eq[k].q, t.px, { noTax: true }); } }
+  for (const k of Object.keys(co.port.debt)) moveDebt(S, co.id, 'ST', S.debts[k], co.port.debt[k].q, S.debts[k].px, { noTax: true });
+  co.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
+  co.status = 'dead'; co.diedDay = S.day; co.ctrl = null; co.cash = 0; S.orders = S.orders.filter((o) => o.co !== co.id && o.eid !== co.id);
+}
+// Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
+export function absorb(S, A, B, paid) {
+  const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
+  for (const s of B.segs) { s.silo = null; A.segs.push(s); } mergeSame(A);
+  A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
+  A.nwc += B.nwc; A.ppe += B.ppe; A.intang += Math.max(0, B.intang + paid - bookB); A.otherL += B.otherL; A.nol += B.nol * .6; // section 382 haircut
+  for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
+  for (const k of Object.keys(B.port.eq)) { const t = S.cos[k], p = B.port.eq[k]; if (!t) continue; const q = p.q, c = t === A ? 0 : t.px; moveShares(S, B.id, t, -q, c, { noTax: true }); if (t === A) A.shares -= q; else moveShares(S, A.id, t, q, t.px); }
+  for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true }); }
+  for (const k in B.port.gov) { const p = B.port.gov[k], t = A.port.gov[k]; if (t) { t.q += p.q; t.cost += p.cost; } else A.port.gov[k] = p; }
+  for (const k of ['fut', 'opt', 'swp']) A.port[k].push(...B.port[k]); B.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
+  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda;
+}
+function mergeSame(co) { // combine same-industry divisions, revenue-weighted
+  const out = []; for (const s of co.segs) { const t = out.find((x) => x.ind === s.ind && !x.silo && !s.silo); if (!t) { out.push(s); continue; } const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (s.rev > t.rev) t.name = s.name; t.rev = w; } co.segs = out;
+}
+// Share-for-share exchange: every holder of B receives `ratio` A shares per B share (A issues them).
+export function exchangeShares(S, B, A, ratio, cashPer = 0, exclude = null) {
+  let issued = 0;
+  for (const k of Object.keys(B.holders)) { const q = B.holders[k]; if (k === exclude) continue; const p = ent(S, k).port.eq[B.id], avg = p.cost / p.q, day = p.day; moveShares(S, k, B, -q, avg, { noTax: true }); if (cashPer) cash(S, k, q * cashPer, isCo(S, k) ? 'inv' : 'trade'); if (ratio) { moveShares(S, k, A, q * ratio, Math.max(0, (avg - cashPer) / ratio)); const n = ent(S, k).port.eq[A.id]; if (n && Math.abs(n.q - q * ratio) < 1e-9) n.day = day; issued += q * ratio; } }
+  for (const k in S.ents) { const p = S.ents[k].port.eq[B.id]; if (p && p.q < 0) { const q = p.q, avg = p.cost / p.q; moveShares(S, k, B, -q, avg, { noTax: true }); cash(S, k, q * cashPer, 'trade'); if (ratio) moveShares(S, k, A, q * ratio, (avg - cashPer) / ratio); } }
+  const pub = Math.max(0, B.shares - sum(Object.keys(B.holders), (k) => B.holders[k])) ; issued = B.shares * ratio - (exclude ? (B.holders[exclude] || 0) * ratio : 0); A.shares += issued; return { issued, pub };
+}
+// Spin divisions into a new listed company owned by the parent's holders in proportion.
+export function spinOff(S, co, segIds, { name, ticker, debt = 0, cashIn = 0, ceo } = {}) {
+  const segs = co.segs.filter((s) => segIds.includes(s.id)); if (!segs.length || segs.length === co.segs.length) return null;
+  const b = segs.map((s) => segBook(co, s)), lead = [...segs].sort((x, y) => y.rev - x.rev)[0]; name ||= lead.name.replace(/ (division|group|unit)$/i, '') + ' Corp.';
+  co.segs = co.segs.filter((s) => !segs.includes(s)); for (const s of segs) s.silo = null;
+  const N = makeCompany(S, { id: ticker || newTicker(S, name), name, ind: lead.ind, segs, hq: co.hq, desc: `Spun out of ${co.name}.`, otherL: co.otherL * .15, cash: 0, ceo });
+  N.ppe = sum(b, (x) => x.ppe); N.nwc = sum(b, (x) => x.nwc); N.intang = sum(b, (x) => x.intang); co.ppe -= N.ppe; co.nwc -= N.nwc; co.intang -= N.intang; co.otherL *= .85;
+  if (cashIn) { cash(S, co.id, -cashIn, 'ma'); cash(S, N.id, cashIn, 'eqiss'); }
+  N.sent = co.sent * .5; N.shares = co.shares; N.parent = co.id; return N; // caller may add debt to N, then call distributeSpin
+}
+export function distributeSpin(S, co, N) { // hand the new shares out and split cost basis by value
+  const k = capital(S, N); N.px = N.p0 = Math.max(.01, equityValue(k.V, k.D, k.vol) / N.shares); N.adv = N.shares * .008; const f = clamp(N.px / Math.max(co.px, .01), .01, .95);
+  const give = (id, q) => { const p = ent(S, id).port.eq[co.id], c = p.cost * f, day = p.day; p.cost -= c; moveShares(S, id, N, q, c / q); const n = ent(S, id).port.eq[N.id]; if (n) n.day = day; };
+  for (const id of Object.keys(co.holders)) give(id, co.holders[id]); for (const id in S.ents) { const p = S.ents[id].port.eq[co.id]; if (p && p.q < 0) give(id, p.q); }
+  if (!co.segs.some((s) => s.ind === co.ind)) co.ind = [...co.segs].sort((x, y) => y.rev - x.rev)[0].ind;
+  settleNew(S, N); refreshControl(S, N); return N;
+}
+export function settleNew(S, co) { const k = capital(S, co); co.h = hazard(S, k.V, k.D, k.vol, 2); co.rat = shadowNotch(S, co); repriceDebt(S, co, k); co.adv ||= publicFloat(co) * .006; }
+// Create and float a brand-new company. owner keeps `keep` of the shares (null = pre-IPO holders).
+export function listNew(S, spec, { raise = 0, owner = null, keep = 0 } = {}) {
+  const co = makeCompany(S, { ...spec, id: spec.id || newTicker(S, spec.name) }), k = capital(S, co), E = Math.max(1, equityValue(k.V + raise, k.D, k.vol));
+  const px = clamp(sig(rrange(S, 9, 32), 3), 1, 90); co.shares = sig(E / px, 4); co.px = co.p0 = px; co.cash += raise; co.cf.eqiss = raise; co.adv = co.shares * .012;
+  if (owner && keep) moveShares(S, owner, co, co.shares * keep, px); settleNew(S, co); refreshControl(S, co); return co;
+}
+export function goPrivate(S, co) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { kind: 'private', px: co.px }); }
+export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company
+  co.status = 'public'; co.flow = 0; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
+  if (secondaryQ > 0) { moveShares(S, secondaryFrom, co, -secondaryQ, px); cash(S, secondaryFrom, secondaryQ * px * .945, isCo(S, secondaryFrom) ? 'inv' : 'trade'); }
+  co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co);
+}

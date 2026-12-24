@@ -1,0 +1,102 @@
+// The weather. Business cycle, central bank, yield curve, credit conditions, equity risk appetite,
+// industry conditions, and commodities. Daily noise, weekly economics.
+import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
+import { rnd, rndn, chance, pick, clamp, sig, pct, px as fpx, DAYS_YR } from './util.js';
+import { news } from './news.js';
+import { priceGovs, newGov } from './state.js';
+import { ent, income, realize, cash } from './ledger.js';
+import { yld } from './valuation.js';
+
+const DT = 1 / DAYS_YR, SD = Math.sqrt(DT);
+export const PHASES = {
+  exp: { name: 'Expansion', gdp: .027, cr: -.12, mkt: .05, mean: 4.2 },
+  late: { name: 'Late cycle', gdp: .020, cr: .05, mkt: .06, mean: 1.5 },
+  rec: { name: 'Recession', gdp: -.026, cr: .85, mkt: -.26, mean: .85 },
+  recov: { name: 'Recovery', gdp: .036, cr: .15, mkt: -.02, mean: 1.3 },
+};
+const NEXT = { exp: 'late', late: 'rec', rec: 'recov', recov: 'exp' };
+
+export function setPhase(S, p) { const m = S.mac; m.phase = p; m.phaseDay = S.day; if (p === 'rec') news(S, 'recession_start', {}, { imp: 3 }); if (p === 'recov') news(S, 'recession_end', {}, { imp: 3 }); if (p === 'exp') news(S, 'expansion', {}, { imp: 2 }); }
+
+export function macroDaily(S) {
+  const m = S.mac, P = PHASES[m.phase];
+  // risk appetite and volatility: linked, negatively correlated
+  const z = rndn(S), z2 = rndn(S), vf = m.vix / 17, sm = .115 * vf;
+  let shock = 0;
+  if (chance(S, .0022 * vf)) { shock = -(.02 + .035 * rnd(S)) * vf ** .5; } // air pocket
+  const dm = 1.6 * (P.mkt - m.mkt) * DT + sm * SD * z + shock;
+  m.mkt = clamp(m.mkt + dm, -1.0, .55); m.dm = dm;
+  m.vix = clamp(m.vix * Math.exp(4.0 * Math.log((m.phase === 'rec' ? 25 : m.phase === 'late' ? 18.5 : 15.5) / m.vix) * DT + .85 * SD * (-.72 * z + .69 * z2) - shock * 5.5), 9, 92);
+  // credit conditions follow the market with a lag, and have a life of their own
+  m.crL = clamp(m.crL + 1.8 * (P.cr - m.mkt * .6 - m.crL) * DT + .38 * SD * (-.6 * z + .8 * rndn(S)) - shock * 1.6, -.6, 1.9); m.cr = Math.exp(m.crL);
+  // term premium and curve shocks
+  m.lvlShock = clamp(m.lvlShock - .9 * m.lvlShock * DT + .0085 * SD * (rndn(S) + .15 * z), -.02, .025);
+  if (S.day >= m.nextFed) fed(S);
+  for (const c of CMD_IDS) cmdDaily(S, c, z);
+  for (const i of IND_IDS) { const x = S.ind[i]; x.lvl = clamp(x.lvl - .7 * x.lvl * DT + .10 * vf ** .5 * SD * rndn(S), -.6, .6); }
+  priceGovs(S); maturingGovs(S);
+}
+
+function cmdDaily(S, c, zm) {
+  const C = CMD[c], q = S.cmd[c], gap = S.mac.gap;
+  const seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((S.day % DAYS_YR) - C.pk) / DAYS_YR) : 0;
+  const tgt = C.dem * gap * 3.2 + (q.shock || 0);
+  q.x += C.k * (tgt - q.x) * DT + C.vol * SD * (.93 * rndn(S) + .37 * Math.sign(C.dem) * zm);
+  if (q.shock) q.shock *= 1 - 1.4 * DT;
+  if (q.press) { q.x += q.press; q.press *= .8; if (Math.abs(q.press) < 1e-5) q.press = 0; } // order-flow pressure
+  if (chance(S, .0011 * C.vol / .3)) { const up = chance(S, .62), j = (up ? 1 : -1) * C.vol * (.25 + .5 * rnd(S)); q.x += j * .5; q.shock = (q.shock || 0) + j; news(S, C.grp === 'Grains' || C.grp === 'Softs' ? (up ? 'cmd_weather' : 'cmd_crash') : up ? 'cmd_spike' : 'cmd_crash', { cmd: C.name, pct: pct(Math.abs(Math.exp(j * .5) - 1), 0), px: fpx(C.px * q.trend * Math.exp(q.x + seas)) }, { imp: 2, tone: 0 }); }
+  q.trend *= 1 + (S.mac.infl * .7) * DT; q.x = clamp(q.x, -2.2, 2.2);
+  q.p0 = q.px; q.seas = seas; q.px = C.px * q.trend * Math.exp(q.x + seas);
+}
+// Futures: one-factor mean-reverting curve plus carry. T in years.
+export function futPx(S, c, T) {
+  const C = CMD[c], q = S.cmd[c], y = yld(S, Math.max(T, .05)); T = Math.max(0, T);
+  const e = Math.exp(-C.k * T), sd = S.day + T * DAYS_YR, seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((sd % DAYS_YR) - C.pk) / DAYS_YR) : 0;
+  const lr = C.dem * S.mac.gap * 1.6 * (1 - e), x = q.x * e * .55 + q.x * .45 + lr * .55; // half the move is seen as permanent
+  return C.px * q.trend * Math.exp(x + seas + (y - q.carry) * T * .5);
+}
+
+function fed(S) {
+  const m = S.mac; m.nextFed = S.day + 32;
+  const tgt = Math.max(0, m.neutral + 1.5 * (m.infl - .02) + .9 * m.gap - (m.phase === 'rec' ? .012 : 0) - (m.mkt < -.35 ? .006 : 0));
+  const d = tgt - m.short; let mv = 0;
+  if (d > .0045) mv = d > .025 ? .005 : .0025; else if (d < -.0045) mv = d < -.03 ? -.0075 : d < -.014 ? -.005 : -.0025;
+  if (mv < 0 && m.short + mv < .0005) mv = -(m.short - .0005);
+  m.short = Math.max(.0005, m.short + mv); m.lastFed = mv;
+  const v = { val: pct(m.short, 2) };
+  if (mv > 1e-5) { news(S, 'rate_hike', v, { imp: 2 }); m.mkt -= mv * 1.2; } else if (mv < -1e-5) { news(S, 'rate_cut', v, { imp: 2 }); m.mkt -= mv * .8; } else news(S, 'rate_hold', v, { imp: 1 });
+}
+
+export function macroWeekly(S) {
+  const m = S.mac, P = PHASES[m.phase], W = 1 / 52, age = (S.day - m.phaseDay) / DAYS_YR;
+  m.gdp += (P.gdp - m.gdp) * .07 + rndn(S) * .0016;
+  m.gap = clamp(m.gap + (m.gdp - .019) * W - m.gap * .35 * W, -.075, .045);
+  m.unemp = clamp(m.unemp + ((.043 - .45 * m.gap) - m.unemp) * .05, .025, .14);
+  const oil = S.cmd.CL.x; let it = .021 + .30 * m.gap + .009 * clamp(oil, -1, 1.5);
+  if (S.script.inflShock) { if (S.day > 60) { it += S.script.inflShock; S.script.inflShock *= 1 - .9 * W; if (S.script.inflShock < .004) S.script.inflShock = 0; } }
+  const pi0 = m.infl; m.infl = clamp(m.infl + (it - m.infl) * .03 + rndn(S) * .0007, -.02, .14);
+  if (S.day % 65 === 20) { const d = m.infl - (m.inflPrint ?? pi0); if (Math.abs(d) > .003) news(S, d > 0 ? 'infl_hot' : 'infl_cool', { val: pct(m.infl) }, { imp: 2 }); m.inflPrint = m.infl; }
+  // phase transitions: tight money and inverted curves really do bring recessions on
+  let hz = 1 / P.mean; const inv = yld(S, 10) - m.short;
+  if (m.phase === 'late') hz *= clamp(1.1 - inv * 60, .4, 3); if (m.phase === 'exp') hz *= age < 1.2 ? .15 : 1 + Math.max(0, m.gap) * 25;
+  if (m.phase === 'rec') hz *= age < .45 ? .1 : 1.5; if (m.phase === 'recov') hz *= age < .5 ? .1 : 1.2;
+  if (chance(S, hz * W)) setPhase(S, NEXT[m.phase]);
+  if (S.script.crash && S.day > 195 && S.day < 235 && chance(S, .15)) { S.script.crash = false; m.mkt -= .19; m.vix = Math.min(90, m.vix * 2.6); m.crL += .3; news(S, 'crash', { val: '22%' }, { imp: 3 }); }
+  for (const i of IND_IDS) { const x = S.ind[i]; x.g += -.55 * x.g * W + .022 * Math.sqrt(W) * rndn(S); x.m += -.5 * x.m * W + .055 * Math.sqrt(W) * rndn(S); x.h.push(sig(x.lvl, 3)); if (x.h.length > 260) x.h.shift(); }
+  // refresh on-the-run Treasuries every half year
+  if (S.day % 130 === 0 && S.day > 0) for (const [T, n] of [[2, '2-Year Note'], [5, '5-Year Note'], [10, '10-Year Note'], [30, '30-Year Bond']]) newGov(S, T, n);
+  if (S.day % 65 === 0 && S.day > 0) for (const [T, n] of [[.25, '3-Month Bill'], [.5, '6-Month Bill'], [1, '1-Year Bill']]) newGov(S, T, n);
+}
+function maturingGovs(S) {
+  for (const id in S.govs) {
+    const g = S.govs[id], left = g.mat - S.day;
+    const each = (f) => { for (const m of [S.ents, S.cos]) for (const k in m) { const p = m[k].port.gov[id]; if (p) f(k, p, m[k]); } };
+    if (g.cpn && left % 130 === 0 && S.day > g.issued) each((k, p) => income(S, k, p.q * g.cpn / 2));
+    if (left <= 0) { each((k, p, e) => { cash(S, k, p.q, S.cos[k] ? 'inv' : 'trade'); realize(S, k, p.q - p.cost, S.day - p.day); delete e.port.gov[id]; }); delete S.govs[id]; }
+    else if (S.day - g.issued > 200 && !g.held) { let held = false; each(() => { held = true; }); if (!held && Object.values(S.govs).some((h) => h.id !== id && h.bench === g.bench && h.issued > g.issued)) delete S.govs[id]; }
+  }
+}
+export function forecastMacro(S) { // simple published consensus: decays toward phase norms. Deliberately imperfect.
+  const m = S.mac, P = PHASES[m.phase];
+  return [0, .25, .5, 1, 2, 3].map((T) => { const k = Math.exp(-T / 1.2); return { T, gdp: P.gdp * k + .02 * (1 - k), infl: m.infl * k + .021 * (1 - k), short: m.neutral + (m.short - m.neutral) * Math.exp(-T * .45), y10: yld(S, 10) * k + (m.neutral + m.tp) * (1 - k) }; });
+}
