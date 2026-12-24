@@ -104,6 +104,17 @@ test('projection centre agrees with the engine run forward', { timeout: 120000 }
   const med = (a) => [...a].sort((x, y) => x - y)[a.length >> 1]; assert.ok(N > 150); assert.ok(lo / N < .27 && hi / N < .27, `tails: ${lo / N} below p10, ${hi / N} above p90`); assert.ok(mid / N > .32 && mid / N < .72, `middle half holds ${mid / N}`); near(med(m), med(e), .15, 'median return');
 });
 
+test('the central case and the median future let the same mood fade', () => { // a company bought cheap on bad feeling: one said $23 in three years and the other $43
+  const X = structuredClone(S), cs = pub().filter((c) => c.h < .01 && c.px > 3).slice(0, 12); cs.forEach((c, i) => { X.cos[c.id].sent = i % 2 ? .35 : -.35; }); const off = cs.map((c) => { const p = F.projectCompany(X, c.id, { years: 3 }), m = F.monteCarlo(X, c.id, { years: 3, n: 300 }); return Math.log(p.sum.px1 / m.median); });
+  const mid = (k) => { const a = off.filter((_, i) => i % 2 === k).sort((x, y) => x - y); return (a[2] + a[3]) / 2; }; near(mid(0), 0, .07, 'out of favour'); near(mid(1), 0, .07, 'in favour');
+  const c = cs[0].id, at = (sent) => F.projectCompany(S, c, { years: 1, overrides: { sent } }).sum.px1; assert.ok(at(.2) > at(0) * 1.1 && at(-.2) < at(0) * .9, 'the sentiment override does something');
+});
+
+test('doubtful names restructure in the simulation about as often as they do in the engine', () => { // measured: 18% a year between 6% and 12% market-implied, 33% between 12% and 25%. It used to say 29% and 58%
+  const w = pub().filter((c) => c.h > .06 && c.h < .25 && !c.dis), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8); const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
+  assert.ok(any > .09 && any < .225, `any ${any}`); assert.ok(court < any * .6, 'most of it out of court'); const deep = structuredClone(S), c = w.sort((a, b) => a.h - b.h).at(-1), D = deep.cos[c.id]; for (const s of D.segs) s.mgn *= .5; const r = F.monteCarlo(deep, c.id, { years: 1, n: 300, seed: 5 }), r0 = F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 }); assert.ok(r.pDefault > r0.pDefault, 'a worse business reaches court more often');
+});
+
 test('Monte Carlo output is well formed, deterministic and quick', () => {
   const a = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), b = F.monteCarlo(S, lbo.id, { n: 1000, seed: 7 }), s = F.monteCarlo(S, safe.id, { n: 1000, seed: 7 }); assert.deepEqual(a.px, b.px); near(a.px.p50[0], S.cos[lbo.id].px, 1e-6, 'starts on the tape');
   for (const f of [a.px, a.ebitda, a.lev]) for (let t = 0; t < f.t.length; t++) for (const [x, y] of [['p5', 'p10'], ['p10', 'p25'], ['p25', 'p50'], ['p50', 'p75'], ['p75', 'p90'], ['p90', 'p95']]) assert.ok(f[x][t] <= f[y][t] + 1e-9);
@@ -141,6 +152,12 @@ test('portfolio Monte Carlo reconciles and punishes leverage', () => {
   const r = F.monteCarloPortfolio(S, 'P', { n: 400, seed: 2 }); near(r.nw.p50[0], account(S, 'P').nw, 1e-6 * r.nw0); near(r.contrib.reduce((s, c) => s + c.mean, 0), r.mean - r.nw0, 1e-6 * r.nw0); near(r.contrib.reduce((s, c) => s + c.share, 0), 1, 1e-6); assert.ok(r.cvar95 >= r.var95 && r.var99 >= r.var95 && r.pMargin <= .02); assert.equal(r.contrib.length, r.contrib.filter((c) => c.label).length); assert.ok(new Set(r.contrib.map((c) => c.kind)).size >= 6);
   const X = lever(structuredClone(S)), l = F.monteCarloPortfolio(X, 'P', { n: 400, seed: 2 }); assert.ok(account(X, 'P').cash < 0); assert.ok(l.var95 > r.var95 && l.pMargin >= r.pMargin && l.pRuin >= r.pRuin); assert.ok(l.pMargin > 0, 'margin calls exist'); near(l.marginBy.at(-1).y, l.pMargin, 1e-12);
   const h = F.monteCarloPortfolio(S, 'P', { n: 400, seed: 2, scenario: 'hard' }); assert.ok(h.median < r.median);
+});
+
+test('protection sold on a doubtful name costs what the reference paper loses, whatever the premium pays for', () => {
+  const X = structuredClone(S), Q = pub().filter((c) => c.h > .08 && !c.dis && c.debt.length).sort((a, b) => b.h - a.h).map((c) => ({ co: c.id, ...DV.quoteSwap(X, { kind: 'cds', side: 'sell', co: c.id, n: 5, T: 5, as: 'P' }) })).find((q) => q.ok); assert.ok(Q, 'somebody will write it');
+  X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; X.ents.P.cash = 200; const { co } = Q, r = act(X, { type: 'swp.open', kind: 'cds', side: 'sell', co, n: 5, T: 5 }); assert.ok(r.ok, r.msg); const B = F.simBook(X, 'P', { years: 3, n: 1000, seed: 9 }), p = B.pos.find((x) => x.kind === 'swp'), C = B.C[co];
+  const lost = [], kept = []; for (let i = 0; i < B.n; i++) { const x = p.pnl[(i + 1) * B.L - 1]; if (C.dflt[i] >= 0) lost.push(X.ents.P.port.swp[0].rate * C.dflt[i] / 12 - x / 5); else kept.push(x); } assert.ok(lost.length > 20 && kept.length > 100); for (const x of lost) near(x, 1 - Q.rec, DV.cdsParts ? .03 : .12, 'paid out on a default'); assert.ok(kept.reduce((a, x) => a + x, 0) > 0, 'and earns its premium otherwise');
 });
 
 test('shocks reprice by the engine and zero is zero', () => {

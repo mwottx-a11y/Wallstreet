@@ -74,8 +74,8 @@ test('a commodity is in the price on the day, and in the accounts over the year'
   const S = world(), up = { cmd: { CL: Math.log(1.4) } };
   for (const [ind, lo, hi] of [['OILG', .10, .27], ['AIRL', -.30, -.08]]) {
     const ids = mono(S, ind).map((c) => c.id); assert.ok(ids.length > 2); const d1 = pure(S, () => mid(mark(S, up, ids))); assert.ok(d1 > lo && d1 < hi, `${ind} ${d1}`);
-    const Z = structuredClone(S); Z.cmd.CL.x += Math.log(1.4); const late = (q) => mid(ids.map((i) => Math.log(F.projectCompany(Z, i, { years: 1 }).q[q].px / F.projectCompany(S, i, { years: 1 }).q[q].px)));
-    for (const q of [1, 2, 4]) { const r = d1 / late(q); assert.ok(r > .65 && r < 1.35, `${ind}: ${(r * 100).toFixed(0)}% of the move after ${q} quarters came on day one`); }
+    const Z = structuredClone(S); Z.cmd.CL.x += Math.log(1.4); const V1 = F.remark(S, F.shockView(S, up), ids); for (const i of ids) Z.cos[i].px = V1.cos[i].px; const late = (q) => mid(ids.map((i) => Math.log(F.projectCompany(Z, i, { years: 1 }).q[q].px / F.projectCompany(S, i, { years: 1 }).q[q].px)));
+    for (const q of [1, 2, 4]) { const r = d1 / late(q); assert.ok(r > .65 && r < 1.1, `${ind}: ${(r * 100).toFixed(0)}% of the move after ${q} quarters came on day one`); }
     const m0 = S.cos[ids[0]].segs[0].mgn, W = F.shockView(S, up); assert.equal(W.cos[ids[0]].segs[0].mgn, m0, 'margins have not moved yet');
   }
   const T = structuredClone(S), a = T.cos[mono(S, 'OILG')[0].id]; T.cmd.CL.x += Math.log(1.4); step(T); const U = structuredClone(S); step(U); near(Math.log(a.px / U.cos[a.id].px), mark(S, up, [a.id])[0], .02, 'the tape does what the model says');
