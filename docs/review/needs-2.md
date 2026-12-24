@@ -19,7 +19,7 @@ All of it is in the code now, except where a line is still open. Each was checke
 - [x] js/engine/legal.js: counsel's estimate for a ranking suit differs from the odds quoted on the day it is filed (22% in the letter and the filing message, 19% on the docket). For kind 'lmt' return s.merit while no evidence has come in. Exporting the monthly legal cost would also let the sue sheet quote a figure.
 - [x] js/ui/screens/over.js line 37: when the career lasted under half a year show 'too soon to say' instead of spct(s.cagr). It printed +10380000000000.0% across the neighbouring column on a phone.
 - [x] js/engine/ch11.js log and news lines: 'The Player are stalking horse' and 'The Player win at $370m' need singular verbs when the player has a name.
-- [ ] Rebuild dist/covenant-lite.html when this branch is released (`npm run build`). The build works; the file is not committed here.
+- [x] Rebuild dist/covenant-lite.html: done for this release.
 
 ## Reports and analytics
 
