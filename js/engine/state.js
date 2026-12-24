@@ -103,7 +103,7 @@ export function assignLenders(S, kind, face, dist = 0) {
 }
 
 // Some houses are simply better upholstered than others: founding families, conglomerates nobody has visited, the walking dead.
-const lax = (S, tag) => clamp(rndn(S) * .055 + ({ family: .035, zombie: .05, activist: .04, lbo: -.04 }[tag] || 0), -.10, .2);
+const lax = (S, tag) => clamp(rndn(S) * .045 + ({ family: .035, zombie: .05, activist: .04, lbo: -.04 }[tag] || 0), -.10, .2);
 const levMult = (l) => .15 + 1.75 * l + Math.max(0, l - .68) * 4.2; // the top third of the scale is properly over-levered
 function initialDebt(S, co, lev) {
   const e = Math.max(trueEbitda(co), coRev(co) * .02), I = IND[co.ind], ev = marketEV(S, co);

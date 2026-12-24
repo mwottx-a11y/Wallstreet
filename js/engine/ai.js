@@ -317,7 +317,7 @@ function defendBid(S, e, d, t, r) { // rejections and rival bids are answered by
   if (d.kind !== 'tender' || !(d.exp - S.day < 12) || !(d.odds < .55) || (t.raised || 0) >= 2 || !deals.raiseOffer) return;
   const v = bidPx(S, d), px = sig(v * rrange(S, 1.04, 1.09), 4); if (px > (d.cap ?? walkaway(e, t.base, r)) || !chance(S, .35 + .5 * e.risk)) return; if (deals.raiseOffer(S, d.id, d.px * px / v, { ai: true })?.ok) t.raised = (t.raised || 0) + 1;
 }
-const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1), nerve = (S, e, co, near) => (near ? .32 : .08) * S.diff.ai * (1 - .7 * (e.mood || 0)) * zeal(e, co); // how likely one of them is to answer a bid by the player
+const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1), nerve = (S, e, co, near) => (near ? .34 : .10) * S.diff.ai * (1 - .7 * (e.mood || 0)) * zeal(e, co); // how likely one of them is to answer a bid by the player
 // The chance that at least one of them tops a bid by the player at v a share, by the tests contest() applies. Pure: deals.js quotes it in the odds.
 export function gatecrash(S, co, v, base) {
   let q = 1; if (co.status !== 'public') return 0; const mc = v * 1.08 * co.shares, D = totalDebt(S, co), gear = clamp((co.v || mc + D) / Math.max(co.px * co.shares, 1e-6), 1, 3.5), r = { ev: mc, D, e: estEbitda(co), cheap: clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -1.2, 1.2) };

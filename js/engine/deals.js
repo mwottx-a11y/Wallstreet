@@ -1116,9 +1116,7 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // Selling the whole company. The controller hires a bank, the bank rings everybody who could want it and pay, and whoever is
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
-// A private company has no screen to beat, so its buyer pays for the keys but not for the surprise.
-const SHOP = { wait: 130, prem: [.18, .36], closed: [.16, .32], seat: .25, ripe: 1.25 };
-const premium = (co) => (co.status === 'private' ? SHOP.closed : SHOP.prem);
+const SHOP = { wait: 130, prem: [.16, .32], seat: .25, ripe: 1.25 };
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]
   const v = mcap(co), r = root(S, co.id), out = [];
@@ -1132,7 +1130,7 @@ export function previewShop(S, coId, as = 'P') { // {ok, why, fee, buyers, trade
   const s = peek(S, 'shop')[co.id]; if (s?.due) return no(`The bankers are already telephoning about ${co.name}.`); if (s && S.day - s.d < SHOP.wait) return no(`Everyone who might want ${co.name} was asked ${S.day - s.d} trading days ago. Give them ${SHOP.wait - (S.day - s.d)} more.`);
   const ref = unaffected(S, co), fee = sig(clamp(.0015 * ref * co.shares, .2, 8), 3); if (co.cash < fee) return no(`The bank wants ${money(fee)} before it opens its address book, and ${co.name} has ${money(co.cash)}.`);
   const L = shoppers(S, co), k = ripeness(S, co), held = (S.day - (co.ctrlDay || 0)) / DAYS_YR, W = []; if (k < .99) W.push(`You have run it for ${held < 1 / 12 ? 'less than a month' : held < 1 ? `${Math.round(held * 12)} month${Math.round(held * 12) === 1 ? '' : 's'}` : `${held.toFixed(1)} years`}. Buyers know what you paid, and offer the full premium only after about a year and a half.`); if (co.status === 'public') W.push(`Buying more ${co.name} from now on, or having done so this quarter, is dealing on what only you know. The sellers will find out when the bid does.`); if (!L.length) W.push('We cannot think of anyone who would want it and could pay. The fee would buy a list of names.');
-  return { ok: true, why: null, msg: L.length ? `${L.length} possible buyer${L.length > 1 ? 's' : ''}.` : W.at(-1), fee, buyers: L.length, trade: L.filter((x) => x.trade).length, px: ref, lo: ref * (1 + premium(co)[0] * k), hi: ref * (1 + premium(co)[1] * k), fair: fairPx(S, co), held, ripe: k, days: [25, 60], warnings: W };
+  return { ok: true, why: null, msg: L.length ? `${L.length} possible buyer${L.length > 1 ? 's' : ''}.` : W.at(-1), fee, buyers: L.length, trade: L.filter((x) => x.trade).length, px: ref, lo: ref * (1 + SHOP.prem[0] * k), hi: ref * (1 + SHOP.prem[1] * k), fair: fairPx(S, co), held, ripe: k, days: [25, 60], warnings: W };
 }
 // Shares the group bought in the quarter before it hired the bank, off the tape or out of the float.
 const lately = (S, co) => sum((S.flags.law?.tr || []).filter((t) => t.co === co.id && t.who === co.ctrl && t.sd > 0 && S.day - t.d <= DAYS_QTR), (t) => t.amt / Math.max(t.px, 1e-6)) / co.shares;
@@ -1143,9 +1141,9 @@ function shop(S, a) { // s: what the group held before it had this in mind
 function shopping(S) { // weekly: the calls are returned
   const M = mem(S).shop; for (const id in M || {}) {
     const x = M[id], co = S.cos[id]; if (!co || !['public', 'private'].includes(co.status)) { delete M[id]; continue; } if (!x.due || S.day < x.due) continue; if (co.ctrl !== 'P' || dealsOn(S, id).length) { x.due = null; continue; }
-    const k = ripeness(S, co), ref = unaffected(S, co), R = premium(co), cap = lerp(fairPx(S, co), ref, .4) * (1 + R[1] * k); let ok = false;
+    const k = ripeness(S, co), ref = unaffected(S, co), cap = lerp(fairPx(S, co), ref, .4) * (1 + SHOP.prem[1] * k); let ok = false;
     for (const b of shuffle(S, shoppers(S, co)).sort((p, q) => q.trade - p.trade).slice(0, 7)) {
-      const px = Math.min(cap, ref * (1 + k * (rrange(S, ...R) - (b.trade ? 0 : .06)))); if (px < ref * (co.status === 'private' ? .95 : 1.01)) break;
+      const px = Math.min(cap, ref * (1 + k * (rrange(S, ...SHOP.prem) - (b.trade ? 0 : .06)))); if (px < ref * (co.status === 'private' ? .95 : 1.01)) break;
       for (const c of b.trade ? [1, .5, 0] : [1]) if (startDeal(S, { kind: b.trade ? 'merger' : 'lbo', by: b.id, tgt: id, px, mix: { cash: c } }).ok) { ok = true; break; } if (ok) break;
     }
     // Buying from holders who have not been told that the company is for sale is the oldest self-dealing there is.

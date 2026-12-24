@@ -12,7 +12,7 @@ import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 export const TAX = .25;
 // Shared with the forecasting code so that projections and the engine cannot drift apart.
 export const GROW = { ind: .75, infl: .62 }; // pass-through of industry growth and inflation into revenue
-export const LEND = { cap: .13, capPriv: .16, ltv: .85, ltvPriv: .80 }; // the most a lender will charge, and lend against
+export const LEND = { cap: .125, capPriv: .145, ltv: .85, ltvPriv: .80 }; // the most a lender will charge, and lend against
 // How a business answers to the people running it. Overhead is measured as a share of the industry's normal margin.
 //   base   what an ordinary company carries beyond what a lean one would      squeeze  extra margin while cuts are under way: hiring frozen, bills late
 //   trim   how fast a full-strength programme removes it, a year               creep    how fast it grows back towards what this management lives with
@@ -23,7 +23,7 @@ export const SKILL = .05; // margin that comes with an able chief executive
 export const OUTLOOK = { sd: .25, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
 const W = 1 / 52;
 export const fatOf = (co) => co.fat ?? OVERHEAD.base; // saves from before overhead was counted carry the ordinary amount
-export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .10 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (co.segs.length - 1) + (co.lax || 0), .01, .4); // what this management would settle at
+export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .09 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (co.segs.length - 1) + (co.lax || 0), .01, .4); // what this management would settle at
 export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
 export const cutBill = (segs, mg, dt, fat) => (mg.cost > 0 ? OVERHEAD.bill * mg.cost * OVERHEAD.trim * fat * dt * sum(segs, (s) => s.rev * IND[s.ind].mgn) : 0); // what a programme costs while it runs
 export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
