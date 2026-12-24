@@ -1,0 +1,36 @@
+diff --git a/js/analytics/forecast.js b/js/analytics/forecast.js
+index 3361fe8..6795f0a 100644
+--- a/js/analytics/forecast.js
++++ b/js/analytics/forecast.js
+@@ -355,7 +355,8 @@ export function projectCompany(S, coId, opts = {}) {
+         rev += s.rev * W; eb += s.rev * s.mgn * W; segR[j][0] += s.rev * W; segR[j][1] += s.rev * s.mgn * W;
+       });
+     }
+-    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); // day: the close inside this quarter C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0);
++    const day = S.day + nc + (q - 1) * DAYS_QTR, y0 = cashYield(V); eb -= rev * hq(); V = bind(viewAt(S, M, q * 13, 0, full)); flow *= Math.exp(-DAYS_YR / TAPE.days / 4); // day: the close inside this quarter
++    C.sent = co.sent * Math.exp(-TAPE.k * q / 4) + (ov.sent || 0);
+     const inv0 = rows.at(-1).invst; if (Object.keys(C.port.eq).length || Object.keys(C.port.debt).length) { remark(S, V, [...Object.keys(C.port.eq), ...Object.keys(C.port.debt).map((i) => S.debts[i]?.co)].filter((x) => x && x !== coId)); bind(V); }
+     const R = { i: q, t: q / 4, d: V.day, label: fmtQtr(S, V.day - 1), rev, ebitda: eb, margin: eb / Math.max(rev, 1e-9) }, st = co.status === 'ch11'; hist.push(eb);
+     // income statement
+diff --git a/test/forecast-risk.test.mjs b/test/forecast-risk.test.mjs
+index 4e30806..bd884b6 100644
+--- a/test/forecast-risk.test.mjs
++++ b/test/forecast-risk.test.mjs
+@@ -2,7 +2,7 @@ import test from 'node:test';
+ import assert from 'node:assert/strict';
+ import { newGame, step, act, audit } from '../js/engine/index.js';
+ import { macroDaily, macroWeekly } from '../js/engine/macro.js';
+-import { tradeEq, tradeDebt, tradeGov, account, buyingPower } from '../js/engine/market.js';
++import { tradeEq, tradeDebt, tradeGov, account, buyingPower, priceCompany } from '../js/engine/market.js';
+ import { yld, estEbitda, coRev } from '../js/engine/valuation.js';
+ import { totalDebt } from '../js/engine/ledger.js';
+ import { IND } from '../js/data/industries.js';
+@@ -173,3 +173,8 @@ test('the player is addressed as you, and default odds are the market’s', () =
+   assert.match(R.varModel(S, 'P').msg, /^One day in twenty, you lose/); assert.ok(!R.varModel(S, 'P').msg.includes(S.ents.P.name));
+   const Y = structuredClone(S), id = junk[0].co; for (const s of ['hard', 'crunch', 'stagflation']) for (const b of R.stress(Y, 'P', s).breaks) if (b.what === 'distress') { const n = b.label.match(/rise from ([\d.]+)% to ([\d.]+)%/); assert.match(b.label, /market-implied/); assert.ok(+n[2] <= 100); near(+n[1] / 100, 1 - Math.exp(-S.cos[b.who].h), 6e-4); } assert.ok(id);
+ });
++
++test('a mood in the price fades from the projection, and a mood put in by hand arrives', () => {
++  const run = (sent, o) => { const X = structuredClone(S), c = X.cos[cid]; c.sent = sent; priceCompany(X, c); return F.projectCompany(X, cid, { years: 3, ...o }).q.map((r) => r.px); }, flat = run(0), hot = run(.3), by = (q) => (hot[q] / hot[0]) / (flat[q] / flat[0]);
++  assert.ok(by(4) < .92 && by(12) < by(4), `a hot share keeps ${by(4).toFixed(2)} of its price after a year and ${by(12).toFixed(2)} after three`); const put = run(0, { overrides: { sent: .2 } }); assert.ok(put[4] > flat[4] * 1.1, 'the Lab takes a mood as an assumption');
++});
