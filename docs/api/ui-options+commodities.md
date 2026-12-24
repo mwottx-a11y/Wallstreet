@@ -60,3 +60,6 @@ The param is a company id, a commodity id, or none (the index). An optional thir
 - "Close it all" handles eight legs at a time, which is the engine's limit.
 - Ideas for a large stake can cover only a small part of the holding because of position limits. The card says how much.
 - On desktop, small buttons and segmented controls keep the kit's 28 to 30 px height.
+
+## Added in the play-through round
+- The protective put spread starts at the same strike as the put beside it, so it is always the cheaper of the two. A collar on the index says what the call takes back. With shares in the ticket, the 1% row includes them.

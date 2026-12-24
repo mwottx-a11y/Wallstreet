@@ -53,3 +53,6 @@ Uncontrolled, chapter 11, dead and unknown companies each get their own page. A 
 - The lawsuit button goes to the Court screen. Change it if the docket ends up elsewhere.
 - "Buy out the rest" and "Take over a company" link to the Deal Room.
 - "Open the full report" calls `G.go('reports','empire')`, which assumes Reports takes a report id as its param.
+
+## Added in the play-through round
+- New instructions that move the regular dividend show the old and new amount and what the shares should do tomorrow (`dividendNews`, which follows `resetDividend` in manage.js).

@@ -78,3 +78,11 @@ The phone's tile map is one tab stop: arrows move between tiles, Enter opens one
 - Custom screens last for the session only.
 - The swaps screen receives the company id as its param and should preselect it.
 - There is no haggling on blocks, because the engine refuses anything short of the asking price.
+## Added in the play-through round
+- **Opening sizes.** Stock tickets open on 1% of the company (0.5% for a short) and never on more than a tenth (a twentieth) of net worth, or of a company's cash. Bonds use `tenth(S, as, D, slice)`.
+- **Shorts** show the lender's fee, by the same rule as `carryDaily`, and the rise from today's price that would bring a margin call.
+- **Antitrust.** The part that rests is worked afterwards, and the ticket says over how many days, with a warning when the order would lapse first (130 days).
+- `failing(S, c)` gives `[headline, sentence, tone]` for a company in distress, from `defaultState` in ch11.js. Use it instead of `c.dis`: a maturity nobody will refinance sets `dis` 135 days early and is not yet a default.
+- `stakeSays(S, c)` gives `[tone, text, button]` for a stake with a clock on it: a tripped pill, an antitrust wait, a 13D. Deals and the company page both use it. `orderList({co})` leaves the name out.
+- **Company page**: Your position (shares, debt, derivatives, orders, warnings) follows the price.
+- **Desk**: a margin call is at the top, with the cheapest single stock trade that answers it, price impact included. The net worth line starts on the first day of the career; for three weeks the index is drawn alone.

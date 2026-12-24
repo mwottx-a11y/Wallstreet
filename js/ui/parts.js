@@ -85,7 +85,7 @@ export function stakeTrack(a, b, marks, o = {}) {
 }
 const ownMarks = (c) => [{ at: .05, label: '5%' }, { at: .1, label: '10%' }, { at: .5, label: '50% control' }, c.def.pill > 0 && { at: c.def.pill, label: `Pill ${pct(c.def.pill, 0)}`, hi: true }].filter(Boolean);
 const LINK = { .05: ['schedule-13d', 'What is a Schedule 13D?'], .1: ['short-swing-profits', 'What is a short-swing profit?'] };
-const said = (list) => [...list].sort((a, b) => (b.at === .5) - (a.at === .5)).map((x) => [TONES[x.tone] || '', h('span', x.t, LINK[x.at] && x.tone === 'warn' ? [' ', term(...LINK[x.at])] : null)]);
+const said = (list) => [...list].sort((a, b) => (b.at === .5) - (a.at === .5)).map((x) => [TONES[x.tone] || '', h('span', x.t.replace(/^You now control/, 'You would control').replace(/ has gone with it\.$/, ' would go with it.'), LINK[x.at] && x.tone === 'warn' ? [' ', term(...LINK[x.at])] : null)]);
 
 // ---------- what a purchase runs into on the way up ----------
 export const HSR_LINE = `$${RULES.hsrSize}m`;

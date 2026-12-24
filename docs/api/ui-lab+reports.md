@@ -50,3 +50,5 @@ Printing the report `documents` also sends `career.seen {k: 'docs'}`, once per v
 - At 360 px the buyout waterfall drops its value labels because the bars are too narrow. Equity needed and return are printed beneath; exit value shows only on tap.
 - Named scenarios cannot be loaded as a starting point for "Build your own future".
 - The macro table inside the reports is dense on a phone and scrolls sideways.
+## Added in the play-through round
+- The buyout view counts shares already held toward the equity needed.

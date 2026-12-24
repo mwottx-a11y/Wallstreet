@@ -66,3 +66,7 @@ Exports `swapSheet(kind, {co, n, side, as, T})`, `whatIf`, `carryOf`.
 - Scatter dots open the tranche on tap, so phone users do not see the tooltip first.
 - The central bank line uses published inflation and output gap only. It ignores the engine's recession and crash adjustments, so it can miss cuts then.
 - The CDS builder shows the curve but no per-company history, because the engine does not store one.
+
+## Added in the play-through round
+- Distress wording comes from `failing(S, c)` in parts.js. On a phone the Treasuries tab lists what can be bought before the central bank.
+- Swap tickets open on a tenth of free collateral for a total return swap, capped at 4.9% of the company, and 8% for default cover.
