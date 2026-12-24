@@ -154,10 +154,11 @@ export function accruedTax(S, eid, more = 0) { const t = ent(S, eid)?.tax; if (!
 export function settleTax(S, eid) { // annual, on the last trading day of the year. Losses carry forward, and so does investment interest beyond investment income (section 163(d)), which includes accrued interest bought with a bond
   const e = ent(S, eid), t = e.tax, due = accruedTax(S, eid), net = t.st + t.lt - (t.carry || 0); if (due > 0) cash(S, eid, -due, 'tax'); t.paid += due; e.tax = { st: 0, lt: 0, ord: Math.min(0, t.ord), div: 0, carry: net < 0 ? -net : 0, paid: t.paid, last: due }; return due;
 }
+export function borrowFee(co, more = 0) { const u = ((co.short || 0) + more) / Math.max(publicFloat(co) + more, 1e-6); return .004 + (u > .1 ? (u - .1) * 1.2 : 0); } // what lenders of the shares charge a year. more: shares about to be sold short, which whoever buys them will lend again
 export function carryDaily(S, eid) { // interest on cash balances, stock borrow
   const e = ent(S, eid); if (e.kind === 'credit' || e.kind === 'block') return; const s = S.mac.short, d = 1 / DAYS_YR;
   if (e.cash > 0) { const x = e.cash * Math.max(0, s - .003) * d; e.cash += x; e.tax.ord += x; e.cf.int = (e.cf.int || 0) + x; } else if (e.cash < 0) { const x = -e.cash * (s + (e.cash < -500 ? .0125 : .02)) * d; e.cash -= x; e.tax.ord -= x; e.cf.int = (e.cf.int || 0) - x; }
-  for (const k in e.port.eq) { const p = e.port.eq[k]; if (p.q < 0) { const co = S.cos[k], u = (co.short || 0) / Math.max(publicFloat(co), 1e-6), fee = .004 + (u > .1 ? (u - .1) * 1.2 : 0); const x = -p.q * co.px * fee * d; e.cash -= x; e.cf.fee = (e.cf.fee || 0) - x; } }
+  for (const k in e.port.eq) { const p = e.port.eq[k]; if (p.q < 0) { const co = S.cos[k], x = -p.q * co.px * borrowFee(co) * d; e.cash -= x; e.cf.fee = (e.cf.fee || 0) - x; } }
 }
 export function marginDaily(S, eid) {
   const e = ent(S, eid), a = account(S, eid); if (a.excess >= 0) { e.mc = null; return; }

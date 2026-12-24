@@ -5,13 +5,14 @@ import assert from 'node:assert/strict';
 import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import * as L from '../js/engine/ledger.js';
 import * as T from '../js/engine/trade.js';
-import { account, netWorth, moved, ownBid, tradeDebt, settleTax, ordersDaily } from '../js/engine/market.js';
-import { closeQuarter, financing, minCash, effCpn, cashYield } from '../js/engine/company.js';
+import { account, netWorth, moved, ownBid, tradeDebt, settleTax, ordersDaily, borrowFee, carryDaily } from '../js/engine/market.js';
+import { closeQuarter, financing, raiseEmergency, minCash, effCpn, cashYield } from '../js/engine/company.js';
 import { newGov, priceGovs } from '../js/engine/state.js';
 import { absorb } from '../js/engine/corp.js';
 import { companyEvent } from '../js/engine/events.js';
 import { surprise } from '../js/analytics/screener.js';
 import { H } from '../js/engine/hooks.js';
+import { spct, pct, num, bps } from '../js/engine/util.js';
 
 const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
 const game = (seed = 'm', days = 0, o = {}) => { const S = newGame({ seed, difficulty: 'heir', years: 0, ...o }); for (let i = 0; i < days; i++) step(S); return S; };
@@ -127,6 +128,25 @@ test('spare cash does not repay a loan inside its call protection, and a stresse
   const S = game('swp', 6), c = pub(S).find((x) => term(S, x).some((d) => d.kind === 'TL' && d.mat - S.day > 700) && !term(S, x).some((d) => d.mat - S.day < 700) && x.h < .02), old = term(S, c).find((d) => d.kind === 'TL'); c.mg.lev = 0; c.div = 0; c.cash = minCash(c) * 9 + old.face * .5; c.cf = {}; old.amort = 0; old.callDay = 0; old.callPrem = 0;
   const N = L.addDebt(S, c, { kind: 'TL', name: 'Rescue Loan', rank: 20, face: old.face * .3, fix: false, cpn: .12, mat: S.day + 1300, callDay: S.day + 260, callPrem: .03, holders: { ST: old.face * .3 } }), Z = structuredClone(S), z = Z.cos[c.id], n = N.face, f = old.face; financing(S, c); assert.equal(N.face, n); assert.ok(old.face < f, 'the callable loan is swept as before');
   z.h = .08; Z.debts[old.id].mat = Z.day + 500; const cash = z.cash; financing(Z, z); assert.equal(Z.debts[old.id].face, f); near(z.cash, cash, 1e-6, 'held against the maturity');
+});
+
+test('a company in default, or with ballots out on a plan, keeps its cash for the cure or the plan', () => {
+  const S = game('hold', 6), c = pub(S).find((x) => { const r = L.debtsOf(S, x).find((d) => d.kind === 'RCF'); return r && r.commit > 5 && r.mat - S.day > 500 && !term(S, x).some((d) => d.mat - S.day < 500 || d.amort) && x.h < .02; }), r = L.debtsOf(S, c).find((d) => d.kind === 'RCF');
+  L.drawDebt(S, r, r.commit * .5); c.cash = minCash(c) * 12 + r.face; c.mg.lev = 0; c.div = .1; c.cf = {}; const run = (o) => { const Z = structuredClone(S), z = Z.cos[c.id], n = z.cash; Object.assign(z, o); Z.mac.cr = 9; z.h = .3; financing(Z, z); return { face: Z.debts[r.id].face, cash: z.cash, was: n, div: z.div }; };
+  const Z = structuredClone(S), f0 = r.face; financing(Z, Z.cos[c.id]); assert.ok(Z.debts[r.id].face < f0, 'an ordinary company pays its revolver down');
+  for (const o of [{ sol: { d: S.day, due: S.day + 5 } }, { dis: { d: S.day, why: 'missed', arr: c.cash * 2 } }]) { const x = run(o); near(x.face, f0, 1e-9, Object.keys(o)[0]); near(x.cash, x.was, 1e-9, 'every dollar still there'); assert.equal(x.div, 0, 'and no dividend out of a default'); }
+});
+
+test('a company you control sells no shares without asking, and says what it would cost you', () => {
+  const S = game('ask', 8), c = pub(S).find((x) => !x.ctrl && x.px > 5 && x.px * x.shares > 200 && L.publicFloat(x) > x.shares * .7), n = c.shares; own(S, c, .52); L.refreshControl(S, c); assert.equal(c.ctrl, 'P'); S.mac.cr = 60; const need = c.px * c.shares * .1, Z = structuredClone(S), z = Z.cos[c.id]; L.moveShares(Z, 'P', z, -z.holders.P, 0); L.refreshControl(Z, z);
+  assert.equal(raiseEmergency(Z, z, need), true); assert.ok(z.shares > n, 'with nobody in charge the bank just sells');
+  const px = c.px; assert.equal(raiseEmergency(S, c, need), false); assert.equal(c.shares, n); assert.equal(c.px, px); const m = S.inbox.filter((x) => x.tag === 'shares'); assert.equal(m.length, 1); assert.match(m[0].body, /no longer control/); assert.doesNotMatch(m[0].body, /undefined|NaN/); raiseEmergency(S, c, need); assert.equal(S.inbox.filter((x) => x.tag === 'shares').length, 1, 'once, not daily');
+  const cash = c.cash, a = m[0].acts[0].act; ok(act(S, { type: 'inbox.answer', id: m[0].id, i: 0 })); near(c.cash - cash, a.amt, 1e-6); const own1 = L.groupStake(S, 'P', c), said = +m[0].body.match(/would own ([\d.]+)%/)[1] / 100; near(own1, said, .001, 'the letter said so'); clean(S);
+});
+
+test('one rule for what a short pays to borrow, and none for the sign of nothing', () => {
+  const S = game('fee', 5), c = pub(S).find((x) => !x.ctrl && x.px * x.shares > 300 && x.px * x.shares < 900), fl = L.publicFloat(c), q = fl * .2, f = borrowFee(c, q); assert.ok(f > .01); ok(act(S, { type: 'eq.trade', co: c.id, q: -q })); near(borrowFee(c), f, .002, 'quoted and charged'); const P = S.ents.P, was = P.cf.fee || 0; carryDaily(S, 'P'); near(was - P.cf.fee, q * c.px * borrowFee(c) / 260, 1e-9);
+  for (const [f1, x] of [[spct, -.0003], [spct, .0003], [pct, -.0004]]) assert.equal(f1(x), '0.0%'); assert.equal(num(-.3), '0'); assert.equal(bps(-.00001), '0 bp'); assert.equal(spct(-.0006), '\u22120.1%'); assert.equal(spct(.012), '+1.2%');
 });
 
 test('After the flood opens on a wall of maturities, correctly labelled', () => {

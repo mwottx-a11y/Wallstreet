@@ -6,7 +6,7 @@ import { hash, rnd, rndn, rrange, rint, chance, pick, pickW, shuffle, clamp, sig
 import { OVERHEAD, OUTLOOK, fatNorm } from './company.js';
 import { TAPE } from './market.js';
 import { newPort, addDebt, moveShares, refreshControl, ent, uid, publicFloat } from './ledger.js';
-import { segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx } from './valuation.js';
+import { taken, segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx } from './valuation.js';
 
 export const VERSION = 1;
 
@@ -34,7 +34,7 @@ export const personName = (S) => pick(S, FIRST) + ' ' + pick(S, LAST);
 export const newCeo = (S) => { const t = pick(S, CEO_TRAITS); return { name: personName(S), trait: t.id, skill: clamp(t.skill * .7 + rndn(S) * .3, -1, 1), cost: t.cost, grow: t.grow, loyal: t.loyal, since: S.day }; };
 export function newSeg(S, ind, name, rev, q) {
   const I = IND[ind];
-  return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * I.vol * OUTLOOK.sd / Math.sqrt(2 * OUTLOOK.k) + (q - .5) * OUTLOOK.pull, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08)), silo: null };
+  return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * I.vol * OUTLOOK.sd / Math.sqrt(2 * OUTLOOK.k) + (q - .5) * OUTLOOK.pull, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08) + taken(S, ind, q)), silo: null };
 }
 const CO_DEFAULTS = () => ({
   status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, wk: 0, ci: 0 },
@@ -156,8 +156,8 @@ export function newGame(opts = {}) {
     idx: 1000, ind: {}, cmd: {}, govs: {}, cos: {}, order: [], debts: {}, ents: {}, orders: [], deals: [], lmts: [], cases: [], suits: [], news: [], inbox: [], log: [],
     hist: { d: [], idx: [], y3m: [], y2: [], y10: [], y30: [], vix: [], cr: [], infl: [], gdp: [], short: [], nw: [] }, flags: {}, goals: {}, watch: [], heat: 0,
   };
-  for (const i of IND_IDS) S.ind[i] = { lvl: rndn(S) * .06, g: 0, m: 0, h: [] };
-  for (const c of CMD_IDS) { const C = CMD[c], x = rndn(S) * C.vol * .4; S.cmd[c] = { x, trend: 1, px: C.px * Math.exp(x), carry: C.cy + rndn(S) * .01, pd: [], pw: [], pos: {} }; }
+  for (const i of IND_IDS) S.ind[i] = { lvl: rndn(S) * .06, g: 0, m: 0, at: 0, h: [] };
+  for (const c of CMD_IDS) { const C = CMD[c], x = rndn(S) * C.vol * .4; S.cmd[c] = { x, ap: 0, ac: 0, trend: 1, px: C.px * Math.exp(x), carry: C.cy + rndn(S) * .01, pd: [], pw: [], pos: {} }; }
 
   // people
   S.ents.P = newEnt('P', 'player', o.name, df.cash, { firm: o.firm || o.name.split(' ').pop() + ' Partners', look: o.look, rep: 50, heat: 0 });

@@ -10,7 +10,7 @@ import { rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, sum, mkRng, m
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
@@ -172,11 +172,11 @@ function readPolicy(co, p = {}) {
 // kept on the balance sheet, earning the short rate (paying it out moves value, it does not create any), so equity at each horizon is a total return.
 const CALM = -.012; // what investors pay for risk, averaged over good years and recessions, on the scale of S.mac.mkt
 export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
-  co = C(S, co); const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036), w0 = { ...m };
-  const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co); let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
+  co = C(S, co); const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
+  const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
-    base.X.mac = w0; base.X.ind = { ...S.ind }; for (const s of segs) base.X.ind[s.ind] = { ...S.ind[s.ind], lvl: S.ind[s.ind].lvl * Math.exp(-.7 * t) };
-    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc, sent: co.sent * Math.exp(-TAPE.k * t) }, k = capital(base.X, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow * Math.exp(-DAYS_YR / TAPE.days * t));
+    for (const s of segs) Y.ind[s.ind].lvl = S.ind[s.ind].lvl * Math.exp(-.7 * t);
+    const c = { ...base.c, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc, sent: co.sent * Math.exp(-TAPE.k * t) }, k = capital(Y, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow * Math.exp(-DAYS_YR / TAPE.days * t));
     path.push({ y: t, rev, ebitda: e, mgn: e / Math.max(rev, 1e-9), q: sum(segs, (s) => s.q * s.rev) / Math.max(rev, 1e-9), fcf: fq.length ? sum(fq.slice(-4)) * 4 / Math.min(4, fq.length) : fcfRun(S, { ...co, mg }), cum, ev: k.EV, eqv, pps: eqv / co.shares });
   };
   row(0);
@@ -184,18 +184,18 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
     const t = w * W, k = Math.exp(-t / 1.2), infl = clamp(m.infl * k + .021 * (1 - k), -.02, .1); gdp += (now * k + .0205 * (1 - k) - gdp) * .07; gap = clamp(gap + (gdp - .019) * W - gap * .35 * W, -.075, .045);
     const fed = Math.max(0, m.neutral + 1.5 * (infl - .02) + .9 * gap) - w0.short; w0.short = Math.max(.0005, w0.short + (Math.abs(fed) < .003 ? 0 : clamp(fed * .3, -.006, .0045)) * 5 / 32); w0.lvlShock *= 1 - .9 * W; w0.vix += (16.5 - w0.vix) * 4 * W; w0.mkt += (CALM + (m.scar || 0) * Math.exp(-SCAR * t) - w0.mkt) * 1.2 * W; w0.gap = gap; w0.infl = infl;
     if (mg.stop && mg.cost > 0 && fat <= LEAN) mg = { ...mg, cost: 0 }; bill += cutBill(segs, mg, W, fat); fat = fatStep(co, mg, W, fat, ceo); const lift = runGrowth(mg, ceo);
+    for (const i in Y.ind) Y.ind[i].m = S.ind[i].m * Math.exp(-.5 * t); for (const c in Y.cmd) Y.cmd[c].x = S.cmd[c].x * Math.exp(-CMD[c].k * t); soak(Y);
     for (const s of segs) {
       const I = IND[s.ind], x = S.ind[s.ind];
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
       s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W;
-      let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x * Math.exp(-CMD[c].k * t); cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
-      const tgt = runMargin(I, s.q, I.cyc * gap * 5.5 + x.m * Math.exp(-.5 * t) * .6, mg, ceo, fat) + cmd;
-      s.mgn = clamp(s.mgn + (tgt - s.mgn) * .055, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
+      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, fat) + push(Y, s.ind);
+      s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
       rq += s.rev * W; eq += s.rev * (s.mgn - hq) * W;
     }
     if (w % 13 === 0) { // the same arithmetic as closeQuarter
       const da = Math.min(ppe, sum(segs, (s) => s.rev * IND[s.ind].da) * .1 + ppe / depLife(co.ind) * .15), capex = sum(segs, (s) => s.rev * IND[s.ind].cap) * .25 * mg.capex, dn = (sum(segs, (s) => s.rev * IND[s.ind].nwc) - nwc) * .5;
-      const it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(base.X, d))), inc = Math.max(0, co.cash + cum) * cashYield(base.X) / 4, f = eq - bill - dn - capex + inc - it / 4 - Math.max(0, eq - bill - da + inc - Math.min(it / 4, Math.max(0, eq) * .3 + inc)) * TAX; ppe += capex - da; nwc += dn; cum += f; fq.push(f); rq = eq = bill = 0; row(w / 52);
+      const it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(Y, d))), inc = Math.max(0, co.cash + cum) * cashYield(Y) / 4, f = eq - bill - dn - capex + inc - it / 4 - Math.max(0, eq - bill - da + inc - Math.min(it / 4, Math.max(0, eq) * .3 + inc)) * TAX; ppe += capex - da; nwc += dn; cum += f; fq.push(f); rq = eq = bill = 0; row(w / 52);
     }
   }
   const at = (y) => path.find((p) => p.y >= y - 1e-9) || path[path.length - 1], v0 = Math.max(path[0].eqv, 1e-6);

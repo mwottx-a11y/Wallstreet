@@ -5,7 +5,7 @@ import { rnd, rndn, chance, pick, clamp, sig, pct, px as fpx, DAYS_YR } from './
 import { news } from './news.js';
 import { priceGovs, newGov } from './state.js';
 import { ent, income, realize, cash } from './ledger.js';
-import { yld } from './valuation.js';
+import { yld, soak } from './valuation.js';
 
 const DT = 1 / DAYS_YR, SD = Math.sqrt(DT);
 export const PHASES = {
@@ -85,6 +85,7 @@ export function macroWeekly(S) {
   if (chance(S, hz * W)) setPhase(S, NEXT[m.phase]);
   if (S.script.crash && S.day > 195 && S.day < 235 && chance(S, .15)) { S.script.crash = false; m.mkt -= .19; m.vix = Math.min(90, m.vix * 2.6); m.crL += .3; news(S, 'crash', { val: '22%' }, { imp: 3 }); }
   for (const i of IND_IDS) { const x = S.ind[i]; x.g += -.55 * x.g * W + .022 * Math.sqrt(W) * rndn(S); x.m += -.5 * x.m * W + .055 * Math.sqrt(W) * rndn(S); x.h.push(sig(x.lvl, 3)); if (x.h.length > 260) x.h.shift(); }
+  soak(S);
   // refresh on-the-run Treasuries every half year
   if (S.day % 130 === 0 && S.day > 0) for (const [T, n] of [[2, '2-Year Note'], [5, '5-Year Note'], [10, '10-Year Note'], [30, '30-Year Bond']]) newGov(S, T, n);
   if (S.day % 65 === 0 && S.day > 0) for (const [T, n] of [[.25, '3-Month Bill'], [.5, '6-Month Bill'], [1, '1-Year Bill']]) newGov(S, T, n);
