@@ -3,7 +3,7 @@
 // sheet built from the engine's own preview, so the figure you read is the figure you get.
 import { h, G, local, phone, panel, kpi, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, modal, closeModal, drawModal, confirmBox, toast, ic } from '../kit.js';
 import { line, bars, capStack, waterfallChart } from '../charts.js';
-import { Seal, Art, coCell, coLink, statusChip, rating, stockTicket, poss } from '../parts.js';
+import { Seal, Art, coCell, coLink, statusChip, rating, stockTicket, poss, failing } from '../parts.js';
 import { seal } from '../art.js';
 import { root, controls, groupOf, groupStake, debtsOf, totalDebt, publicFloat, nameOf, ent } from '../../engine/ledger.js';
 import { trueEbitda, estEbitda, coRev, sotp, hqCost, congDisc, waterfall, rankName, RATINGS } from '../../engine/valuation.js';
@@ -78,7 +78,7 @@ const room = (S, c) => memo('room' + c.id, print(S, c), () => {
 function issues(S, c, x = read(S, c)) {
   const out = [], add = (pri, tn, t, d, label, run) => out.push({ c, pri, tone: tn, t, d, label, run }), id = c.id;
   if (c.status === 'ch11') { add(100, 'down', 'In chapter 11', `A judge approves the cheques now. You keep ${pct(x.v, 0)} of the shares and none of the control, and shareholders are last in the queue.`, 'Go to court', () => G.go('court', id)); return out; }
-  if (c.dis) add(96, 'down', 'In default', c.dis.why === 'maturity' ? 'A maturity was not met. Principal has no grace period: the debt is in default, and creditors are organising.' : 'A payment was missed. The grace period is thirty days, and it has started.', 'Restructure it', () => G.go('lmt', id));
+  const bad = failing(S, c); if (bad) add(96, bad[2], bad[0], bad[1], 'Restructure it', () => G.go('lmt', id));
   for (const s of M.salesOf(S, id)) if (s.stage === 'bids') add(92, 'warn', `Bids are in for ${s.name}`, `The best is ${money(s.bids[0]?.px)}. They lapse on ${fmtDate(S, s.until)}.`, 'Open the envelopes', () => bidsSheet(id, s.id));
   if (c.deal) { const d = S.deals.find((z) => z.id === c.deal); if (d) add(88, 'warn', d.root === 'P' ? 'Your bid is pending' : `${nameOf(S, d.root || d.by)} is bidding for it`, `${d.px ? `${px(d.px)} a share. ` : ''}Structural moves are frozen until it is settled.`, 'See the deal', () => G.go('deals', d.id)); }
   const wall = x.ds.filter((d) => d.kind !== 'RCF' && d.mat - S.day < 2 * DAYS_YR).sort((a, b) => a.mat - b.mat)[0];

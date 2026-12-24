@@ -1,7 +1,7 @@
 // Options. Say what you expect and get a priced trade; or build one leg by leg from the chain; then mind the book.
 import { h, G, local, phone, touch, panel, kpi, kpis, btn, table, tabs, seg, select, chip, note, empty, kv, term, chg, tone, modal, closeModal, drawModal, ic, check, meter } from '../kit.js';
 import { line, fan } from '../charts.js';
-import { Seal, asPicker, coLink, hsrNote, hsrFor, pillNote, poss } from '../parts.js';
+import { Seal, asPicker, coLink, hsrNote, hsrFor, pillNote, poss, failing } from '../parts.js';
 import * as D from '../../engine/derivs.js';
 import { STRATEGIES, strategy, optionPayoff } from '../../analytics/forecast.js';
 import { account, ownBid } from '../../engine/market.js';
@@ -71,7 +71,7 @@ function events(S, u, exp) { // things on the calendar that an option holder sho
     if (d && ownBid(S, 'P', c.id)) out.push(['warn', 'Your own offer is open. While it is, calls here settle at no more than the price before it was announced.']);
     if (d) out.push(['warn', h('span', `A deal is pending${d.px ? ` at about ${px(d.px)}` : ''}. Volatility is low because the shares now trade on whether it closes. `, h('a', { onclick: () => G.go('deals', d.id) }, 'See the deal'))]);
     if (c.div > 0 && c.div / c.px > .02) out.push(['', `Pays a ${pct(c.div / c.px)} dividend, which makes calls cheaper and puts dearer than they look.`]);
-    if (c.dis) out.push(['warn', 'The company is in default on something. Expect the shares to move in steps rather than strides.']);
+    if (failing(S, c)) out.push(['warn', `${failing(S, c)[1]} Expect the shares to move in steps rather than strides.`]);
   } else if (u.t === 'idx') { const n = S.mac.nextFed - S.day; if (n > 0) out.push(['', `The central bank meets in ${dayF(n)}. Index volatility is ${S.mac.vix > 24 ? 'high' : S.mac.vix < 14 ? 'low' : 'ordinary'} at ${num(S.mac.vix, 1)}.`]); }
   else { const C = CMD[u.id]; if (C.seas) out.push(['', `The price is seasonal, by up to ${pct(C.seas, 0)} either side of the average. The futures curve already allows for it.`]); }
   return out;
@@ -143,7 +143,7 @@ export function openTicket(t0) {
           t.full ? pills([.25, .5, .75, 1].map((f) => [f, `${pct(f, 0)} covered`]), Math.round(g / t.full * 100) / 100, (f) => setU(t.full * f), { label: 'How much to cover' }) : l1 > 0 && free > 0 && pills(riskPcts.map((f) => [f, `Risk ${money(sig(free * f, 2))}`]), null, (f) => setU(Math.max(1, sig(Math.floor(free * f / l1), 2))), { label: 'How much to risk' })),
         h('div', h('div.row', h('h4', 'Legs'), h('div.sp'), btn(x.edit ? 'Done' : 'Adjust', () => { x.edit = !x.edit; drawModal(); }, { c: 'xs' }), t.from !== 'chain' && btn('Open in the chain', () => { const st = view(); st.legs = t.legs.map((l) => ({ ...l })); st.lu = ukey(u); st.exp = t.legs[0].exp; st.tab = 'chain'; closeModal(); G.go('options', ukey(u)); }, { c: 'xs ghost' })),
           t.legs.map((l, i) => legRow(S, u, l, R.good ? R.legs[i] : null, x.edit, drawModal, t.legs.length > 1 ? () => { t.legs.splice(i, 1); drawModal(); } : null)), t.shares ? h('div.leg', h('span.sm', `Plus ${shs(Math.abs(t.shares))} shares ${t.shares > 0 ? 'already owned' : 'already short'}, measured from today’s ${px(S.cos[u.id].px)}`)) : null),
-        kv([['Collateral this ties up', R.room ? money(Math.max(0, R.room.before - R.room.after)) : 'n/a', 'margin-account'], [`${who} free collateral after`, R.room ? h('span', { class: R.room.after < 0 ? 'down' : '' }, money(R.room.after)) : money(free)], ['Paid away in spread and size', money(Math.max(0, R.away))], G1 && ['If the price rises 1%', h('span', { class: tone(G1.delta) }, money(G1.delta * D.spotOf(S, u, O?.exp) * .01)), 'delta'], G1 && ['Each day that passes', h('span', { class: tone(G1.theta) }, money(G1.theta)), 'theta'], G1 && ['Each point of volatility', h('span', { class: tone(G1.vega) }, money(G1.vega)), 'vega']]))));
+        kv([['Collateral this ties up', R.room ? money(Math.max(0, R.room.before - R.room.after)) : 'n/a', 'margin-account'], [`${who} free collateral after`, R.room ? h('span', { class: R.room.after < 0 ? 'down' : '' }, money(R.room.after)) : money(free)], ['Paid away in spread and size', money(Math.max(0, R.away))], G1 && [t.shares ? 'If the price rises 1%, shares included' : 'If the price rises 1%', h('span', { class: tone(G1.delta + (t.shares || 0)) }, money((G1.delta + (t.shares || 0)) * D.spotOf(S, u, O?.exp) * .01)), 'delta'], G1 && ['Each day that passes', h('span', { class: tone(G1.theta) }, money(G1.theta)), 'theta'], G1 && ['Each point of volatility', h('span', { class: tone(G1.vega) }, money(G1.vega)), 'vega']]))));
   }, foot: (close) => { const R = price(); return [btn('Cancel', close), btn(!R.ok ? 'Not at this size' : t.legs.length > 1 ? (R.cost >= 0 ? `Open it for ${money(R.cost)}` : `Open it and collect ${money(-R.cost)}`) : t.legs[0].q > 0 ? `Buy for ${money(R.cost)}` : `Sell for ${money(-R.cost)}`, () => { const L = full(t.u, t.legs), r = G.act(L.length > 1 ? { type: 'opt.combo', as: t.as, legs: L } : { type: 'opt.trade', as: t.as, ...L[0] }); if (r.ok) { const st = view(); st.legs = []; st.tab = 'book'; st.who = t.as; close(); document.getElementById('main')?.scrollTo(0, 0); } }, { c: 'pri', off: !R.ok })]; } });
 }
 function legRow(S, u, l, Q, edit, redraw, drop) {

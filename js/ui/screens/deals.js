@@ -195,7 +195,7 @@ export function openRoom(coId, o = {}) {
 }
 const two = (l, a, bar, r, b, bar2) => h('div.dr-strip', h('div', l, ' ', a, bar), h('div', r, ' ', b, bar2));
 function strip(R) { // what it would take and whether you have it, on every step
-  const S = G.S, c = S.cos[R.co], bank = D.purse(S, R.as), own = groupStake(S, 'P', c);
+  const S = G.S, c = S.cos[R.co], bank = D.purse(S, R.as, c, R.pct === 1 || !R.pct), own = groupStake(S, 'P', c);
   if (!R.way || R.step === 'target') return two('You hold', h('b', pct(own)), meter(own, 'var(--act)'), R.as === 'P' ? 'You can find' : 'It can find', h('b', money(bank)), meter(1, 'var(--s1)'));
   if (R.way === 'proxy') { const p = quoteProxy(R); return two('Odds', h('b', { class: good(p.odds || 0) }, p.odds != null ? pct(p.odds, 0) : 'n/a'), meter(p.odds || 0, hue(p.odds || 0)), 'Costs', h('b', money(p.cost ?? 0)), meter((p.cost || 0) / Math.max(bank, .01), 'var(--s1)')); }
   if (R.way === 'mail') { const p = quoteMail(R); return two('Odds', h('b', { class: good(p.odds || 0) }, p.odds != null ? pct(p.odds, 0) : 'n/a'), meter(p.odds || 0, hue(p.odds || 0)), 'You keep', h('b', p.net != null ? money(p.net) : 'n/a'), meter(p.amount ? p.net / p.amount : 0, 'var(--s1)')); }

@@ -9,6 +9,7 @@ import { previewInsider, previewSwing, heatView } from '../engine/legal.js';
 import { previewEq, stockRoom, previewDebt, quoteBlock, blockHolders, crossings, bidLock } from '../engine/trade.js';
 import { quoteSwap } from '../engine/derivs.js';
 import { RULES, hsrView, previewHsr, pillRoom } from '../engine/deals.js';
+import { defaultState } from '../engine/ch11.js';
 import { previewResearch, previewTip, intel } from '../engine/events.js';
 import { metric, PRESETS, screen, industryStats } from '../analytics/screener.js';
 import { IND } from '../data/industries.js';
@@ -32,7 +33,15 @@ export const coCell = (c, size = 24, sub) => h('span.nm', { style: { display: 'i
 export const nameCell = (c, sub) => h('span.nm', { style: { display: 'inline-flex', alignItems: 'center', gap: '9px' } }, Seal(c.id, 28), h('span', { style: { lineHeight: 1.25 } }, h('span.b', c.name), h('small', { style: { display: 'block' } }, sub)));
 export const coLink = (id, label) => { const c = G.S.cos[id]; return c ? h('a', { onclick: (e) => { e.stopPropagation(); goCo(id); } }, label || c.name) : label || id; };
 export const who = (id) => { const S = G.S, e = ent(S, id); if (!e) return nameOf(S, id); return S.cos[id] ? coLink(id) : e.kind === 'raider' ? h('a', { onclick: () => G.go('rivals', id) }, e.name) : id === 'P' ? 'You' : e.name; };
-export const statusChip = (c) => c.status === 'ch11' ? chip('Chapter 11', 'down') : c.status === 'private' ? chip('Private') : c.dis ? chip('In default', 'down') : c.deal ? chip('In play', 'warn') : null;
+// What a company in distress has actually failed to do: [headline, sentence, tone], or null. A maturity nobody will refinance is trouble, and not yet a default.
+export function failing(S, c) {
+  if (!c.dis || c.status === 'ch11' || c.status === 'dead') return null; const st = defaultState(S, c);
+  if (st?.kind === 'maturity') return ['In default', `The ${st.name} fell due and was not repaid. Principal has no grace period: the debt is in default, and creditors are organising.`, 'down'];
+  if (st?.kind === 'missed') return ['In default', 'A payment was missed. The grace period is thirty days, and it has started.', 'down'];
+  if (st?.kind === 'looming') return ['Cannot refinance', `The ${st.name}, ${money(st.face)}, falls due in ${num(st.left)} trading day${st.left === 1 ? '' : 's'}, and nobody will lend against it. It is not a default until then.`, 'warn'];
+  return c.dis.why === 'filing' ? ['About to file', 'It owes more than it is worth, and its lawyers have been seen with a petition.', 'down'] : ['In trouble', 'It has been in default and has not yet recovered from the experience.', 'warn'];
+}
+export const statusChip = (c) => c.status === 'ch11' ? chip('Chapter 11', 'down') : c.status === 'private' ? chip('Private') : c.dis && failing(G.S, c) ? chip(failing(G.S, c)[0], failing(G.S, c)[2]) : c.deal ? chip('In play', 'warn') : null;
 export const rating = (c) => chip(RATINGS[c.rat], c.rat <= 9 ? 'up' : c.rat >= 16 ? 'down' : c.rat >= 13 ? 'warn' : '');
 export const sparkCell = (v, w = 72) => h('span', { html: spark(v, w), style: { display: 'inline-block' } });
 export const asPicker = (st, onpick, skip) => { const S = G.S, own = groupOf(S, 'P').filter((c) => c !== skip); return own.length ? field('Trade as', select([['P', 'Yourself'], ...own.map((c) => [c, S.cos[c].name])], st.as, onpick, { id: 'tk-as' })) : null; };
@@ -114,7 +123,7 @@ export function stockTicket(coId, side = 1, o = {}) {
   const bids = () => { const L = callers.filter((i) => i !== st.as).map((i) => quoteBlock(S, { co: coId, to: i, q: st.q, eid: st.as })); return { yes: L.filter((x) => x.ok).sort((a, b) => b.px - a.px), no: L.filter((x) => !x.ok && x.name) }; };
   const lid = {}, max = () => { const k = [st.as, st.side, st.route, st.from].join(); return (lid[k] ||= Math.max(1e-6, st.route === 'block' ? (st.side > 0 ? seller()?.q || 0 : Math.max(0, held())) : st.route === 'swap' ? best(0, fl * .3, (q) => q > 0 && swap(q).ok) : st.side > 0 ? best(0, fl * .98, (q) => q > 0 && eq(q).ok) : !short() ? held() : best(0, fl * .35, (q) => q > 0 && eq(q).ok))); };
   const cashOnly = () => (lid['c' + st.as] ??= best(0, fl * .98, (q) => { const Q = quoteEq(S, c, q); return q === 0 || Q.notional + Q.fee <= ent(S, st.as).cash; }));
-  const some = (f) => (max() > c.shares * 1e-5 ? Math.min(c.shares * f, max() * .25) : c.shares * f); // with nothing to spend, show an ordinary size and say why not
+  const some = (f) => { const w = purseOf(S, st.as) * (st.side > 0 ? .1 : .05) / Math.max(c.px, .01); return max() > c.shares * 1e-5 ? Math.min(c.shares * f, max() * .25, w > 0 ? w : 1e9) : c.shares * f; }; // with nothing to spend, show an ordinary size and say why not
   const start = () => { st.q = sig(st.route === 'block' ? (st.side > 0 ? seller()?.q || 0 : Math.max(0, held())) : st.side > 0 ? some(.01) : short() ? some(.005) : held(), 12); };
   const setRoute = (r) => { const was = st.route; st.route = r; if (r === 'block' || was === 'block') { if (r === 'block' && st.side > 0) { st.from = seller()?.id || null; st.q = seller()?.q || 0; } else if (st.q > max() && max() > c.shares * 1e-5) st.q = max(); } else if (r === 'swap' && st.q > max() && max() > c.shares * 1e-5) st.q = max(); drawModal(); };
   const setQ = (v) => { st.q = Math.max(0, st.route === 'block' ? Math.min(v, max()) : v); drawModal(); };
@@ -204,11 +213,14 @@ export function orderList(o = {}) {
 // Corporate paper is quoted without the interest run up since the last coupon; the buyer hands that over on top.
 export const accrRow = (p) => (Math.abs(p?.accr || 0) > 5e-4 ? [[h('span', 'of which ', has('accrued-interest', 'accrued interest')), money(Math.abs(p.accr))]] : []);
 export const accrNote = (p) => (p?.accr > 5e-4 ? h('p.sm.mut', { style: { margin: 0 } }, 'Accrued interest is what the seller has earned since the last coupon. You pay for it today and it comes back to you with the next one.') : p?.accr < -5e-4 ? h('p.sm.mut', { style: { margin: 0 } }, 'The buyer pays you for the interest earned since the last coupon.') : null);
+// Tickets open on a slice of the issue, and never on more than a tenth of what the buyer is worth.
+const purseOf = (S, as) => Math.max(0, isCo(S, as) ? ent(S, as).cash : account(S, as).nw);
+export const tenth = (S, as, D, slice) => sig(Math.min(D.face * slice, purseOf(S, as) * .1 / Math.max(D.px, .05)), 2);
 export function debtTicket(id, side = 1, o = {}) {
   const S = G.S, gov = !!S.govs[id], D = S.debts[id] || S.govs[id]; if (!D) return; const c = gov ? null : S.cos[D.co], st = { as: o.as || G.as(), side, face: 0 }, isP = () => !isCo(S, st.as);
   const have = () => (gov ? ent(S, st.as).port.gov[id]?.q : D.holders[st.as]) || 0;
   const prev = (f = st.face) => { if (!gov) return previewDebt(S, { as: st.as, debt: id, face: st.side * f }); const avg = D.px * (1 + st.side * .00015), bp = buyingPower(S, st.as, D), out = { face: st.side * f, avg, ytm: D.y, cost: st.side * f * avg, bp, crosses: [] }; return !(f > 0) ? { ...out, ok: false, msg: 'State a face amount.' } : st.side > 0 && f * avg > bp ? { ...out, ok: false, msg: `That needs ${money(f * avg)}, against ${money(bp)} of buying power.` } : { ...out, ok: true, msg: '' }; };
-  const lid = {}, max = () => (lid[st.as + st.side] ||= st.side < 0 ? Math.max(have(), 1e-6) : gov ? Math.max(1e-6, buyingPower(S, st.as, D) / (D.px * 1.0002)) : best(1e-6, Math.min(prev(1e9).avail || 1e-6, D.face), (f) => prev(f).ok)), setF = (v) => { st.face = Math.max(0, v); drawModal(); }, start = () => { st.face = st.side < 0 ? have() : sig(gov ? Math.min(max() * .1, 50) : Math.min(max() * .25, D.face * .05), 2) || .1; }; hush(); start();
+  const lid = {}, max = () => (lid[st.as + st.side] ||= st.side < 0 ? Math.max(have(), 1e-6) : gov ? Math.max(1e-6, buyingPower(S, st.as, D) / (D.px * 1.0002)) : best(1e-6, Math.min(prev(1e9).avail || 1e-6, D.face), (f) => prev(f).ok)), setF = (v) => { st.face = Math.max(0, v); drawModal(); }, start = () => { st.face = st.side < 0 ? have() : (gov ? sig(Math.max(0, ent(S, st.as).cash) / 2 / D.px, 2) : Math.min(max(), tenth(S, st.as, D, .05))) || .1; }; hush(); start();
   const mine = () => (gov ? 0 : prev(1e-3).share0 ?? 0);
   modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} ${gov ? D.name : `${c.name} ${D.name}`}`, body: () => {
     const p = prev(), f = Math.abs(p.face ?? st.face), n = (v, g) => (v == null ? null : g(v)), intr = gov || D.fix ? D.cpn : S.mac.short + D.cpn, left = ent(S, st.as).cash - (p.cost || 0), m0 = mine(), to = (x, l) => x > m0 + .002 && [l, () => setF((x - m0) * D.face)], dr = gov ? duration(S, { ...D, fix: true, ytm: D.y }) : duration(S, D), rec = !gov && D.rec;
@@ -255,7 +267,7 @@ export function peekSheet(coId, o = {}) {
       h('div', h('div.row', { style: { justifyContent: 'space-between', marginBottom: '6px' } }, seg([['3m', '3 months'], ['9m', '9 months'], ['3y', '3 years']], st.rng, (v) => { st.rng = v; drawModal(); }, { label: 'Period' }), btn(h('span', { key: S.watch.includes(id) ? 'on' : 'off', style: { display: 'inline-flex' } }, ic(S.watch.includes(id) ? 'starfill' : 'star', 20)), () => { G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }); drawModal(); }, { c: 'ghost', aria: S.watch.includes(id) ? 'Stop watching' : 'Watch' })), pxLine(c, st.rng)),
       kv([['Market value', money(c.px * c.shares), 'market-cap'], ['Price of the business', h('span', evx ? `${mult(evx)} EBITDA` : 'no EBITDA', med && h('span.mut', `, peers ${mult(med)}`)), 'ev-to-ebitda'], ['Cash it throws off, a year', h('span', pct(m('fcfy')), h('span.mut', ' of its price')), 'free-cash-flow'], ['Debt', lev >= 99 ? 'no EBITDA to carry it' : lev < .05 ? 'none to speak of' : `${mult(lev)} EBITDA`, 'leverage-ratio'], own > 0 ? ['You own', h('b', `${pct(own, own < .1 ? 2 : 1)}, ${money(own * c.shares * c.px)}`)] : ['A 5% stake would cost', (c.status === 'public' || c.status === 'ch11') && publicFloat(c) > c.shares * .05 ? money(five.notional) : 'not for sale in the market']]),
       h('p.serif', { style: { margin: 0, fontSize: '16px', lineHeight: 1.35 } }, c.desc, h('span.mut', ` Results in ${rd} trading day${rd > 1 ? 's' : ''}.`)),
-      c.status === 'ch11' ? note('In chapter 11. The shares are an option on what the court leaves behind.', 'warn') : c.dis ? note('In default on its debt.', 'down') : c.deal ? note('Somebody has already bid for it. The price now follows the deal.', 'warn') : c.ctrl && c.ctrl !== 'P' && note(`${nameOf(S, c.ctrl)} controls it. A minority stake buys the dividends and the view.`, ''),
+      c.status === 'ch11' ? note('In chapter 11. The shares are an option on what the court leaves behind.', 'warn') : c.dis && failing(S, c) ? note(failing(S, c)[1], failing(S, c)[2]) : c.deal ? note('Somebody has already bid for it. The price now follows the deal.', 'warn') : c.ctrl && c.ctrl !== 'P' && note(`${nameOf(S, c.ctrl)} controls it. A minority stake buys the dividends and the view.`, ''),
       tags.length > 0 && o.onScreen && h('div', h('div.sm.mut', { style: { marginBottom: '5px' } }, 'Turns up under'), h('div.chips.row.gap6', tags.map((p) => btn(p.name, () => { closeModal(true); o.onScreen(p.id); }, { c: 'xs' }))))); },
     foot: (close) => { const c = S.cos[id], tr = c.status === 'public' || c.status === 'ch11'; return [btn('Open', () => { closeModal(true); goCo(id); }), btn('Research', () => researchSheet(id), { off: c.status === 'ch11' }), btn(tr ? 'Buy' : 'Call the holders', () => stockTicket(id, 1), { c: 'buy' })]; } });
 }

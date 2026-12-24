@@ -1,7 +1,7 @@
 // Credit: broken paper first, then the whole market, the Treasury desk, what you own, and a page for every tranche.
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, modal, drawModal } from '../kit.js';
 import { line, fan, bars, scatter, capStack } from '../charts.js';
-import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss } from '../parts.js';
+import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
 import { yld, fwdShort, rankName, RATINGS, estEbitda, annuity, capital, defaultEV } from '../../engine/valuation.js';
@@ -43,7 +43,7 @@ function signals(S, c) {
   const out = [], put = (t, z = '') => out.push([t, z]), ds = debtsOf(S, c), liq = liquidity(S, c);
   if (c.status === 'ch11') { const k = court.caseOf(S, c.id); put(`In chapter 11${k ? ': ' + court.STAGES[k.stage].toLowerCase() : ''}`, 'down'); return out; }
   const L = lmt.lmtActive(S, c.id); if (L) put(`${lmt.LMT_KINDS[L.kind]} soliciting votes until ${fmtDate(S, L.exp).replace(/ \d{4}$/, '')}`, 'warn');
-  if (c.dis) put({ missed: 'Missed an interest payment', maturity: 'Cannot repay a maturity', filing: 'Preparing to file' }[c.dis.why] || 'In default', 'down');
+  if (failing(S, c)) put({ 'Cannot refinance': 'Cannot refinance a maturity', 'About to file': 'Preparing to file' }[failing(S, c)[0]] || failing(S, c)[0], failing(S, c)[2]);
   const nx = ds.filter((d) => d.face > .5).sort((a, b) => a.mat - b.mat)[0], yrs = nx ? (nx.mat - S.day) / DAYS_YR : 99;
   if (nx && yrs < 1.6 && nx.face > liq) put(`${money(nx.face)} due ${fmtMY(S, nx.mat)}, ${money(liq)} to pay it with`, 'down');
   const f = fcfRun(S, c); if (f < 0 && liq / -f < 2.5) put(`Burning ${money(-f)} a year: cash and revolver last ${num(Math.max(0, liq / -f * 4), 0)} quarters`, liq / -f < 1.2 ? 'down' : 'warn');
@@ -79,7 +79,7 @@ export function tradeSheet(id, side = 1, o = {}) {
   const have = () => D.holders[st.as] || 0, cls = () => lmt.docRead(S, c.id).find((x) => x.ids.includes(id));
   const look = (f) => previewDebt(S, { as: st.as, debt: id, face: f });
   const maxBuy = () => { const a = look(1e9), av = a.avail || 0, bp = Math.max(0, a.bp || 0); let f = Math.min(av, bp / D.px); for (let i = 0; i < 6; i++) { const q = look(Math.max(f, 1e-4)); f = Math.min(av, q.avg ? bp / (q.cost / q.face) : bp / D.px); } return Math.max(0, f * .998); };
-  const max = () => (st.side > 0 ? maxBuy() : have()), init = () => (st.side < 0 ? have() : Math.min(maxBuy(), o.face ?? sig(Math.min(D.face * .1, buyingPower(S, st.as, D) * .2 / D.px), 2))); st.face = init();
+  const max = () => (st.side > 0 ? maxBuy() : have()), init = () => (st.side < 0 ? have() : Math.min(maxBuy(), o.face ?? tenth(S, st.as, D, .1))); st.face = init();
   const set = (v) => { st.face = Math.max(0, v); drawModal(); };
   modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} ${c.name} ${D.name}`, body: () => {
     const mx = max(), p = st.face > 0 ? look(st.side * st.face) : null, k = cls(), aff = c.ctrl === 'P', tot = k?.votes || D.face, y0 = k ? k.yours : mineIn(S, D), f = p?.face != null ? p.face : 0, out = p?.avg ? outcomes(S, D, p.avg) : [], fin = p?.cost > 0 && financed(S, st.as, p.cost), ins = previewInsider(S, st.as, c.id), need = (x) => x * tot * 1.002 - y0;
@@ -93,7 +93,7 @@ export function tradeSheet(id, side = 1, o = {}) {
         st.side > 0 && far && h('p.sm.mut', `${far.l} of the class takes ${money(far.f)} more face. ${look(1e9).avail < far.f ? `Only ${money(look(1e9).avail)} is for sale.` : `You can pay for ${money(mx)}.`}`)],
       st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with. ${st.as === 'P' ? 'Sell something, or trade as a company you control.' : 'Only cash counts: companies have no margin account.'}`, 'warn'), p && !p.ok && note(p.msg, 'down'), p?.crosses?.map((x) => note(x.t, x.tone === 'good' ? 'up' : 'warn')),
       st.side > 0 && aff && note('You control the borrower. Paper you hold is disregarded in votes, though it is still paid.', 'warn'),
-      c.status === 'ch11' && note('This is a claim in a bankruptcy. It pays no interest while the case runs, and is not marginable for much.', 'warn'), c.dis && c.status !== 'ch11' && note('The borrower is in default. Bring a lawyer.', 'warn'), ins?.insider && note(ins.msg, 'warn')),
+      c.status === 'ch11' && note('This is a claim in a bankruptcy. It pays no interest while the case runs, and is not marginable for much.', 'warn'), failing(S, c) && note(`${failing(S, c)[1]} Bring a lawyer.`, 'warn'), ins?.insider && note(ins.msg, 'warn')),
     h('div.w6.col', p?.avg && kv([['Fill price', `${cents(p.avg)}`], [st.side > 0 ? 'Yield at that price' : 'Yield given up', yp(p.ytm), 'yield-to-worst'], [st.side > 0 ? 'Cost' : 'Proceeds', h('b', money(Math.abs(p.cost)))], ...accrRow(p), fin && ['Of which borrowed on margin', `${money(fin.b)} at ${pct(fin.r)}`, 'margin-account'], st.side > 0 && [st.as === 'P' ? 'The most you could pay, on margin' : 'Free cash', money(p.bp)], ['Your share of the class', aff ? 'disregarded' : `${pct(y0 / tot)} to ${pct(clamp((y0 + f) / tot, 0, 1))}`, 'required-lenders']]),
       p?.avg && st.side > 0 && h('div', h('h4', { style: { marginBottom: '4px' } }, 'What you would make'), kv(out.map((x) => [x.label, h('span', { class: tone(x.ret) }, `${money(x.ret * (p.cost - p.accr))} (${spct(x.ret, 0)})`)])), h('p.sm.mut', { style: { marginTop: '6px' } }, c.status === 'ch11' ? 'Payouts at three values for the business, before the length of the case.' : `The price implies a ${pct(lifePd(S, D), 0)} chance of default before maturity${fin ? ', and margin interest comes off the top' : ''}.`)), accrNote(p),
       p?.avg && st.side < 0 && (() => { const pos = ent(S, st.as).port.debt[id], g = pos ? Math.abs(p.face) * (p.avg - pos.cost / pos.q) : 0; return kv([['Average price paid', cents(pos ? pos.cost / pos.q : 0)], ['Gain on the sale', h('span', { class: tone(g) }, money(g))], ['Left afterwards', money(have() + p.face)]]); })())); },
