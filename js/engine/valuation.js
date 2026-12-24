@@ -185,7 +185,7 @@ export function repriceDebt(S, co, k = null) {
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
     const R = wf.rec[i] ?? .9; D.rec = R;
-    if (st) { D.h = 1; D.px = clamp(R * Math.exp(-.14 * S.mac.cr * .9), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
+    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(R * Math.exp(-.14 * S.mac.cr * .9), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
     // near-dated paper that liquidity plainly covers is safer than the company
     const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
     // a maturity the company cannot fund is a coin toss between par and the recovery

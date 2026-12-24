@@ -45,11 +45,17 @@ export function marketDaily(S) {
 
 // ---------- executing trades ----------
 export const cap = (co) => co.px * co.shares;
-export function impact(S, co, q) { // fractional price concession for taking q shares in one go
-  const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), part = Math.abs(q) / Math.max(co.adv, 1e-6), fl = Math.abs(q) / Math.max(publicFloat(co), 1e-6);
-  return clamp(.75 * s * Math.sqrt(part) + (q > 0 ? .22 * fl * fl + .06 * fl : .10 * fl), 0, .65);
+// Price concession after x shares have changed hands in one direction today. Cumulative within the
+// day, so slicing an order into crumbs before lunch costs the same as sending it whole.
+const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DAYS_YR), fl = x / Math.max(publicFloat(co), 1e-6); return .75 * s * Math.sqrt(x / Math.max(co.adv, 1e-6)) + (buy ? .22 * fl * fl + .06 * fl : .10 * fl); };
+const today = (S, co, buy) => (co.tf?.d === S.day ? (buy ? co.tf.b : co.tf.s) : 0);
+export function impact(S, co, q) { const b = q > 0, x = today(S, co, b); return clamp(conc(S, co, x + Math.abs(q), b) - conc(S, co, x, b), 0, .65); } // extra concession for the next q shares
+export function quoteEq(S, co, q) {
+  const d = Math.sign(q), b = q > 0, n = Math.abs(q), x = today(S, co, b), im = impact(S, co, q), sp = co.small ? .004 : .0012;
+  // average along the path from x to x+n, measured from the current price, which already carries the lasting part of x
+  const avg = co.px * (1 + d * (im * .62 + clamp(conc(S, co, x, b), 0, .65) * .25 + sp));
+  return { avg, impact: im, notional: n * avg, fee: n * avg * COMM, days: n / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) };
 }
-export function quoteEq(S, co, q) { const im = impact(S, co, q), sp = co.small ? .004 : .0012, d = Math.sign(q); const avg = co.px * (1 + d * (im * .62 + sp)); return { avg, impact: im, notional: Math.abs(q) * avg, fee: Math.abs(q) * avg * COMM, days: Math.abs(q) / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) }; }
 export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allows shorts for people only.
   const co = S.cos[coId], e = ent(S, eid); if (!co || !e || !q || !isFinite(q)) return { ok: false, msg: 'No such trade.' };
   if (co.status === 'dead' || co.status === 'private') return { ok: false, msg: `${co.name} does not trade.` };
@@ -61,6 +67,7 @@ export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allo
   const cost = q * Q.avg, fee = Math.abs(cost) * COMM;
   if (q > 0 && !opts.force && cost + fee > buyingPower(S, eid, co) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}, have ${money(buyingPower(S, eid, co))}.` };
   const gain = moveShares(S, eid, co, q, Q.avg); cash(S, eid, -cost - fee, isCo(S, eid) ? 'inv' : 'trade');
+  if (co.tf?.d !== S.day) co.tf = { d: S.day, b: 0, s: 0 }; co.tf[q > 0 ? 'b' : 's'] += Math.abs(q);
   const perm = Math.sign(q) * Q.impact * .75; co.flow += perm; co.px *= Math.exp(perm);
   refreshControl(S, co);
   return { ok: true, q, avg: Q.avg, impact: Q.impact, fee, gain };
