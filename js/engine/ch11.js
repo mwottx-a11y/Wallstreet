@@ -1094,8 +1094,8 @@ H.onDistress = (S, co, why) => {
 const cover = (S, co) => { const k = capital(S, co); return k.D > 0 ? k.V / k.D : 9; };
 function strategic(S) { // each quarter, a board whose debt is worth far more than its company may stop pretending
   for (const id of [...S.order]) {
-    const co = S.cos[id]; if (!['public', 'private'].includes(co.status) || co.dis || co.deal || !(co.h > .2) || root(S, id) === 'P' || lmt.lmtActive?.(S, id) || S.day - (co.relist ?? -999) < 390) continue;
-    const v = cover(S, co); if (v < .88 && co.liq < 2.5 && chance(S, .05 + .5 * (.88 - v) + (co.liq < 1 ? .06 : 0))) { co.dis = { d: S.day, why: 'filing' }; fileCh11(S, co, { type: fileType(S, co, 'maturity'), why: 'overleveraged' }); }
+    const co = S.cos[id]; if (!['public', 'private'].includes(co.status) || co.dis || co.deal || !(co.h > .15) || root(S, id) === 'P' || lmt.lmtActive?.(S, id) || S.day - (co.relist ?? -999) < 390) continue;
+    const v = cover(S, co); if (v < 1 && co.liq < 3.5 && chance(S, .05 + .75 * (1 - v) + (co.liq < 1 ? .10 : 0))) { co.dis = { d: S.day, why: 'filing' }; fileCh11(S, co, { type: fileType(S, co, 'maturity'), why: 'overleveraged' }); }
   }
 }
 function sweep(S) { // daily pass over companies in distress: cured, waiting, or out of time

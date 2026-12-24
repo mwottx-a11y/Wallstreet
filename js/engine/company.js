@@ -18,7 +18,7 @@ export function opsWeekly(S, co) {
   const infl = clamp(m.infl, -.02, .1), cx = g.capex - 1, cut = g.cost, bust = co.status === 'ch11' ? 1 : 0;
   for (const s of co.segs) {
     const I = IND[s.ind], x = S.ind[s.ind], z = rndn(S), z2 = rndn(S), idio = (.10 + I.vol * .26 + (1 - s.q) * .05) * Math.sqrt(W);
-    const grow = I.g * .85 + infl * .7 + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - cut * .018 - bust * .09;
+    const grow = I.g * .75 + infl * .62 + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + cx * (cx > 0 ? .030 : .055) + ceo.grow * .012 - cut * .018 - bust * .09;
     s.rev *= Math.max(.9, 1 + grow * W + z * idio * .35);
     s.g += -s.g * .45 * W + ((s.q - .5) * .028) * .45 * W + rndn(S) * .012 * Math.sqrt(W);
     let cmd = 0; for (const c in I.cmd) { const dx = S.cmd[c].x; cmd += I.cmd[c] * (I.cmd[c] > 0 ? clamp(dx, -1.1, 1.3) : clamp(dx, -.9, 1.4)); }
@@ -49,12 +49,12 @@ export function quoteDebt(S, co, spec) {
   const r = yld(S, T) + (rank < 40 ? .0045 : .006) * S.mac.cr + (co.small ? .006 : 0) + (spec.priv ? .018 : 0), a = annuity(r + h, T);
   let all = (1 - Math.exp(-(r + h) * T) - Math.min(R, 1) * h * a) / a + .0015;
   const cpn = spec.fix === false ? Math.ceil((all - swp(S, T)) * 800) / 800 : Math.ceil(all * 800) / 800;
-  let why = null; const cap = spec.priv ? .155 : .13;
+  let why = null; const cap = spec.priv ? .145 : .125;
   if (amt <= 0) why = 'Nothing to raise.';
   else if (co.status === 'ch11') why = 'In chapter 11: only DIP financing, with court approval.';
   else if (all > cap) why = `The market would want ${pct(all)}. That is a no.`;
   else if (lev > Math.max(8.5, IND[co.ind].lev * 2.4) && D1 > V1 * .3) why = `That would be ${lev > 40 ? 'an absurd number of' : lev.toFixed(1)} turns of EBITDA. Nobody will underwrite it.`;
-  else if (D1 > V1 * .87) why = 'Lenders see no equity cushion beneath them.';
+  else if (D1 > V1 * (spec.priv ? .80 : .85)) why = 'Lenders see no equity cushion beneath them.';
   else if (S.mac.cr > 2.5 && h > .035 && !spec.priv) why = 'The high-yield window is shut.';
   else if (e <= 0 && D1 > V1 * .25) why = 'No EBITDA to lend against.';
   const fee = (h < .012 ? .006 : h < .04 ? .0175 : .025) + (spec.priv ? .01 : 0);

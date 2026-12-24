@@ -898,6 +898,8 @@ function covenants(S) {
     const c = D.docs.cov, lev = totalDebt(S, co) / Math.max(1e-6, estEbitda(co) * (1 + (D.docs.addb || 0))); if ((c.spring && D.face < .35 * D.commit) || lev <= c.max || S.day - (c.w ?? -999) < 200) continue;
     const fee = D.commit * .005; if (co.cash < fee + minCash(co) * .3 || !isFinite(lev)) continue; const w = votesOf(D), t = sum(Object.values(w)) || 1, pc = root(S, id) === 'P';
     fees(S, co, Object.fromEntries(Object.keys(w).map((k) => [k, fee * w[k] / t])), 0); D.cpn = Math.min(.075, D.cpn + .005); D.docs = { ...D.docs, unsub: D.docs.unsub * .7, rp: D.docs.rp * .6, cov: { ...c, max: sig(clamp(lev, 1, 40) * 1.2, 3), w: S.day } };
+    // banks forgive a ratio, not a hole: if the business no longer covers its debt they shrink the line as they waive
+    if (co.v < totalDebt(S, co) * 1.1) { D.commit = Math.max(D.face, D.commit * .6); if (totalDebt(S, co) > 150) news(S, 'covenant_breach', { co: co.name, val: `${lev.toFixed(1)}x`, amt: money(D.commit) }, { cos: [id], imp: 2 }); }
     if (pc || totalDebt(S, co) > 900) news(S, 'waiver', { co: co.name, amt: money(D.commit) }, { cos: [id], imp: pc ? 2 : 1 });
     if (pc) inbox(S, { from: 'The agent bank', kind: 'lmt_waiver', cos: [id], pause: false, subj: `${co.name}: covenant waived`, body: `Leverage of ${lev.toFixed(1)}x tripped a covenant of ${c.max.toFixed(1)}x. The banks have reset it at ${D.docs.cov.max.toFixed(1)}x for ${money(fee)}, fifty basis points, and smaller baskets. They were very understanding, at that price.` });
   }
@@ -911,7 +913,7 @@ export function bestLmt(S, coRef, n = 1) { // ranks every feasible deal for the 
   }
   return out.sort(by((p) => p.score, -1)).slice(0, n);
 }
-const TRY = .55; // boards that would rather file than negotiate: calibrated in docs/LMT_MODEL.md
+const TRY = .7; // boards that would rather file than negotiate: calibrated in docs/LMT_MODEL.md
 export function aiLmt(S, coRef, { keen = TRY, fresh = 195 } = {}) { // true if a deal is (now) under way
   const co = get(S, coRef); if (!live(co) || root(S, co.id) === 'P') return false; if (lmtActive(S, co.id)) return true;
   if (S.day - (co.lmtTry ?? NEVER) < fresh) return false; co.lmtTry = S.day; if (!chance(S, keen)) return false;
@@ -920,7 +922,7 @@ export function aiLmt(S, coRef, { keen = TRY, fresh = 195 } = {}) { // true if a
 }
 function scan(S, co) { // boards that see the wall coming act before it arrives
   if (co.h < .07 || !co.debt.length) return; const pc = root(S, co.id) === 'P', n = needs(S, co), near = n.wall > co.cash * .8 || co.liq < 1.1; if (!near && co.h < .16) return;
-  if (!pc) { if (chance(S, near ? .3 : .12)) aiLmt(S, co, { keen: .4 }); return; }
+  if (!pc) { if (chance(S, near ? .45 : .2)) aiLmt(S, co, { keen: .6 }); return; }
   if (lmtActive(S, co.id) || S.day - (co.lmtTry ?? NEVER) < 130 || !chance(S, .3)) return; co.lmtTry = S.day; const p = bestLmt(S, co, 1)[0]; if (!p || p.score < .08) return; // an unsolicited pitch
   const v = p.votes.table.filter((r) => S.ents[r.eid]?.kind === 'credit').sort(by((r) => r.lean, -1))[0], from = v ? v.eid : p.spec.lead[0]; inbox(S, { from: nameOf(S, from) || 'An adviser', kind: 'lmt_pitch', cos: [co.id], subj: `${co.name}: a constructive conversation`, body: `We have been reading your documents, and thought someone should. ${p.kind === 'ae' ? 'We suggest' : 'We could do'} ${/^[aeiou]/i.test(LMT_KINDS[p.kind]) ? 'an' : 'a'} ${LMT_KINDS[p.kind].toLowerCase()}${p.proceeds.gross ? ` with ${money(p.proceeds.gross)} of new money` : ''}. Liquidity goes from ${money(p.before.liquidity)} to ${money(p.after.liquidity)}, and the next maturity from ${p.before.nextMaturity ? fmtDate(S, p.before.nextMaturity.d) : 'nothing'} to ${p.after.nextMaturity ? fmtDate(S, p.after.nextMaturity.d) : 'nothing'}. ${p.votes.need ? `We count ${pct(p.votes.have, 0)} of the votes.` : 'No one needs to be asked.'}`, exp: S.day + 15, acts: [{ label: 'Launch it', act: { type: 'lmt.launch', ...p.spec }, tone: 'good' }] });
 }

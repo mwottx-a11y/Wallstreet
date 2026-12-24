@@ -56,7 +56,10 @@ Most play happens on a phone, one-handed, at 390 x 844 (and 360 wide). Design ea
   demand (a button, or when the view is opened), never on every tick.
 - Then check 720, 1024 and 1440 px in both themes. Inputs need labels and stable `id`s; everything reachable by keyboard.
 
-Screenshot harness (iPhone profile, both themes; reports overflow and small targets):
-`node /tmp/claude-0/s/693862913109/scratchpad/phone.cjs <outdir> <light|dark> "name|js to run" ...`. The page exposes `CL` (= `G`); start with
-`CL.newGame({seed:'q',difficulty:'heir',scenario:'bust'})`, wait ~5 s, close the welcome sheet with `document.querySelector('.x').click()`, then `CL.go('screen','param')`.
-Desktop: `node /tmp/claude-0/s/693862913109/scratchpad/shot.cjs 8099 out.png 1440 1000 light "js"`. A dev server already runs on port 8099.
+Check your work in a real browser. Start your own isolated server (it serves everyone else's UI files from git HEAD, so nobody can break you):
+`node /tmp/claude-0/s/693862913109/scratchpad/iso.mjs <port> "js/ui/screens/<yours>.js"` (run it in the background, stop it when done), then
+- phone (iPhone profile; also reports overflow and small targets): `PORT=<port> node /tmp/claude-0/s/693862913109/scratchpad/phone.cjs <outdir> <light|dark> "name|js" "name2|js" ...`
+- any size: `node /tmp/claude-0/s/693862913109/scratchpad/shot.cjs <port> out.png 1440 1000 <light|dark> "js"`
+The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir',scenario:'bust'})`, wait about 8 s for the prologue, close the welcome sheet with
+`document.querySelector('.x')?.click()`, then `CL.go('screen','param')`. To reach an interesting state quickly, call `CL.act({...})` or advance with
+`const {step}=await import('/js/engine/index.js'); for(let i=0;i<130;i++) step(CL.S); CL.rerender()`.

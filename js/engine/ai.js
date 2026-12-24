@@ -221,7 +221,7 @@ export function fundsTrade(S) {
 // ---------- schemes ----------
 // HUNT: chance per month of going looking. TOE: opening stake they like to hold before anyone knows.
 const HUNT = { value: .05, quant: 0, vulture: .07, arbitrageur: 0, activist: .65, raider: .40, lbo: .40, empire: .38, greenmailer: .70, heir: .22 };
-const TOE = { value: .03, vulture: .04, activist: .092, raider: .049, lbo: .02, empire: .03, greenmailer: .094, heir: .045 };
+const TOE = { value: .03, vulture: .04, activist: .096, raider: .049, lbo: .02, empire: .03, greenmailer: .094, heir: .045 };
 // Live deals sit in S.deals; finished ones move to deals.pastDeals. `announced` is false while an approach
 // is private, and raiders do not read each other's post.
 const inPlay = (d) => d.announced !== false, bidPx = (S, d) => deals.offerVal?.(S, d) || d.px || 0;
@@ -285,7 +285,7 @@ function pursue(S, e, T, a) {
   if (co.ctrl && co.ctrl !== 'P' || co.status !== 'public' || playerIn(S, co) && truced(S, e)) return quit(30);
   const stake = groupStake(S, e.id, co);
   if (t.mode === 'toe') { if (stake < t.goal * .85 && age < 85) return; if (stake < .035 && ['activist', 'greenmailer'].includes(e.style)) return quit(30); }
-  if (e.style === 'activist') return campaign(S, e, co, r, t, quit);
+  if (e.style === 'activist' || t.mode === 'camp' || ((e.style === 'value' || e.style === 'raider') && r && r.cheap > .08 && stake > .045 && stake < .5 && chance(S, .10))) return campaign(S, e, co, r, t, quit);
   if (e.style === 'greenmailer') return greenmail(S, e, co, r, t, quit);
   if (age > 200) return quit(60);
   bid(S, e, co, r, t, a, quit);
@@ -343,9 +343,9 @@ function campaign(S, e, co, r, t, quit) {
     return;
   }
   if (mine) { if (t.no && !dealBy(S, e.id)) { t.no = false; const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id }); t.mode = x.ok ? 'bid' : 'hold'; t.d1 = S.day; } else if (S.day - t.d1 > 60) { t.mode = 'hold'; t.d1 = S.day; } return; }
-  const give = clamp(.42 + r.cheap * .4 + stake * 2 - co.ceo.loyal * .25, .1, .85);
+  const give = clamp(.30 + r.cheap * .4 + stake * 2 - co.ceo.loyal * .25, .1, .75);
   if (chance(S, give)) { concede(S, co, t.what, t.amt); t.mode = 'hold'; t.d1 = S.day; }
-  else if (chance(S, .55) && deals.startDeal) { const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id }); if (x.ok) t.mode = 'bid'; else { t.mode = 'hold'; t.d1 = S.day; } } else { t.mode = 'hold'; t.d1 = S.day; }
+  else if (chance(S, .8) && deals.startDeal) { const short = co.shares * .086 - pos(S, e.id, co.id); if (short > 0) tradeEq(S, e.id, co.id, Math.min(short, publicFloat(co) * .1)); const x = launch(S, e, { kind: 'proxy', by: e.id, tgt: co.id }); if (x.ok) t.mode = 'bid'; else { t.mode = 'hold'; t.d1 = S.day; } } else { t.mode = 'hold'; t.d1 = S.day; }
 }
 function concede(S, co, what, amt) { // the board discovers it had been thinking along the same lines
   if (what === 'cash') { const x = Math.min(amt || 0, co.cash - minCash(co) * 2); if (x > 0) { if (co.status === 'public' && chance(S, .5)) buyback(S, co, x); else { payDividend(S, co, x / co.shares); co.flow += .01; } } co.mg.bb = Math.min(1, co.mg.bb + .2); }

@@ -1,7 +1,7 @@
 import { h, G, local, btn, seg, empty, chip } from '../kit.js';
 import { CODEX, CODEX_CATS, codexLookup } from '../../data/codex.js';
 export default {
-  id: 'codex', nav: 'Codex', icon: 'book',
+  id: 'codex', nav: 'Codex', icon: 'scales',
   render(id) {
     const st = local('codex', { q: '', cat: '' }), q = st.q.trim().toLowerCase(), cur = id && codexLookup(id);
     const hits = CODEX.filter((c) => (!st.cat || c.cat === st.cat) && (!q || c.term.toLowerCase().includes(q) || c.aka.some((a) => a.toLowerCase().includes(q)) || c.s.toLowerCase().includes(q))).sort((a, b) => (q ? (b.term.toLowerCase().startsWith(q) - a.term.toLowerCase().startsWith(q)) : 0) || a.term.localeCompare(b.term));
