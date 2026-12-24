@@ -59,7 +59,7 @@ function regimeFilter(S) {
   for (let i = from; i < n; i++) {
     const inv = slope(i), out = b.map((p, k) => p * Math.min(.5, exitRate(k, inv, m.gap) / 52)); b = b.map((p, k) => p - out[k] + out[(k + 3) % 4]);
     const dc = Math.log(h.cr[i] / h.cr[i - 1]), dv = Math.log(h.vix[i] / h.vix[i - 1]), lc = Math.log(h.cr[i - 1]), lv = Math.log(h.vix[i - 1]), dg = h.gdp[i] - h.gdp[i - 1];
-    b = b.map((p, k) => { let e = ((dc - 1.8 / 52 * (pC[k] - .6 * (pM[k] + (h.d[i] > (S.flags.t0 || 0) && m.scar || 0)) - lc)) / .075) ** 2 + ((dv - 4 / 52 * (pV[k] - lv)) / .17) ** 2; if (i < n - LAG) e += ((dg - .07 * (pG[k] - h.gdp[i - 1])) / .0019) ** 2; return p * Math.exp(-.5 * e) + 1e-9; }); norm();
+    b = b.map((p, k) => { let e = ((dc - 1.8 / 52 * (pC[k] - .6 * (pM[k] + (k !== 2 && h.d[i] > (S.flags.t0 || 0) && m.scar || 0)) - lc)) / .075) ** 2 + ((dv - 4 / 52 * (pV[k] - lv)) / .17) ** 2; if (i < n - LAG) e += ((dg - .07 * (pG[k] - h.gdp[i - 1])) / .0019) ** 2; return p * Math.exp(-.5 * e) + 1e-9; }); norm();
     const top = b.indexOf(Math.max(...b)); if (top !== lead) { lead = top; since = i; }
   }
   if (lead < 0) lead = b.indexOf(Math.max(...b));
@@ -171,7 +171,7 @@ export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed 
       const zi = t * nz, ui = t * nu, z = sg * Z[zi], uu = (q) => (odd ? 1 - U[ui + q] : U[ui + q]);
       const Pg = det ? b[0] * pG[0] + b[1] * pG[1] + b[2] * pG[2] + b[3] * pG[3] : pG[k], Pc = det ? b[0] * pC[0] + b[1] * pC[1] + b[2] * pC[2] + b[3] * pC[3] : pC[k], Pm = det ? b[0] * pM[0] + b[1] * pM[1] + b[2] * pM[2] + b[3] * pM[3] : pM[k], Pv = det ? b[0] * pV[0] + b[1] * pV[1] + b[2] * pV[2] + b[3] * pV[3] : pV[k];
       const vf = Math.exp(lv) / 17, sv = Math.sqrt(vf), pj = p1(.0022 * vf * d), hit = det ? -pj * .0375 * sv : uu(0) < pj ? -(.02 + .035 * uu(1)) * sv : 0;
-      const mk0 = mk; const Pk = Pm + scar[t]; mk = clamp(Pk + (mk - Pk) * aM + sM * vf * z + hit, -1, .55);
+      const mk0 = mk; const Pk = Pm + scar[t] * (det ? 1 - b[2] : +(k !== 2)); mk = clamp(Pk + (mk - Pk) * aM + sM * vf * z + hit, -1, .55);
       lv = clamp(Pv + (lv - Pv) * aV + sV * (-.72 * z + .69 * sg * Z[zi + 1]) - hit * 5.5, 2.2, 4.52);
       const ct = Pc - .3 * (mk0 + mk); cr = clamp(ct + (cr - ct) * aC + sC * (-.6 * z + .8 * sg * Z[zi + 2]) - hit * 1.6, -.6, 1.9);
       lvl = clamp(lvl * aL + sL * (sg * Z[zi + 3] + .15 * z), -.02, .025);

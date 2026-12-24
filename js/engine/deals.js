@@ -462,13 +462,18 @@ function accretion(S, d, P) { // corporate buyers of 100% only
 
 // ---------- odds of the whole thing ----------
 const pillBlocks = (co, d) => co.def.pill > 0 && !['for', 'own'].includes(d.board) && d.min > co.def.pill;
+// A board that says no does not stop there. How likely a rights plan is to be in the way by the count, and how likely somebody
+// else is to turn up with more: the first follows boardSays and boardDefends, the second auctions, all further down.
+const resist = (S, co, d) => (co.def.pill > 0 ? (d.min > co.def.pill ? 1 : 0) : co.ctrl === 'P' || S.day - (co.def.court ?? -999) < RULES.repill ? 0 : d.hostile ? .95 : .75);
+const crowd = (S, co, d) => clamp((.10 + clamp(fairPx(S, co) * 1.3 / Math.max(offerVal(S, d), 1e-6) - 1, 0, .5) * (d.hostile ? .6 : .45)) * S.diff.ai, 0, .5);
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
 export function dealOdds(S, x) {
   const q = asDeal(S, x); if (!q.ok) return 0; const d = q.d, co = S.cos[d.tgt]; if (d.kind === 'proxy') return voteOdds(S, d).odds;
   const bv = d.board === 'pending' ? boardView(S, d).odds : null, R = rival(S, d); let p = (1 - reviewRisk(d.hsr ? d : { ...d, anti: d.anti || antitrustRisk(S, d.by, d.tgt), hsr: { status: 'waiting' } })) * finOdds(S, d);
   if (d.kind === 'tender') {
-    let t = tenderOdds(S, d).odds; if (d.id && isAI(S, d) && (d.ext || 0) < 2) t += (1 - t) * .15; // other bidders usually have another price in them. What you have in you is your business
-    p *= t; if (pillBlocks(co, d)) p *= bv != null ? bv + (1 - bv) * (.2 + .4 * t) : .2 + .45 * t;
+    const more = d.id && isAI(S, d) && (d.ext || 0) < 2 ? .15 : 0, at = (board) => { const t = tenderOdds(S, { ...d, board }).odds; return t + (1 - t) * more; }; // other bidders usually have another price in them. What you have in you is your business
+    const yes = () => at(d.board === 'own' ? 'own' : 'for') * (d.board === 'own' ? 1 : 1 - .9 * crowd(S, co, d)), no = () => { const t = at('against'), w = resist(S, co, d); return t * (1 - w + w * (.15 + .35 * t)) * (1 - crowd(S, co, d) - (d.hostile ? .3 : 0)); };
+    p *= bv != null ? bv * yes() + (1 - bv) * no() : d.board === 'against' ? no() : yes();
   } else { p *= bv ?? (d.board === 'against' ? .15 : 1); if (d.stage !== 'close') p *= !needsVote(S, d) ? 1 : voteOdds(S, d).odds; }
   if (R && R.v > offerVal(S, d) * 1.005) p *= .3;
   return clamp(p * Math.exp(-.002 * Math.min(120, closeBy(S, d) - S.day)), .003, .985); // interlopers, diligence, second thoughts: one deal in ten, over an ordinary timetable
@@ -1105,8 +1110,8 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // Selling the whole company. The controller hires a bank, the bank rings everybody who could want it and pay, and whoever is
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
-// A private company has no screen to beat, so its buyer pays about what a listed one trades for, and a little for the keys.
-const SHOP = { wait: 130, prem: [.18, .36], closed: [.02, .16], seat: .25, ripe: 1.25 };
+// A private company has no screen to beat, so its buyer pays for the keys but not for the surprise.
+const SHOP = { wait: 130, prem: [.20, .38], closed: [.10, .26], seat: .25, ripe: 1.25 };
 const premium = (co) => (co.status === 'private' ? SHOP.closed : SHOP.prem);
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]
