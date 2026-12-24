@@ -1,5 +1,14 @@
 **DONE: `/home/user/Wallstreet/js/ui/screens/court.js`** (527 lines, the only repo file touched). Server on 8107 stopped. The screen also exports `todo(S)`.
 
+## Since the review round
+- **An owner's own prepack.** The ballot sheet asks "Creditors take it" or "Pay to keep a stake". The second lays `planTemplate(S, ghost, 'equity', {nvBy:'P', nv, ride:true, test:true})` on the company, previews it
+  with `previewFile(S, co, 'prepack', plan)` and sends `ch.file {kind:'prepack', plan}`. `stakeAsk` finds the smallest cheque with an even chance of carrying. If only that plan would be signed, the Prepackaged row still opens.
+- **Exports used elsewhere:** `pvOf`, `solPreview` and `withDip` (letters), `todo` (count). `withDip(...).dip7` is how much of a DIP a liquidation covers, the superpriority claim on unencumbered value included;
+  `previewDip.floor` leaves that claim out, so do not show it.
+- **Committee claims** show their trial date. While the player sits, nothing settles by itself (`setl` in ch11.js returns early), so the sheet says so and the matter joins `todo` twenty days before trial.
+- **Ballots** compare the offer and the entitlement at the same value, the court's likely one.
+- **The docket** values a ranking suit by `previewSettle().deal.ev`, the same average its sheet shows.
+
 ## Views
 **No param.** A "matters that need you" panel sits above three tabs. `count(S)` is the length of the same list.
 - **Bankruptcies:**
@@ -46,7 +55,7 @@ Closed cases show their outcome.
 10. Archivo kerns "P" plus space too tightly ("DIPlender"). I use non-breaking spaces; engine strings elsewhere will still show it.
 
 ## Known gaps
-- A prepack files the engine's template plan, not a custom draft.
+- A prepack ballots counsel's plan or the new-value one below. There is no class-by-class builder before a petition.
 - Experts, trade claims and creditor motions act as the player only, which is an engine limit. DIP offers and bids can be made as a controlled company.
 - Two filed plans are switched between, not shown side by side.
 - Plan drafts last for the session and are not saved with the game.

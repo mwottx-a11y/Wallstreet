@@ -2,6 +2,13 @@
 
 `nav` is "Liability lab". `count(S)` is the number of live deals where the player's paper is asked and unanswered, plus rival offers open at a company the player runs. It costs about 0.02 ms. `extra` in `G.go('lmt', id, extra)` may be a kind string or `{tab, kind, src}`. The param may also be a deal id. The file also exports `seatSheet(coId, clsId, goal)`.
 
+## Since the review round
+- `pactWarn(S, coId, me, what)` returns a sentence when signing, taking a seat or leading a deal would break a cooperation agreement, or null. The seat, sign and launch sheets and the letters use it.
+- `trialView(d, {settle, leads})`: with `leads:false` the settlement row reads "If it is settled", because somebody else decides.
+- `outcome(l)` colours a ruling by the player's side: an unwinding is good news to a plaintiff.
+- A deal that began since the last visit opens the page on its count.
+- "Cash lasts" leaves maturities out and stops counting at five years.
+
 ## Views
 
 **No param**
