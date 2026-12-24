@@ -11,10 +11,17 @@ export function fillTpl(str, tok) { return str.replace(/\{(\w+)\}/g, (m, k) => (
 // news(S, 'earnings_beat', {co:'Acme', pct:'8%'}, {cos:['ACME'], imp:1})
 //   imp 0 ticker only · 1 routine · 2 notable · 3 front page
 // Pass {hl, body} in opts to bypass templates.
+//
+// Some templates say things that are not always so: that a filing was prepackaged, that somebody was left out. Those carry a condition,
+// `if: {fact: value}`, and run only when the caller has passed that fact in opts.facts with that value (or one of a list of values). A fact
+// nobody passed is not known, so with no facts only the neutral templates can run. FACTS in data/newsdesk.js lists the names by key.
+export const fits = (t, facts = {}) => !t.if || Object.keys(t.if).every((k) => (Array.isArray(t.if[k]) ? t.if[k].includes(facts[k]) : t.if[k] === facts[k]));
+const TYPES = ['prepack', 'prenegotiated', 'free-fall', '363']; // chapter 11 cases may say {type: 'prepack'} or {prepack: true}
+export function templates(key, facts = {}) { const type = facts.type ?? TYPES.find((t) => facts[t] === true), f = type ? { ...facts, type } : facts; return (HEADLINES[key] || []).filter((t) => fits(t, f)); }
 export function news(S, key, tok = {}, opts = {}) {
   let hl = opts.hl, body = opts.body || '';
   if (!hl) {
-    const t = HEADLINES[key]?.length ? pick(S, HEADLINES[key]) : { h: key.replace(/_/g, ' ') + (tok.co ? ': {co}' : ''), b: '' };
+    const pool = templates(key, opts.facts), t = pool.length ? pick(S, pool) : { h: key.replace(/_/g, ' ') + (tok.co ? ': {co}' : ''), b: '' };
     hl = fillTpl(t.h, tok); body = fillTpl(t.b || '', tok);
   }
   hl = hl.charAt(0).toUpperCase() + hl.slice(1);
