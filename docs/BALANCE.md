@@ -50,12 +50,40 @@ Saves from before this change load: a company without an overhead figure is give
 
 ## Trying to break it
 
-@BREAK@
+Each of these was scripted and played for four to eight years. None beat the index by 15 points on the median.
+
+| Idea | Over the index | Why it fails |
+|---|---|---|
+| Creep to 51% through a patient broker, then run and sell the company | -3 (5 seeds) | Every 13D lifts the price, and half the campaigns stall short of control |
+| The same, without running it: collect the sale premium alone | -11 (5) | The premium does not pay for eighteen months of a badly run company |
+| The value screen with 1.9 times the money | +11 (3) | The best of them. A third of it goes in a bad year |
+| Distressed debt with 1.8 times the money | +5 (3) | Loses more than half at the worst |
+| Arbitrage with 1.6 times the money | -8 (3) | Too few deals to fill the book |
+| Lead one rescue loan after another | -13 (3); after the flood -9 (2) | Each pays, but few boards accept, and the money waits |
+| Sell default protection on doubtful names | -4 (3) | Collects for three years and gives it back in one |
+| Own the bond and the protection on it | -7 (3); after the flood 0 (3) | Riskless but small. See "Still off" |
+
+The scripts from the earlier review stay dead on this engine: `block1` finds no flips, `block2` no profit in forty companies, `tender2`
+loses about 7%, `gov1` and `coupon3` lose, `corner3` and `cds3` are ruinous, `park2` earns the bill rate, and `selfmerge` cannot get control at
+once, and if handed it draws a suit for twice what it took.
 
 ## Lasting impact of worked orders
 
-@WORKED@
+`WORKED` = .16 in market.js: an order spread through the day by a patient broker leaves behind 16% of the pressure a block would. A round trip was priced
+against the same world without the trader, fourteen companies at a time. Buying 4.5% of a company at half the volume and working out of it costs
+4.4% of the money; at a fifth of the volume, 6.0%; buying 30% and working out, 9.7%. Dumping at the end instead costs 3.9%, and selling the block to a
+sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by one to three per cent and cannot get out at it. The figure can stay.
 
 ## Still off
 
-@OFF@
+- **The figures are noisy.** Five to eight seeds put a median within about four points of the truth. Differences of two points between two versions mean nothing.
+- **Small money does better in distress.** An Associate or an Intern has no trouble getting filled, and the distressed script beats the index by 12 to 14 points a year there, falling by half on
+  the way. That is how it works in life. It is close to the limit set for this exercise.
+- **A Heir's raider** beats the index by about 12 points over five years. Rivals are weaker at that setting and more companies are within reach.
+- **Raiding after the flood** trails the index by about nine points over five years. The rebound pays people who simply hold shares, and few targets are sound enough to buy. Distressed debt is the trade there.
+- **The flood is two-faced.** Three-year index returns come out near zero or near fifteen, seldom between, depending on when the recession ends.
+- **Arbitrage is short of deals.** About eight a year clear the test, so three quarters of the money sits in bills.
+- **The first scripts are punished harder.** A raider who bids hostile, raises to 55% if that is what it takes, and never stops cutting now loses about 5% a year. The previews say so before each step.
+- **Tender odds are cautious.** Quoted at 60%, raiders' tenders succeeded about 70% of the time. Buyouts quoted at 60% succeeded 60% of the time.
+- **Protection is cheap against bonds** for doubtful names until `parCds` in derivs.js carries the toll as well. It is not an exploit at any size tried.
+- Not measured: options, commodities, rates, start-ups, and running a listed group for its own sake.
