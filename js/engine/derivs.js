@@ -453,7 +453,7 @@ function squeeze(S, c, who, exp, share) {
 
 // ---------- credit default swaps ----------
 const refOb = (S, co) => { // reference obligation: the biggest senior unsecured issue, else the most junior loan that is not subordinated
-  const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
+  const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50 && !x.tc); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
 };
 const recov = (S, co) => clamp(refOb(S, co)?.rec ?? .4, .02, .93);
 const hz = (co, T) => co.h * clamp(Math.max(T, .25) / 3, .3, 3) ** clamp(.15 - 2 * (co.h - .02), -.12, .15); // healthy curves slope up, distressed ones invert
@@ -466,7 +466,7 @@ export function cdxNames(S) { // the forty high-yield companies with the most de
 const cdxLegs = (S, names, T) => { let loss = 0, rpv = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = annuity(yld(S, T) + hz(co, T), T); rpv += a; loss += a * parCds(S, co, T); } return { loss, rpv }; };
 export function cdxSpread(S, T = 5, names = null) { const x = cdxLegs(S, names || cdxNames(S), Math.max(T, .02)); return x.rpv ? x.loss / x.rpv : 0; } // intrinsic: weighted by risky annuity
 function auction(S, co, kind) { // recovery fixed at a dealer auction: the cheapest deliverable bond sets it for everyone
-  const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50); if (!ds.length) return .4;
+  const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50 && !d.tc); if (!ds.length) return .4; // bonds and loans are deliverable, trade claims are not
   if (kind === 'restructuring') return clamp(Math.min(...ds.map((d) => d.px)), .02, 1);
   const k = capital(S, co), st = co.status === 'ch11', ev = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V), wf = waterfall(S, co, { ev, cash: st ? co.cash : Math.min(co.cash, ev * .04), admin: ev * .05 });
   return clamp(Math.min(...ds.map((d) => wf.rec[d.id] ?? .4)) * Math.exp(-.126 * S.mac.cr), .01, 1);

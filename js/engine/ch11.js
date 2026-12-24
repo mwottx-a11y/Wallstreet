@@ -10,7 +10,7 @@ import { FIRMS } from '../data/people.js';
 import { rnd, rndn, rrange, rint, chance, pick, clamp, lerp, sig, sum, money, pct, px as fpx, cents, mult, ncdf, hash, mkRng, fmtDate } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
-import { ent as entity, isCo, nameOf, cash, income, uid, root, debtsOf, totalDebt, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, moveShares, wipeEquity, cashOutEquity, refreshControl, publicFloat, groupStake, pos } from './ledger.js';
+import { ent as entity, isCo, nameOf, cash, income, uid, root, debtsOf, totalDebt, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, moveShares, wipeEquity, cashOutEquity, refreshControl, publicFloat, groupStake, pos, owedBy } from './ledger.js';
 import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue, bsCall0, rankName, segEV, fundEV, portMV } from './valuation.js';
 import { genDocs, assignLenders, newCeo } from './state.js';
 import { TAX, minCash, effCpn, quoteDebt, issueDebt } from './company.js';
@@ -437,7 +437,7 @@ function dipNeed(S, c) { // new money for thirteen weeks and change: vendors on 
 export function previewFile(S, coId, type = 'free-fall') {
   const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
   if (co.status === 'ch11') return { ok: false, why: `${co.name} is already in chapter 11. Once is usually enough.` };
-  const D = totalDebt(S, co), k = capital(S, co), sol = type === 'prepack' ? co.sol : null; if (type !== 'prepack') { const x = vendorPull(co); S = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - x, nwc: co.nwc + x } } }; } // the estate as it will stand on the evening of the petition
+  const D = totalDebt(S, co), k = capital(S, co), sol = type === 'prepack' ? co.sol : null; if (type !== 'prepack') { const x = vendorPull(co), o = owedBy(co), more = o > .01; S = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - x, nwc: co.nwc + x, ...(more ? { debt: [...co.debt, '_stub'] } : {}) } }, ...(more ? { debts: { ...S.debts, _stub: { ...STUB, id: '_stub', co: co.id, face: o, commit: o, issued: S.day, mat: S.day + 1300, holders: { ST: o }, claimX: 1, h: 1, rec: .4 } } } : {}) }; } // the estate as it will stand on the evening of the petition
   const c = blankCase(S, S.cos[coId], type), cs = classesOf(S, c), V = base(S, c), d = dist(S, c, V, { cs }), l7 = dist7(S, c, cs), r = recs(cs, d);
   const solvent = !co.dis && k.V > 1.55 * k.D && co.liq > 1.2, p = sol?.plan || planTemplate(S, c, 'debtor', { ride: type === 'prepack' }), votes = poll(S, c, p, cs, null), t = planTests(S, c, springTrap(p, votes), viewEV(S, c), votes, cs), supp = type === 'prepack' || type === 'prenegotiated';
   let why = null; if (!TYPES[type]) why = 'The court recognises four kinds of filing: free-fall, prenegotiated, prepack and 363.'; else if (!cs.some((x) => x.debts.length)) why = 'There is no debt to restructure.';
@@ -455,6 +455,12 @@ export function previewFile(S, coId, type = 'free-fall') {
 }
 const TYPES = { prepack: { months: [1.5, 2.5], label: 'Prepackaged' }, prenegotiated: { months: [4, 6], label: 'Prenegotiated' }, 363: { months: [3, 4], label: 'Section 363 sale' }, 'free-fall': { months: [9, 18], label: 'Free-fall' } };
 export { TYPES as CASE_TYPES };
+// Interest still due on paper redeemed or exchanged before the petition is a claim like any other once the stay applies, and joins the
+// general unsecured class with its holders' names on it. A prepackaged case leaves trade and small claims alone, and pays it.
+const STUB = { kind: 'NOTE', name: 'Unpaid Interest Claims', rank: 40, tc: true, stub: true, fix: true, cpn: 0, docs: {}, px: 0 };
+function stubClaims(S, co) {
+  const f = owedBy(co), h = {}; for (const k in co.owed) { const id = entity(S, k) && S.cos[k]?.status !== 'dead' ? k : 'ST'; h[id] = (h[id] || 0) + co.owed[k]; } delete co.owed; if (f > .01) addDebt(S, co, { ...STUB, docs: {}, face: f, commit: f, mat: S.day + 1300, holders: h });
+}
 function blankCase(S, co, type) {
   return {
     id: null, co: co.id, name: co.name, d0: S.day, stage: 'first', type, was: co.status, by: 'company', owner: co.ctrl || null, D0: totalDebt(S, co), px0: co.px, ev0: marketEV(S, co), court: { city: 'Wilmington', judge: { ...JUDGES[1] } }, need: 0,
@@ -474,7 +480,7 @@ export function fileCh11(S, co, o = {}) {
   co.status = 'ch11'; co.div = 0; co.rat = 20; co.ch = (co.ch || 0) + 1; co.dis ||= { d: S.day, why: o.why || 'filing' }; co.boardBy = null; co.ctrl = null; co.ctrlDay = S.day; // the owner keeps its shares and its case (c.owner); the estate stops taking its instructions
   for (const id of S.order) if (S.cos[id].holders[co.id]) refreshControl(S, S.cos[id]);
   for (const D of debtsOf(S, co)) if (D.kind === 'RCF') { D.commit = D.face; if (D.face < 1e-6) removeDebt(S, D); }  // undrawn commitments terminate on default
-  if (type !== 'prepack') { const x = vendorPull(co); co.nwc += x; cash(S, co.id, -x, 'ops'); }
+  if (type !== 'prepack') { const x = vendorPull(co); co.nwc += x; cash(S, co.id, -x, 'ops'); stubClaims(S, co); }
   c.need = dipNeed(S, c); if (type !== 'prepack' || c.need > 0) c.offers = dipOffers(S, c);
   shutCo(S, co); priceCompany(S, co); H.onCreditEvent?.(S, co, 'bankruptcy');
   if (type === 'prepack' || type === 'prenegotiated' && !c.balked) { const cs = classesOf(S, c).filter((k) => k.rank >= 10 && k.rank < 40), v = vote?.votes || poll(S, c, planTemplate(S, c), classesOf(S, c), null); c.rsa = sum(cs.filter((k) => v[k.key]?.accept && !v[k.key].deemed), (k) => k.claim) > .5 * sum(cs, (k) => k.claim); } // who has signed, for the newspapers
@@ -732,7 +738,7 @@ function investigate(S, c) { // committee counsel's report: file, or let it go
 }
 function fileItem(S, c, it) { // the complaint; a settlement window follows, then trial
   it.val = sig(claimValue(S, c, it), 4); it.st = 'filed'; it.d = S.day; if (!c.challenge.filed++) log(S, c, 'The debtor will not bring the estate’s claims itself. The court grants the committee standing to bring them.'); const co = S.cos[c.co]; cash(S, co.id, -it.cost, 'fee'); co.qx.fee += it.cost;
-  wire(S, c, 'ch11_challenge', {}, { hl: `Committee sues at ${c.name}`, body: `${it.title}. The unsecured creditors put the claim at ${money(it.val)}; ${it.defName.replace(/^The /, 'the ')} put it at nothing. ${cap1(it.law)}.`, imp: Math.max(1, impOf(c) - 1), tone: -1 });
+  wire(S, c, 'ch11_challenge', {}, { hl: `Committee sues at ${c.name}`, body: `${it.title}. The unsecured creditors put the claim at ${money(it.val)}; ${it.def ? it.defName : it.defName.charAt(0).toLowerCase() + it.defName.slice(1)} put it at nothing. ${cap1(it.law)}.`, imp: Math.max(1, impOf(c) - 1), tone: -1 });
   log(S, c, `Committee challenge filed: ${it.title}.`);
   at(S, c, rint(S, 18, 26), 'setl', `Settlement talks: ${KIND[it.kind]}`, it.id); at(S, c, rint(S, 58, 85) * c.court.judge.pace, 'lit', `Trial: ${KIND[it.kind]}`, it.id);
   if (defends(S, c, it)) {
@@ -747,7 +753,7 @@ function fileItem(S, c, it) { // the complaint; a settlement window follows, the
 const KIND = { lien: 'lien challenge', lmt: 'liability-management challenge', ft: 'fraudulent-transfer claim', insider: 'insider claim', pref: 'preference claims' };
 function settleItem(S, c, it, amt) { // Rule 9019: above the lowest point in the range of reasonableness
   it.st = 'settled'; it.res = amt; collect(S, c, it, amt); shut(S, c, 'def' + it.id); c.deadlines = c.deadlines.filter((x) => x.arg !== it.id);
-  wire(S, c, 'ch11_settle', {}, { hl: `${c.name} committee settles for ${money(amt)}`, body: `The ${KIND[it.kind]} is resolved with ${money(amt)} set aside for unsecured creditors. The court found it fair, equitable and the end of the matter.`, imp: Math.max(1, impOf(c) - 1) });
+  wire(S, c, 'ch11_settle', {}, { hl: `${c.name} committee settles for ${money(amt)}`, body: `The ${KIND[it.kind]} ${it.kind === 'pref' ? 'are' : 'is'} resolved with ${money(amt)} set aside for unsecured creditors. The court found it fair, equitable and the end of the matter.`, imp: Math.max(1, impOf(c) - 1) });
   log(S, c, `${cap1(KIND[it.kind])} settled: ${money(amt)} for unsecured creditors.`);
 }
 function collect(S, c, it, amt) {
@@ -1420,8 +1426,7 @@ const actions = {
   } },
   'ch.expert': { run(S, a) { const c = need(S, a); if (!c) return GONE(); const f = previewExpert(S, c.id, a.side, a.spend); if (!f.ok) return no(f.why); cash(S, 'P', -f.spend, 'fee'); c.tilt = f.tilt; log(S, c, `${S.ents.P.name} files an expert report arguing for a ${f.side === 'low' ? 'lower' : 'higher'} valuation.`); return ok(`The report runs to 190 pages and moves the likely finding from ${money(f.before)} to ${money(f.after)}.`); } },
   'ch.claims': { run(S, a) {
-    const c = need(S, a); if (!c) return GONE(); const f = previewClaims(S, c.id, a.amt); if (!f.ok) return no(f.why); const co = S.cos[c.co]; let D = debtsOf(S, co).find((d) => d.tc && d.holders.P); co.otherL -= f.amt; const g = co.otherL; // bought claims become a tranche so that they can vote, trade and be paid
-    co.otherL = g;
+    const c = need(S, a); if (!c) return GONE(); const f = previewClaims(S, c.id, a.amt); if (!f.ok) return no(f.why); const co = S.cos[c.co]; let D = debtsOf(S, co).find((d) => d.tc && !d.stub && d.holders.P); co.otherL -= f.amt; // bought claims become a tranche so that they can vote, trade and be paid
     if (D) { D.face += f.amt; D.holders.ST = (D.holders.ST || 0) + f.amt; moveDebt(S, 'ST', 'P', D, f.amt, f.px); } else D = addDebt(S, co, { kind: 'NOTE', name: 'Assigned Trade Claims', rank: 40, face: f.amt, commit: f.amt, fix: true, cpn: 0, mat: S.day + 1300, tc: true, holders: { P: f.amt }, px: f.px, docs: {} });
     cash(S, 'P', -f.cost, 'trade'); return ok(`Bought ${money(f.amt)} of trade claims at ${cents(f.px)}. ${f.amt > 5 ? 'Forty vendors' : 'A few vendors'} have been paid something, which is more than they expected.`, { debt: D.id });
   } },

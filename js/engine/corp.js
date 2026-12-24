@@ -37,6 +37,7 @@ export function killCompany(S, co, info = {}) {
   for (const k of Object.keys(co.port.eq)) { const t = S.cos[k]; if (t) { moveShares(S, co.id, t, -co.port.eq[k].q, t.px, { noTax: true }); } }
   for (const k of Object.keys(co.port.debt)) moveDebt(S, co.id, 'ST', S.debts[k], co.port.debt[k].q, S.debts[k].px, { noTax: true });
   co.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
+  for (const id of S.order) { const c = S.cos[id], x = c.owed?.[co.id]; if (x) { const { [co.id]: _, ...o } = c.owed; c.owed = { ...o, ST: (o.ST || 0) + x }; } } // interest still due to it goes to whoever bought the claim
   co.status = 'dead'; co.diedDay = S.day; co.ctrl = null; co.cash = 0; S.orders = S.orders.filter((o) => o.co !== co.id && o.eid !== co.id);
 }
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.

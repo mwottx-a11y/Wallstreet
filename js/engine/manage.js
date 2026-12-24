@@ -12,7 +12,7 @@ import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName } from './valuation.js';
 import { TAX, GROW, quoteDebt, issueDebt, callCost, effCpn, minCash, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
-import { PTAX, buyingPower, tradeGov } from './market.js';
+import { PTAX, buyingPower, tradeGov, ownBid } from './market.js';
 import { PHASES } from './macro.js';
 import { segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
@@ -772,6 +772,7 @@ function runStartup(S, a) {
 export function previewLiquidate(S, co, a = {}) {
   co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const who = root(S, a.as || 'P'), hc = clamp(.08 + .05 * S.mac.cr, .10, .25), P = co.port;
   const subs = Object.keys(P.eq).filter((k) => S.cos[k].status === 'private' || pos(S, co.id, k) > S.cos[k].shares * .5); if (subs.length) return no(`${co.name} controls ${subs.map((k) => S.cos[k].name).join(', ')}. Sell, float or fold ${subs.length > 1 ? 'them' : 'it'} first.`); if (P.fut.length + P.opt.length + P.swp.length) return no('Close the derivatives first. The clearing house does not attend liquidations.');
+  const bid = Object.keys(P.eq).find((k) => P.eq[k].q > 0 && ownBid(S, co.id, k)); if (bid) return no(`It holds shares in ${S.cos[bid].name}, and your own offer for that company is open. A bidder may not sell into the price it made.`);
   if (S.suits.some((s) => s.dft === co.id && s.status === 'open')) return no('A company cannot dissolve out of a live lawsuit.');
   const segs = co.segs.map((s) => ({ name: s.name, mv: segMV(S, s), px: segMV(S, s) * (1 - hc) })), gross = sum(segs, (s) => s.px), port = sum(Object.keys(P.eq), (k) => P.eq[k].q * S.cos[k].px * .95) + sum(Object.keys(P.debt), (k) => P.debt[k].q * (S.debts[k].co === co.id ? 0 : S.debts[k].px * .98 + accrued(S, S.debts[k]))) + sum(Object.keys(P.gov), (k) => P.gov[k].q * S.govs[k].px * .99985);
   const cost = gross * .02 + coRev(co) * .012, tax = saleTax(co, gross - cost - (co.ppe + co.nwc + co.intang)), debts = debtsOf(S, co).sort((x, y) => x.rank - y.rank).map((d) => ({ id: d.id, name: d.name, rank: d.rank, pay: d.face * (1 + (d.kind === 'RCF' ? 0 : callCost(S, d)) + accrued(S, d)), accr: d.face * accrued(S, d) })), stubs = owedBy(co), owed = sum(debts, (d) => d.pay) + stubs, // interest to the day, and what is still due on paper already retired
