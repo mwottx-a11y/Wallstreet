@@ -154,6 +154,12 @@ test('portfolio Monte Carlo reconciles and punishes leverage', () => {
   const h = F.monteCarloPortfolio(S, 'P', { n: 400, seed: 2, scenario: 'hard' }); assert.ok(h.median < r.median);
 });
 
+test('protection sold on a doubtful name costs what the reference paper loses, whatever the premium pays for', () => {
+  const X = structuredClone(S), Q = pub().filter((c) => c.h > .08 && !c.dis && c.debt.length).sort((a, b) => b.h - a.h).map((c) => ({ co: c.id, ...DV.quoteSwap(X, { kind: 'cds', side: 'sell', co: c.id, n: 5, T: 5, as: 'P' }) })).find((q) => q.ok); assert.ok(Q, 'somebody will write it');
+  X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; X.ents.P.cash = 200; const { co } = Q, r = act(X, { type: 'swp.open', kind: 'cds', side: 'sell', co, n: 5, T: 5 }); assert.ok(r.ok, r.msg); const B = F.simBook(X, 'P', { years: 3, n: 1000, seed: 9 }), p = B.pos.find((x) => x.kind === 'swp'), C = B.C[co];
+  const lost = [], kept = []; for (let i = 0; i < B.n; i++) { const x = p.pnl[(i + 1) * B.L - 1]; if (C.dflt[i] >= 0) lost.push(X.ents.P.port.swp[0].rate * C.dflt[i] / 12 - x / 5); else kept.push(x); } assert.ok(lost.length > 20 && kept.length > 100); for (const x of lost) near(x, 1 - Q.rec, DV.cdsParts ? .03 : .12, 'paid out on a default'); assert.ok(kept.reduce((a, x) => a + x, 0) > 0, 'and earns its premium otherwise');
+});
+
 test('shocks reprice by the engine and zero is zero', () => {
   const z = R.stress(S, 'P', { shock: {}, name: 'Nothing' }); near(z.pnl, 0, 1e-6, JSON.stringify(z.pos.filter((p) => Math.abs(p.pnl) > 1e-9))); const r = R.stress(S, 'P', { shock: { mkt: -.2, cr: .4, rates: .01 } }); near(r.pos.reduce((s, p) => s + p.pnl, 0), r.pnl, 1e-9); near(r.nw1 - r.nw0, r.pnl, 1e-9); assert.ok(r.pnl < 0); const short = r.pos.find((p) => p.kind === 'eq' && p.mv0 < 0); assert.ok(short.pnl > 0, 'shorts gain in a fall'); assert.ok(r.pos.find((p) => p.kind === 'gov').pnl < 0); const cds = r.pos.find((p) => p.label.includes('protection on')); assert.ok(cds.pnl > 0);
   const V = F.remark(S, F.shockView(S, {}), S.order.slice(0, 50)); for (const id of S.order.slice(0, 50)) if (S.cos[id].status !== 'dead') near(V.cos[id].px, S.cos[id].px, 1e-9 * S.cos[id].px, id); const all = R.stressAll(S, 'P'); assert.ok(all.rows.length >= 12 && all.rows[0].pnl <= all.rows.at(-1).pnl);
