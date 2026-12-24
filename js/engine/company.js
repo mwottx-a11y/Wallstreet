@@ -72,7 +72,7 @@ export function quoteDebt(S, co, spec) {
   const h = hazard(S, V1, D1, k.vol, Math.max(co.liq, use === 'cash' && amt > old * 1.05 ? 1.2 : co.liq));
   const wf = waterfall(S, co, { ev: defaultEV(k.EV, D1, V1), cash: 0, admin: k.EV * .03, debts: [...keep, nd] }), R = wf.rec._new ?? .4;
   const e = estEbitda(co), lev = D1 / Math.max(e, 1e-6), secLev = sum([...keep, nd].filter((d) => d.rank < 40), (d) => d.face) / Math.max(e, 1e-6);
-  const r = yld(S, T) + (rank < 40 ? .0045 : .006) * S.mac.cr + (co.small ? .006 : 0) + (spec.priv ? .018 : 0) + toll(S, h), a = annuity(r + h, T);
+  const r = yld(S, T) + (rank < 40 ? .0045 : .006) * S.mac.cr + (co.small ? .006 : 0) + (spec.priv ? .018 : 0) + toll(S, h, R), a = annuity(r + h, T);
   let all = (1 - Math.exp(-(r + h) * T) - Math.min(R, 1) * h * a) / a + .0015;
   const cpn = spec.fix === false ? Math.ceil((all - swp(S, T)) * 800) / 800 : Math.ceil(all * 800) / 800;
   let why = null; const cap = spec.priv ? LEND.capPriv : LEND.cap;

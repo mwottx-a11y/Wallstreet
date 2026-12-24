@@ -464,7 +464,7 @@ const RESCUE = [.4, .3], DEAL = .6, PENAL = LEND.capPriv; // PENAL: what a pro f
 const HAZ = { mac: { cr: 1 } }; // scratch object: hazard() reads only the credit multiplier
 let askFee = 0; // the fee on the last quote ask() gave
 function ask(D, V, vol, liq, eb, cr, y7, amt, repl, R, turns) { // all-in cost of new money, or -1 if there is none to be had: quoteDebt() for a public deal, then a private one
-  const D1 = D + amt - repl, V1 = V + Math.max(0, amt - repl), h = hazard(HAZ, V1, D1, vol, amt > repl * 1.05 ? Math.max(liq, 1.2) : liq), all = y7 + h * (1 - R) + toll(HAZ, h);
+  const D1 = D + amt - repl, V1 = V + Math.max(0, amt - repl), h = hazard(HAZ, V1, D1, vol, amt > repl * 1.05 ? Math.max(liq, 1.2) : liq), all = y7 + h * (1 - R) + toll(HAZ, h, R);
   if ((D1 > V1 * .3 && D1 > turns * eb) || (eb <= 0 && D1 > V1 * .25)) return -1;
   if (all <= LEND.cap && D1 <= V1 * LEND.ltv && !(cr > 2.5 && h > .035)) { askFee = feeOf(h); return all; }
   if (all + .018 <= LEND.capPriv && D1 <= V1 * LEND.ltvPriv) { askFee = feeOf(h, true); return all + .018; } return -1;

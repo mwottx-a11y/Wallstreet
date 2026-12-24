@@ -148,12 +148,13 @@ export function fulcrum(wf) { // first tranche in priority order that is not pai
 // find out in the same week. The few who may buy it ask to be paid for the company: a yearly return on top of the
 // default risk itself, more when credit is scarce. Claims on a company in court carry the same toll while the plan is argued over.
 export const TOLL = { max: .075, from: .025, over: .11, court: .14, years: .9 };
-export const toll = (S, h) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * Math.min(1.6, Math.sqrt(S.mac.cr));
+// Paper that would be paid in full anyway is nobody's problem, so the toll is on what could be lost.
+export const toll = (S, h, R = 0) => TOLL.max * clamp((h - TOLL.from) / TOLL.over, 0, 1) * clamp(1.5 * (1 - R), .1, 1) * Math.min(1.6, Math.sqrt(S.mac.cr));
 // Clean price per 1 of par with constant hazard h and recovery R, plus a liquidity premium.
 export function debtPx(S, D, h, R, day = S.day) {
   const T = Math.max((D.mat - day) / DAYS_YR, .02), y = yld(S, T);
   const liq = (D.rank < 40 ? .0045 : .006) * S.mac.cr + (D.co && S.cos[D.co]?.small ? .006 : 0);
-  const r = y + liq + toll(S, h), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
+  const r = y + liq + toll(S, h, R), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
   let p = c * a + Math.exp(-(r + h) * T) + Math.min(R, 1) * h * a;
   if (D.callPrem != null && D.callDay != null && D.mat - day > 65) { // issuer's call caps the upside
     const cap = 1 + D.callPrem + Math.max(0, (D.callDay - day) / DAYS_YR) * .012 + .01; if (p > cap) p = cap + (p - cap) * .15;
