@@ -1,7 +1,8 @@
-import { h, G, local, panel, kpi, kpis, btn, table, tabs, seg, chip, note, empty, chg, kv, term, FMT, tone, modal, select, ic } from '../kit.js';
+import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, chip, note, empty, chg, kv, term, FMT, tone, modal, select, ic } from '../kit.js';
 import { line, bars, capStack, stackArea, fan } from '../charts.js';
-import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating } from '../parts.js';
-import { groupStake, controls, debtsOf, totalDebt, publicFloat, nameOf, ent, pos } from '../../engine/ledger.js';
+import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
+import { holdings } from './desk.js';
+import { root, groupStake, controls, debtsOf, totalDebt, publicFloat, nameOf, ent, pos } from '../../engine/ledger.js';
 import { estEbitda, coRev, segEV, segMult, sotp, fundEV, congDisc, waterfall, fulcrum, rankName, RATINGS, spreadOf, yld } from '../../engine/valuation.js';
 import { effCpn, liquidity, fcfRun } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
@@ -16,11 +17,17 @@ export function stats(S, c) { // the market-visible numbers everyone quotes
 const RNG = { '3m': 65, '9m': 195, '3y': 780, all: 1e9 };
 export function priceChart(c, st, hh = 270) { const S = G.S, d = st.rng === '3m' || st.rng === '9m', src = d ? c.pd.slice(-RNG[st.rng]) : c.pw.slice(-Math.ceil(RNG[st.rng] / 5)), n = src.length, x = src.map((_, i) => (d ? S.day - n + 1 + i : S.day - (n - 1 - i) * 5)); return n > 1 ? line({ series: [{ name: c.id, y: src, area: true }], x, xf: 'date', yf: 'px', h: hh, log: !d && Math.max(...src) / Math.min(...src) > 4, refs: c.deal ? [{ y: S.deals.find((z) => z.id === c.deal)?.px || c.px, label: 'Offer' }] : [] }) : empty('No trading history yet', 'Let the clock run a day or two.'); }
 
+function yours(S, c) { // what the player has here, what it cost, and what it has set running
+  const L = holdings('P').filter((r) => r.c === c), g = groupStake(S, 'P', c), O = S.orders.some((o) => o.co === c.id && root(S, o.eid) === 'P'), say = g >= .005 && c.status === 'public' && c.ctrl !== 'P' ? stakeSays(S, c) : null; if (!L.length && !O && g < 5e-4) return null;
+  return panel('Your position', h('div.col', say && note(h('div.col', { style: { gap: '8px' } }, h('span', say[1], '.'), say[2] && h('div.row', say[2])), say[0]),
+    L.length > 0 && table([{ k: 'name', label: 'Holding', cell: (r) => (r.t === 'Stock' ? h('span', `Shares, ${pct(r.pct, r.pct < .1 ? 2 : 1)} of the company`) : r.t === 'Debt' ? r.name.slice(c.name.length + 1) : r.name) }, { k: 'q', label: 'Size', n: true, sort: false, m: 'sub' }, { k: 'px', label: 'Price', n: true, sort: false, m: 'sub' }, { k: 'v', label: 'Value', fmt: 'money', m: 'main' }, { k: 'g', label: 'Gain', n: true, m: 'sub', cell: (r) => h('span', { class: tone(r.g) }, money(r.g), r.gp != null && ' ' + spct(r.gp, 0)) }, { k: 'x', label: '', sort: false, m: 'act', cell: (r) => (r.t === 'Stock' ? null : btn(r.t === 'Debt' ? 'Trade' : 'Manage', r.sell, { c: 'xs' })) }], L, { id: 'yours', nosort: true }),
+    Math.abs(g - (L.find((r) => r.t === 'Stock')?.pct || 0)) > 5e-4 && h('p.sm.mut', `The group as a whole owns ${pct(g, 2)}.`), O && orderList({ co: c.id })), { w: 12, key: 'yours' });
+}
 const T = {
   overview(c, st) {
     const S = G.S, s = stats(S, c), g = groupStake(S, 'P', c), last = c.q[c.q.length - 1], nx = (c.rd - S.day % 65 + 65) % 65 || 65;
-    return h('div.grid', panel(null, h('div', h('div.row.mb', kpi('Share price', px(c.px), chg(c.px / c.p0 - 1), { big: true }), h('div.sp'), seg([['3m', '3 months'], ['9m', '9 months'], ['3y', '3 years'], ['all', 'All']], st.rng, (v) => { st.rng = v; G.rerender(); })), priceChart(c, st)), { w: 8 }),
-      panel('The numbers', kv([['Market value', money(s.mc)], ['Enterprise value', money(s.ev), 'enterprise-value'], ['EV / EBITDA', mult(s.evE), 'ev-to-ebitda'], ['Price / earnings', s.pe ? mult(s.pe) : 'n/a', 'price-to-earnings'], ['Revenue run-rate', money(s.rev)], ['EBITDA, market estimate', `${money(s.e)} (${pct(s.mgn)})`, 'ebitda'], ['Debt / EBITDA', s.e > 0 ? mult(s.lev) : 'no EBITDA'], ['Interest cover', s.cov ? mult(s.cov) : 'no debt'], ['Dividend yield', c.div ? pct(s.yld) : 'none'], ['Cash', money(c.cash)], ['Volume, millions a day', num(c.adv, 2)], ['Next results', `${nx} trading days`]]), { w: 4 }),
+    return h('div.grid', !phone() && yours(S, c), panel(null, h('div', h('div.row.mb', kpi('Share price', px(c.px), chg(c.px / c.p0 - 1), { big: true }), h('div.sp'), seg([['3m', '3 months'], ['9m', '9 months'], ['3y', '3 years'], ['all', 'All']], st.rng, (v) => { st.rng = v; G.rerender(); })), priceChart(c, st)), { w: 8 }),
+      phone() && yours(S, c), panel('The numbers', kv([['Market value', money(s.mc)], ['Enterprise value', money(s.ev), 'enterprise-value'], ['EV / EBITDA', mult(s.evE), 'ev-to-ebitda'], ['Price / earnings', s.pe ? mult(s.pe) : 'n/a', 'price-to-earnings'], ['Revenue run-rate', money(s.rev)], ['EBITDA, market estimate', `${money(s.e)} (${pct(s.mgn)})`, 'ebitda'], ['Debt / EBITDA', s.e > 0 ? mult(s.lev) : 'no EBITDA'], ['Interest cover', s.cov ? mult(s.cov) : 'no debt'], ['Dividend yield', c.div ? pct(s.yld) : 'none'], ['Cash', money(c.cash)], ['Volume, millions a day', num(c.adv, 2)], ['Next results', `${nx} trading day${nx === 1 ? '' : 's'}`]]), { w: 4 }),
       panel('What it does', h('div.col', h('p.serif', { style: { fontSize: '16px' } }, c.desc), h('div.sm.mut', `${IND[c.ind].name} · ${c.hq} · founded ${c.founded}`), h('div.sm', h('b', c.ceo.name), h('span.mut', ', chief executive')), h('div.sm', h('span.mut', 'Crown jewel: '), c.ip.name), h('div.row.gap6', c.def.pill > 0 && chip(h('span', term('poison-pill', 'Pill'), ` at ${pct(c.def.pill, 0)}`), 'warn'), c.def.stag && chip(term('staggered-board', 'Staggered board'), 'warn'), c.def.chute > 0 && chip(term('golden-parachute', 'Golden parachutes')), c.tag === 'family' && chip('Family holds a block'), c.tag === 'lbo' && chip('Sponsor-owned'))), { w: 4 }),
       panel('Who owns it', ownTable(c, 6), { w: 4, right: h('a.sm', { onclick: () => { st.tab = 'holders'; G.rerender(); } }, 'All holders') }),
       panel('In the news', wire(S.news.filter((n) => n.cos.includes(c.id)).slice(-6).reverse()), { w: 4 }),

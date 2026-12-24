@@ -179,6 +179,14 @@ export function heldUp(S, x) { // why an order is resting although its price is 
   const c = S.cos[x.co]; if (x.side < 0) return ownBid(S, x.eid, x.co) ? 'Waiting: your own offer for the company is open, and a bidder may not sell into it.' : null;
   const v = hsrView(S, x.eid, c); return v.room < 1e-6 ? `At the antitrust line. ${v.until ? `Resting until ${fmtDate(S, v.until)}.` : 'The filing goes in tonight.'}` : null;
 }
+// What the player's stake in a company has set running: [tone, text, button | null]. The Deals list and the company page say the same.
+export function stakeSays(S, c) {
+  const x = S.flags.ma?.stk?.[c.id]?.P, s = groupStake(S, 'P', c), v = hsrView(S, 'P', c), n = (d) => `${num(Math.max(0, d))} trading day${d === 1 ? '' : 's'}`;
+  if (x?.trip) { const over = (s - Math.max(c.def.pill, x.gf || 0)) * c.shares * 1.02, q = over > 0 ? quoteEq(S, c, -over) : null, sw = over > 0 ? previewSwing(S, 'P', c.id, -over) : 0; // the engine sells two percent more than it must
+    return ['down', `Over the pill. ${x.trip > S.day ? n(x.trip - S.day) : 'Hours'} to sell back${sw > .0005 ? `, and ${c.name} could reclaim ${money(sw)} as short-swing profit` : ''}`, btn(q ? `Sell ${shs(over)} back, about ${money(q.notional)}` : 'Tell the board it was a mistake', () => G.act({ type: 'deal.cure', co: c.id }), { c: 'xs sell' })]; }
+  if (v.until != null) return ['warn', `Antitrust wait until ${fmtDate(S, v.until)}: ${v.room > c.shares * 1e-6 ? `${shs(v.room)} shares may be bought before then` : 'buy nothing before then'}`, null];
+  if (x?.due) return ['warn', `13D due in ${n(x.due - S.day)}`, null]; return x?.filed != null ? ['', '13D on file', null] : s > .045 ? ['warn', 'Just under the filing line', null] : ['', 'Undisclosed', null];
+}
 // orderList({co?, none?}): everything the player's group has on the market, with a bar and a cancel button.
 export function orderList(o = {}) {
   const S = G.S, L = S.orders.filter((x) => root(S, x.eid) === 'P' && (!o.co || x.co === o.co)); if (!L.length) return o.none !== undefined ? o.none : empty('No orders working', 'Choose “Over days” on a ticket and the order sits here, filling while the clock runs.');
