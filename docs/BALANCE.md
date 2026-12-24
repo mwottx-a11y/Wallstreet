@@ -84,7 +84,7 @@ Each is something that happens in life, and that the player can see before decid
 | **Odds on a bid** | `dealOdds`, `crowd`, `resist` in deals.js | The odds now count what a refusing board does next (a rights plan, a white knight) and who might top the bid, using the bidders' own test. Before, tenders quoted at 72% succeeded 35% of the time. |
 | **News about growth** | `OUTLOOK`, `outlookDaily` in company.js; `growX` in valuation.js | Most of a stock's own movement is now news about expected growth. The price moves the same day and the revenue follows over the next few years, so a low multiple is mostly deserved. |
 | **Mispricing** | `TAPE` in market.js | What is left over, sentiment and order flow, is about a third of what it was and fades more slowly. The value screen lived on it. |
-| **The toll on doubtful paper** | `TOLL`, `toll` in valuation.js | Most funds may not hold paper once default looks likely, so the few who can are paid up to 14% a year on top of the risk, in proportion to what could be lost. New senior money that would be paid in full pays almost none of it, which is what makes leading a rescue worth more than watching one. |
+| **The toll on doubtful paper** | `TOLL`, `toll` in valuation.js | Most funds may not hold paper once default looks likely, so the few who can are paid up to 14% a year on top of the risk, in proportion to what could be lost. New senior money that would be paid in full pays almost none of it, which is what makes leading a rescue worth more than watching one. Default swaps carry the same toll (`premium` in derivs.js), converted from what a bond costs to the hundred a swap insures. |
 | **Merger spreads** | `ARB`, `hope` in deals.js; `pinned` in market.js | Holders of merger stock ask 8% a year over bills. A stock with an agreed price on it trades with a quarter of the usual impact. Companies propose to each other about twice as often. |
 | **The flood** | `scar`, `SCAR` in macro.js and state.js | People want more for owning shares for years after a crash. It starts when the recession ends and fades 15% a year. The opening is less depressed than it was, because the market now looks as if it has some way to go. |
 | **Prices look ahead** | `AHEAD`, `ahead`, `soak` in valuation.js | Commodities, slack and shocks to a trade are mostly in the price on the day, and in the accounts over the year. See "How prices answer" below. |
@@ -105,8 +105,8 @@ Each of these was scripted and played for four to eight years. None beat the ind
 | Distressed debt with 1.8 times the money | +5 (3) | Loses more than half at the worst |
 | Arbitrage with 1.6 times the money | -8 (3) | Too few deals to fill the book |
 | Lead one rescue loan after another | -13 (3); after the flood -9 (2) | Each pays, but few boards accept, and the money waits |
-| Sell default protection on doubtful names | -4 (3) | Collects for three years and gives it back in one |
-| Own the bond and the protection on it | -7 (3); after the flood 0 (3) | Riskless but small. See "Still off" |
+| Sell default protection on doubtful names | -4 (3); after the flood +8 (3) | Paid like owning the bonds, and loses half or more on the way, up to nine tenths |
+| Own the bond and the protection on it | -7 (3); after the flood -16 (3) | The swap carries the bond's toll, so what is left is the liquidity premium |
 
 The scripts from the earlier review stay dead on this engine: `block1` finds no flips, `block2` no profit in forty companies, `tender2`
 loses about 7%, `gov1` and `coupon3` lose, `corner3` and `cds3` are ruinous, `park2` earns the bill rate, and `selfmerge` cannot get control at
@@ -169,5 +169,4 @@ sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by 
 - **Arbitrage is short of deals.** About eight a year clear the test, so three quarters of the money sits in bills.
 - **The first scripts are punished harder.** A raider who bids hostile, raises to 55% if that is what it takes, and never stops cutting now loses about 5% a year. The previews say so before each step.
 - **Odds on a bid** were checked over a thousand scripted bids: buyouts quoted at 53% closed 53% of the time, tenders quoted at 61% closed 75%. The tender figure has since been raised about half the way; the rest errs on the side of caution.
-- **Protection is cheap against bonds** for doubtful names until `parCds` in derivs.js carries the toll as well. It is not an exploit at any size tried.
 - Not measured: options, commodities, rates, start-ups, and running a listed group for its own sake.

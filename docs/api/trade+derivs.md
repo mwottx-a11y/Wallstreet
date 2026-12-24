@@ -36,7 +36,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 **Swaps**
 - `quoteSwap(S,spec)`, spec = {as?,kind,side,n,T,co?,q?} -> {ok,msg,kind,dir,label,n,T,exp,rate,mid,bid,ask,fee,margin,room,carry} plus:
   - irs: dv01, floating
-  - cds: rec, pd, cs01, payout, own (true if the buyer runs the company; payout is then 0: see below)
+  - cds: rec, pd, toll, cs01, payout, own (true if the buyer runs the company; payout is then 0: see below)
   - cdx: names (count), cs01
   - trs: px0, q, impact, stake, disclosed
   - var: strike, atm, vix, maxLoss
@@ -45,6 +45,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `previewPhysical(S,eid,id)` -> {ok,msg,co,q,px,mv,cost,own0,own1}
 - `cdsSpread(S,coId,T=5)`: null if in ch11 or dead
 - `cdsCurve(S,coId)` -> [{T,s,pd}]
+- `cdsParts(S,coId,T=5)` -> {s, toll, rec, h} or null: the premium, the part of it that pays for carrying a doubtful name (the bonds' `toll`, converted from price to notional), recovery and hazard. Recovery cannot be backed out of s / h any more; read rec
+- During the player's own open tender (Rule 14e-5): no buying calls, writing puts, opening a long total return swap or taking swap delivery on the target. Options owned before the announcement may be exercised
 - `cdxSpread(S,T=5,names?)`, `cdxNames(S)`, `fairVar(S,T)`
 
 **Book**

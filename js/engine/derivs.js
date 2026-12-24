@@ -1,8 +1,8 @@
 // The derivatives desk: options, futures and swaps, with the margin that keeps them honest.
 //
 // Nothing here has its own theory of value. Equity vol is the model's asset vol levered through the
-// same equity-as-an-option used to price the shares; default swaps read the same hazard and recovery
-// as the bonds; the interest-rate swap discounts on the Treasury curve; commodity vol is the exact
+// same equity-as-an-option used to price the shares; default swaps read the same hazard, recovery and
+// toll as the bonds; the interest-rate swap discounts on the Treasury curve; commodity vol is the exact
 // average of the one-factor futures curve. So a hedge hedges, and a relative-value trade is one.
 //
 // Money in $mm. An option's premium is contracts x mult x px / 1e6.
@@ -11,13 +11,13 @@ import { clamp, sig, sum, hash, chance, ncdf, npdf, money, pct, num, px as fpx, 
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, realize, uid, root, nameOf, moveShares, pos, publicFloat, refreshControl, debtsOf, totalDebt, groupOf, groupStake } from './ledger.js';
-import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG } from './valuation.js';
+import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll } from './valuation.js';
 import { futPx } from './macro.js';
 import { account, impact, quoteEq, eqReq, COMM, ownBid } from './market.js';
 import * as legal from './legal.js';
 import * as deals from './deals.js';
 import { bump } from './career.js';
-import { noteCost } from './trade.js';
+import { noteCost, tenderLock } from './trade.js';
 import { defaultState } from './ch11.js';
 
 const MM = 1e6, IDX_DIV = .02, TICKET = .65e-6; // $mm per contract, commission
@@ -37,6 +37,10 @@ const heat = (S, eid, amt, why) => { if (amt > 0) legal.addHeat?.(S, root(S, eid
 // contract comes due in the meantime: the market before the offer, if that is lower.
 const barred = (S, eid, coId, what) => (ownBid(S, eid, coId) ? no(`Your own offer for ${S.cos[coId].name} is open, and ${what} would be selling into the price it made. Withdraw it first, or wait for somebody to bid more.`) : null);
 const bidMark = (S, eid, co) => { const d = ownBid(S, eid, co.id); return d ? Math.min(co.px, d.p0 || co.px) : co.px; };
+// Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
+// the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
+const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`Your tender offer for ${S.cos[coId].name} is open. Until it expires you may buy the shares only through it, and ${why} (Rule 14e-5).`) : null);
+const lateOption = (S, eid, o) => { const d = o.q > 0 && S.deals.find((x) => x.kind === 'tender' && x.tgt === o.und.id && x.announced && x.stage === 'open' && x.root === root(S, eid)); return d && o.day > d.d0 ? tendering(S, eid, o.und.id, 'these options were bought after you announced it, so they cannot be exercised either') : null; };
 // Shares delivered under a contract are shares acquired: the antitrust filing comes first here too. {hsr, msg} or null.
 const antitrust = (S, eid, co, q) => { const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
 const inside = (S, eid, coId, amt, side) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell'); };
@@ -243,7 +247,7 @@ function bookRisk(S, u, opts, futs, shares) { // {scan: worst loss, net: options
 export function swapIM(S, w) { // initial margin on one swap
   const T = Math.max(yrs(S, w.exp), .05);
   if (w.kind === 'irs') return w.n * .0075 * Math.min(T, 12) ** .85;
-  if (w.kind === 'cds') { const co = S.cos[w.co], h = hz(co, T), a = annuity(yld(S, T) + h, T), s = parCds(S, co, T); return w.dir > 0 ? w.n * clamp(.35 * s * a, .01, .25) : w.n * clamp(.025 + .7 * s * a, .03, 1 - recov(S, co) * .8); }
+  if (w.kind === 'cds') { const co = S.cos[w.co], a = rpv(S, co, T), s = parCds(S, co, T); return w.dir > 0 ? w.n * clamp(.35 * s * a, .01, .25) : w.n * clamp(.025 + .7 * s * a, .03, 1 - recov(S, co) * .8); }
   if (w.kind === 'cdx') { const s = cdxSpread(S, T, w.names), k = w.names.length / w.n0; return w.n * k * (w.dir > 0 ? .012 : clamp(.02 + .5 * s * annuity(.08, T), .03, .4)); }
   if (w.kind === 'trs') { const co = S.cos[w.co]; return w.q * co.px * clamp(eqReq(S, co, w.dir * w.q) * .7, .2, .8); }
   return w.n * 100 * w.k * (w.dir > 0 ? .3 : .6) * Math.sqrt(clamp(yrs(S, w.exp) / ((w.exp - w.d0) / DAYS_YR), .15, 1));
@@ -291,6 +295,7 @@ export function quoteOpt(S, eid, leg) {
   if (u.t === 'eq' && u.id === eid) return no('A company does not trade options on itself. That is what the treasurer is for.');
   if (u.t === 'eq' && q * (cp === 'C' ? 1 : -1) < 0) { const b = barred(S, eid, u.id, cp === 'C' ? 'selling a call' : 'buying a put'); if (b) return b; }
   if (!closing) {
+    const tl = u.t === 'eq' && q * (cp === 'C' ? 1 : -1) > 0 && tendering(S, eid, u.id, cp === 'C' ? 'a call counts as the shares it buys' : 'a put you write is a promise to buy them'); if (tl) return tl;
     const why = listed(S, u); if (why) return no(why); if (u.t === 'cmd' && cp === 'C' && cornering(S, eid, u.id)) return no(`Nobody will make a price in ${CMD[u.id].name} calls to the group that is cornering ${CMD[u.id].name}.`); if (p) return no('Adjusted contracts can only be closed.');
     if (!expiries(S).includes(exp)) return no('That is not a listed expiry.');
     const ks = strikes(S, u, exp), hit = ks.find((x) => Math.abs(x - k) < 1e-6 * k); if (!hit && !cur) { const near = ks.reduce((a, b) => (Math.abs(b - k) < Math.abs(a - k) ? b : a)); return no(`No such strike is listed. The nearest is ${u.t === 'idx' ? num(near, 1) : fpx(near)}.`, { near }); }
@@ -367,7 +372,7 @@ export function previewExercise(S, eid, o0, n = Math.abs(o0.q)) {
   const out = { ok: false, n: c, sh, dir, cash: -dir * sh * o.k, intrinsic: itm, timeValue: Math.max(0, optPx(S, o0) - itm), stake: groupStake(S, root(S, eid), co) + dir * sh / co.shares }; if (!(c > 0)) return { ...out, msg: 'At least one contract, and no more than you have.' };
   if (co.status !== 'public' && co.status !== 'ch11') return { ...out, msg: `${co.name} shares are not being delivered to anyone.` };
   if (dir > 0 && sh > publicFloat(co) * .999) return { ...out, msg: `The float is only ${sig(publicFloat(co), 3)}m shares. There is not enough stock to deliver.` };
-  const hs = dir > 0 && antitrust(S, eid, co, sh); if (hs) return { ...out, ...hs };
+  const hs = dir > 0 && (lateOption(S, eid, o0) || antitrust(S, eid, co, sh)); if (hs) return { ...out, ...hs };
   if (dir < 0 && pos(S, eid, co.id) < sh - 1e-9) return { ...out, msg: `Delivery takes ${sig(sh, 3)}m shares and ${eid === 'P' ? 'you own' : 'it owns'} ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.` };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dir * sh, opt = e.port.opt.map((x) => (x.id === o0.id ? { ...x, q: x.q - Math.sign(x.q) * c } : x)).filter((x) => x.q), dReq = isCo(S, eid) ? dir * sh * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1);
   const R = room(S, eid, { opt }, out.cash + dir * sh * co.px - dReq); return R.ok || dir < 0 ? { ...out, ok: true, room: R } : { ...out, room: R, msg: `Exercise costs ${money(sh * o.k)}. ${short(S, eid, R)}` };
@@ -456,15 +461,24 @@ function squeeze(S, c, who, exp, share) {
 const refOb = (S, co) => { // reference obligation: the biggest senior unsecured issue, else the most junior loan that is not subordinated
   const d = debtsOf(S, co).filter((x) => x.face > 1e-6 && x.rank >= 20 && x.rank < 50 && !x.tc); return d.sort((a, b) => (b.rank >= 40) - (a.rank >= 40) || (a.rank >= 40 ? b.face - a.face : b.rank - a.rank || b.face - a.face))[0] || null;
 };
-const recov = (S, co) => clamp(refOb(S, co)?.rec ?? .4, .02, .93);
+const recov = (S, co, D = refOb(S, co)) => clamp(D?.rec ?? .4, .02, .93);
 const hz = (co, T) => co.h * clamp(Math.max(T, .25) / 3, .3, 3) ** clamp(.15 - 2 * (co.h - .02), -.12, .15); // healthy curves slope up, distressed ones invert
-const parCds = (S, co, T) => hz(co, T) * (1 - recov(S, co)) * (1 + .03 * (S.mac.cr - 1)) + .0008; // the loss leg, plus a small basis
+// Protection on a doubtful name carries the toll its bonds carry, since whoever sells it takes the same risk that few may hold. The bond pays it on
+// what the bond costs and the swap on the hundred, so it is converted: what the toll takes off the price of the reference bond, spread over the
+// years that company is expected to last. Insured bond and Treasury then earn the same, and the hedge still hedges when the toll moves.
+const rpv = (S, co, T) => annuity(yld(S, T) + hz(co, T), T); // a dollar a year until default or the end
+function premium(S, co, T) {
+  const D = refOb(S, co), R = recov(S, co, D), x = toll(S, co.h, R); if (!(x > 0)) return 0;
+  const h = hz(co, T), y = yld(S, T), c = D ? (D.fix ? D.cpn : S.mac.short + D.cpn) : .08, P = (z) => (c + h * R) * annuity(z + h, T) + Math.exp(-(z + h) * T); return (P(y) - P(y + x)) / annuity(y + h, T);
+}
+const parCds = (S, co, T) => hz(co, T) * (1 - recov(S, co)) * (1 + .03 * (S.mac.cr - 1)) + premium(S, co, T) + .0008; // the loss leg, the toll, and a small basis
 export function cdsSpread(S, coId, T = 5) { const co = has(S.cos, coId) ? S.cos[coId] : null; return !co || co.status === 'dead' || co.status === 'ch11' ? null : parCds(S, co, T); }
 export const cdsCurve = (S, coId) => { const co = S.cos[coId]; return !co || co.status === 'dead' || co.status === 'ch11' ? [] : [1, 2, 3, 5, 7, 10].map((T) => ({ T, s: parCds(S, co, T), pd: 1 - Math.exp(-hz(co, T) * T) })); };
+export const cdsParts = (S, coId, T = 5) => { const s = cdsSpread(S, coId, T), co = S.cos[coId]; return s == null ? null : { s, toll: premium(S, co, Math.max(T, .02)), rec: recov(S, co), h: hz(co, T) }; }; // what the premium pays for: the expected loss, and carrying a name most funds may not
 export function cdxNames(S) { // the forty high-yield companies with the most debt
   return S.order.filter((id) => { const c = S.cos[id]; return (c.status === 'public' || c.status === 'private') && !isIG(c.rat) && !c.dis; }).map((id) => [id, totalDebt(S, S.cos[id])]).filter((x) => x[1] > 0).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 40).map((x) => x[0]);
 }
-const cdxLegs = (S, names, T) => { let loss = 0, rpv = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = annuity(yld(S, T) + hz(co, T), T); rpv += a; loss += a * parCds(S, co, T); } return { loss, rpv }; };
+const cdxLegs = (S, names, T) => { let loss = 0, ann = 0; for (const id of names) { const co = S.cos[id]; if (!co || co.status === 'dead') continue; const a = rpv(S, co, T); ann += a; loss += a * parCds(S, co, T); } return { loss, rpv: ann }; };
 export function cdxSpread(S, T = 5, names = null) { const x = cdxLegs(S, names || cdxNames(S), Math.max(T, .02)); return x.rpv ? x.loss / x.rpv : 0; } // intrinsic: weighted by risky annuity
 function auction(S, co, kind) { // recovery fixed at a dealer auction: the cheapest deliverable bond sets it for everyone
   const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50 && !d.tc); if (!ds.length) return .4; // bonds and loans are deliverable, trade claims are not
@@ -510,7 +524,7 @@ export function fairVar(S, T) { // variance strike from the option strip: 2/T ti
 export function swpMV(S, w) { // value to the holder, including accruals
   const T = yrs(S, w.exp);
   if (w.kind === 'irs') { const next = ((w.exp - S.day - 1) % DAYS_QTR + 1) / DAYS_YR; return T <= 0 ? w.acc : w.dir * w.n * (1 - disc(S, T) - w.rate * coupons(S, w.exp)) + w.acc * disc(S, next); }
-  if (w.kind === 'cds') { const co = S.cos[w.co]; if (!co || co.status === 'dead') return w.acc; if (co.status === 'ch11') return w.dir * w.n * (1 - recov(S, co)) + w.acc; return w.dir * w.n * (parCds(S, co, T) - w.rate) * annuity(yld(S, T) + hz(co, T), T) + w.acc; }
+  if (w.kind === 'cds') { const co = S.cos[w.co]; if (!co || co.status === 'dead') return w.acc; if (co.status === 'ch11') return w.dir * w.n * (1 - recov(S, co)) + w.acc; return w.dir * w.n * (parCds(S, co, T) - w.rate) * rpv(S, co, T) + w.acc; }
   if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, Math.max(T, 1e-4)); return w.dir * w.n / w.n0 * (x.loss - w.rate * x.rpv) + w.acc; }
   if (w.kind === 'trs') { const co = S.cos[w.co]; if (!co) return w.acc; const a = adj(S, w.co); return w.dir * w.q * (co.px * a.n - w.px0 + a.div * a.n) + w.acc; }
   const d = w.exp - w.d0, left = Math.max(0, w.exp - S.day); return w.dir * w.n * 100 * (Math.min((w.rv * DAYS_YR + (left ? left * fairVar(S, left / DAYS_YR) : 0)) / d, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k) * disc(S, T);
@@ -537,13 +551,13 @@ export function quoteSwap(S, spec) {
   if (kind === 'cds') {
     const late = co.dis && defaultState(S, co); if (late && late.kind !== 'looming') return no(`${co.name} is already in default. The desk will quote you the bonds.`); if (co.dis) return no(late ? `The ${late.name} falls due on ${fmtDate(S, S.day + late.left)} and nobody will refinance it. ${co.name} has not defaulted, but the desk will not sell that insurance.` : `${co.name} is talking to its creditors. The desk will not make a price until it has finished.`); if (co.h > .9) return no(`At these levels protection on ${co.name} costs about what it pays. The desk would rather not.`);
     const D = totalDebt(S, co), m = parCds(S, co, T), hs = Math.max(.0003, m * .03) * (1 + 2 * n / Math.max(D, 50)); lim = Math.max(25, D * .75); if (D < 5) return no(`${co.name} owes nothing worth insuring.`);
-    Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), cs01: n * annuity(yld(S, T) + hz(co, T), T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
+    Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), toll: premium(S, co, T), cs01: n * rpv(S, co, T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
   }
   if (kind === 'cdx') { const names = cdxNames(S), m = cdxSpread(S, T, names), hs = Math.max(.0004, m * .012); if (names.length < 10) return no('There are not enough high-yield names left to make an index.'); Object.assign(out, { mid: m, bid: m - hs, ask: m + hs, names: names.length, cs01: n * cdxLegs(S, names, T).rpv / names.length / 1e4 }); Object.assign(w, { names, n0: names.length, rate: dir > 0 ? m + hs : m - hs }); out.carry = -dir * n * w.rate; lim = 10000; }
   if (kind === 'trs') {
     if (co.status !== 'public') return no(`${co.name} does not trade, so the desk cannot hedge it.`); let q = numOf(spec.q); if (!(q > 0) && n > 0) q = n / co.px; if (!(q > 0) || !Number.isFinite(q)) return no('State a number of shares or a notional.');
     if (dir > 0 && deals.standstill?.(S, eid, co.id)) return no(`A standstill covers ${co.name}, and counsel says "derivatives" is the fourth word of the definition.`);
-    if (dir < 0) { const b = barred(S, eid, co.id, 'a short swap'); if (b) return b; }
+    const b = dir < 0 ? barred(S, eid, co.id, 'a short swap') : tendering(S, eid, co.id, 'a swap would have the bank buy them for you'); if (b) return b;
     const fl = publicFloat(co), used = sum(clan(S, eid), (x) => sum(x.port.swp.filter((y) => y.kind === 'trs' && y.co === co.id && y.dir === dir), (y) => y.q)), mx = fl * (dir > 0 ? .3 : .2); if (used + q > mx) return no(`The desk can hedge ${sig(Math.max(0, mx - used), 3)}m more shares of ${co.name}, and no further.`);
     const Q = quoteEq(S, co, dir * q), spr = dir > 0 ? .0075 + (co.small ? .0075 : 0) + .0005 * S.mac.vix / 17 : -(.006 + (co.small ? .01 : 0) + Math.max(0, (co.short || 0) / Math.max(fl, 1e-6) - .1)); Object.assign(w, { co: co.id, q, px0: Q.avg, spr, n: q * Q.avg }); n = w.n; fee = n * COMM;
     Object.assign(out, { mid: co.px, bid: quoteEq(S, co, -q).avg, ask: quoteEq(S, co, q).avg, px0: Q.avg, q, impact: Q.impact, rate: S.mac.short + spr, stake: q / co.shares, disclosed: groupStake(S, root(S, eid), co), carry: -dir * n * (S.mac.short + spr) + dir * q * co.div }); min = .25;
@@ -563,7 +577,7 @@ function swapOpen(S, a) {
 }
 export function previewClose(S, eid, id, force = false) { // what unwinding a swap would pay today. force: a broker is doing it
   const w = ent(S, eid)?.port.swp.find((x) => x.id === id); if (!w) return no('No such swap.'); const T = yrs(S, w.exp), mv = swpMV(S, w); let cost = 0, im = 0; const co = w.co ? S.cos[w.co] : null;
-  if (w.kind === 'irs') cost = w.n * coupons(S, w.exp) * .0001; if (w.kind === 'cds' && co) cost = w.n * Math.max(.0003, parCds(S, co, T) * .03) * annuity(yld(S, T) + hz(co, T), T); if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, T); cost = w.n / w.n0 * Math.max(.0004 * x.rpv, x.loss * .012); } if (w.kind === 'var') cost = w.n * .4 * T / Math.max(T, (w.exp - w.d0) / DAYS_YR);
+  if (w.kind === 'irs') cost = w.n * coupons(S, w.exp) * .0001; if (w.kind === 'cds' && co) cost = w.n * Math.max(.0003, parCds(S, co, T) * .03) * rpv(S, co, T); if (w.kind === 'cdx') { const x = cdxLegs(S, w.names, T); cost = w.n / w.n0 * Math.max(.0004 * x.rpv, x.loss * .012); } if (w.kind === 'var') cost = w.n * .4 * T / Math.max(T, (w.exp - w.d0) / DAYS_YR);
   if (w.kind === 'trs' && co?.status === 'public') { const Q = quoteEq(S, co, -w.dir * w.q); cost = w.q * Math.abs(Q.avg - co.px) + w.q * co.px * COMM; im = Q.impact; }
   const out = { ok: true, msg: '', mv, cost, pays: mv - cost, impact: im, label: swapLabel(S, w) }, b = !force && w.kind === 'trs' && w.dir > 0 && barred(S, eid, co.id, 'closing the swap'); return b ? { ...out, ...b } : out;
 }
@@ -577,7 +591,7 @@ export function previewPhysical(S, eid, id) { // settle the swap to market and t
   const w = ent(S, eid)?.port.swp.find((x) => x.id === id); if (!w || w.kind !== 'trs') return no('No such total return swap.'); const co = S.cos[w.co], q = w.q * adj(S, w.co).n, dq = w.dir * q, mv = swpMV(S, w), own = groupStake(S, root(S, eid), co), out = { co: co.id, q: dq, px: co.px, mv, cost: dq * co.px - mv, own0: own, own1: own + dq / co.shares };
   if (co.status !== 'public') return { ...out, ...no(`${co.name} shares are not being delivered to anyone.`) };
   if (dq > 0 && q > publicFloat(co) * .999) return { ...out, ...no(`The desk's hedge has been lent out from under it: only ${sig(publicFloat(co), 3)}m shares are free.`) };
-  const hs = dq > 0 && antitrust(S, eid, co, dq); if (hs) return { ...out, ...hs };
+  const hs = dq > 0 && (tendering(S, eid, co.id, 'taking the bank’s shares would be buying outside it') || antitrust(S, eid, co, dq)); if (hs) return { ...out, ...hs };
   if (dq < 0 && pos(S, eid, co.id) < q - 1e-9) return { ...out, ...no(`Delivery takes ${sig(q, 3)}m shares and you own ${sig(Math.max(0, pos(S, eid, co.id)), 3)}m.`) };
   const e = ent(S, eid), q0 = pos(S, eid, co.id), q1 = q0 + dq, dReq = isCo(S, eid) ? dq * co.px : Math.abs(q1) * co.px * eqReq(S, co, q1) - Math.abs(q0) * co.px * eqReq(S, co, q0 || 1), R = room(S, eid, { swp: e.port.swp.filter((x) => x !== w) }, mv - dReq);
   return R.ok || dq < 0 ? { ...out, ok: true, msg: '', room: R } : { ...out, room: R, ...no(`Taking delivery costs ${money(dq * co.px)}. ${short(S, eid, R)}`) };

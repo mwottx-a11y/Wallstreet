@@ -1159,7 +1159,7 @@ export const CODEX = [
     see: ["schedule-13d", "margin-call", "counterparty-risk", "toehold"] },
   { id: "credit-default-swap", term: "Credit default swap", cat: "Derivatives", aka: ["CDS", "credit default swaps", "CDS spread", "single-name CDS", "credit protection"],
     s: "Insurance-like protection against default: the buyer pays a running fee and is paid if a credit event occurs.",
-    l: "On default the seller pays par minus the recovery value set by auction. Standard contracts trade with fixed coupons of 100 or 500 basis points and an upfront payment for the difference. The buyer need not own the debt, so protection can exceed the bonds outstanding. Spread divided by one minus assumed recovery approximates the annual default probability.",
+    l: "On default the seller pays par minus the recovery value set by auction. Standard contracts trade with fixed coupons of 100 or 500 basis points and an upfront payment for the difference. The buyer need not own the debt, so protection can exceed the bonds outstanding. Spread divided by one minus assumed recovery approximates the annual default probability. On a doubtful name that overstates it, because part of the spread pays whoever is still allowed to hold the risk.",
     see: ["credit-event", "cds-auction", "empty-creditor", "cds-basis", "probability-of-default"] },
   { id: "credit-event", term: "Credit event", cat: "Derivatives", aka: ["CDS trigger", "determinations committee", "CDS credit event"],
     s: "A defined failure that triggers payment under a credit default swap, such as bankruptcy or failure to pay.",
