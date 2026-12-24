@@ -38,6 +38,14 @@ Exports `tradeSheet(debtId, side, {as, face})` and `govSheet(govId, side, {as})`
 
 Exports `swapSheet(kind, {co, n, side, as, T})`, `whatIf`, `carryOf`.
 
+## Since the engine fixes
+- `tradeSheet` shows accrued interest inside the cost, sizes "Max" with it, and leaves it out of "What you would make": it comes back with the first coupon. Mine shows what has accrued.
+- Yearly default figures are `1 - exp(-h)` and say they are market-implied. Rank 60 and up reads "Recharacterised insider".
+- **Cover on a company you run** (`quoteSwap().own`): the builder says a default on your watch would not pay, shows "Nothing" as the payout, and drops the default scenario; the position sheet repeats it.
+- **Closing a long share swap while your own offer is open** is refused by `previewClose` with its figures attached. The sheet shows the reason above them and turns the button off.
+- A new share swap is drawn from the price after the bank has bought its hedge (`w.at`), and its button names shares, because the notional is struck at the fill.
+- Delivery passes the same antitrust and pill notes as any purchase.
+
 ## Checked
 - I drove `debt.trade`, `gov.trade`, `swp.open` (all five kinds, both sides), `swp.close` and `trs.physical` with real clicks, trading as the player and as a controlled company. "Hand over shares" (delivery on a short TRS) was only exercised while blocked, because the player held no stock.
 - Every tab and most sheets on the phone profile (light, dark or both; not each one in both themes), plus 1440 and 720. A second pass at 360 px covered the main views.

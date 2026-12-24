@@ -22,6 +22,15 @@ DONE. I wrote one file, /home/user/Wallstreet/js/ui/screens/deals.js (495 lines)
 
 **`deals/<deal>`** shows odds, a stage track, tally, board reasons, rivals, terms, agencies and log. The sheets are raise, extend, withdraw, tender or hold out, vote, recommend or reject, defend, and answer the agencies. Proxy fights get a vote bar and a lean for each holder group.
 
+## Since the engine fixes
+- **Net worth.** `previewDeal().nwText` is printed on Launch, on After (Returns) and in the raise sheet. Played by hand, a $43.23 merger that promised $229m left $229.4m on the day it closed.
+- **Belief.** When `belief` is under 1 the price step repeats the engine's sentence about walking away. The withdraw sheet is `previewDrop`: fee, belief before and after, and its warnings.
+- **Hunt.** "Only what you could afford" is `biddable` for every row, once per stamp. With fewer than four rows it adds `cheapestMajority`, which opens the ticket at 50.1%.
+- **Quiet accumulation** uses the ticket's `workPath`, `hsrNote` and `pillNote`; "Control" is not offered as a size when a pill is in the way. Blocks held up by antitrust can still be opened, to file.
+- **Yours** shows the antitrust wait from `hsrView`, with "File now" once the room left is under 5% of the company.
+- The raise button follows `previewDeal().ok`: the preview already lets the lenders resize the loan.
+- `G.go('deals', null, {tab: 'play'|'hunt'|'mine'|'done'})` opens a tab.
+
 ## Testing
 - **Actions:** 23 action flows, covering every action the screen exposes, were driven with real clicks and passed. Focus also held while the clock ran.
 - **Soak:** 420 trading days and 1,976 renders gave no errors, no NaN or undefined text, and no console errors.

@@ -21,6 +21,8 @@ Nothing else edited. My server on 8108 is stopped.
 - **Report view:** masthead, title, summary, KPIs, contents, every section kind, notes, parameter pickers, pin, "Copy as text" (TSV plus prose, with a textarea fallback), previous/next, more on the same company, a reprint prompt when stale. On phones, waterfalls become horizontal ladders.
 - Pins are saved in `S.flags.pinned`, written only from the click handler.
 
+Printing the report `documents` also sends `career.seen {k: 'docs'}`, once per visit: it is a document check.
+
 ## How heavy runs start
 - The working strip starts a run from its own `animationstart` event, not from render. A route in from another screen therefore runs without an extra tap, with no timers in render.
 - Results are cached with the day they were run. A moving clock only makes them stale; the page says how old they are and offers "Run it again".
