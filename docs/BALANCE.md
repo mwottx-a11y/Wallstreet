@@ -51,6 +51,33 @@ seeds e1 to e6, or e1 to e4 where marked.
 
 That is the same picture as `v23` within the noise: nothing beats the index by more than ten points on the median, and the raider and the borrowed value screen lead. The books balanced in every run.
 
+**Fresh seeds on the final engine** (commit a6d0a95). Seeds k1 to k6 and m1 to m4 had never been played while anything was tuned, and nothing was changed after seeing them except the odds quoted on a buyout, which were wrong
+(see "Still off"); all 58 games were then played again. Same scripts, Partner. Median, with the lowest and highest in brackets. These are the figures to rely on.
+
+| Player | Start, years, seeds | A year | Over the index | Worst fall |
+|---|---|---|---|---|
+| Raider | Present day, 8, six | 18.6% (4 to 23) | +7.1 (-4 to 14) | 36% (26 to 52) |
+| Value screen with 1.6 times the money | same | 18.2% (9 to 21) | +6.7 (0 to 12) | 34% (22 to 49) |
+| Distressed debt | same | 14.2% (7 to 24) | +4.3 (-1 to 13) | 40% (34 to 58) |
+| Buyouts | same | 12.8% (8 to 19) | +1.8 (-5 to 4) | 38% (19 to 57) |
+| Value screen, by mispricing | same | 13.7% (12 to 17) | +1.5 (-1 to 4) | 18% (12 to 28) |
+| Thirty largest stocks | same | 12.0% (8 to 13) | +0.5 (-2 to 3) | 31% (19 to 50) |
+| Merger arbitrage | same | 7.1% (6 to 8) | -5.1 (-10 to -1) | 9% (8 to 12) |
+| Raider | After the flood, 5, four | 27.4% (16 to 34) | +8.8 (0 to 18) | 32% (25 to 39) |
+| Distressed debt | same | 18.3% (16 to 28) | +3.8 (3 to 12) | 40% (26 to 64) |
+| Thirty largest stocks | same | 20.9% (14 to 23) | +2.7 (1 to 5) | 33% (28 to 49) |
+| Buyouts | same | 20.1% (10 to 23) | +0.4 (-11 to 7) | 40% (29 to 43) |
+
+What was wanted, and what came of it:
+
+- **Nothing should beat the index by 15 points on the median.** Met: the most is 9. One raider's run in ten beat it by more, by 18.
+- **Raiding should beat the index, and be the best thing to do.** It beats it, in eight runs of ten. It is the best by a hair only: a value screen bought with borrowed money is within half a point
+  in the present day, for four orders a year. That screen sorts by the engine's own view of mispricing, which no page shows, so it is an upper limit.
+- **Buyouts should be worth the trouble.** Missed. They match the index within the noise in both starts, and fall further on the way. In the runs above on seeds e1 to e8 they looked better (+0.6 to +4.3).
+- **Arbitrage should pay for its safety.** It falls by 9% at the worst and earns 7%. That is well over bills and well under the index, for want of deals.
+
+The books balanced in all 58 games.
+
 ## How it was measured
 
 - **Runs.** A new game per seed, the player's account started as the difficulty gives it, tax and margin interest paid, answers to
@@ -108,9 +135,16 @@ Each of these was scripted and played for four to eight years. None beat the ind
 | Sell default protection on doubtful names | -4 (3); after the flood +8 (3) | Paid like owning the bonds, and loses half or more on the way, up to nine tenths |
 | Own the bond and the protection on it | -7 (3); after the flood -16 (3) | The swap carries the bond's toll, so what is left is the liquidity premium |
 
-The scripts from the earlier review stay dead on this engine: `block1` finds no flips, `block2` no profit in forty companies, `tender2`
-loses about 7%, `gov1` and `coupon3` lose, `corner3` and `cds3` are ruinous, `park2` earns the bill rate, and `selfmerge` cannot get control at
-once, and if handed it draws a suit for twice what it took.
+The scripts from the earlier review stay dead on this engine: `block2` finds no profit in forty companies, `tender2` loses about 7%, `gov1` loses 3%,
+`coupon3` and `cds3` are ruinous, `park2` earns the bill rate, and `selfmerge` cannot get control at once, and if handed it draws a suit for twice what it
+took. `block1` had found no flip in 160 trading days when it was stopped for time.
+
+`corner3` led to a hole nobody had listed. Its corners lose: the median of eight worlds kept 13% of its money after a year. But the same
+script stopped just *below* a corner, at 38% of nine contracts with calls bought first, turned one into 7.4 on average, and four worlds in eight made more than
+eleven times their money. Commodity contracts settle in cash, so a group that pushed a price up never had to sell anything back, and cutting the order into slices made
+the push cheap: 38% of a front contract in 25 slices earned 88% of its margin in twelve days (plus or minus 6). Now the push depends on the group's net share of
+open interest, options included, and a trade pays for what it adds to everything the group holds (`walk` in derivs.js). The same 25 slices earn 2%, plus
+or minus 6; calls and futures together lose 1.7% of net worth a cycle, plus or minus 1.7, where they made 4.7%. Whoever cornered a market also takes no side in the way down.
 
 ## How prices answer to commodities and rates
 
@@ -168,12 +202,14 @@ sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by 
   alone, trails by 8 (six runs); the same script minding what the bid sheet says about earning the premium back trails by 3. No fault in the engine is behind that. Each bid costs the premium, about a
   third of the money it ties up, on the day it closes, and the most indebted of the small companies it buys fall twice as far as the index while the recession lasts. No margin call came in any of the twelve runs. The
   sheet shows what net worth will be the day after, what could earn the premium back, and how far the shares fall when the index falls a fifth.
-- **Raiding in the present day** did better than that in the two runs made here on the merged engine, 13 and 17 points a year over five years. Two runs prove nothing, but it is near the limit and worth eight.
+- **Buyouts pay no more than the index.** On the fresh seeds, +1.8 a year in the present day and +0.4 after the flood. Why was not looked into.
+- **A borrowed value screen does nearly as well as raiding,** though by a column no page shows. The one a player can sort by, EV/EBITDA against the trade, was worth half a point without borrowing.
 - **The flood is two-faced.** Three-year index returns come out near zero or near fifteen, seldom between, depending on when the recession ends.
 - **Arbitrage is short of deals.** About eight a year clear the test, so three quarters of the money sits in bills.
 - **The first scripts are punished harder.** A raider who bids hostile, raises to 55% if that is what it takes, and never stops cutting now loses about 5% a year. The previews say so before each step.
-- **Odds on a bid** were checked against 384 scripted tenders and 252 buyouts in eleven worlds, left alone after launch. Tenders: quoted 32% closed 31%, 53% closed 57%, 70% closed 76%, 86% closed 84%, 97% closed 98%.
-  Under a fifth the quote is too low (13% against four in eight). Buyouts: 14% closed 14%, 30% closed 23%, 71% closed 73%, 87% closed 91%, 93% closed 90%. The band around 50% closed 31% of 26, which is
-  bad luck as far as we can tell: that band is the board's answer, and the answer is drawn from the figure quoted.
-  Of the 202 bids the better raider chose for itself, 60% closed against 69% quoted: it picks the companies where the quote is kindest. In 120 bids for the cheapest companies in worlds three to four years old, 75% closed against 75%.
+- **Odds on a bid** were checked against 384 scripted tenders in eleven worlds, left alone after launch: quoted 32% closed 31%, 53% closed 57%, 70% closed 76%, 86% closed 84%, 97% closed 98%.
+  Under a fifth the quote is too low (13% against four in eight).
+  Buyouts had been checked on 252 bids in young worlds and looked right, but 1,600 bids in worlds up to ten years old closed 5 points less often than quoted, and 12 points less around 45%. Nearly one agreed buyout in five was topped
+  by a rival, and the odds allowed for one in sixteen. With that corrected, 336 buyouts in six fresh worlds, from two months to six years old: quoted 37% closed 35%, 51% closed 53%, 70% closed 73%, 87% closed 87%.
+  Bids the scripts choose for themselves still close less often than quoted: raiders 62% against 67% over 207 bids on the fresh seeds, buyouts 49% against 55% over 193. They pick the companies where the quote is kindest. In 120 tenders for the cheapest companies in worlds three to four years old, 75% closed against 75%.
 - Not measured: options, commodities, rates, start-ups, and running a listed group for its own sake.

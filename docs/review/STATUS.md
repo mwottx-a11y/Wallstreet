@@ -1,22 +1,37 @@
-# Review round: where it stands
+# Review: where it stands
 
-An adversarial review logged 80 findings; 79 were confirmed by two skeptics. `findings.json` has each one with evidence, reproduction and fix.
+An adversarial review logged 80 findings, of which two skeptics confirmed 79 (`findings.json`). Two rounds of fixes followed, then a round of playing every flow by touch, whose
+engine items are in `needs-2.md`. All of it is merged on this branch. One item in `needs-2.md` is still open: rebuilding `dist/covenant-lite.html` at release.
 
-## Done and merged on this branch
-Round 1 (engine owners and the app shell) and most of round 2 (engine wiring, forecasts, screens). 295 tests, all passing. Every screen loads on a simulated phone in both themes; four random players made about 2,300 taps with no crash and no accounting break.
+## Done in the last round
 
-## Left from round 2
-- Analytics: relabel default odds as market-implied in reports.js, screener.js and risk.js (finance-5); the earlier known defects in reports, screener and hedge ideas; the `research` report overflows a phone by 12 px.
-- Screens: play every flow end to end by touch and check each promise against the outcome.
+- **Prices** answer to commodities, rates and scares on the day, and the accounts catch up. The simulation, Empire's projection and the engine run on the same rules.
+- **The Lab** lets a company's own mood fade in the central case as in the median future, and its sentiment slider does something. Restructuring odds were refitted to what the engine does.
+- **Odds** on tenders, buyouts, ballots, contested plans and settlements were each counted against outcomes and corrected.
+- **Default swaps** carry the toll that doubtful bonds carry, so insuring a bond no longer beats owning a Treasury.
+- **Rule 14e-5.** During its own tender a bidder buys nothing outside it: no market or worked orders, blocks, calls, written puts, long swaps, swap delivery, convertible notes or new
+  shares. Calls owned before the announcement may still be exercised. That reading of paragraph (b)(1) is from memory and has not been checked against the text.
+- **Ballots.** While votes on a prepackaged plan are out, a loan that falls due goes unpaid, which is a default, and the plan keeps the cash it needs.
+- **Commodities.** A group pays in full for its own push on a price. Slicing an order, or buying calls before the futures, used to make that push free (`docs/BALANCE.md`).
 
-## Found since the review
-- **Shares lag commodities.** Commodities enter only the weekly margin target, and the market prices the current margin. In twin worlds with the same random numbers, crude +40% moved oil explorers 0% on day one, +10% by day 20, +19% by day 65 and +32% by day 130; airlines 0%, -12%, -25%, -33%. The news announces the move, so a player can buy and wait. Fix in valuation.js: price most of the expected commodity effect at once, with profits catching up over quarters; keep sotp, fundEV and forecast.js consistent.
-- **Rate shock on utilities is too strong.** Ten-year yield +1 point: utilities -32% in a day, telecom -15%, real estate -13%, software -9%, insurers +2%, banks +3%.
+## Measured on this branch
 
-## After that
-1. Balance (exploits-8). Over eight years an index basket returned 12.7% a year, a value screen 18.8%, raiding 5.2%, buyouts 6.0% and liability management 0.4%. Raiding should beat the index. "After the flood" is also too kind: over four simulated futures the typical stock nearly doubled in three years and the tenth percentile gained 24%. Levers: overhead cuts .20 to .40 in opsWeekly, `project()` in manage.js and `mgnTarget` in forecast.js; faster decay of mispricing against the value screen; buyout exit costs.
-2. Test bid-and-withdraw (exploits-3) end to end with all three halves merged.
-3. Fresh reviewers: exploits, court and lender deals, first-time play on a phone.
-4. Run every test, look at every screen on a phone, rebuild `dist/covenant-lite.html`.
+- **Tests:** all 361 pass, in fourteen files, each run by itself on the final engine.
+- **Balance:** 58 games on ten seeds nobody had tuned on, in `docs/BALANCE.md`. The books balanced in every one. Nothing beats the index by 15 points on the median; raiding beats it by 7 in the present day and 9 after the flood.
+- **Exploit scripts:** block1, block2, tender2, gov1, coupon3, corner3, cds3, park2 and selfmerge, each once on the final engine: none pays. `block1` was stopped for time after 160 trading days without a flip.
+- **Old saves:** six saves from earlier engines, some with futures, options and swaps open, load, play on for 150 days and balance.
+- **Odds:** buyouts within 3 points in every band over 336 bids in six fresh worlds. Ballots on companies the player runs: 97% stated, 98% came true, over 1,265 counts, and within
+  about 3 points from 55% up; under that the counts are too few to say. Tenders and contested plans were counted on their own branches, before the merge.
+- **Phone:** every screen at 390 wide in both themes, the futures sheet also at 360, and five random players who took about 6,600 steps between them, two on the final code. No console error, no overflow, no accounting break.
+- **Build:** `npm run build` works, and the single file opens from disk and plays.
 
-Not verified anywhere yet: a real phone, real Safari, the share sheet.
+## Still off
+
+- **A five-year projection of a large portfolio** takes 0.8 to 1.4 seconds here, and up to 1.8 the first time. The Lab offers one, two and three years for a book, so no screen asks for it.
+- **Airlines** fall 32% (plus or minus 4) by day 65 after crude jumps 40%, which is past the 25% aimed at. Without the dice the figure is 19%.
+- **The weakest names** (over 25% market-implied default odds) restructure in 64% of simulated first years, and in 56% of the engine's.
+- **Tenders quoted under a fifth** close more often than quoted. There were eight such bids.
+- **A raider's own picks** close less often than quoted, by about 5 points for the raider and 6 for the buyout script. A script that takes the kindest quote collects the errors in it, and so will a person.
+- **Buyouts** pay no more than the index, and **a value screen with borrowed money** does nearly as well as raiding, for far less work. Merger arbitrage is short of deals. Details in `docs/BALANCE.md`.
+- Not measured: options, rates, start-ups, and running a listed group for its own sake.
+- Not tried: a real phone, real Safari, the share sheet.
