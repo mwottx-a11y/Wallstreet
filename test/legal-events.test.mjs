@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, step, act, audit } from '../js/engine/index.js';
-import { cash, transferShares, pos, totalDebt, refreshControl, debtsOf } from '../js/engine/ledger.js';
+import { cash, transferShares, pos, totalDebt, refreshControl, debtsOf, publicFloat } from '../js/engine/ledger.js';
 import { trueEbitda, estEbitda } from '../js/engine/valuation.js';
 import { netWorth } from '../js/engine/market.js';
 import * as L from '../js/engine/legal.js';
@@ -18,7 +18,7 @@ const near = (a, b, e, m) => assert.ok(Math.abs(a - b) <= e, `${m || ''} ${a} vs
 const pure = (S, f, what) => { const was = JSON.stringify(S), r = f(); assert.equal(JSON.stringify(S), was, `${what} mutated the state`); return r; };
 const pubs = (S, f = () => true) => S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && f(c));
 const plain = (S, lo = 300, hi = 6000) => pubs(S, (c) => !c.ctrl && !c.deal && c.px * c.shares > lo && c.px * c.shares < hi && Object.keys(c.holders).length < 4 && trueEbitda(c) > 5);
-const buy = (S, co, frac) => { S.ents.P.cash = Math.max(S.ents.P.cash, co.px * co.shares * frac * 3); transferShares(S, 'PUB', 'P', co, co.shares * frac - pos(S, 'P', co.id), co.px); };
+const buy = (S, co, frac) => { assert.ok(publicFloat(co) + pos(S, 'P', co.id) >= co.shares * frac, `only ${publicFloat(co)} of ${co.id}'s ${co.shares} shares are there to be bought`); S.ents.P.cash = Math.max(S.ents.P.cash, co.px * co.shares * frac * 3); transferShares(S, 'PUB', 'P', co, co.shares * frac - pos(S, 'P', co.id), co.px); };
 
 test('three worlds, several years: books balance, state stays plain, the news keeps pace', async () => {
   for (const [seed, scenario] of [['one', 'modern'], ['two', 'bust']]) {
@@ -111,7 +111,7 @@ test('heat has a curve: a little is cheap, a lot costs a share of everything and
   near(at(20).share, .0012, 1e-9); assert.ok(at(30).share < .003 && at(45).share < .0065, 'modest attention is not ruinous'); near(at(98).share, .02, 1e-9); near(at(98, 60000).pen, 1200, 1e-6, 'and no ceiling for the very rich'); assert.ok(at(98).pen > at(45).pen * 3); assert.match(at(10).text, /Below 20/); assert.doesNotMatch(at(60).text, /order/); assert.match(at(80).text, /three-year order/); assert.ok(at(80).hot && at(80).bar === 260 && !at(60).hot && at(60).bar === 0);
   for (const [heat, marked] of [[60, false], [90, true]]) { const T = run(game('mark'), 10); T.ents.P.cash = 2000; const s = inquiry(T, {}, heat); near(s.pen, Math.max(s.disg, 2000 * Math.min(.02, .0012 * (heat / 20) ** 2)), .05 * s.pen); s.stage = 'wells'; s.due = T.day + 20; const ask = L.suitView(T, s.id).ask, q = L.previewSettle(T, { suit: s.id }); assert.equal(q.bar, marked ? 260 : 0); assert.equal(/three-year order/.test(L.suitView(T, s.id).advice), marked); assert.ok(act(T, { type: 'law.settle', suit: s.id, amt: ask }).settled); assert.equal(L.isBarred(T), marked); assert.equal(L.underOrder(T), marked);
     T.ents.P.heat = 0; const x = L.addHeat(T, 'P', 10, 'again'); near(x, marked ? 15 : 10, 1e-9, 'new heat under an order counts half as much again'); if (marked) { assert.match(T.inbox.at(-1).body, /order for three years/); T.day += 781; L.default.weekly(T); assert.equal(L.underOrder(T), false); } clean(T, audit(game('mark'))); }
-  const U = run(game('why'), 10); U.ents.P.susp = []; U.ents.P.heat = 0; L.addHeat(U, 'P', 60, 'Cornering the Copper contract'); let g = 0; while (!U.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 200) { U.ents.P.heat = 60; U.day += 5; L.default.weekly(U); } const m = U.inbox.find((x) => x.subj.startsWith('Informal inquiry')); assert.match(m.body, /cornering the Copper contract/, 'an inquiry about something other than trades says so'); const n = U.news.filter((x) => x.key === 'sec_probe' && x.imp === 3).at(-1); assert.doesNotMatch(n.hl + n.body, /profits? of|gains|purchases/);
+  const J = JSON.stringify(run(game('why'), 10)); let U, g, r = 0; do { U = JSON.parse(J); U.rng += 7919 * r; U.ents.P.susp = []; U.ents.P.heat = 0; L.addHeat(U, 'P', 60, 'Cornering the Copper contract'); g = 0; while (!U.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 90) { U.ents.P.heat = 60; U.day += 5; L.default.weekly(U); } } while (g > 90 && ++r < 9); assert.ok(g <= 90, 'the staff writes while it still remembers why: reasons are kept for two years'); const m = U.inbox.find((x) => x.subj.startsWith('Informal inquiry')); assert.match(m.body, /cornering the Copper contract/, 'an inquiry about something other than trades says so'); const n = U.news.filter((x) => x.key === 'sec_probe' && x.imp === 3).at(-1); assert.doesNotMatch(n.hl + n.body, /profits? of|gains|purchases/);
 });
 test('heat decays slowly and is recorded with reasons', () => { const S = game('heat'); assert.ok(L.addHeat(S, 'P', 40, 'a test') > 0); const h = S.ents.P.heat; assert.equal(L.addHeat(S, 'P', NaN), 0); assert.equal(L.addHeat(S, 'NOPE', 5), 0); assert.equal(pure(S, () => L.heatView(S), 'heatView').log[0].why, 'a test'); for (let i = 0; i < 39; i++) { S.ents.P.heat = Math.max(0, S.ents.P.heat * .982 - .02); } assert.ok(S.ents.P.heat > h * .4 && S.ents.P.heat < h * .55); });
 
@@ -185,10 +185,22 @@ test('new listings are whole companies; dead shells leave quietly', () => {
 });
 
 test('strikes and defects at companies the player runs come with a choice', () => {
-  const S = run(game('ask'), 10), base = audit(S), c = plain(S, 400, 3000).find((x) => ['AUTO', 'MACH', 'FOOD', 'CHEM', 'HOUS'].includes(x.ind) && Object.values(x.holders).reduce((t, q) => t + q, 0) < x.shares * .3); buy(S, c, .6); assert.equal(c.ctrl, 'P'); V.companyEvent(S, c, 'strike'); let m = S.inbox.at(-1); assert.equal(m.acts.length, 2); assert.ok(pure(S, () => V.previewChoice(S, m.acts[0].act), 'previewChoice').ok); assert.ok(act(S, m.acts[0].act).ok); assert.equal(act(S, m.acts[0].act).ok, false, 'once'); assert.equal(S.flags.evt.strikes[c.id].end, S.day + 1);
+  const S = run(game('ask'), 10), base = audit(S), c = plain(S, 400, 3000).find((x) => ['AUTO', 'MACH', 'FOOD', 'CHEM', 'HOUS'].includes(x.ind) && publicFloat(x) > x.shares * .7); buy(S, c, .6); assert.equal(c.ctrl, 'P'); V.companyEvent(S, c, 'strike'); let m = S.inbox.at(-1); assert.equal(m.acts.length, 2); assert.ok(pure(S, () => V.previewChoice(S, m.acts[0].act), 'previewChoice').ok); assert.ok(act(S, m.acts[0].act).ok); assert.equal(act(S, m.acts[0].act).ok, false, 'once'); assert.equal(S.flags.evt.strikes[c.id].end, S.day + 1);
   V.companyEvent(S, c, 'recall'); m = S.inbox.at(-1); const o = c.otherL, k = c.cash; assert.ok(act(S, m.acts[0].act).ok); assert.ok(c.otherL + (k - c.cash) > o); V.companyEvent(S, c, 'recall'); assert.ok(Object.keys(S.flags.evt.ask).length <= 1); run(S, 14); assert.equal(Object.keys(S.flags.evt.ask).length, 0, 'silence is an answer'); assert.equal(act(S, { type: 'ev.choose', id: 'constructor', how: 'full' }).ok, false); clean(S, base);
 });
 
 test('shocks reach the tape the same day', () => {
   const S = run(game('geo'), 20), i0 = S.idx, v = S.mac.vix, g = V.geoShock(S); assert.ok(S.idx < i0 && S.mac.vix > v && S.cmd[g.cmd].shock > 0); const e = V.industryEvent(S, 'AIRL'); assert.equal(e.ind, 'AIRL'); assert.ok(S.ind.AIRL.m !== 0); assert.ok(Number.isFinite(netWorth(S, 'P'))); cash(S, 'P', 0); clean(S, audit(game('geo')));
+});
+
+test('letters name the plaintiff who sued, and reasons read as things', () => {
+  const S = run(game('ask'), 5), c = plain(S, 400, 3000).find((x) => publicFloat(x) > x.shares * .7); buy(S, c, .6); assert.equal(c.ctrl, 'P'); const letter = () => S.inbox.at(-1).body;
+  for (const [who, says] of [['A supplier', /^A supplier wants \$/], ['Former partners', /^Former partners want \$/], ['Two states and a county', /^Two states and a county want \$/], [null, /^Shareholders want \$/]]) { const s = L.fileSuit(S, { kind: 'claim', plf: 'PUB', dft: c.id, amt: 4, merit: .4, ...(who ? { who, title: `${who} v. ${c.name}` } : {}) }); assert.match(letter(), says); assert.equal(L.suitView(S, s.id).plfName, who || 'Shareholders'); if (who) { delete s.who; assert.equal(L.suitView(S, s.id).plfName, who, 'a save from before s.who reads it from the title'); } }
+  for (let i = 0; i < 40; i++) { S.day++; L.default.weekly(S); } const offers = S.inbox.filter((m) => m.kind === 'settle'); assert.ok(offers.length); assert.ok(offers.some((m) => /^(A supplier|Former partners|Two states and a county) will take/.test(m.body)));
+  for (const [why, reads] of [['bought Great Western Tractor during an antitrust waiting period', /beginning with having bought/], ['holds 41% of the Copper contract', /beginning with holding 41%/], ['Self-dealing at Acme', /beginning with self-dealing/], ['affiliate block in Acme at 9% below the market', /beginning with an affiliate block/]]) { const J = JSON.stringify(S); let U, g, r = 0; do { U = JSON.parse(J); U.rng += 7919 * r; U.ents.P.susp = []; U.ents.P.heatLog = []; U.ents.P.heat = 0; L.addHeat(U, 'P', 60, why); g = 0; while (!U.suits.some((s) => s.kind === 'sec' && s.dft === 'P') && g++ < 90) { U.ents.P.heat = 60; U.day += 5; L.default.weekly(U); } } while (g > 90 && ++r < 9); assert.match(U.inbox.find((x) => x.subj.startsWith('Informal inquiry')).body, reads); }
+});
+
+test('counsel does not change the odds between the quote and the docket', () => {
+  const S = run(game('ask'), 5); S.ents.P.cash = 500; for (const c of plain(S, 400, 3000).filter((x) => publicFloat(x) > x.shares * .5).slice(0, 4)) { buy(S, c, .03); const q = pure(S, () => L.previewSue(S, { kind: 'books', co: c.id }), 'previewSue'); assert.ok(q.ok, q.msg); const r = act(S, { type: 'law.sue', kind: 'books', co: c.id }); assert.ok(r.ok, r.msg); assert.equal(L.suitView(S, r.suit).est, q.est); }
+  const c = plain(S, 400, 3000)[0], s = L.fileSuit(S, { kind: 'lmt', plf: 'P', dft: c.id, amt: 10, merit: .19, title: 'x v. y' }); assert.equal(L.suitView(S, s.id).est, .19); assert.equal(L.monthlyBill(10), L.suitView(S, s.id).burn);
 });

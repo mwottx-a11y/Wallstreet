@@ -197,7 +197,8 @@ test('commodity exercise: the preview works, and is the exercise', () => {
 });
 
 test('calls gain nothing from their holder\'s own corner, and go in the same liquidation order', () => {
-  const S = game('squeeze', 7), f = D.futList(S, 'LB')[0], k = strike(S, 'LB', f.exp); ok(act(S, { type: 'opt.trade', und: 'LB', cp: 'C', k, exp: f.exp, q: 200 })); ok(act(S, { type: 'fut.trade', c: 'LB', exp: f.exp, q: Math.ceil(f.oi * .6) })); while (!S.cmd.LB.pos.acc && S.day < f.exp) { S.rng = 1; step(S); }
+  let S = game('squeeze', 7); const f = D.futList(S, 'LB')[0], k = strike(S, 'LB', f.exp); ok(act(S, { type: 'opt.trade', und: 'LB', cp: 'C', k, exp: f.exp, q: 200 })); ok(act(S, { type: 'fut.trade', c: 'LB', exp: f.exp, q: Math.ceil(f.oi * .6) })); while (f.exp - S.day > 11) step(S);
+  for (let r = 1; r < 30 && !S.cmd.LB.pos.acc; r++) { const T = JSON.parse(JSON.stringify(S)); T.rng = r; step(T); if (T.cmd.LB.pos.acc > 0) S = T; } // a day on which the exchange has noticed and not yet acted
   const o = S.ents.P.port.opt[0], acc = S.cmd.LB.pos.acc; assert.ok(o && acc > 0 && o.sq >= acc); const bare = { ...o }; delete bare.sq; assert.ok(D.optMV(S, o) < D.optMV(S, bare)); const Q = D.quoteOpt(S, 'P', { und: 'LB', cp: 'C', k, exp: f.exp, q: -200 }); assert.ok(Q.ok && Math.abs(Q.prem) <= D.optMV(S, o)); near(Q.prem, Q.q * Q.px * Q.mult / 1e6, 1e-9); assert.match(act(S, { type: 'opt.trade', und: 'LB', cp: 'C', k, exp: f.exp, q: 5 }).msg, /cornering/);
   for (let i = 0; i < 15 && S.ents.P.port.opt.length; i++) step(S); assert.equal(S.ents.P.port.opt.length, 0); clean(S);
 });
