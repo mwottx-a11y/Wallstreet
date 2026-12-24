@@ -82,7 +82,7 @@ sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by 
 - **A Heir's raider** beats the index by about 12 points over five years. Rivals are weaker at that setting and more companies are within reach.
 - **Raiding after the flood**, on the merged engine, beat the index by 7 points a year on the median of eight five-year runs (from -10 to +24). It trailed by nine before. The first script, which looks at price and odds
   alone, trails by 8 (six runs); the same script minding what the bid sheet says about earning the premium back trails by 3. No fault in the engine is behind that. Each bid costs the premium, about a
-  third of the money it ties up, on the day it closes, and the small indebted companies it buys fall twice as far as the index while the recession lasts. No margin call came in any of the twelve runs. The
+  third of the money it ties up, on the day it closes, and the most indebted of the small companies it buys fall twice as far as the index while the recession lasts. No margin call came in any of the twelve runs. The
   sheet shows what net worth will be the day after, what could earn the premium back, and how far the shares fall when the index falls a fifth.
 - **Raiding in the present day** did better than that in the two runs made here on the merged engine, 13 and 17 points a year over five years. Two runs prove nothing, but it is near the limit and worth eight.
 - **The flood is two-faced.** Three-year index returns come out near zero or near fifteen, seldom between, depending on when the recession ends.
@@ -91,6 +91,6 @@ sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by 
 - **Odds on a bid** were checked against 384 scripted tenders and 252 buyouts in eleven worlds, left alone after launch. Tenders: quoted 32% closed 31%, 53% closed 57%, 70% closed 76%, 86% closed 84%, 97% closed 98%.
   Under a fifth the quote is too low (13% against four in eight). Buyouts: 14% closed 14%, 30% closed 23%, 71% closed 73%, 87% closed 91%, 93% closed 90%. The band around 50% closed 31% of 26, which is
   bad luck as far as we can tell: that band is the board's answer, and the answer is drawn from the figure quoted.
-  Of the 202 bids the better raider chose for itself, 60% closed against 69% quoted: it picks the companies where the quote is kindest. In 120 bids for the cheapest companies in worlds three to five years old, 75% closed against 75%.
+  Of the 202 bids the better raider chose for itself, 60% closed against 69% quoted: it picks the companies where the quote is kindest. In 120 bids for the cheapest companies in worlds three to four years old, 75% closed against 75%.
 - **Protection is cheap against bonds** for doubtful names until `parCds` in derivs.js carries the toll as well. It is not an exploit at any size tried.
 - Not measured: options, commodities, rates, start-ups, and running a listed group for its own sake.
