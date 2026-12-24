@@ -475,11 +475,12 @@ const pillBlocks = (co, d) => co.def.pill > 0 && !['for', 'own'].includes(d.boar
 // A board that says no does not stop there. How likely a rights plan is to be in the way by the count, and how likely somebody
 // else is to turn up with more: the first follows boardSays and boardDefends, the second auctions, all further down.
 const resist = (S, co, d) => (co.def.pill > 0 ? (d.min > co.def.pill ? 1 : 0) : co.ctrl === 'P' || S.day - (co.def.court ?? -999) < RULES.repill ? 0 : d.hostile ? .95 : .75);
-// Against the player's bid: a trade buyer hardly ever, a financier as often as gatecrash() says when a tender is announced on the first day, and seldom once
-// a board has signed (.3), which is when the world hears of a merger or a buyout. Counted over some three hundred scripted bids (docs/BALANCE.md).
+// Against the player's bid: a trade buyer hardly ever, a financier as often as gatecrash() says. That holds for a tender from the first day and for a merger or a
+// buyout from the day the board signs, which is when the world hears of it; about one in seven who tops a signed deal does not get the company either (.85).
+// Counted over some seven hundred scripted bids (docs/BALANCE.md).
 function crowd(S, co, d) {
   if (co.status !== 'public' || d.freeze) return 0; const own = d.root === 'P', v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co) * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * (own ? .25 : .55));
-  return 1 - (1 - trade) * (1 - (own && AI.gatecrash?.(S, co, v, d.p0, d) || 0) * (d.kind === 'tender' ? 1 : .3));
+  return 1 - (1 - trade) * (1 - (own && AI.gatecrash?.(S, co, v, d.p0, d) || 0) * (d.kind === 'tender' ? 1 : .85));
 }
 // The player's tender is counted up to four times, because it is extended until it has been (expiry). Each count draws the holders' mood afresh, on top of
 // wherever the price has drifted to. give(n): the chance that nothing but the shares stands in the way at the nth count from here.
