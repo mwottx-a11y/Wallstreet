@@ -36,9 +36,34 @@ test('policy: milking pays now, growing pays later, and the projection says so',
   assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: false }).ok); assert.equal(co.mg.manual, true); assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: true, pay: 0 }).ok); assert.equal(co.mg.manual, false); assert.equal(co.div, 0);
 });
 
+test('a new payout ratio: the dividend and the move in the shares are the ones the preview gave', () => {
+  let cuts = 0, rises = 0; for (const id of world().order) {
+    if (cuts > 3 && rises > 2) break; const pay = cuts > 3 ? 1 : 0, S = world(), co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || !(co.div > .1) || publicFloat(co) < co.shares * .7 || co.rd === (S.day + 1) % 65) continue; take(S, co); // not one that goes ex-dividend tomorrow
+    const p = pure(S, () => M.previewPolicy(S, co, { pay, capex: .8 })).dividend, same = JSON.parse(JSON.stringify(S)), rng = JSON.stringify(S.rng); assert.equal(p.was, co.div); assert.ok(go(S, { type: 'mg.policy', co: id, pay, capex: .8 }).ok); assert.equal(co.div, p.div);
+    S.rng = JSON.parse(rng); step(S); step(same); near(co.px / same.cos[id].px, 1 + p.move, 2e-3, `${id} opened`); if (p.div < p.was) { cuts++; assert.ok(p.move < -.01 && p.you < 0); } else if (p.div > p.was) { rises++; assert.ok(p.move > 0); } // the headline draws a random number, so the two worlds are set back in step first
+  }
+  assert.ok(cuts > 2 && rises > 0); const S = world(), co = take(S, conglomerate(S)); assert.equal(M.previewPolicy(S, co, { cost: .2 }).dividend, null);
+});
+
 test('the projection tracks what the engine does on average', () => {
   const errs = []; for (const seed of ['p1', 'p2']) { const S = world(seed, 1), pick = S.order.slice(0, 60).map((i) => S.cos[i]).filter((c) => c.segs.length === 1), P = pick.map((c) => M.project(S, c, { years: 1 }).rows[0].rev); for (let i = 0; i < 260; i++) step(S); pick.forEach((c, i) => { if (c.segs.length === 1 && c.segs[0].ind === c.ind && c.status !== 'dead') errs.push(Math.log(coRev(c) / P[i])); }); }
   errs.sort((a, b) => a - b); const med = errs[errs.length >> 1]; assert.ok(Math.abs(med) < .05, `median one-year revenue error ${med}`);
+});
+
+test('the projection lets today\'s mood fade, and tells the same story as the Lab', async () => {
+  const F = await import('../js/analytics/forecast.js'), S = world('mg', 66), co = take(S, conglomerate(S)), at = (mkt, y) => { S.mac.mkt = mkt; return M.project(S, co).path[y * 4].eqv; }, gap = (y) => Math.log(at(.3, y) / at(0, y)), m0 = S.mac.mkt;
+  assert.ok(gap(0) > .25 && gap(5) < gap(0) * .25, `a warm market is worth ${gap(0)} today and ${gap(5)} in five years`); S.mac.mkt = m0; co.sent += .2; const hot = M.project(S, co).path; co.sent -= .2; const cold = M.project(S, co).path; assert.ok(Math.log(hot[20].eqv / cold[20].eqv) < Math.log(hot[0].eqv / cold[0].eqv) * .4);
+  S.mac.mkt = .15; step(S); let d = 0, e = 0, n = 0; for (const id of S.order) { // a total return either way: the Lab pays dividends out, the Empire screen lets them pile up
+    const c = S.cos[id]; if (n >= 24 || c.status !== 'public' || c.ctrl || c.h > .03 || c.px * c.shares < 200 || S.order.indexOf(id) % 4) continue; c.ctrl = 'P'; const P = M.project(S, c, { years: 3 }).path, L = F.projectCompany(S, id, { years: 3 }); c.ctrl = null; if (!L.ok) continue;
+    let k = 0; for (let i = 1; i < L.q.length; i++) k += Math.log((L.q[i].px + L.q[i].div / L.q[i].shares) / L.q[i - 1].px); const x = Math.log(P.at(-1).pps / P[0].pps) - k; d += x; e += Math.abs(x); n++;
+  } assert.ok(n >= 15); assert.ok(Math.abs(d / n) < .1 && e / n < .16, `Empire less Lab over three years: ${d / n} on average, ${e / n} apart`);
+});
+
+test('cuts told to stop do so when the overheads are gone, keep the saving, and say so', () => {
+  const S = world(), co = take(S, conglomerate(S)); co.fat = .25; const K = pure(S, () => M.cutCase(S, co)); assert.ok(K.worth > 0 && K.months > 6 && K.over.find > 0 && K.over.find < K.over.usd); const on = pure(S, () => M.previewPolicy(S, co, { cost: 1 })), stop = pure(S, () => M.previewPolicy(S, co, { cost: 1, stop: true }));
+  assert.ok(stop.next.rows[2].q > on.next.rows[2].q + .02 && stop.next.rows[2].eqv > on.next.rows[2].eqv); assert.match(stop.warn.join(' '), /The cuts stop there/); assert.equal(M.previewPolicy(S, co, { stop: 1 }).ok, false);
+  co.fat = .07; assert.ok(go(S, { type: 'mg.policy', co: co.id, cost: 1, stop: true }).ok); for (let i = 0; i < 90 && co.mg.cost; i++) step(S); assert.equal(co.mg.cost, 0); assert.ok(co.fat > .03 && co.fat <= .05); assert.equal(S.inbox.filter((m) => m.kind === 'policy' && /cuts are done/.test(m.subj)).length, 1); clean(S);
+  const f = co.fat; for (let i = 0; i < 65; i++) step(S); assert.ok(co.fat < f + .01); assert.equal(S.inbox.filter((m) => m.kind === 'policy').length, 1); co.fat = .02; assert.equal(M.cutCase(S, co).worth, 0); // lean already
 });
 
 test('dividends reach every holder pro rata and conserve cash', () => {
