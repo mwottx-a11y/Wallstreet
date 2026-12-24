@@ -6,6 +6,8 @@ import { H } from '../js/engine/hooks.js';
 import { moveShares, cash, pos, groupStake, publicFloat, refreshControl, totalDebt } from '../js/engine/ledger.js';
 import { netWorth, placeOrder } from '../js/engine/market.js';
 import { sig } from '../js/engine/util.js';
+import { coRev, trueEbitda } from '../js/engine/valuation.js';
+import { cashYield, closeQuarter } from '../js/engine/company.js';
 
 // One world, copied for every test. deals.daily(S) advances only this module, so any cash that moves
 // between two snapshots was moved by a deal.
@@ -24,12 +26,12 @@ const noFees = (co) => { co.def.chute = 0; };
 
 // Everything spent on a deal must land with holders, the public, lenders, or advisers.
 function settle(S, spec, prep = () => {}) {
-  const co = S.cos[spec.tgt], v0 = D.previewDeal(S, spec); assert.ok(v0.ok, v0.why);
+  const co = S.cos[spec.tgt], v0 = D.previewDeal(S, spec), was = JSON.parse(JSON.stringify(S)); assert.ok(v0.ok, v0.why);
   const r = D.startDeal(S, spec); assert.ok(r.ok, r.msg); prep(r.deal); hurry(S, r.deal); clean(S);
   const P = D.finPlan(S, r.deal, { soft: true }), c0 = cashAll(S), st0 = stDebt(S), pub = publicFloat(co), v = P.v, own = pos(S, spec.by || 'P', co.id), held = Object.values(co.holders).reduce((a, b) => a + b, 0) - own, byCash = (S.ents[spec.by || 'P'] || S.cos[spec.by]).cash;
   near(P.uses.reduce((a, u) => a + u.amt, 0), P.sources.reduce((a, u) => a + u.amt, 0), 1e-6, 'uses = sources');
   tick(S); clean(S); assert.equal(D.pastDeals(S).at(-1).out, 'done', D.pastDeals(S).at(-1).why);
-  return { P, co, pub, held, v, dCash: cashAll(S) - c0, dST: stDebt(S) - st0, byCash, preview: v0 };
+  return { P, co, pub, held, v, dCash: cashAll(S) - c0, dST: stDebt(S) - st0, byCash, preview: v0, was };
 }
 
 test('a cash merger pays every holder and nobody else', () => {
@@ -54,6 +56,16 @@ test('a stock merger issues exactly the exchange ratio and defers the gain', () 
   const n = B.shares, x = settle(S, { kind: 'merger', by: A.id, tgt: B.id, px: B.px * 1.3, mix: { cash: 0 } });
   near(A.shares - sh, n * ratio, 1e-6, 'issued'); near(pos(S, 'P', A.id), own * ratio, 1e-6, 'player receives'); assert.equal(S.ents.P.tax.st, tax.st); near(S.ents.P.port.eq[A.id].cost, cost, 1e-6); assert.equal(S.ents.P.port.eq[A.id].day, day); assert.equal(x.P.eqCash, 0);
   assert.equal(B.status, 'dead'); clean(S);
+});
+
+test('year-one earnings in a merger preview are the ones the buyer then books', () => {
+  const eps = (S0, id) => { const S = JSON.parse(JSON.stringify(S0)), c = S.cos[id]; c.hid = 0; c.nol = 0; c.ac = { rev: coRev(c) / 4, ebitda: trueEbitda(c) / 4, wk: 13, ci: Math.max(0, c.cash) * cashYield(S) / 4 }; c.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; delete c.owed; for (const i of c.debt) S.debts[i].ad = S.day - 65; c.mg.manual = true; const r = closeQuarter(S, c); return r.ni * 4 / r.sh; }; // the engine's own quarter, on a copy
+  let n = 0; for (const [i, cash, same] of [[0, 1, false], [2, 0, false], [1, 1, true]]) {
+    const S = world(), A = plain(S, 4000, 60000, (c) => !same || plain(S, 60, mc(c) * .3).some((b) => b.ind === c.ind))[i], B = plain(S, 60, mc(A) * .3, (c) => (c.ind === A.ind) === same && !Object.keys(c.holders).length)[0]; if (!B) continue; noFees(B); A.hid = B.hid = 0; A.cash += 500;
+    const x = settle(S, { kind: 'merger', by: A.id, tgt: B.id, premium: .4, mix: { cash } }), before = eps(JSON.parse(JSON.stringify(x.was)), A.id), got = eps(S, A.id) / before - 1, said = x.preview.accretion.pct; n++;
+    assert.ok(Math.abs(got - said) < .03, `${A.id} buys ${B.id} for ${cash ? 'cash' : 'shares'}: said ${said}, booked ${got}`);
+  }
+  assert.ok(n >= 2);
 });
 
 test('a buyout: target debt and the equity cheque add up, and the preview told the truth', () => {

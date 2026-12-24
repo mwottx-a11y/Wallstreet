@@ -14,11 +14,11 @@ import { rnd, rndn, rrange, rint, chance, pickW, shuffle, clamp, lerp, hash, sig
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, retireShares, addDebt, reduceDebt, removeDebt, cashOutEquity, publicFloat, heldLong, pos, root, groupStake, controls, refreshControl, debtsOf } from './ledger.js';
-import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch } from './valuation.js';
+import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
-import { quoteDebt, issueDebt, callCost, effCpn, minCash, TAX } from './company.js';
+import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, TAX } from './company.js';
 import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment } from './corp.js';
-import { genDocs } from './state.js';
+import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
 import * as LMT from './lmt.js';
@@ -455,11 +455,17 @@ export function finPlan(S, x, o = {}) {
 }
 
 // ---------- what happens to earnings per share ----------
-function runNI(S, co) { const e = estEbitda(co), da = sum(co.segs, (s) => s.rev * IND[s.ind].da), pre = e - da - interest(S, co) + Math.max(0, co.cash) * Math.max(0, S.mac.short - .004); return pre * (1 - (pre > 0 ? TAX : 0)); }
+// A year's net income as closeQuarter would book it: its depreciation formula, interest deductible to 30% of EBITDA plus interest earned.
+const daRun = (co) => sum(co.segs, (s) => s.rev * IND[s.ind].da) * .4 + co.ppe / depLife(co.ind) * .6 + co.intang * .016;
+const netRun = (e, da, int, inc) => { const pre = e - da - int + inc; return pre - Math.max(0, pre + int - Math.min(int, Math.max(0, e) * .3 + Math.max(0, inc))) * TAX; };
+const runNI = (S, co) => netRun(estEbitda(co), daRun(co), interest(S, co), Math.max(0, co.cash) * cashYield(S));
 function accretion(S, d, P) { // corporate buyers of 100% only
   const A = S.cos[d.by], B = S.cos[d.tgt]; if (!A || d.pct < 1) return null;
-  const saved = sum(P.refi, (r) => (r.cost > 0 ? r.face * effCpn(S, S.debts[r.id]) : 0)), added = sum(P.tranches, (t) => t.amt * (t.fix ? t.q.cpn : S.mac.short + t.q.cpn)), lost = (P.cheque + P.tcash) * Math.max(0, S.mac.short - .004);
-  const nA = runNI(S, A), n1 = nA + runNI(S, B) - (added - saved + lost) * (1 - TAX), sh1 = A.shares + P.issued, e0 = nA / A.shares, e1 = n1 / sh1;
+  const saved = sum(P.refi, (r) => (r.cost > 0 && r.how !== 'amend' ? r.face * effCpn(S, S.debts[r.id]) : 0)), added = sum(P.tranches, (t) => t.amt * (t.fix ? t.q.cpn : S.mac.short + t.q.cpn)), lost = (P.cheque + P.tcash) * cashYield(S);
+  // folded in, as absorb() leaves it: overlapping divisions are one (the list together() made), every further one costs 1.2% of revenue in head office,
+  // plant wears at the buyer's rate, and the price over book is written down 1.6% a year. Kept apart, none of that happens
+  let over = 0, wear = 0; if (!d.keep) { const rA = coRev(A), rB = coRev(B), paid = P.eqv + (A.port.eq[B.id]?.cost || 0), bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - sum(debtsOf(S, B), (D) => D.face) - B.otherL; over = hqCost(P.bench.one[1]) * (rA + rB) - hqCost(A) * rA - hqCost(B) * rB; wear = Math.max(-B.intang, paid - bookB) * .016 + B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind)); }
+  const inc = (Math.max(0, A.cash) + Math.max(0, B.cash)) * cashYield(S) - lost, nA = runNI(S, A), n1 = netRun(estEbitda(A) + estEbitda(B) - over, daRun(A) + daRun(B) + wear, interest(S, A) + interest(S, B) - saved + added, inc), sh1 = A.shares + P.issued - (d.keep ? 0 : pos(S, B.id, A.id)), e0 = nA / A.shares, e1 = n1 / sh1;
   return { eps0: e0, eps1: e1, pct: e0 > 0 ? e1 / e0 - 1 : null, shares0: A.shares, shares1: sh1, ownedByTarget: P.issued / sh1, synergy: Math.max(0, (e0 * sh1 - n1) / (1 - TAX)), pe0: e0 > 0 ? A.px / e0 : null, peTgt: runNI(S, B) > 0 ? P.v * B.shares / runNI(S, B) : null }; // synergy: annual pre-tax savings needed to break even
 }
 
