@@ -1,6 +1,6 @@
 // Offline play: the network when it answers, the last good copy when it does not. The page posts the list of files it used
 // (end of js/ui/app.js), so one visit fills the cache and no file list has to be generated.
-const C = 'covenant-lite', WAIT = 3000, SHELL = ['./', 'index.html', 'css/app.css', 'js/ui/app.js', 'manifest.webmanifest', 'assets/icon-180.png', 'assets/icon-192.png'], offline = new Set();
+const C = 'covenant-lite', WAIT = 3000, SHELL = ['./', 'index.html', 'css/app.css', 'js/ui/app.js', 'manifest.webmanifest', 'assets/home-180.png', 'assets/home-192.png'], offline = new Set();
 const mine = (u) => new URL(u, location.href).origin === location.origin;
 const keep = async (urls, again) => { const c = await caches.open(C); await Promise.allSettled(urls.filter(mine).map(async (u) => { if (!again && (await c.match(u))) return; const r = await fetch(u); if (r.ok) await c.put(u, r); })); };
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(keep(SHELL, true)); });
