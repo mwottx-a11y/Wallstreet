@@ -12,7 +12,7 @@ import { CMD, IND } from '../../data/industries.js';
 import { money, pct, num, sig, clamp, fmtDate, DAYS_QTR } from '../../engine/util.js';
 
 const ICONS = { Yours: 'person', Company: 'chart', Deals: 'handshake', Credit: 'bond', Markets: 'globe', Street: 'castle' }, ICON = { morning: 'newspaper', portfolio: 'desk', performance: 'chart', outlook: 'dice', risk: 'shield', tax: 'calculator', empire: 'crown', arb: 'handshake', breakups: 'scissors', docket: 'gavel', calendar: 'clock', commodity: 'barrel' };
-const seen = () => G.act({ type: 'career.seen', k: 'report' }, { quiet: true, sound: 'tick' });
+const seen = (k = 'report') => G.act({ type: 'career.seen', k }, { quiet: true, sound: 'tick' });
 const go = (id, params = {}) => { seen(); G.go('reports', id, { ...params, _c: true }); };
 const same = (a, b) => a.id === b.id && JSON.stringify(a.params) === JSON.stringify(b.params);
 const pins = () => G.S.flags.pinned || [];
@@ -114,7 +114,7 @@ async function copy(r) {
 // ---------- one report ----------
 function reading(id, st) {
   const S = G.S, r = reportById(id), cur = st.cur, gk = JSON.stringify(cur.given), key = `rep|${id}|${gk}|${cur.n}`, view = 'rep' + id, i = REPORTS.indexOf(r), prev = REPORTS[i - 1], next = REPORTS[i + 1];
-  const write = () => { const x = runReport(S, id, cur.given); cur.counted = true; if (x.ok) { const p = {}; for (const d of r.params) if (['company', 'raider', 'industry', 'commodity', 'debt', 'account'].includes(d.type) || cur.given[d.key] != null) p[d.key] = x.params[d.key]; const it = { id, params: p, d: S.day }; st.recent = [it, ...st.recent.filter((y) => !same(y, it))].slice(0, 12); cur.item = it; } cur.last = x; return x; };
+  const write = () => { const x = runReport(S, id, cur.given); cur.counted = true; if (x.ok) { const p = {}; for (const d of r.params) if (['company', 'raider', 'industry', 'commodity', 'debt', 'account'].includes(d.type) || cur.given[d.key] != null) p[d.key] = x.params[d.key]; const it = { id, params: p, d: S.day }; st.recent = [it, ...st.recent.filter((y) => !same(y, it))].slice(0, 12); cur.item = it; if (id === 'documents' && !cur.docs) { cur.docs = true; seen('docs'); } } cur.last = x; return x; }; // a covenant report is a document check, once per visit
   const last = cur.last, p = { ...last?.params, ...cur.given }, it = cur.item, on = it && pins().some((y) => same(y, it)), age = last ? S.day - last.day : 0, co = p.co && S.cos[p.co] ? p.co : null, keepCo = (x) => (x?.params.some((d) => d.key === 'co') && co ? { co } : {});
   const bar = h('div.tools', btn('All reports', () => G.go('reports'), { ic: 'folder' }), h('span.sp'), btn(on ? 'Pinned' : 'Pin', () => { const a = pins(); S.flags.pinned = on ? a.filter((y) => !same(y, it)) : [{ id: it.id, params: it.params }, ...a].slice(0, 12); G.play?.('tick'); G.rerender(); }, { ic: on ? 'starfill' : 'star', off: !it, aria: on ? 'Unpin this report' : 'Pin this report' }), btn(phone() ? 'Copy' : 'Copy as text', () => last?.ok && copy(last), { ic: 'copy', off: !last?.ok, aria: 'Copy as text' }));
   const old = h('div.age', { key: 'age' }, age > 0 ? h('div.row.gap6', h('span.sm', { style: { flex: '1 1 150px' } }, `Printed ${num(age)} trading day${age > 1 ? 's' : ''} ago. The market has not waited.`), btn('Print today’s', () => { cur.n++; G.rerender(); }, { c: 'xs' })) : null), ctl = last || !r.params.length ? controls(S, r, p, cur) : h('div.prm', h('div', { style: { height: '66px' } }));

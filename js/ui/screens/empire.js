@@ -13,6 +13,7 @@ import * as M from '../../engine/manage.js';
 import { previewLoan, previewContribute } from '../../engine/trade.js';
 import { hedgeNeeds, futList, quoteFut, quoteSwap } from '../../engine/derivs.js';
 import { lmtActive } from '../../engine/lmt.js';
+import { biddable } from '../../engine/deals.js';
 import { covenant } from '../../analytics/screener.js';
 import { IND, CMD } from '../../data/industries.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, clamp, sig, sum, fmtDate, fmtMY, DAYS_YR } from '../../engine/util.js';
@@ -76,7 +77,7 @@ const room = (S, c) => memo('room' + c.id, print(S, c), () => {
 function issues(S, c, x = read(S, c)) {
   const out = [], add = (pri, tn, t, d, label, run) => out.push({ c, pri, tone: tn, t, d, label, run }), id = c.id;
   if (c.status === 'ch11') { add(100, 'down', 'In chapter 11', `A judge approves the cheques now. You keep ${pct(x.v, 0)} of the shares and none of the control, and shareholders are last in the queue.`, 'Go to court', () => G.go('court', id)); return out; }
-  if (c.dis) add(96, 'down', 'In default', c.dis.why === 'maturity' ? 'A maturity could not be met. There is a grace period, and it is short.' : 'A payment was missed. There is a grace period, and it is short.', 'Restructure it', () => G.go('lmt', id));
+  if (c.dis) add(96, 'down', 'In default', c.dis.why === 'maturity' ? 'A maturity was not met. Principal has no grace period: the debt is in default, and creditors are organising.' : 'A payment was missed. There is a grace period, and it is short.', 'Restructure it', () => G.go('lmt', id));
   for (const s of M.salesOf(S, id)) if (s.stage === 'bids') add(92, 'warn', `Bids are in for ${s.name}`, `The best is ${money(s.bids[0]?.px)}. They lapse on ${fmtDate(S, s.until)}.`, 'Open the envelopes', () => bidsSheet(id, s.id));
   if (c.deal) { const d = S.deals.find((z) => z.id === c.deal); if (d) add(88, 'warn', d.root === 'P' ? 'Your bid is pending' : `${nameOf(S, d.root || d.by)} is bidding for it`, `${d.px ? `${px(d.px)} a share. ` : ''}Structural moves are frozen until it is settled.`, 'See the deal', () => G.go('deals', d.id)); }
   const wall = x.ds.filter((d) => d.kind !== 'RCF' && d.mat - S.day < 2 * DAYS_YR).sort((a, b) => a.mat - b.mat)[0];
@@ -110,7 +111,7 @@ function ideas(S, c, x) {
 
 // ---------- the pieces every sheet shares ----------
 // Company before and after. Rows that do not move are dropped, except the four a lender would ask about.
-const BA = [['ebitda', 'EBITDA', money, 1], ['fcf', 'Free cash flow, a year', money, 1], ['cash', 'Cash', money, 1], ['debt', 'Debt', money, -1], ['lev', 'Debt / EBITDA', X, -1, true, 'leverage-ratio'], ['cov', 'Interest cover', X, 1, true, 'interest-coverage'], ['pd', 'Default risk, a year', (v) => pct(v, v < .01 ? 2 : 1), -1, true, 'probability-of-default'], ['rating', 'Fair rating', (v) => v, 0, true], ['shares', 'Shares', shs, 0], ['pps', 'Value per share', px, 1]];
+const BA = [['ebitda', 'EBITDA', money, 1], ['fcf', 'Free cash flow, a year', money, 1], ['cash', 'Cash', money, 1], ['debt', 'Debt', money, -1], ['lev', 'Debt / EBITDA', X, -1, true, 'leverage-ratio'], ['cov', 'Interest cover', X, 1, true, 'interest-coverage'], ['pd', 'Implied default risk, a year', (v) => pct(v, v < .01 ? 2 : 1), -1, true, 'probability-of-default'], ['rating', 'Fair rating', (v) => v, 0, true], ['shares', 'Shares', shs, 0], ['pps', 'Value per share', px, 1]];
 function beforeAfter(b, a, title) {
   if (!b || !a) return null; const rows = BA.filter(([k, , , , keep]) => keep || Math.abs(a[k] - b[k]) > Math.abs(b[k]) * .002 + 1e-6);
   return h('div', h('h4.mb', title || 'The company, before and after'), h('table.e-ba', h('thead', h('tr', h('th', ''), h('th.n', 'Now'), h('th.n', 'After'))), h('tbody', rows.map(([k, l, f, good, , t]) => { const d = k === 'rating' ? b.rat - a.rat : (a[k] - b[k]) * good, same = f(a[k]) === f(b[k]); return h('tr', { key: k }, h('td', t ? term(t, l) : l), h('td.n', f(b[k])), h('td.n', { class: same || !d ? '' : d > 0 ? 'up' : 'down' }, f(a[k]))); }))));
@@ -399,8 +400,8 @@ const choose = (title, ids, f) => { const S = G.S; if (ids.length === 1) return 
 
 // Companies whose control you could pay for today, cheapest cash flow first.
 function reach(S, n) {
-  const bp = buyingPower(S, 'P'), L = memo('reach', [S.seed, S.day - S.day % 5, Math.round(bp)].join('|'), () => S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && !c.def.pill && c.h < .06 && !c.dis).map((c) => { const need = Math.max(0, .505 - groupStake(S, 'P', c)) * c.shares * c.px * 1.3, e = estEbitda(c), ev = c.px * c.shares + totalDebt(S, c) - c.cash; return { id: c.id, need, e, m: ev / Math.max(e, 1e-6) }; }).filter((r) => r.need < bp && r.need > 1 && r.e > 0 && r.m > 0).sort((a, b) => a.m - b.m).slice(0, 12));
-  return panel('Within reach', L.length ? h('div', h('p.e-hint.mb', `What half the shares would cost at a 30% premium, against ${money(bp)} of buying power. No pill, no owner, no crisis. Cheapest first.`), table([{ k: 'n', label: 'Company', cell: (r) => coCell(S.cos[r.id], 26, IND[S.cos[r.id].ind].name) }, { k: 'need', label: 'Control costs', fmt: 'money', m: 'main' }, { k: 'm', label: 'EV / EBITDA', fmt: 'mult', m: 'sub' }, { k: 'e', label: 'EBITDA', fmt: 'money', m: 'sub' }, !phone() && { k: 'z', label: '', sort: false, m: 'act', cell: (r) => btn('Bid for it', () => G.go('deals', r.id), { c: 'xs' }) }], L.slice(0, n), { id: 'emp-reach', nosort: true, onRow: (r) => G.go('company', r.id) })) : h('p.mut', 'Nothing whole is affordable yet. Pieces are: start a business, or buy a division with borrowed money.'));
+  const bp = buyingPower(S, 'P'), L = memo('reach', [S.seed, S.day - S.day % 5, Math.round(bp)].join('|'), () => S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && !c.def.pill && c.h < .06 && !c.dis).map((c) => { const b = biddable(S, c.id, 'P'), e = estEbitda(c), ev = c.px * c.shares + totalDebt(S, c) - c.cash; return { id: c.id, ok: b.ok, need: b.need, e, m: ev / Math.max(e, 1e-6) }; }).filter((r) => r.ok && r.need > 1 && r.e > 0 && r.m > 0).sort((a, b) => a.m - b.m).slice(0, 12));
+  return panel('Within reach', L.length ? h('div', h('p.e-hint.mb', `What half the shares would cost at a 30% premium, with any debt you would have to repay on the way in, against ${money(bp)} of buying power. No pill, no owner, no crisis. Cheapest cash flow first.`), table([{ k: 'n', label: 'Company', cell: (r) => coCell(S.cos[r.id], 26, IND[S.cos[r.id].ind].name) }, { k: 'need', label: 'Control costs', fmt: 'money', m: 'main' }, { k: 'm', label: 'EV / EBITDA', fmt: 'mult', m: 'sub' }, { k: 'e', label: 'EBITDA', fmt: 'money', m: 'sub' }, !phone() && { k: 'z', label: '', sort: false, m: 'act', cell: (r) => btn('Bid for it', () => G.go('deals', r.id), { c: 'xs' }) }], L.slice(0, n), { id: 'emp-reach', nosort: true, onRow: (r) => G.go('company', r.id) })) : h('p.mut', 'Nothing whole is affordable yet. Pieces are: start a business, or buy a division with borrowed money.'));
 }
 function nothing(S) { // the way in, when you control nothing
   const bp = buyingPower(S, 'P'), P = S.ents.P.port.eq, held = Object.keys(P).filter((k) => P[k].q > 0 && live(S.cos[k])).map((k) => ({ c: S.cos[k], f: P[k].q / S.cos[k].shares })).filter((r) => r.f > .002).sort((a, b) => b.f - a.f).slice(0, 4);
