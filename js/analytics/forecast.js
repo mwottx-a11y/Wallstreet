@@ -471,13 +471,13 @@ export function solve(f, target, lo, hi, { tol = 1e-7, steps = 24 } = {}) {
 // is priced as r + h(1 - R) with today's recoveries, against the lending limits company.js publishes
 // (LEND); nobody bids, sues, strikes or invents anything.
 // Trouble goes the way the engine sends it. Boards that see a wall coming attempt an exchange (lmt.js scan),
-// and DEAL is the share of attempts that close; boards whose debt is worth more than the company may simply
-// file (ch11.js strategic, the same odds). A company that cannot pay or refinance is not automatically dead
+// and DEAL is the share of attempts that close, fewer the worse the credit, because there is less to offer; boards whose debt is worth
+// more than the company may simply file (ch11.js strategic, the same odds). A company that cannot pay or refinance is not automatically dead
 // either: RESCUE holds the odds that a first and a second failure end in an extension, with debt barely
 // smaller and the shares still alive. The rest go to court, where the common gets absolute-priority value.
-// DEAL and RESCUE were fitted to sixty two-year runs of the full engine and checked on others (docs/api).
+// DEAL and RESCUE were fitted to thirty-nine two-year runs of the full engine, some 1,600 company-years of doubtful names (docs/api).
 // Companies the player runs get none of this: those decisions are the player's, and until one is made failure means court.
-const RESCUE = [.4, .3], DEAL = .6, PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
+const RESCUE = [.5, .4], DEAL = (h) => .5 * Math.exp(-6 * (h - .07)), PENAL = LEND.capPriv; // PENAL: what a pro forma charges for an extension nobody has agreed to
 // A price that the model cannot account for (a bid on the table, a print it has not caught up with) wears off as order flow does.
 const tapeGap = (k, yrs) => k ** Math.exp(-DAYS_YR / TAPE.days * yrs);
 let askFee = 0; // the fee on the last quote ask() gave
@@ -533,7 +533,7 @@ function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, book = false } = {
       }
       let file = false; if (!fail && boards && h > .07) { // boards that see it coming: an exchange before the wall (lmt.js scan), or a filing once the debt is worth more than the company (ch11.js strategic)
         let wall = 0; for (let j = 0; j < nd; j++) if (mt[j] < 1.54) wall += f[j]; const near = wall > cash * .8 || liq < 1.1;
-        if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL) D += swap(t, mc); }
+        if ((near || h > .16) && t >= vt && rnd(R) < (near ? .83 : .49)) { vt = t + 9; if (rnd(R) < DEAL(h)) D += swap(t, mc); }
         if (h > .15 && V < D && liq < 3.5 && rnd(R) < .05 + .75 * (1 - V / D) + (liq < 1 ? .1 : 0)) fail = file = true;
       }
       if (fail && !file && rnd(R) < (saves[tries] ?? 0)) { tries++; fail = false; D += swap(t, mc); }
