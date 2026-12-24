@@ -31,7 +31,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 **Futures**
 - `futList(S,c)` -> [{c,exp,T,label,px,bid,ask,oi,mult,notional,margin (per contract),vol,basis,roll}]
 - `futMark(S,c,exp)` or `futMark(S,position)`
-- `quoteFut(S,eid,{c,exp,q})` -> {ok,msg,px,mark,impact,oi,share,group,notional,slip,fee,margin,room,closing,label}
+- `quoteFut(S,eid,{c,exp,q})` -> {ok,msg,px,mark,push (lasting move, log),v,oi,share,group,notional,slip,fee,margin,room,closing,label}
 
 **Swaps**
 - `quoteSwap(S,spec)`, spec = {as?,kind,side,n,T,co?,q?} -> {ok,msg,kind,dir,label,n,T,exp,rate,mid,bid,ask,fee,margin,room,carry} plus:
@@ -124,8 +124,11 @@ Buys, blocks and long TRS respect deals.standstill.
 - Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
   than its average cost, or 93% of that market if higher. Affiliate blocks must be within 5% of the market; more than 1% off still draws heat
   if minority holders are on the wrong side.
-- In a corner, `o.sq` on the group's own calls takes the squeeze and its own buying out of their mark, sale price and settlement. A liquidation
-  order (daily odds .08 + .5 x (share - .4)) closes them as well. Nobody sells calls to a group mid-corner.
+- A group's trades push a commodity by `pushAt(net share of open interest)`, every contract and every option at its delta counted (`f.v`, `o.v`), so slices cost what one
+  order costs. A trade pays for what its push adds to everything the group holds (`walk`), and for pushes not yet in the price (`S.cmd[c].own[root].p`). Nothing is undone
+  when a contract settles in cash; a position about to settle counts only for the part of the week it will see.
+- In a corner, `o.sq` on the group's own calls takes the squeeze out of their mark, sale price and settlement, and fades (`o.sqx`) as the squeeze unwinds. A liquidation
+  order (daily odds .08 + .5 x (share - .4)) closes them as well. During the corner and for ten days after (`own[root].bar`) the group gets no price in options on it and may not open a short.
 - Whoever runs a company when it defaults or files, or ran it in the 130 days before (`co.was`), has its bought protection closed at the
   last mark (index protection: at the accrual) and gets 25 of heat. The credit-event letter says why.
 

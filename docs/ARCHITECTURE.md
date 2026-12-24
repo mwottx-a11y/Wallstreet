@@ -67,7 +67,7 @@ analytics/*       forecasts, deal maths, risk, reports, screener
 ```
 S = { v, seed, rng, nid, day, start, endDay|null, opts, diff:{ai,heat}, loose, over:null|{...},
   mac:{phase,gap,gdp,infl,unemp,short,neutral,tp,lvlShock,cr,crL,mkt,vix,nextFed,lastFed}, idx, idxR,
-  ind:{IND:{lvl,g,m,h[]}}, cmd:{CL:{x,trend,px,p0,carry,pd[],pw[],pos,shock,press}},
+  ind:{IND:{lvl,g,m,h[]}}, cmd:{CL:{x,trend,px,p0,carry,pd[],pw[],pos,shock,press,own?}},
   govs:{id:{name,bench,T,cpn,mat,px,y}}, cos:{TICK:Company}, order:[ids], debts:{id:Debt}, ents:{id:Ent},
   orders[], deals[], lmts[], cases[], suits[], news[], inbox[], log[], hist:{d,idx,y3m,y2,y10,y30,vix,cr,infl,gdp,short,nw},
   flags{}, goals{}, watch[], heat }

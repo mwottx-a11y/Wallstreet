@@ -203,6 +203,20 @@ test('calls gain nothing from their holder\'s own corner, and go in the same liq
   for (let i = 0; i < 15 && S.ents.P.port.opt.length; i++) step(S); assert.equal(S.ents.P.port.opt.length, 0); clean(S);
 });
 
+test('a push on a commodity is paid for once: slices cost what one order costs, and a call pays for the futures bought after it', () => {
+  const S = game('slices', 7, { difficulty: 'heir' }), f = D.futList(S, 'LB')[0], q = 20 * Math.floor(f.oi * .018), exp = D.expiries(S).find((e) => e >= f.exp), k = strike(S, 'LB', exp), w0 = wealth(S), copy = () => JSON.parse(JSON.stringify(S));
+  const bill = (n, X = copy()) => { const w = wealth(X); for (let i = 0; i < n; i++) ok(act(X, { type: 'fut.trade', c: 'LB', exp: f.exp, q: q / n })); return { cost: w - wealth(X), push: X.cmd.LB.own.P.p, X }; }, one = bill(1), many = bill(20);
+  assert.ok(Math.abs(many.push / one.push - 1) < .03, 'the price ends in the same place'); assert.ok(many.cost > one.cost * .75 && many.cost < one.cost * 1.02, `${many.cost} against ${one.cost}`); assert.ok(many.cost > many.push * q * f.px * f.mult / 1e6 * .98, 'nothing is left over from pushing the price and waiting for settlement');
+  const C = copy(); ok(act(C, { type: 'opt.trade', und: 'LB', cp: 'C', k, exp, q: Math.floor(f.oi * .2) })); const o = C.ents.P.port.opt[0], p0 = C.cmd.LB.own.P.p, both = bill(1, C), px = C.cmd.LB.px, v = D.optMV(C, o), x = both.push - p0; C.cmd.LB.px = px * Math.exp(x); C.cmd.LB.x += x; const gain = D.optMV(C, o) - v; C.cmd.LB.px = px; C.cmd.LB.x -= x; assert.ok(x > 0 && gain > 0 && both.cost > one.cost + gain * .7, `the calls gain ${gain}, and the futures cost ${both.cost - one.cost} more for it`); near(w0, wealth(S), 1e-9);
+  for (let i = 0; i < 60; i++) step(many.X); assert.deepEqual(many.X.cmd.LB.own || {}, {}); clean(many.X);
+});
+
+test('whoever cornered a market takes no side in the way down', () => {
+  let S = game('squeeze', 7); const f = D.futList(S, 'LB')[0]; ok(act(S, { type: 'fut.trade', c: 'LB', exp: f.exp, q: Math.ceil(f.oi * .6) })); while (f.exp - S.day > 11) step(S);
+  for (let r = 1; r < 30 && !S.cmd.LB.pos.acc; r++) { const T = JSON.parse(JSON.stringify(S)); T.rng = r; step(T); if (T.cmd.LB.pos.acc > 0) S = T; } const next = D.futExps(S)[1], k = strike(S, 'LB', next); assert.match(act(S, { type: 'fut.trade', c: 'LB', exp: next, q: -100 }).msg, /cornering it/); assert.match(act(S, { type: 'opt.trade', und: 'LB', cp: 'P', k, exp: next, q: 5 }).msg, /cornering/);
+  for (let i = 0; i < 15 && !S.cmd.LB.own?.P?.bar; i++) step(S); assert.ok(S.cmd.LB.own.P.bar > S.day); assert.match(act(S, { type: 'fut.trade', c: 'LB', exp: D.futExps(S)[1], q: -100 }).msg, /just cornered it/); for (let i = 0; i < 40; i++) step(S); assert.equal(S.cmd.LB.own?.P, undefined); clean(S);
+});
+
 test('whoever runs a company is not paid for its default', () => {
   const S0 = game('made', 40), c0 = pub(S0).filter((x) => !x.ctrl && x.h > .02 && x.h < .3 && L.totalDebt(S0, x) > 150 && x.px * x.shares < 600 && L.publicFloat(x) > x.shares * .6)[0], J = JSON.stringify(S0), run = (f) => { const S = JSON.parse(J), c = S.cos[c0.id]; ok(act(S, { type: 'swp.open', kind: 'cds', co: c.id, side: 'buy', n: 50, T: 1 })); const cash = S.ents.P.cash, w = S.ents.P.port.swp[0]; f(S, c); const spent = cash - S.ents.P.cash, mv = w.mv, heat = S.ents.P.heat || 0; return { S, c, spent, mv, heat, cash }; };
   const a = run((S, c) => { cleared(S, c); const r = ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .55 })); assert.equal(c.ctrl, 'P'); assert.match(r.msg, /protection you hold/); }), b0 = a.S.ents.P.cash; ok(act(a.S, { type: 'ch.file', co: a.c.id, kind: 'free-fall' })); assert.equal(a.S.ents.P.port.swp.length, 0); near(a.S.ents.P.cash - b0, a.mv, 1e-6, 'closed at its last mark'); assert.ok((a.S.ents.P.heat || 0) >= a.heat + 25 * a.S.diff.heat * .9); assert.ok(a.S.inbox.some((m) => /manufactured/.test(m.body))); clean(a.S);
