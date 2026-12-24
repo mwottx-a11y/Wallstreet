@@ -99,7 +99,7 @@ export function fairPx(S, co, truth = true) { // the insiders' view: true run-ra
   const k = capital(S, co), EV = fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + k.inv - co.otherL, .02 * EV);
   return Math.max(equityValue(V, k.D, k.vol), V * .0015) / co.shares;
 }
-const hi52 = (co) => { let h = co.px; for (const p of co.pd) if (p > h) h = p; return h; };
+const hi52 = (S, co, d) => { const old = d.announced, n = co.pd.length - (old ? S.day - d.d0 : 0); let h = old ? d.p0 : co.px; for (let i = 0; i < n; i++) if (co.pd[i] > h) h = co.pd[i]; return h; }; // the high before this offer: a price it made itself is no yardstick
 const rival = (S, d) => { let b = null, bv = 0; for (const x of S.deals) if (x !== d && x.id !== d.id && x.tgt === d.tgt && x.root !== d.root && x.announced && x.kind !== 'proxy') { const v = offerVal(S, x); if (v > bv) { bv = v; b = x; } } return b && { d: b, v: bv }; };
 
 // ---------- drafting ----------
@@ -222,7 +222,7 @@ export function boardView(S, x) {
 // Splits the register into blocs. x is the bloc's log-odds of taking the bid, cap the most of it that
 // will ever answer the post.
 function blocs(S, d, mode) {
-  const co = S.cos[d.tgt], v = offerVal(S, d), sa = standalone(S, co), fair = fairPx(S, co), prem = Math.log(v / sa), vf = clamp(Math.log(v / fair), -.6, .6), hi = clamp(Math.log(v / hi52(co)), -.5, .15), vote = mode === 'vote', R = rival(S, d), out = [], by = {};
+  const co = S.cos[d.tgt], v = offerVal(S, d), sa = standalone(S, co), fair = fairPx(S, co), prem = Math.log(v / sa), vf = clamp(Math.log(v / fair), -.6, .6), hi = clamp(Math.log(v / hi52(S, co, d)), -.5, .15), vote = mode === 'vote', R = rival(S, d), out = [], by = {};
   for (const k in co.holders) { const r = root(S, k); if (r !== co.id) by[r] = (by[r] || 0) + co.holders[k]; } // a subsidiary may not vote its parent's shares
   const beaten = R && R.v > v * 1.005 ? -5 : 0, rec = { for: 1, own: vote ? .5 : .2, against: -.8, pending: -.15 }[d.board] * (vote ? .9 : .6);
   const put = (id, name, sh, x, cap, why) => { if (sh > 1e-9) out.push({ id, name, sh, x: x + beaten, cap, note: why }); };
@@ -255,7 +255,7 @@ const tally = (L, z) => sum(L, (b) => b.sh * says(b, z));
 // Until the count, the undisturbed price can drift away from (or past) the offer, which moves everyone by
 // about nine log-odds per unit of log price. The shock is stretched to cover it.
 function drift(S, d) {
-  const co = S.cos[d.tgt], k = capital(S, co), T = Math.max(0, (d.kind === 'proxy' ? d.vote ?? S.day + 52 : d.vote ?? (d.kind === 'tender' ? d.exp ?? S.day + 20 : S.day + 50)) - S.day) / DAYS_YR, sigma = k.vol * clamp(k.V / Math.max(co.px * co.shares, k.V * .2), 1, 3.5);
+  const co = S.cos[d.tgt], k = capital(S, co), T = Math.max(0, (d.kind === 'proxy' ? d.vote ?? S.day + 52 : d.vote ?? (d.kind === 'tender' ? d.exp ?? S.day + 20 : S.day + 50)) - S.day) / DAYS_YR, sigma = k.vol * clamp(k.V / Math.max(standalone(S, co) * co.shares, k.V * .2), 1, 3.5);
   return Math.sqrt(1 + ((d.kind === 'proxy' ? 1.8 : 7) * sigma * Math.sqrt(T) / SD) ** 2);
 }
 function reach(f, need, w) { // P(f(z) >= need) for f increasing in z, and z normal with standard deviation w
@@ -423,7 +423,7 @@ export function finPlan(S, x, o = {}) {
   const best = (try_, hi) => { let a = 0, b = hi; if (try_(hi)) return hi; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (try_(m)) a = m; else b = m; } return a; };
   if (!A && full) {
     tcash = spareB; const e = estEbitda(B), need = eqCash + called + adv + chute, post = { cash: B.cash - tcash }, run = (x2) => quotePack(X, B, lboStack(x2, e), keepB, post, soft), floor = .08 * eqCash; // the buyer must put up something
-    if (debt == null || o.max) maxDebt = best((m) => run(m).ok, Math.max(1, Math.min(B.ev * .95, need * 1.1)));
+    if (debt == null || o.max) maxDebt = best((m) => run(m).ok, Math.max(1, Math.min((B.ev ?? capital(S, B).EV) * .95, need * 1.1)));
     if (debt == null) debt = Math.min(maxDebt * .92, d.kind === 'lbo' ? need * .72 : Math.max(called * 1.05, need * .3));
     debt = clamp(debt, 0, Math.max(0, need - tcash - floor)); if (debt < 1) debt = 0;
     pack = run(debt); why = pack.why; cheque = need + fees(pack.list) - debt - tcash;
@@ -476,7 +476,7 @@ const pillBlocks = (co, d) => co.def.pill > 0 && !['for', 'own'].includes(d.boar
 const resist = (S, co, d) => (co.def.pill > 0 ? (d.min > co.def.pill ? 1 : 0) : co.ctrl === 'P' || S.day - (co.def.court ?? -999) < RULES.repill ? 0 : d.hostile ? .95 : .75);
 function crowd(S, co, d) {
   if (co.status !== 'public' || d.freeze) return 0; const v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co) * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * .55);
-  return 1 - (1 - trade) * (1 - (d.root === 'P' && (AI.gatecrash?.(S, co, v, d.p0) || 0)) * (d.announced ? .5 : 1)); // after the first week those who meant to have mostly done so
+  return 1 - (1 - trade) * (1 - (d.root === 'P' && AI.gatecrash?.(S, co, v, d.p0, d) || 0)); // the financiers look once at each price, within a week of it
 }
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
 export function dealOdds(S, x) {
@@ -553,10 +553,11 @@ export function previewDeal(S, spec) {
   if (P.pf.lev1 > 6.5) W.push(`${mult(P.pf.lev1)} of leverage. The lenders have agreed to call it ${mult(P.pf.lev1 * .85)}.`); if (S.mac.cr > 2.2 && P.debt > 0) W.push('Credit is tight. If the window shuts before closing you owe the reverse fee.');
   if (co.legal > .05 * eqAll) W.push(`${co.name} is carrying ${money(co.legal)} of litigation reserves. You will be buying those too.`);
   const R = rival(S, d); if (R) W.push(`${nameOf(S, R.d.by)} is already offering ${fpx(R.v)}.`);
+  if (d.kind === 'tender' && !live && S.orders.some((o) => o.co === co.id && o.side > 0 && root(S, o.eid) === d.root)) W.push(`Your order for ${co.name} shares in the market stops while the offer is open. A bidder may buy only through the offer (Rule 14e-5).`);
   if (!live && credence(S, d.root) < .98) { const n = walkouts(S, d.root).length; W.push(`${d.root === 'P' ? 'You have' : `${nameOf(S, d.root)} has`} walked away from ${n === 1 ? 'an announced offer' : `${n} announced offers`} in the last two years. The price will move about ${fpct(credence(S, d.root), 0)} as far on this one, and the board wants more to be convinced.`); }
   d.anti = a; const N = dayAfter(S, d, P), odds = dealOdds(S, live ? d : { ...d, hsr: null }), sour = d.p0 > 0 ? v / d.p0 - 1 : 0, ok = P.ok && P.gap <= 1e-6 && purse(S, d.by) >= P.launch;
   if (P.ok && P.gap <= 1e-6 && !ok) W.unshift(`Launching costs ${money(P.launch)}, payable today, and ${d.by === 'P' ? 'you do' : `${nameOf(S, d.by)} does`} not have it.`);
-  return { ok, why: ok ? null : W[0], msg: ok ? `${fpct(odds, 0)} to complete.` : W[0], kind: d.kind, by: d.by, byName: nameOf(S, d.by), tgt: co.id, tgtName: co.name, px: v, cash: d.cash, stock: d.stock, pct: d.pct, min: d.min, hostile: d.hostile, freeze: d.freeze, unaffected: d.p0, fair, hi52: hi52(co), premium: sour, premFair: v / fair - 1, premHi: v / hi52(co) - 1, last: co.px,
+  return { ok, why: ok ? null : W[0], msg: ok ? `${fpct(odds, 0)} to complete.` : W[0], kind: d.kind, by: d.by, byName: nameOf(S, d.by), tgt: co.id, tgtName: co.name, px: v, cash: d.cash, stock: d.stock, pct: d.pct, min: d.min, hostile: d.hostile, freeze: d.freeze, unaffected: d.p0, fair, hi52: hi52(S, co, d), premium: sour, premFair: v / fair - 1, premHi: v / hi52(S, co, d) - 1, last: co.px,
     eqv: eqAll, ev, evEbitda: e > 0 ? ev / e : null, own, buy: P.Q, equity: P.cheque, cashNow: P.launch, cashClose: P.cheque, cashNeed: P.launch + P.cheque, purse: P.purse, gap: P.gap, su: { uses: P.uses, sources: P.sources, total: P.total }, quotes: P.tranches.map((t) => ({ label: t.label, at: t.at, kind: t.kind, rank: t.rank, amt: t.amt, T: t.T, fix: t.fix, cpn: t.q.cpn, all: t.q.all, fee: t.q.fee, rec: t.q.rec, ok: t.q.ok, why: t.q.why })), debt: P.debt, maxDebt: P.maxDebt, refi: P.refi, pf: P.pf, fin: P,
     board: bv, holders: H0, anti: { ...a, hsr: big }, defences: hurdles(S, d), timeline: schedule(S, d, a), accretion: acc, breakFee: eqAll * RULES.breakFee, reverseFee: P.eqv * RULES.reverseFee, odds, belief: credence(S, d.root), fairness: F, nw0: N?.nw0 ?? null, nw1: N?.nw1 ?? null, nwText: N?.text ?? null, warnings: W };
 }
@@ -1010,7 +1011,8 @@ export function hsrHold(S, eid, co, q, limit = null) { // carries it out: files 
   const p = previewHsr(S, eid, co, q); if (!p.held) return { ...p, order: null, msg: '' }; if (p.file) fileHsr(S, co, p.fee);
   const o = placeOrder(S, { eid, co: co.id, side: 1, q: p.held, part: .2, limit, exp: p.until + 130 }); return { ...p, order: o.id, msg: ` ${p.text} ${p.file ? 'We have filed. ' : ''}The order for the rest is resting until ${fmtDate(S, p.until)}.` };
 }
-let guarded = false; H.buyRoom = (S, eid, co) => { guarded = true; return hsrRoom(S, eid, co); }; // market.js caps worked orders with this. If it never asks, nobody is holding orders at the line and filing ahead would only manufacture a violation
+const tendering = (S, r, co) => S.deals.some((d) => d.kind === 'tender' && d.tgt === co.id && d.root === r && d.announced && d.stage === 'open'); // Rule 14e-5: until its offer expires, a bidder buys through the offer and nowhere else. An order left resting before the launch waits as well
+let guarded = false; H.buyRoom = (S, eid, co) => { guarded = true; return tendering(S, root(S, eid), co) ? 0 : hsrRoom(S, eid, co); }; // market.js caps worked orders with this. If it never asks, nobody is holding orders at the line and filing ahead would only manufacture a violation
 function jumped(S, co, s) { // the line was crossed without a clearance: only possible through a door nobody guards
   if (co.pd.length < 3) return; // founded or spun off today: shares handed out are not shares bought
   const M = mem(S), h = M.hsr[co.id], was = peek(S, 'stk')[co.id]?.P?.last ?? h?.last, v = hsrView(S, 'P', co); if (v.clear) { if (h && h.clear == null) h.last = s; return; }

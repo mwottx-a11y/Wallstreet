@@ -218,6 +218,23 @@ test('the odds on the screen are the odds in the engine', () => {
   for (let i = 0; i < n; i++) { const X = JSON.parse(js); X.rng = (X.rng + i * 2654435) >>> 0; tick(X); if (X.cos[B.id].ctrl === 'P') hit++; } assert.ok(Math.abs(hit / n - o) < .16, `said ${o}, got ${hit / n}`);
 });
 
+test('launching a bid does not change its odds', () => {
+  const W = world(), L = plain(W, 100, 3000); let n = 0; for (let i = 0; i < L.length && n < 24; i += 2) for (const [premium, pct, hostile] of [[.35, .51, true], [.5, 1, false]]) {
+    const S = world(), a = { co: L[i].id, premium, pct, hostile }, p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: a.co, ...a, max: false }); if (!p.ok) continue; const r = act(S, { type: 'deal.tender', ...a }); if (!r.ok) continue;
+    n++; assert.ok(Math.abs(r.deal.odds - p.odds) < .012, `${a.co} at ${premium}: said ${p.odds}, launched at ${r.deal.odds}`); assert.equal(D.previewDeal(S, { ...D.dealSpec(S, r.id), px: r.deal.px * 1.02 }).hi52, p.hi52); // its own effect on the price is no yardstick
+  } assert.ok(n > 15);
+});
+
+test('an order left resting in the market buys nothing while the bidder\'s own offer is open', () => {
+  const S = world(), B = plain(S, 200, 1500)[0], o = placeOrder(S, { eid: 'P', co: B.id, side: 1, q: B.shares * .02, part: .2 }), p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: B.id, premium: .3 }); assert.ok(p.warnings.some((w) => /14e-5/.test(w)));
+  step(S); const had = o.done; assert.ok(had > 0); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); for (let i = 0; i < 5; i++) step(S); assert.equal(o.done, had); assert.ok(S.orders.includes(o)); for (const d of [...S.deals]) if (d.tgt === B.id) D.dropDeal(S, d.id, 'test'); step(S); assert.ok(o.done > had || !S.orders.includes(o)); clean(S);
+});
+
+test('a deal can be drawn up before the first bell', () => {
+  const S = newGame({ seed: 'dawn', years: 0 }); S.ents.P.cash = 5000; const B = plain(S, 200, 1500)[0], p = D.previewDeal(S, { kind: 'lbo', by: 'P', tgt: B.id, premium: .35 }); assert.ok(p.ok, p.why); for (const k of ['debt', 'maxDebt', 'cashClose', 'odds', 'nw1']) assert.ok(Number.isFinite(p[k]), k);
+  assert.ok(act(S, { type: 'deal.lbo', co: B.id, premium: .35 }).ok); assert.ok(Number.isFinite(S.ents.P.cash)); clean(S);
+});
+
 // ---------- regressions from the review ----------
 const bid = (S, B, o = {}) => { const r = act(S, { type: 'deal.tender', co: B.id, premium: .4, ...o }); assert.ok(r.ok, r.msg); return r.deal; };
 const open = (S, d) => S.inbox.filter((m) => m.deal === d.id && !m.done && m.acts?.length);
