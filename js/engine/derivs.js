@@ -18,6 +18,7 @@ import * as legal from './legal.js';
 import * as deals from './deals.js';
 import { bump } from './career.js';
 import { noteCost } from './trade.js';
+import { defaultState } from './ch11.js';
 
 const MM = 1e6, IDX_DIV = .02, TICKET = .65e-6; // $mm per contract, commission
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -534,7 +535,7 @@ export function quoteSwap(S, spec) {
   }
   if (kind === 'irs') { const m = swapRate(S, T); Object.assign(out, { mid: m, bid: m - .0001, ask: m + .0001, dv01: n * coupons(S, w.exp) / 1e4, floating: S.mac.short, carry: dir * n * (S.mac.short - m) }); w.rate = m; fee = n * coupons(S, w.exp) * .0001; lim = 25000; }
   if (kind === 'cds') {
-    if (co.dis) return no(`${co.name} is already in default. The desk will quote you the bonds.`); if (co.h > .9) return no(`At these levels protection on ${co.name} costs about what it pays. The desk would rather not.`);
+    const late = co.dis && defaultState(S, co); if (late && late.kind !== 'looming') return no(`${co.name} is already in default. The desk will quote you the bonds.`); if (co.dis) return no(late ? `The ${late.name} falls due on ${fmtDate(S, S.day + late.left)} and nobody will refinance it. ${co.name} has not defaulted, but the desk will not sell that insurance.` : `${co.name} is talking to its creditors. The desk will not make a price until it has finished.`); if (co.h > .9) return no(`At these levels protection on ${co.name} costs about what it pays. The desk would rather not.`);
     const D = totalDebt(S, co), m = parCds(S, co, T), hs = Math.max(.0003, m * .03) * (1 + 2 * n / Math.max(D, 50)); lim = Math.max(25, D * .75); if (D < 5) return no(`${co.name} owes nothing worth insuring.`);
     Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), cs01: n * annuity(yld(S, T) + hz(co, T), T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
   }

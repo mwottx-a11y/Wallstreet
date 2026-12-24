@@ -42,6 +42,9 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `odds, warnings[]`
 - `nw0, nw1, nwText`: the player's net worth today and on the day after closing if markets stand still, and the same in a sentence or two to print. `null` when the bidder is not in the player's group or the financing does not hold. Computed from the undisturbed price and the balance sheet after closing. Against 27 closings with the market frozen the error was 0.01% of net worth at most. Against 38 played through day by day, all of the error being market movement in between: 24 bids by the player had a median error of 0.3% of net worth and a worst of 2.8%; 14 bids by a company the player holds 52% of had 2.1% and 6.3%, because the rest of that company moves too.
 - `belief`: 0-1, how far the market takes this bidder at its word (`credence`). Warned about below 1.
+- `margin`: `{loan, spare, fall}` when a person bids, else null. The loan and the room left on the day after closing, and how far everything held may drop before the broker calls (null if it cannot come to that). Warned about below 30%.
+- `accretion` is a year's net income as `closeQuarter` would book it: overlapping divisions merged, head office, the acquirer's depreciation life, goodwill written down, the interest cap. Over 17 mergers run to closing it is 0.8 points out on average (bias 0.3). It was 23 points too rosy before. With `keepSeparate` nothing is folded in and none of that is charged.
+- `odds` do not change on launch. The high of the past year is the one before the offer, the shock is measured on the undisturbed price, and `ai.gatecrash` and `contest` judge the target as it stood before the bid.
 - `fairness:{p,merit,amt,over:{co,name,arm,dev,minority,dmg,heat,p,amt,merit}|null}`. `p/merit/amt` is the target minority's suit. `over` is the other side: a company with outside holders overpaying for something its controller owns.
 - An invalid spec returns only `{ok:false,why,msg,warnings}`. An unaffordable one returns everything with `ok:false`.
 - Pass `max:false` to skip maxDebt. Full preview costs about 5 ms.
@@ -59,6 +62,8 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `dealSpread(S,idOrDeal)` -> `{offer,win,px,gross,days,ann,odds,implied,fall,down,ev}|null`
 - `previewDrop(S,id)` -> `{ok,fee,free,excuse(text|null),sold,cred0,cred1,past,heat,msg,warnings}`: what withdrawing costs. Print `msg` and `warnings` in the withdraw sheet.
 - `biddable(S,coId,eid='P')` -> `{ok,need,equity,debt,refi}`: could this purse plausibly bid for control. A few ms for the whole market. Agrees with a search over tender and buyout previews on 98-99% of companies at Associate and Partner.
+- `previewShop(S,coId,as='P')` -> `{ok,why,fee,buyers,trade,px,lo,hi,dry,fair,held,ripe,days,warnings}`: putting a company you control up for sale (`deal.shop {co}`). `lo` and `hi` are what the letter would say today, held down by what buyers' bankers believe. `dry`: no offer would be worth making.
+- `exitView(S,coId)` -> `{buyers,trade,px,lo,hi,dry,years}`: the same for a company somebody has not bought yet, as if run for a year and a half.
 - `cheapestMajority(S,eid='P')` -> `{co,name,q,cost,px,stake,ok,short,loan}|null`: the cheapest listed company whose 50.1% can be bought in the market today with one `eq.trade {co,q}`. Skips companies with a pill, a controller, a live deal or a standstill. `loan` is the part of the cost that would be margin debt.
 - `credence(S,eid)` -> 0-1, `walkouts(S,eid)` -> `[{d,co}]`
 - `hsrView(S,eid,co)` -> `{room,line,held,plan,filed,until,clear}`; `hsrRoom(S,eid,co)` -> shares that may still be bought before an antitrust filing is needed, or Infinity; `previewHsr(S,eid,co,q)` -> `{now,held,file,fee,until,text}` for an order of q shares
@@ -78,7 +83,7 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `pastDeals(S)` -> `[{id,kind,by,root,byName,tgt,tgtName,d0,d1,px,eqv,premium,hostile,announced,out:'done'|'dead',why,log}]`
 - `RULES`: the constants
 
-Sets `H.dealPx`, `H.onStake` and `H.buyRoom(S,eid,co)` (shares a worked order may still buy today; same as `hsrRoom`), and chains `H.onControl`.
+Sets `H.dealPx`, `H.onStake` and `H.buyRoom(S,eid,co)` (shares a worked order may still buy today: `hsrRoom`, and none while the bidder's own tender is open, Rule 14e-5), and chains `H.onControl`.
 
 ## Actions
 Bidder is `as`, default 'P'.

@@ -4,8 +4,10 @@ import { newGame, step, act, audit } from '../js/engine/index.js';
 import deals, * as D from '../js/engine/deals.js';
 import { H } from '../js/engine/hooks.js';
 import { moveShares, cash, pos, groupStake, publicFloat, refreshControl, totalDebt } from '../js/engine/ledger.js';
-import { netWorth, placeOrder } from '../js/engine/market.js';
+import { account, netWorth, placeOrder } from '../js/engine/market.js';
 import { sig } from '../js/engine/util.js';
+import { coRev, trueEbitda } from '../js/engine/valuation.js';
+import { cashYield, closeQuarter } from '../js/engine/company.js';
 
 // One world, copied for every test. deals.daily(S) advances only this module, so any cash that moves
 // between two snapshots was moved by a deal.
@@ -24,12 +26,12 @@ const noFees = (co) => { co.def.chute = 0; };
 
 // Everything spent on a deal must land with holders, the public, lenders, or advisers.
 function settle(S, spec, prep = () => {}) {
-  const co = S.cos[spec.tgt], v0 = D.previewDeal(S, spec); assert.ok(v0.ok, v0.why);
+  const co = S.cos[spec.tgt], v0 = D.previewDeal(S, spec), was = JSON.parse(JSON.stringify(S)); assert.ok(v0.ok, v0.why);
   const r = D.startDeal(S, spec); assert.ok(r.ok, r.msg); prep(r.deal); hurry(S, r.deal); clean(S);
   const P = D.finPlan(S, r.deal, { soft: true }), c0 = cashAll(S), st0 = stDebt(S), pub = publicFloat(co), v = P.v, own = pos(S, spec.by || 'P', co.id), held = Object.values(co.holders).reduce((a, b) => a + b, 0) - own, byCash = (S.ents[spec.by || 'P'] || S.cos[spec.by]).cash;
   near(P.uses.reduce((a, u) => a + u.amt, 0), P.sources.reduce((a, u) => a + u.amt, 0), 1e-6, 'uses = sources');
   tick(S); clean(S); assert.equal(D.pastDeals(S).at(-1).out, 'done', D.pastDeals(S).at(-1).why);
-  return { P, co, pub, held, v, dCash: cashAll(S) - c0, dST: stDebt(S) - st0, byCash, preview: v0 };
+  return { P, co, pub, held, v, dCash: cashAll(S) - c0, dST: stDebt(S) - st0, byCash, preview: v0, was };
 }
 
 test('a cash merger pays every holder and nobody else', () => {
@@ -54,6 +56,16 @@ test('a stock merger issues exactly the exchange ratio and defers the gain', () 
   const n = B.shares, x = settle(S, { kind: 'merger', by: A.id, tgt: B.id, px: B.px * 1.3, mix: { cash: 0 } });
   near(A.shares - sh, n * ratio, 1e-6, 'issued'); near(pos(S, 'P', A.id), own * ratio, 1e-6, 'player receives'); assert.equal(S.ents.P.tax.st, tax.st); near(S.ents.P.port.eq[A.id].cost, cost, 1e-6); assert.equal(S.ents.P.port.eq[A.id].day, day); assert.equal(x.P.eqCash, 0);
   assert.equal(B.status, 'dead'); clean(S);
+});
+
+test('year-one earnings in a merger preview are the ones the buyer then books', () => {
+  const eps = (S0, id) => { const S = JSON.parse(JSON.stringify(S0)), c = S.cos[id]; c.hid = 0; c.nol = 0; c.ac = { rev: coRev(c) / 4, ebitda: trueEbitda(c) / 4, wk: 13, ci: Math.max(0, c.cash) * cashYield(S) / 4 }; c.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; delete c.owed; for (const i of c.debt) S.debts[i].ad = S.day - 65; c.mg.manual = true; const r = closeQuarter(S, c); return r.ni * 4 / r.sh; }; // the engine's own quarter, on a copy
+  let n = 0; for (const [i, cash, same] of [[0, 1, false], [2, 0, false], [1, 1, true]]) {
+    const S = world(), A = plain(S, 4000, 60000, (c) => !same || plain(S, 60, mc(c) * .3).some((b) => b.ind === c.ind))[i], B = plain(S, 60, mc(A) * .3, (c) => (c.ind === A.ind) === same && !Object.keys(c.holders).length)[0]; if (!B) continue; noFees(B); A.hid = B.hid = 0; A.cash += 500;
+    const x = settle(S, { kind: 'merger', by: A.id, tgt: B.id, premium: .4, mix: { cash } }), before = eps(JSON.parse(JSON.stringify(x.was)), A.id), got = eps(S, A.id) / before - 1, said = x.preview.accretion.pct; n++;
+    assert.ok(Math.abs(got - said) < .03, `${A.id} buys ${B.id} for ${cash ? 'cash' : 'shares'}: said ${said}, booked ${got}`);
+  }
+  assert.ok(n >= 2);
 });
 
 test('a buyout: target debt and the equity cheque add up, and the preview told the truth', () => {
@@ -206,6 +218,23 @@ test('the odds on the screen are the odds in the engine', () => {
   for (let i = 0; i < n; i++) { const X = JSON.parse(js); X.rng = (X.rng + i * 2654435) >>> 0; tick(X); if (X.cos[B.id].ctrl === 'P') hit++; } assert.ok(Math.abs(hit / n - o) < .16, `said ${o}, got ${hit / n}`);
 });
 
+test('launching a bid does not change its odds', () => {
+  const W = world(), L = plain(W, 100, 3000); let n = 0; for (let i = 0; i < L.length && n < 24; i += 2) for (const [premium, pct, hostile] of [[.35, .51, true], [.5, 1, false]]) {
+    const S = world(), a = { co: L[i].id, premium, pct, hostile }, p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: a.co, ...a, max: false }); if (!p.ok) continue; const r = act(S, { type: 'deal.tender', ...a }); if (!r.ok) continue;
+    n++; assert.ok(Math.abs(r.deal.odds - p.odds) < .012, `${a.co} at ${premium}: said ${p.odds}, launched at ${r.deal.odds}`); assert.equal(D.previewDeal(S, { ...D.dealSpec(S, r.id), px: r.deal.px * 1.02 }).hi52, p.hi52); // its own effect on the price is no yardstick
+  } assert.ok(n > 15);
+});
+
+test('an order left resting in the market buys nothing while the bidder\'s own offer is open', () => {
+  const S = world(), B = plain(S, 200, 1500)[0], o = placeOrder(S, { eid: 'P', co: B.id, side: 1, q: B.shares * .02, part: .2 }), p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: B.id, premium: .3 }); assert.ok(p.warnings.some((w) => /14e-5/.test(w)));
+  step(S); const had = o.done; assert.ok(had > 0); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); for (let i = 0; i < 5; i++) step(S); assert.equal(o.done, had); assert.ok(S.orders.includes(o)); for (const d of [...S.deals]) if (d.tgt === B.id) D.dropDeal(S, d.id, 'test'); step(S); assert.ok(o.done > had || !S.orders.includes(o)); clean(S);
+});
+
+test('a deal can be drawn up before the first bell', () => {
+  const S = newGame({ seed: 'dawn', years: 0 }); S.ents.P.cash = 5000; const B = plain(S, 200, 1500)[0], p = D.previewDeal(S, { kind: 'lbo', by: 'P', tgt: B.id, premium: .35 }); assert.ok(p.ok, p.why); for (const k of ['debt', 'maxDebt', 'cashClose', 'odds', 'nw1']) assert.ok(Number.isFinite(p[k]), k);
+  assert.ok(act(S, { type: 'deal.lbo', co: B.id, premium: .35 }).ok); assert.ok(Number.isFinite(S.ents.P.cash)); clean(S);
+});
+
 // ---------- regressions from the review ----------
 const bid = (S, B, o = {}) => { const r = act(S, { type: 'deal.tender', co: B.id, premium: .4, ...o }); assert.ok(r.ok, r.msg); return r.deal; };
 const open = (S, d) => S.inbox.filter((m) => m.deal === d.id && !m.done && m.acts?.length);
@@ -277,6 +306,20 @@ test('what a purse can reach', () => {
 
 test('saves from before these rules still run', () => {
   const S = world(), B = plain(S, 200, 2500)[2], d = bid(S, B); delete S.flags.ma.walk; delete S.flags.ma.hsr; S.flags.ma.seats[B.id] = { root: 'P', n: 1, next: S.day + 130, d: S.day }; const G = plain(S, 5000, 20000)[0]; buy(S, 'P', G, G.shares * .06); delete S.flags.ma.hsr; Object.assign(S.flags.ma.stk[G.id].P, { filed: S.day, due: null }); S.flags.ma.stk[G.id].P.hsr = { s: .06, clear: S.day + 10, told: true }; const X = JSON.parse(JSON.stringify(S)); assert.equal(D.credence(X, 'P'), 1); assert.equal(D.hsrRoom(X, 'P', X.cos[G.id]), 0); tick(X, 11); assert.equal(D.hsrRoom(X, 'P', X.cos[G.id]), Infinity); D.previewDrop(X, d.id); clean(X);
+});
+
+test('what a buyer for the whole would pay is what one then offers, and never more than its bankers believe', () => {
+  let n = 0; for (let k = 0; k < 6; k++) {
+    const S = world(), B = plain(S, 150, 1200)[k * 3]; if (!B) continue; buy(S, 'P', B, B.shares * .6); B.ctrlDay = S.day - 600; const v = JSON.stringify(S), P = D.previewShop(S, B.id); D.exitView(S, B.id); assert.equal(JSON.stringify(S), v); if (!P.ok || P.dry) continue; assert.ok(act(S, { type: 'deal.shop', co: B.id }).ok);
+    let X = null; for (let i = 0; i < 80 && !S.deals.some((d) => d.tgt === B.id) && S.flags.ma.shop[B.id]?.due; i++) { X = D.exitView(S, B.id); step(S); } const d = S.deals.find((x) => x.tgt === B.id); if (!d) continue; n++; const px = D.offerVal(S, d); assert.ok(px > X.lo * .94 && px < X.hi * 1.06, `offered ${px} against ${X.lo} to ${X.hi}`);
+  } assert.ok(n >= 3, `${n} offers`);
+  const S = world(), B = plain(S, 150, 1200)[1]; buy(S, 'P', B, B.shares * .6); B.ctrlDay = S.day - 600; B.flow += .9; B.px *= Math.exp(.9); const P = D.previewShop(S, B.id); assert.ok(P.ok && P.dry && P.hi < P.px); assert.match(P.warnings.join(), /does not believe/);
+});
+
+test('a bid on margin says how far prices may fall before the broker calls, and that is how far', () => {
+  const B = plain(world(), 200, 500, (c) => totalDebt(world(), c) < mc(c) * .3)[0]; let seen = 0;
+  for (const k of [.45, .5, .6, .8, 1.2]) { const X = world(); X.ents.P.cash = mc(B) * k; const C = X.cos[B.id]; noFees(C); const spec = { kind: 'tender', by: 'P', tgt: C.id, premium: .35, pct: .51 }, q = D.previewDeal(X, spec); if (!q.ok) continue; if (q.margin.fall == null) { assert.ok(q.margin.loan < mc(B) * .2); continue; } seen++; assert.equal(q.warnings.some((w) => /margin call/.test(w)), q.margin.fall < .3);
+    const r = D.startDeal(X, spec); assert.ok(r.ok, r.msg); hurry(X, r.deal); tick(X); assert.equal(C.ctrl, 'P'); C.px = D.standalone(X, C); near(account(X, 'P').loan, q.margin.loan, .03); const at = (f) => { const T = JSON.parse(JSON.stringify(X)); T.cos[C.id].px *= 1 - f; return account(T, 'P').excess; }; assert.ok(at(Math.max(0, q.margin.fall - .05)) > 0 && at(q.margin.fall + .05) < 0, `${k}: ${q.margin.fall}`); } assert.ok(seen > 0);
 });
 
 test('two years of deals leave the books balanced', () => {

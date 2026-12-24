@@ -382,9 +382,9 @@ export function distressedCandidates(S, n = 25) { // companies whose creditors s
   for (const id of S.order) {
     const co = S.cos[id]; if (co.status === 'dead') continue; const ds = debtsOf(S, co).filter((d) => d.face > .5); if (!ds.length) continue;
     const lo = ds.reduce((m, d) => (d.px < m.px ? d : m)); if (co.status !== 'ch11' && co.h < .06 && lo.px > .8 && !co.dis) continue;
-    const f = facts(S, co), ev = capital(S, co).EV, wf = divide(S, co)(ev), fc = fulcrum(wf), F = fc && S.debts[fc.id],
+    const f = facts(S, co), ev = capital(S, co).EV, st = CH.defaultState(S, co), wf = divide(S, co)(ev), fc = fulcrum(wf), F = fc && S.debts[fc.id],
       next = Math.min(...ds.map((d) => d.mat));
-    rows.push({ id, name: co.name, ind: co.ind, status: co.status === 'ch11' ? 'Chapter 11' : co.dis ? 'In default' : 'Stressed', debt: f.debt, lev: f.lev, cov: f.cov,
+    rows.push({ id, name: co.name, ind: co.ind, status: co.status === 'ch11' ? 'Chapter 11' : st && st.kind !== 'looming' ? 'In default' : 'Stressed', debt: f.debt, lev: f.lev, cov: f.cov,
           pd: f.pd, minPx: lo.px, minName: lo.name, minId: lo.id, ltv: f.debt / Math.max(ev + f.cash + f.inv, 1e-9), fulcrum: F && fc.rec < .995 ? F.name : null,
           fulcrumId: F && fc.rec < .995 ? F.id : null, fulcrumPx: F && fc.rec < .995 ? F.px : null, fulcrumRec: fc?.rec ?? null, next,
           runway: f.fcf < 0 ? (f.cash + sum(ds, (d) => (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) : 0))) / -f.fcf : null, px: co.px, ytm: lo.ytm });

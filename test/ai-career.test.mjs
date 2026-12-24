@@ -113,7 +113,7 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     assert.ok(tradeGov(S, 'P', Object.keys(S.govs)[6], 5).ok);
     const D = Object.values(S.debts).find((d) => d.px < .93 && d.kind !== 'RCF' && d.face > 50 && S.cos[d.co].status === 'public'); assert.ok(tradeDebt(S, 'P', D.id, 3).ok);
     transferShares(S, 'PUB', 'P', small, small.shares * .6 - pos(S, 'P', small.id), small.px); assert.equal(small.ctrl, 'P'); clean(S, 'after buying control'); wk();
-    assert.ok(act(S, { type: 'mg.policy', co: small.id, capex: 1.3 }).ok); small.cash += 50; payDividend(S, small, 10 / small.shares);
+    assert.ok(act(S, { type: 'mg.policy', co: small.id, capex: 1.3 }).ok); small.cash += 50; payDividend(S, small, 10 / small.shares); wk(); const paid0 = career.goalState(S).missions.find((m) => m.id === 'dividend'); assert.ok(S.flags.ev.divs > 0 && !paid0.done, 'a dividend that merely arrives is not one the player declared'); const dv = act(S, { type: 'mg.dividend', co: small.id, amt: 10, consent: true }); assert.ok(dv.ok, dv.msg);
     if (has('opt.trade')) { const exp = S.day + 65, r = act(S, { type: 'opt.trade', und: { t: 'idx' }, cp: 'P', k: Math.round(S.idx / 50) * 50, exp: 0, q: 1 }); if (!r.ok) career.bump(S, 'hedge'); assert.ok(exp); } else career.bump(S, 'hedge');
     career.bump(S, 'fut'); career.bump(S, 'lmt');
     // the court case, by hand: file, hold the fulcrum through it, and be given the shares
@@ -154,6 +154,12 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     check(G); for (const g of career.GOALS) assert.ok(SC.includes(g.where.screen));
     const S = game('adv', 200), co = S.order.map((k) => S.cos[k]).find((c) => c.status === 'public' && c.def.pill >= .1 && !c.ctrl && c.px * c.shares > 100 && c.px * c.shares < 900); cash(S, 'P', 2000, 'other'); transferShares(S, 'PUB', 'P', co, co.shares * co.def.pill * .85 - pos(S, 'P', co.id), co.px); assert.ok(check(S).some((a) => /pill/.test(a.text)));
     const c2 = S.order.map((k) => S.cos[k]).find((c) => c.status === 'public' && !c.ctrl && !c.def.pill && c.h > .03 && c.px * c.shares < 500 && c.debt.some((i) => S.debts[i].face > c.cash * 3 && S.debts[i].kind !== 'RCF')); transferShares(S, 'PUB', 'P', c2, c2.shares * .7 - pos(S, 'P', c2.id), c2.px); const D = c2.debt.map((i) => S.debts[i]).filter((d) => d.kind !== 'RCF').sort((a, b) => b.face - a.face)[0]; D.mat = S.day + 90; c2.debt.map((i) => S.debts[i]).filter((d) => d.kind === 'RCF').forEach((d) => { d.commit = d.face; }); assert.ok(check(S).some((a) => a.go.params?.co === c2.id), 'the maturity wall should come up');
+  });
+
+  test('the adviser only calls you all cash when you hold nothing else', () => {
+    const S = game('adv', 60), say = () => career.advice(S).map((a) => a.text).find((t) => /of you is cash/.test(t)) || '', c = S.order.map((k) => S.cos[k]).find((x) => x.status === 'public' && !x.ctrl && !x.deal && x.px * x.shares > 5000); S.watch = [];
+    assert.match(say(), /^All of you is cash/); const n = netWorth(S, 'P'); assert.ok(tradeEq(S, 'P', c.id, n * .02 / c.px).ok); assert.match(say(), /^Nearly all of you is cash/);
+    assert.ok(tradeEq(S, 'P', c.id, -n * .4 / c.px).ok); assert.ok(pos(S, 'P', c.id) < 0); assert.doesNotMatch(say(), /^All|1\d\d%/); // what a short sale brings in is owed
   });
 
   test('scores add up, and better play scores better', () => {

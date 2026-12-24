@@ -317,19 +317,22 @@ function defendBid(S, e, d, t, r) { // rejections and rival bids are answered by
   if (d.kind !== 'tender' || !(d.exp - S.day < 12) || !(d.odds < .55) || (t.raised || 0) >= 2 || !deals.raiseOffer) return;
   const v = bidPx(S, d), px = sig(v * rrange(S, 1.04, 1.09), 4); if (px > (d.cap ?? walkaway(e, t.base, r)) || !chance(S, .35 + .5 * e.risk)) return; if (deals.raiseOffer(S, d.id, d.px * px / v, { ai: true })?.ok) t.raised = (t.raised || 0) + 1;
 }
-const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1), nerve = (S, e, co, near) => (near ? .34 : .10) * S.diff.ai * (1 - .7 * (e.mood || 0)) * zeal(e, co); // how likely one of them is to answer a bid by the player
+const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1), nerve = (S, e, co, near) => (near ? .32 : .08) * S.diff.ai * (1 - .7 * (e.mood || 0)) * zeal(e, co); // how likely one of them is to answer a bid by the player
 // The chance that at least one of them tops a bid by the player at v a share, by the tests contest() applies. Pure: deals.js quotes it in the odds.
-export function gatecrash(S, co, v, base) {
-  let q = 1; if (co.status !== 'public') return 0; const mc = v * 1.08 * co.shares, D = totalDebt(S, co), gear = clamp((co.v || mc + D) / Math.max(co.px * co.shares, 1e-6), 1, 3.5), r = { ev: mc, D, e: estEbitda(co), cheap: clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -1.2, 1.2) };
-  for (const e of active(S)) { if (!TOPPERS.includes(e.style) || truced(S, e) || dealBy(S, e.id) || v * 1.08 > walkaway(e, base, r)) continue; const a = account(S, e.id); if (mc < a.nw * .012 || mc - debtRoom(r) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) continue; q *= 1 - clamp(nerve(S, e, co, e.ai?.tgt?.co === co.id), 0, 1); }
+// Those who have looked at this price and passed do not look twice.
+export function gatecrash(S, co, v, base, d = null) {
+  let q = 1; if (co.status !== 'public') return 0; const mc = v * 1.08 * co.shares, r = before(S, co, base);
+  for (const e of active(S)) { if (!TOPPERS.includes(e.style) || truced(S, e) || dealBy(S, e.id) || d?.id && S.flags.ai?.topped?.[`${d.id}:${e.id}:${sig(d.px, 5)}`] || v * 1.08 > walkaway(e, base, r)) continue; const a = account(S, e.id); if (mc < a.nw * .012 || mc - debtRoom(r) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) continue; q *= 1 - clamp(nerve(S, e, co, e.ai?.tgt?.co === co.id), 0, 1); }
   return 1 - q;
 }
 const TOPPERS = ['raider', 'lbo', 'empire', 'heir', 'value'];
+// The target as it stood before the player's bid: what somebody else would pay for it does not rise because the price has.
+function before(S, co, px) { const mc = px * co.shares, D = totalDebt(S, co), gear = clamp((co.v || mc + D) / Math.max(mc, 1e-6), 1, 3.5); return { ev: mc + D - co.cash, D, e: estEbitda(co), cheap: clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -1.2, 1.2) }; }
 // Topping somebody else's bid, the player's in particular. One decision per bid level, not one a week.
 function contest(S, e, d, t, r, a) {
   const v = bidPx(S, d); if (!TOPPERS.includes(e.style) || d.kind === 'proxy' || !(v > 0) || d.freeze) return false;
   const M = mem(S), key = `${d.id}:${e.id}:${sig(d.px, 5)}`; if (M.topped?.[key]) return !!t; (M.topped ||= {})[key] = S.day;
-  const co = S.cos[d.tgt], mine = d.root === 'P', cap = walkaway(e, undisturbed(S, co, d), r || { cheap: 0 }), px = sig(v * rrange(S, 1.05, 1.11), 4), mc = px * co.shares;
+  const co = S.cos[d.tgt], mine = d.root === 'P'; if (mine) r = before(S, co, d.p0); const cap = walkaway(e, mine ? d.p0 : undisturbed(S, co, d), r || { cheap: 0 }), px = sig(v * rrange(S, 1.05, 1.11), 4), mc = px * co.shares;
   if (co.status !== 'public' || mine && truced(S, e) || px > cap || dealBy(S, e.id) || co.ctrl === d.root || mc < a.nw * .012) return false;
   const ro = r || { ev: mc, D: totalDebt(S, co), e: estEbitda(co) }; if (mc - debtRoom(ro) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) return false;
   if (!chance(S, mine ? nerve(S, e, co, !!t) : (t ? .22 : .04) * zeal(e, co))) return false; // those already circling need less persuading

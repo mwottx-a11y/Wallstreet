@@ -74,7 +74,7 @@ const EVENTS = {
     seg.rev -= lost; hit(seg, { mgn: -.025 * x }); heal(S, co, seg, lost * .85); return { amt: money(Math.max(dmg, .1)), city: cityOf(co) }; } },
   lawsuit: { base: .9, w: { '*': .8, PHRM: 1.6, CHEM: 1.4, MEDD: 1.4, HOSP: 1.3, BANK: 1.2, INSR: 1.1, TELE: 1, INET: 1.3, HOUS: 1.1, OILG: 1 }, run(S, co, seg, x) {
     const amt = sig(Math.max(1, Math.min(seg.rev * rrange(S, .025, .10) * x, mcap(co) * .4)), 2), who = pick(S, ['former partners', 'a class of customers', 'a supplier', 'two states and a county', 'a competitor with a patent']);
-    const s = Legal.fileSuit?.(S, { kind: 'claim', plf: 'PUB', dft: co.id, amt, merit: rrange(S, .2, .55), days: rint(S, 200, 620), title: `${who[0].toUpperCase() + who.slice(1)} v. ${co.name}`, loud: true }); return s ? { done: true } : null; } },
+    const Who = who[0].toUpperCase() + who.slice(1), s = Legal.fileSuit?.(S, { kind: 'claim', plf: 'PUB', who: Who, dft: co.id, amt, merit: rrange(S, .2, .55), days: rint(S, 200, 620), title: `${Who} v. ${co.name}`, loud: true }); return s ? { done: true } : null; } },
   ceo_out: { base: .9, w: { '*': 1 }, run(S, co, seg, x) {
     const old = co.ceo; if (old.interim || S.day - (old.since ?? -999) < 260) return null; vacate(S, co, x); return { ceo: old.name, facts: { fired: false, interim: true } }; } },
   takeover_rumor: { base: 1.1, w: { '*': 1 }, ok: (S, co) => !co.deal && !co.ctrl && mcap(co) > 60 && mcap(co) < 60000, run(S, co, seg, x) {
@@ -191,7 +191,7 @@ function choose(S, { id, how }) {
   if (chance(S, .45)) (E.late ||= []).push({ co: co.id, due: S.day + rint(S, 50, 190), amt: a.amt * 3 }); // it comes out later, with interest
   reprice(S, [co.id]); return { ok: true, msg: 'Customers who complain will be looked after. The memorandum has been filed under Miscellaneous.' };
 }
-function lateClaims(S) { const E = evt(S); if (!E.late?.length) return; for (const l of E.late.filter((x) => S.day >= x.due)) { const co = S.cos[l.co]; if (!co || co.status === 'dead' || co.status === 'ch11') continue; Legal.fileSuit?.(S, { kind: 'claim', plf: 'PUB', dft: l.co, amt: l.amt, merit: .72, days: rint(S, 150, 320), title: `Injured customers v. ${co.name}`, loud: true }); if (mine(co)) Legal.addHeat?.(S, 'P', 6, `an undisclosed defect at ${co.name}`); } E.late = E.late.filter((x) => S.day < x.due); }
+function lateClaims(S) { const E = evt(S); if (!E.late?.length) return; for (const l of E.late.filter((x) => S.day >= x.due)) { const co = S.cos[l.co]; if (!co || co.status === 'dead' || co.status === 'ch11') continue; Legal.fileSuit?.(S, { kind: 'claim', plf: 'PUB', who: 'Injured customers', dft: l.co, amt: l.amt, merit: .72, days: rint(S, 150, 320), title: `Injured customers v. ${co.name}`, loud: true }); if (mine(co)) Legal.addHeat?.(S, 'P', 6, `an undisclosed defect at ${co.name}`); } E.late = E.late.filter((x) => S.day < x.due); }
 
 // ---------- industries and the wider world ----------
 const TIDES = [ // m: margin shock (x .6 of normal margin), g: growth, lvl: what the market takes off or adds today

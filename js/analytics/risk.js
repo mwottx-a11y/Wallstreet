@@ -3,7 +3,7 @@
 // so shares, loans, bonds, swaps and options all move together and by the engine's own theory.
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, money, pct, spct, bps, num, px as fpx, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, duration, RATINGS } from '../engine/valuation.js';
+import { yld, annuity, duration, RATINGS, AHEAD } from '../engine/valuation.js';
 import { ent, isCo, nameOf, groupOf, debtsOf, totalDebt } from '../engine/ledger.js';
 import { account, quoteEq } from '../engine/market.js';
 import { futPx } from '../engine/macro.js';
@@ -33,7 +33,7 @@ function marks(V, S, e) { // every position valued in view V, in $mm
 }
 function bench(S, eid) { // caches unshocked model marks so each further shock costs one pass, not two
   const e = ent(S, eid), refs = refsOf(S, e), base = {}, ib = usesIdx(e) ? idxBeta(S) : null, b0 = marks(S, S, e);
-  const view = (x, pass = 0) => { const V = remark(S, shockView(S, x), refs, { pass, base }); if (ib) V.idx = S.idx * Math.exp(ib.mkt * (V.mac.mkt - S.mac.mkt) + ib.rate * (yld(V, 10) - yld(S, 10)) + ib.gear * pass * 5.5 * ib.cyc * (V.mac.gap - S.mac.gap)); return V; };
+  const view = (x, pass = 0) => { const V = remark(S, shockView(S, x), refs, { pass, base }); if (ib) V.idx = S.idx * Math.exp(ib.mkt * (V.mac.mkt - S.mac.mkt) + ib.rate * (yld(V, 10) - yld(S, 10)) + ib.gear * (AHEAD.now + (1 - AHEAD.now) * pass) * 5.5 * ib.cyc * (V.mac.gap - S.mac.gap)); return V; };
   return { e, refs, b0, view, pnl: (x, pass = 0) => { const m = marks(view(x, pass), S, e); return m.map((p, i) => p.mv - b0[i].mv); } };
 }
 const cache = new WeakMap(); // index betas change daily, not per click

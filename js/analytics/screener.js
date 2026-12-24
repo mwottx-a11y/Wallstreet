@@ -189,7 +189,7 @@ export const PRESETS = [
       ['listed', 'cashmc', 'evs', 'growth']),
   P('family', 'Family-controlled', 'The founders kept a tenth or more, and the portrait. Price is only part of the conversation.', [w('fam', '>', .1)], '-fam',
       ['evx', 'rel', 'float', 'open']),
-  P('cheap', 'Cheap against peers', 'A quarter below the industry multiple without shrinking or drowning.',
+  P('cheap', 'Cheap against peers', 'A fifth or more below the industry multiple without shrinking or drowning.',
       [w('rel', '<', -.2), w('growth', '>', 0), w('lev', '<', 4), w('mgnd', '>', -.05)], 'rel', ['evx', 'growth', 'margin', 'fcfy']),
   P('wall', 'Maturity wall', 'A third of the debt due inside two years, and more owed than earned. They will be calling you, or their lawyers.',
       [w('wall', '>', .33), w('lev', '>', 2.5), w('debt', '>', 25)], '-wall', ['next', 'gap', 'cds', 'rat', 'cov']),

@@ -55,4 +55,7 @@ Uncontrolled, chapter 11, dead and unknown companies each get their own page. A 
 - "Open the full report" calls `G.go('reports','empire')`, which assumes Reports takes a report id as its param.
 
 ## Added in the play-through round
-- New instructions that move the regular dividend show the old and new amount and what the shares should do tomorrow (`dividendNews`, which follows `resetDividend` in manage.js).
+- New instructions that move the regular dividend show the old and new amount and what the shares should do tomorrow (`previewPolicy().dividend`).
+- Run it opens with what cuts would still find. "Stop cutting when no overhead is left" is on by default, and the Fix and Prepare for sale presets use it.
+- Cuts that carry on after the overheads are gone raise an issue with one button, Stop the cuts.
+- Portfolio has Sell the company (`deal.shop`), and Overview suggests it after a year when somebody could pay.
