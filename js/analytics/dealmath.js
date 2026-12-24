@@ -487,7 +487,7 @@ export function curveTrades(S) {
           view: w == null ? (c > 0 ? 'Owning the middle pays you to wait' : 'Owning the middle costs money to hold') : w > .75 ? 'The middle is cheap: buy it against the wings' : w < .25 ? 'The middle is dear: sell it against the wings' : 'The middle is about where it belongs' }; });
   const best = pts.filter((p) => p.T >= 1).reduce((m, p) => (p.cr / p.dur > m.cr / m.dur ? p : m)), slope = y(10) - y(2);
   return { ok: true, points: pts, slopes, flies, best: best.T, forwards: [0, .25, .5, 1, 1.5, 2, 3, 4, 5, 7, 9].map((T) => ({ T, short: fwdShort(S, T), y10: fwd(T || 1e-6, 10) })),
-      msg: `The curve runs from ${pct(y(.25), 2)} at three months to ${pct(y(10), 2)} at ten years. ${slope < -.001 ? 'It is inverted, which has an excellent record and a poor sense of timing.' : slope < .004 ? 'It is nearly flat, so nobody is paid to wait.' : 'It slopes upward, as the textbooks insist.'} ${best.cr > 0 ? `The best carry for the risk is at ${best.T} year${best.T > 1 ? 's' : ''}.` : `Every maturity costs money to hold at this policy rate, ${best.T} years least for the risk.`}` };
+      msg: `The curve runs from ${pct(y(.25), 2)} at three months to ${pct(y(10), 2)} at ten years. ${slope < -.001 ? 'It is inverted, which has an excellent record and a poor sense of timing.' : slope < .004 ? 'It is nearly flat, so nobody is paid to wait.' : 'It slopes upward, as the textbooks insist.'} ${best.cr > 0 ? `The best carry for the risk is at ${best.T} year${best.T > 1 ? 's' : ''}.` : `Every maturity costs money to hold at this policy rate, and ${best.T} years costs least for the risk.`}` };
 }
 
 // ---------- futures curves ----------
