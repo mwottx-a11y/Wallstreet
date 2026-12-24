@@ -130,7 +130,7 @@ function standing(S, e, D) {
   const m = D.mood, w = [...(D.rel || [])].reverse(), t = ai.previewTruce(S, e.id);
   return h('div', h('div.row', { style: { justifyContent: 'space-between', alignItems: 'baseline' } }, h('b', { class: moodTone(m), style: { fontSize: '19px' } }, moodWord(m)), D.truce && chip(`Truce to ${shortDate(S, D.truce)}`, 'up')), h('div.rv-md', { role: 'img', 'aria-label': `Mood ${num(m * 100)} on a scale from minus 100 to 100` }, h('i', { style: { left: clamp(50 + m * 50, 3, 97) + '%' } })), h('div.rv-ms', h('span', 'At war'), h('span', 'Fond of you')),
     w.length ? h('div.rv-why.mt', w.slice(0, 6).map((x) => h('div', { key: x.d + x.why }, h('b', { class: x.dm > 0 ? 'up' : 'down' }, x.dm > 0 ? '+' : '−'), h('span', x.why), h('span.sm.mut', shortDate(S, x.d))))) : h('p.sm.mut.mt', 'You have no history together. Lunch is one way to start one. Buying something they wanted is another.'),
-    h('p.sm.mut', { style: { marginTop: '8px' } }, 'Grudges fade by half in about two years. A friendly rival sells for less, tenders sooner and ', t.ok ? `would agree a truce ${pct(t.odds, 0)} of the time.` : 'is easier to make peace with.'));
+    h('p.sm.mut', { style: { marginTop: '8px' } }, 'Grudges fade by half in about two years. A friendly rival sells for less, tenders sooner and is easier to make peace with.', t.ok && ` Asked for a truce today, ${e.short} would agree ${pct(t.odds, 0)} of the time.`));
 }
 function dossier(S, rid) {
   const e = S.ents[rid], D = memo('dos' + rid, () => ai.dossier(S, rid)), L = board(), r = L.find((x) => x.id === rid), me = L.find((x) => x.id === 'P'), q = quips(S, rid).at(-1), [sn, sl] = STYLE[e.style] || STYLE.value;
