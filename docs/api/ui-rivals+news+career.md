@@ -26,7 +26,7 @@ All five screens are finished in the working tree and uncommitted: `js/ui/screen
   - I added a portrait picker for the player, stored in `S.flags.face`.
 - **over**
   - The obituary page has a scene chosen by ending; on the statue it is the player's own face.
-  - It carries final figures, league, timeline and medals, plus "Continue in the sandbox" and "New career".
+  - It carries final figures, league, timeline and medals, plus "Keep playing" and "New career".
 - **inbox**
   - One letter is open at a time, most urgent first, and margin calls count as urgent. From 1100 px up it becomes a list beside a reading pane.
   - Each reply shows what it will do, taken from the engine's preview where one exists. Consequential replies open a confirming sheet; harmless ones send at once.
