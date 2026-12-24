@@ -124,6 +124,13 @@ function main() {
     H.onCreditEvent = prev; assert.ok(emerged >= 1, 'at least one prepack goes all the way'); assert.ok(emerged + refused >= 2);
   });
 
+  test('a loan falling due while the ballots are out is not paid with the money the plan needs', () => {
+    const { S, co } = ripe(0); co.def.pill = 0; moveShares(S, 'P', co, publicFloat(co) * .97, co.px); refreshControl(S, co); assert.equal(co.ctrl, 'P'); const r = act(S, { type: 'ch.file', co: co.id, kind: 'prepack' }); assert.ok(r.ok && r.solicit, r.msg);
+    const D = debtsOf(S, co).filter((d) => d.kind !== 'RCF' && d.face > 0).sort((a, b) => a.face - b.face)[0]; D.mat = S.day + 2; cash(S, 'P', -D.face * 1.5 - 50, 'fee'); cash(S, co.id, D.face * 1.5 + 50, 'fee'); co.dis = null; const X = JSON.parse(JSON.stringify(S)); delete X.cos[co.id].sol; for (let i = 0; i < 4; i++) { step(S); step(X); }
+    assert.equal(X.debts[D.id], undefined, 'with no ballots out it pays'); assert.ok(S.debts[D.id].face > 0, 'with them out it does not'); assert.equal(co.dis.why, 'maturity'); assert.equal(K.defaultState(S, co).kind, 'maturity', 'and that is a default'); clean(S);
+    act(S, { type: 'ch.file', co: co.id, kind: 'prepack', drop: true }); step(S); step(S); assert.equal(S.debts[D.id], undefined, 'once the ballots are gone the loan is paid'); clean(S);
+  });
+
   test('a board you do not control asks for your vote before it files', () => {
     const { S, co } = ripe(1); for (const D of debtsOf(S, co)) if (D.rank === 40) take(S, D, .4); const r = K.petition(S, co, { type: 'prepack' }); assert.ok(r.ok && r.solicit, r.msg); assert.equal(co.status, 'public'); const l = S.inbox.find((m) => m.tag === 'sol' && m.co === co.id); assert.ok(l, 'a ballot'); assert.match(l.body, /has not filed/); assert.ok(act(S, { type: 'ch.vote', co: co.id, plan: 'pre:' + co.id, yes: true }).ok); assert.ok(l.done, 'voting from the case page answers the letter');
     for (let i = 0; i < 5; i++) step(S); const c = K.caseOf(S, co.id); assert.ok(c, 'it files as soon as the votes are counted'); assert.ok(c.type === 'prepack' ? c.stage === 'hearing' : c.type === 'prenegotiated' && c.log.some((x) => /did not carry/.test(x.t)), c.type); clean(S); assert.equal(co.sol, undefined);

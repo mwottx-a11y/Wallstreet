@@ -11,7 +11,7 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
-import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, payDividend, hasPaid, buyback, seo } from './company.js';
+import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
 import { segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
@@ -435,7 +435,7 @@ function convertibles(S) {
 function treasury(S, co) {
   const mc = minCash(co), R = debtsOf(S, co).find((d) => d.kind === 'RCF' && d.mat > S.day);
   for (const D of debtsOf(S, co)) if (D.amort && D.face > 0) { const x = D.face * D.amort / 4; if (co.cash < x && R) drawDebt(S, R, x + mc - co.cash); if (co.cash >= x) reduceDebt(S, D, x, 1); }
-  if (co.cash < mc && R) drawDebt(S, R, mc * 2 - co.cash); if (co.cash < 0) return distress(S, co, 'missed');
+  if (co.cash < mc && R) drawDebt(S, R, mc * 2 - co.cash); if (co.cash < 0) return distress(S, co, 'missed'); if (balloting(co)) return;
   const bank = debtsOf(S, co).find((d) => d.kind === 'RCF' && d.mat - S.day <= DAYS_QTR); // core never matures a revolver, so its banks must be faced here
   if (bank) { if (co.h < .15 && S.mac.cr < 4) { const f = bank.commit * .004; bank.mat = S.day + 1170; bank.name = `Revolver due ${fmtDate(S, bank.mat).slice(-4)}`; cash(S, co.id, -f, 'fee'); co.qx.fee += f; } else if (co.cash - bank.face > mc) { if (bank.face > 0) reduceDebt(S, bank, bank.face, 1); removeDebt(S, bank); } else return distress(S, co, 'maturity'); }
   if (co.dis && co.cash > mc && !debtsOf(S, co).some((d) => d.face > 0 && d.mat - S.day < DAYS_QTR)) co.dis = null;

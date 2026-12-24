@@ -178,6 +178,7 @@ export function distress(S, co, why, unpaid = 0) { // idempotent: starts (or con
   if (!co.dis) { co.dis = { d: S.day, why, ...(unpaid > 0 ? { arr: unpaid } : {}) }; if (why === 'missed') news(S, 'missed_coupon', { co: co.name, amt: money(totalDebt(S, co)) }, { cos: [co.id], imp: 2, facts: { able: unpaid > 0 && co.cash >= unpaid } }); }
   if (H.onDistress) H.onDistress(S, co, why); else fallbackRestructure(S, co);
 }
+export const balloting = (co) => !!co.sol && co.sol.res?.ok !== false; // votes on a prepackaged plan are out, or in and carried: the plan is paid from what is in the bank, so nothing falling due meanwhile is paid or refinanced
 export function financing(S, co, missed = 0) {
   const pc = root(S, co.id) === 'P', ds = debtsOf(S, co), rcf = ds.find((d) => d.kind === 'RCF'), mc = minCash(co), run = fcfRun(S, co);
   const ig = co.h < .015, reserve = mc * 2 + (co.tag === 'cash' ? trueEbitda(co) * 1.5 : 0) + Math.max(0, -run) * .5;
@@ -191,7 +192,7 @@ export function financing(S, co, missed = 0) {
   // 2. mandatory amortisation
   for (const D of ds) if (D.amort && D.face > 0 && co.cash > D.face * D.amort / 4 + mc) reduceDebt(S, D, D.face * D.amort / 4, 1);
   // 3. maturities: refinance early if possible, late if necessary
-  for (const D of debtsOf(S, co)) {
+  for (const D of balloting(co) ? [] : debtsOf(S, co)) {
     const left = D.mat - S.day; if (left > 400 || co.debt.indexOf(D.id) < 0) continue;
     if (D.kind === 'RCF') { if (co.h < .10 || left < 80) { const ok = co.h < .22 && S.mac.cr < 4; if (ok) { D.mat = S.day + 1170; D.name = `Revolver due ${+S.start.slice(0, 4) + Math.floor(D.mat / DAYS_YR)}`; D.docs = { ...genDocs(S, co, 'RCF'), cov: D.docs.cov }; D.commit = Math.max(D.face, Math.min(D.commit * 1.4, Math.max(trueEbitda(co) * .7, D.commit * .8))); cash(S, co.id, -D.commit * .004, 'fee'); co.qx.fee += D.commit * .004; } else if (left < 66) { if (co.cash - D.face > mc) { if (D.face > 0) reduceDebt(S, D, D.face, 1); removeDebt(S, D); } else return distress(S, co, 'maturity'); } } continue; }
     if (co.cash > D.face * 1.02 + reserve) { reduceDebt(S, D, D.face, 1); continue; }

@@ -5,6 +5,7 @@ import deals, * as D from '../js/engine/deals.js';
 import { H } from '../js/engine/hooks.js';
 import { moveShares, cash, pos, groupStake, publicFloat, refreshControl, totalDebt } from '../js/engine/ledger.js';
 import { account, netWorth, placeOrder } from '../js/engine/market.js';
+import * as T from '../js/engine/trade.js';
 import { sig } from '../js/engine/util.js';
 import { coRev, trueEbitda } from '../js/engine/valuation.js';
 import { cashYield, closeQuarter } from '../js/engine/company.js';
@@ -240,6 +241,13 @@ test('launching a bid does not change its odds', () => {
 test('an order left resting in the market buys nothing while the bidder\'s own offer is open', () => {
   const S = world(), B = plain(S, 200, 1500)[0], o = placeOrder(S, { eid: 'P', co: B.id, side: 1, q: B.shares * .02, part: .2 }), p = D.previewDeal(S, { kind: 'tender', by: 'P', tgt: B.id, premium: .3 }); assert.ok(p.warnings.some((w) => /14e-5/.test(w)));
   step(S); const had = o.done; assert.ok(had > 0); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); for (let i = 0; i < 5; i++) step(S); assert.equal(o.done, had); assert.ok(S.orders.includes(o)); for (const d of [...S.deals]) if (d.tgt === B.id) D.dropDeal(S, d.id, 'test'); step(S); assert.ok(o.done > had || !S.orders.includes(o)); clean(S);
+});
+
+test('during its own tender a bidder buys no blocks, no notes that convert and no new shares either', () => {
+  const S = world(), who = Object.values(S.ents).find((e) => e.kind === 'raider').id, B = plain(S, 200, 1500, (c) => !c.holders[who] && publicFloat(c) > c.shares * .9)[0]; buy(S, who, B, B.shares * .06); const id = Object.keys(S.debts).find((i) => S.debts[i].co === B.id && S.debts[i].kind !== 'RCF' && (S.debts[i].holders.ST || 0) > 1), N = S.debts[id], ask = { eid: 'P', co: B.id, from: who, q: B.shares * .01 };
+  assert.ok(!/14e-5/.test(T.quoteBlock(S, ask).msg)); assert.ok(T.previewDebt(S, { debt: id, face: 1 }).ok); assert.ok(act(S, { type: 'deal.tender', co: B.id, premium: .3 }).ok); const d = S.deals.find((x) => x.tgt === B.id); assert.ok(d.announced && d.stage === 'open');
+  const J = JSON.stringify(S), no = (r) => { assert.equal(r.ok, false); assert.match(r.msg, /14e-5/); }; no(T.quoteBlock(S, ask)); no(act(S, { type: 'block.buy', co: B.id, from: who, q: B.shares * .01 })); assert.ok(T.previewDebt(S, { debt: id, face: 1 }).ok, 'plain notes are not the shares'); N.conv = { px: B.px * 1.3 }; no(T.previewDebt(S, { debt: id, face: 1 })); no(act(S, { type: 'debt.trade', debt: id, face: 1 })); N.conv = null; assert.equal(JSON.stringify(S), J);
+  B.ctrl = 'P'; no(T.previewContribute(S, { co: B.id, amt: 5 }));
 });
 
 test('a deal can be drawn up before the first bell', () => {
