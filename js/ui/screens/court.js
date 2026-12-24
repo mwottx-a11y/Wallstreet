@@ -154,7 +154,7 @@ const speaks = (s) => (s.seat === 'plf' ? s.plfName : s.dftName);
 function termsSheet(id) { // a suit about ranking settles on terms: the engine tries the settlement and each ruling on a copy, and this prints what it found
   const S = G.S, s = law.suitView(S, id); if (!s) return;
   sheet({ title: s.leads ? 'Settle on terms' : 'What is at stake', back: s.leads ? 'Not now' : 'Close', body: () => { const q = law.previewSettle(S, { suit: id }); if (!q.terms) return note(q.msg || 'This one is closed.'); return h('div.col', h('p.serif', { style: { fontSize: '16px' } }, s.title), s.leads ? h('div.ct-odds', h('b', q.offer ? 'Yes' : pct(q.odds, 0)), h('span', q.offer ? 'they have offered this' : 'chance they agree')) : note(`${speaks(s)} speaks for your side of this one, and will decide when to settle. Whatever is agreed or ruled binds you too.`),
-    q.deal ? trialView(q.deal) : note(q.msg), kv([['Counsel’s odds for the claimant', `${pct(s.est, 0)}, ${word(s.est)}`], ['Legal bills until the ruling', `${money(s.burn)} a month for ${months(s.days)}`]])); },
+    q.deal ? trialView(q.deal, { leads: s.leads }) : note(q.msg), kv([['Counsel’s odds for the claimant', `${pct(s.est, 0)}, ${word(s.est)}`], ['Legal bills until the ruling', `${money(s.burn)} a month for ${months(s.days)}`]])); },
     go: () => { const q = law.previewSettle(S, { suit: id }); return { label: s.leads ? 'Settle on these terms' : null, act: { type: 'law.settle', suit: id, amt: 0 }, off: !q.ok, why: q.ok || !s.leads ? null : q.msg }; } });
 }
 function settleSheet(id) {
@@ -166,7 +166,7 @@ function settleSheet(id) {
     go: () => { const q = law.previewSettle(S, { suit: id, amt: st.amt }); return { label: s.seat === 'dft' ? `Offer ${money(st.amt)}` : `Ask for ${money(st.amt)}`, act: { type: 'law.settle', suit: id, amt: st.amt }, off: !q.ok, why: q.ok ? null : q.msg }; } });
 }
 function fightBox(s) { // what refusing an offer, or going to trial, puts in play
-  const S = G.S, sec = s.kind === 'sec', d = sec ? null : law.previewSettle(S, { suit: s.id }).deal; if (d) return h('div.col', trialView(d), h('p.sm.mut', `Legal bills run at ${money(s.burn)} a month until the ruling.`));
+  const S = G.S, sec = s.kind === 'sec', d = sec ? null : law.previewSettle(S, { suit: s.id }).deal; if (d) return h('div.col', trialView(d, { leads: s.leads }), h('p.sm.mut', `Legal bills run at ${money(s.burn)} a month until the ruling.`));
   return h('div.col', kv([['Claimant’s odds', pct(s.est, 0)], s.amt > 0 && [s.seat === 'plf' ? 'If you win' : 'If they win', sec ? `up to ${money(s.amt)}, and a bar` : `about ${money(s.amt * law.MEAN)}`], ['Legal bills', `${money(s.burn)} a month`]]), h('p.sm.mut', s.advice));
 }
 function suitCard(S, s) {
@@ -189,7 +189,7 @@ function sueSheet() {
     go: () => { const x = good[st.i], q = pv(), a = amtOf(); return { label: 'File the complaint', act: { type: 'law.sue', kind: x.kind, co: x.co, eid: x.eid, ...(a != null && st.f !== 1 ? { amt: a } : {}) }, off: !q.ok, why: q.ok ? null : q.msg }; } });
 }
 function suitsTab(S) {
-  const all = law.docket(S).filter((s) => s.kind !== 'sec'), open = all.filter((s) => s.status === 'open'), done = all.filter((s) => s.status !== 'open'), net = sum(open, (s) => (s.seat === 'dft' ? -s.ev : s.ev));
+  const all = law.docket(S).filter((s) => s.kind !== 'sec'), open = all.filter((s) => s.status === 'open'), done = all.filter((s) => s.status !== 'open'), fate = (s) => (s.kind === 'lmt' ? memo('fate:' + s.id, `${S.seed}|${S.day}|${s.est}`, () => law.previewSettle(S, { suit: s.id }).deal?.ev ?? 0) : s.seat === 'dft' ? -s.ev : s.ev), net = sum(open, fate); // a suit about ranking is worth what the rulings would do to your paper, not only the damages
   return h('div.col', { style: { gap: '14px' } }, open.length > 0 && h('section.panel.board', kpis(kpi('Open matters', open.length), kpi('Expected outcome', money(net), 'on counsel’s odds', { tone: net < 0 ? 'down' : 'up' }), kpi('Legal bills', money(sum(open, (s) => s.burn)), 'a month'), kpi('Next trial', left(S, Math.min(...open.map((s) => s.due))).replace('in ', '')))),
     h('div.row.acts', btn('Sue somebody', sueSheet, { ic: 'gavel', c: open.length ? '' : 'pri' })), open.length ? h('div.ct-cases', open.map((s) => suitCard(S, s))) : h('div.panel', empty('Nobody is suing you', 'Nor are you suing anybody. It is possible to run a firm for months like this.')), done.length > 0 && [h('h3', 'Closed'), h('div.ct-cases', done.map((s) => suitCard(S, s)))]);
 }
