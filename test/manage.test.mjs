@@ -36,6 +36,15 @@ test('policy: milking pays now, growing pays later, and the projection says so',
   assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: false }).ok); assert.equal(co.mg.manual, true); assert.ok(go(S, { type: 'mg.policy', co: co.id, auto: true, pay: 0 }).ok); assert.equal(co.mg.manual, false); assert.equal(co.div, 0);
 });
 
+test('a new payout ratio: the dividend and the move in the shares are the ones the preview gave', () => {
+  let cuts = 0, rises = 0; for (const id of world().order) {
+    if (cuts > 3 && rises > 2) break; const pay = cuts > 3 ? 1 : 0, S = world(), co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || !(co.div > .1) || publicFloat(co) < co.shares * .7 || co.rd === (S.day + 1) % 65) continue; take(S, co); // not one that goes ex-dividend tomorrow
+    const p = pure(S, () => M.previewPolicy(S, co, { pay, capex: .8 })).dividend, same = JSON.parse(JSON.stringify(S)), rng = JSON.stringify(S.rng); assert.equal(p.was, co.div); assert.ok(go(S, { type: 'mg.policy', co: id, pay, capex: .8 }).ok); assert.equal(co.div, p.div);
+    S.rng = JSON.parse(rng); step(S); step(same); near(co.px / same.cos[id].px, 1 + p.move, 2e-3, `${id} opened`); if (p.div < p.was) { cuts++; assert.ok(p.move < -.01 && p.you < 0); } else if (p.div > p.was) { rises++; assert.ok(p.move > 0); } // the headline draws a random number, so the two worlds are set back in step first
+  }
+  assert.ok(cuts > 2 && rises > 0); const S = world(), co = take(S, conglomerate(S)); assert.equal(M.previewPolicy(S, co, { cost: .2 }).dividend, null);
+});
+
 test('the projection tracks what the engine does on average', () => {
   const errs = []; for (const seed of ['p1', 'p2']) { const S = world(seed, 1), pick = S.order.slice(0, 60).map((i) => S.cos[i]).filter((c) => c.segs.length === 1), P = pick.map((c) => M.project(S, c, { years: 1 }).rows[0].rev); for (let i = 0; i < 260; i++) step(S); pick.forEach((c, i) => { if (c.segs.length === 1 && c.segs[0].ind === c.ind && c.status !== 'dead') errs.push(Math.log(coRev(c) / P[i])); }); }
   errs.sort((a, b) => a - b); const med = errs[errs.length >> 1]; assert.ok(Math.abs(med) < .05, `median one-year revenue error ${med}`);

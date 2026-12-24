@@ -216,16 +216,20 @@ export function previewPolicy(S, co, policy = {}) {
   if (R.mg.capex < .7) warn.push('Spending below maintenance shrinks revenue as well as quality.');
   if (R.mg.manual) { const w = debtsOf(S, co).filter((D) => D.face > 0 && D.mat - S.day < 2 * DAYS_YR); warn.push(`Management will stop refinancing on its own. ${w.length ? `${plural(w.length, 'tranche')} (${money(sum(w, (D) => D.face))}) fall due within two years.` : 'Nothing falls due within two years.'}`); }
   if (R.mg.lev > IND[co.ind].lev * 1.8 && R.mg.auto) warn.push(`A target of ${mult(R.mg.lev)} is well above what ${IND[co.ind].name.toLowerCase()} usually carries (${mult(IND[co.ind].lev)}).`);
-  return { ok: true, why: null, warn, policy: R.mg, now, next, delta: d, verdict, take: { who, pct0: own, pct1: own, total: z.take, y1: a.take }, ...strip(P) };
+  const D = R.mg.pay !== co.mg.pay ? newDividend(S, { ...co, mg: R.mg }) : null, p1 = D?.sent ? pro(S, co, (c) => { c.sent += D.sent; }).after.pps : P.before.pps, dividend = D && { was: D.was, div: D.div, move: p1 / P.before.pps - 1, you: (p1 - P.before.pps) * co.shares * own }; // move: what the shares do on the news alone, tomorrow morning
+  return { ok: true, why: null, warn, policy: R.mg, now, next, delta: d, verdict, dividend, take: { who, pct0: own, pct1: own, total: z.take, y1: a.take }, ...strip(P) };
 }
-function resetDividend(S, co) { // the board moves the regular dividend to the new payout ratio, if it can be afforded
-  const last = co.q.slice(-3), ni = last.length ? sum(last, (x) => x.ni) * 4 / last.length : Math.max(0, fcfRun(S, co)), was = co.div, tgt = sig(Math.max(0, ni) * co.mg.pay / co.shares, 3);
-  if (tgt < was) co.div = tgt; else if (co.h < .06 && fcfRun(S, co) > tgt * co.shares * .9) co.div = tgt;
-  if (co.status === 'public' && Math.abs(co.div - was) > was * .05 + .005) { co.sent += co.div < was ? -.02 : .005; news(S, co.div < was ? 'div_cut' : was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(Math.abs(co.div / Math.max(was, 1e-6) - 1), 0), val: fpx(co.div) }, { cos: [co.id], imp: bigness(S, co), facts: { first: !hasPaid(co) } }); }
+// The board moves the regular dividend to the payout ratio, if it can be afforded. sent: how shareholders take it, on the value of the business
+function newDividend(S, co) {
+  const last = co.q.slice(-3), ni = last.length ? sum(last, (x) => x.ni) * 4 / last.length : Math.max(0, fcfRun(S, co)), was = co.div, tgt = sig(Math.max(0, ni) * co.mg.pay / co.shares, 3), div = tgt < was || (co.h < .06 && fcfRun(S, co) > tgt * co.shares * .9) ? tgt : was;
+  return { was, div, sent: co.status !== 'public' || Math.abs(div - was) <= was * .05 + .005 ? 0 : div < was ? -.02 : .005 };
+}
+function resetDividend(S, co) {
+  const { was, div, sent } = newDividend(S, co); co.div = div; if (sent) { co.sent += sent; news(S, co.div < was ? 'div_cut' : was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(Math.abs(co.div / Math.max(was, 1e-6) - 1), 0), val: fpx(co.div) }, { cos: [co.id], imp: bigness(S, co), facts: { first: !hasPaid(co) } }); }
 }
 function runPolicy(S, a) {
   const { co, err } = seat(S, a); if (err) return no(err); const P = previewPolicy(S, co, a); if (!P.ok) return P; const pay0 = co.mg.pay, man = co.mg.manual;
-  co.mg = P.policy; if (co.mg.pay !== pay0) resetDividend(S, co); if (!a.ai && root(S, a.as) === 'P') bump(S, 'policy');
+  co.mg = P.policy; const div0 = co.div; if (co.mg.pay !== pay0) resetDividend(S, co); if (!a.ai && root(S, a.as) === 'P') { bump(S, 'policy'); if (co.div > div0) bump(S, 'declared'); }
   return { ok: true, msg: `${co.name}: ${P.verdict}${!man && co.mg.manual ? ' You are now the treasurer.' : man && !co.mg.manual ? ' Management has the chequebook back.' : ''}`, policy: { ...co.mg }, delta: P.delta };
 }
 
@@ -332,9 +336,10 @@ function payNews(S, co, P, recap) {
   const v = money(P.pay), w = pct(P.pay / Math.max(1, P.before.eqv), 0), T = recap ? [[`${co.name} borrows ${money(P.amt)} to pay its owners`, `Shareholders receive ${v}. Lenders receive a presentation about confidence.`], [`${co.name} lenders fund ${v} payout`, `The company described the balance sheet as optimised. Leverage is now ${mult(P.after.lev)}.`]] : [[`${co.name} declares special dividend of ${fpx(P.dps)} a share`, `The payment totals ${v}, or ${w} of market value. The board said it had considered investing the money in the business, and thought better of it.`], [`${co.name} hands back ${v}`, `Management called it a sign of discipline. Analysts asked whose.`]];
   const [h, b] = pick(S, T); wire(S, recap ? 'debt_issue' : 'div_raise', h, b, [co.id], Math.max(1, bigness(S, co)));
 }
+const declared = (S, a, boss) => { if (!a.ai && boss === 'P') bump(S, 'declared'); }; // the career counts dividends the player ordered, not the ones that merely arrived
 function runDividend(S, a) {
   const { co, boss, err } = seat(S, a, { lmt: true }); if (err) return no(err); if (!good(a.amt)) return no('Pay how much?'); const P = finance(S, co, a, null, a.amt, 'dividend'); if (!P.ok) return no(P.why);
-  runFinance(S, co, P, boss); if (co.status === 'public') payNews(S, co, P, false);
+  runFinance(S, co, P, boss); declared(S, a, boss); if (co.status === 'public') payNews(S, co, P, false);
   return { ok: true, msg: `${co.name} pays ${money(a.amt)}, ${fpx(P.dps)} a share. Your side collects ${money(P.take.cash + P.take.up)} after tax.${P.solvency.grade === 'sound' ? '' : ' Counsel has asked that the minutes record the solvency discussion.'}`, dps: P.dps, solvency: P.solvency.grade };
 }
 // Borrow and pay it out. a: borrow spec plus {pay?} (defaults to everything the loan nets)
@@ -345,7 +350,7 @@ function recapPlan(S, co, a) {
 }
 export function previewRecap(S, co, a = {}) { co = C(S, co); const err = shut(S, co, { lmt: true }); return err ? no(err) : pub(recapPlan(S, co, a)); }
 function runRecap(S, a) {
-  const { co, boss, err } = seat(S, a, { lmt: true }); if (err) return no(err); const P = recapPlan(S, co, a); if (!P.ok) return no(P.why); const D = runFinance(S, co, P, boss); if (co.status === 'public' || P.pay > 250) payNews(S, co, P, true);
+  const { co, boss, err } = seat(S, a, { lmt: true }); if (err) return no(err); const P = recapPlan(S, co, a); if (!P.ok) return no(P.why); const D = runFinance(S, co, P, boss); declared(S, a, boss); if (co.status === 'public' || P.pay > 250) payNews(S, co, P, true);
   return { ok: true, msg: `${co.name} borrows ${money(P.amt)} and pays out ${money(P.pay)}. Leverage goes from ${mult(P.before.lev)} to ${mult(P.after.lev)}. Your side collects ${money(P.take.cash + P.take.up)} after tax.`, debt: D.id, dps: P.dps, solvency: P.solvency.grade };
 }
 
