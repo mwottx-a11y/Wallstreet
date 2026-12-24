@@ -10,13 +10,16 @@ import { line, fan, bars, waterfallChart, heat, scatter, stackArea, treemap, cap
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, Face, Art, statusChip, rating, asPicker, sparkCell } from '../parts.js';
 ```
 - `G.S` state · `G.go(screen, param, extra)` · `G.act({type,...}, {quiet, sound})` runs an engine action, toasts `msg`, re-renders, returns the
-  result · `G.as()` who the player is acting as ('P' or a company id) · `G.rerender()` · `G.openLetter(id)` · `G.showTerm(codexId)`.
+  result. An open sheet is redrawn just after your handler finishes, so close it in the handler if its preview no longer makes sense · `G.as()` who the player is acting as ('P' or a company id) · `G.rerender()` · `G.openLetter(id)` · `G.showTerm(codexId)`.
 - `local('key', {defaults})` persistent view state for the session. Mutate it, then `G.rerender()` (or `drawModal()` inside a modal; `G.rerender()`
   does both).
 - `modal({title, body: () => node, foot: (close) => [btns], size: 'wide'|'slim'})`: `body` is re-run on every `drawModal()`. The clock stops while a
   modal is open. Multi-step wizards: keep a `step` in a closure and draw by it.
+- `toast(msg, ok, {go, more, from, ms})` is rarely needed: `G.act` does it. On a phone it shows three lines for at most six seconds; a tap shows the rest and
+  holds it. With `go` the tap runs that instead, and `more` is the line that says so.
 - `h('div.panel.flush', {onclick, class, style:{}, html, key}, ...kids)`. `html` is only for our own art strings, never for data. Give list items
-  a `key` when identity matters.
+  a `key` when identity matters. An `a`, `tr` or `th` with `onclick` (and no `href`) is made focusable and answers Enter by itself; anything else that acts on a
+  click should be a `button`.
 - `table(cols, rows, {id, sort:'-k', onRow, limit, nosort, empty})`: cols `{k,label,fmt,cell(row),n,sort(row),term,tip,c}`.
   `fmt`: money pct spct px num int n1 n2 mult bps cents shs date my text. Money is $mm in, compact string out.
 - Charts take plain arrays and size themselves: `line({series:[{name,y,c?,area?,dash?}],x,xf,yf,h,refs:[{y,label}],vrefs:[{i|x,label}],numx,log,sign,zero})`,
@@ -54,7 +57,11 @@ Most play happens on a phone, one-handed, at 390 x 844 (and 360 wide). Design ea
 - No horizontal page overflow at 360 px, no control under 34 px, no text under 13 px.
 - Phones are 4-6x slower than this container: keep render under ~8 ms here. Memoise heavy analytics in `local()` keyed by `S.day` and inputs, and compute Monte Carlo etc. only on
   demand (a button, or when the view is opened), never on every tick.
-- Then check 720, 1024 and 1440 px in both themes. Inputs need labels and stable `id`s; everything reachable by keyboard.
+- A phone on its side (844 to 956 wide, under 480 high, touch) gets the phone shell too, but keeps the wide page layout: `phone()` and the `max-width:820px` rules stay
+  false there. Tablets get the desktop shell with finger-sized controls (`pointer:coarse`).
+- Then check 720, 844 x 390, 1024 and 1440 px in both themes. Inputs need labels and stable `id`s; everything reachable by keyboard.
+- `count(S)` on a screen is how the player learns something is waiting there. The shell shows it on the rail, the section chip, the dock tab and the More tile, on every
+  repaint, so keep it well under a millisecond.
 
 Check your work in a real browser. Start your own isolated server (it serves everyone else's UI files from git HEAD, so nobody can break you):
 `node /tmp/claude-0/s/693862913109/scratchpad/iso.mjs <port> "js/ui/screens/<yours>.js"` (run it in the background, stop it when done), then
@@ -63,3 +70,23 @@ Check your work in a real browser. Start your own isolated server (it serves eve
 The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir',scenario:'bust'})`, wait about 8 s for the prologue, close the welcome sheet with
 `document.querySelector('.x')?.click()`, then `CL.go('screen','param')`. To reach an interesting state quickly, call `CL.act({...})` or advance with
 `const {step}=await import('/js/engine/index.js'); for(let i=0;i<130;i++) step(CL.S); CL.rerender()`.
+
+## The shell (`app.js`, `kit.js`, `store.js`, `app.css`, `sw.js`)
+- **Colours** are tokens in `:root`, written twice: plain light values for browsers without `light-dark()` (before Safari 17.5 and Chrome 123), then the pairs inside
+  `@supports`. Rules and screens use `var(--…)` only, never `light-dark()` directly. Text tokens keep 4.5:1 on every background; `test/shell.test.mjs` checks both.
+- **The phone shell** applies at `(max-width:820px),(max-height:480px) and (pointer:coarse)`. The same string is `mqDock` in `app.js` and the media query in `app.css`.
+- **Saves.** `auto` is written 1.5 s after a start, every quarter, after 20 s at rest and when the page is hidden. `slot1` to `slot3` belong to the player. A save is only
+  ever written over by the same career (`S.flags.cid`, stamped at the start; older games are known by seed, name, scenario and stake) at the same day or later. Otherwise the old
+  autosave moves to the shelf, `prev1` to `prev3`, shown as Earlier games. When the shelf is full the least played game leaves it, and the player is told which before
+  agreeing. Loading and `Save here` ask first when a position would be given up, and say which. All loads go through `G.offer(S)`, never straight to `G.start`.
+- **A refused save** (private window, full disk) returns `false`, is held in memory as `mem:<slot>`, and raises the notice bar until a save succeeds. A failed write changes
+  nothing already stored.
+- **Moving a game**: Save to a file shares or downloads the packed text (`CL1:` plus base64 gzip), Load from a file reads it back, and the front page has the same sheet under
+  Saved games. Copy and paste is the fallback; the text box never holds more than 2,000 characters.
+- **`V.id === 'loading'`** while the prologue runs or a career is being filed: nothing draws, navigates or starts until it changes.
+- **Sheets** own one history entry each. `kit.js` settles the history one step at a time after closing; navigation waits for it (`backPending`). The page behind is `inert`.
+- **Missions**: the engine judges them weekly, so the shell checks `career.goalState` after every action and every week, announces new ones once, and counts the rewards still
+  to be collected on Career.
+- **Offline** (https only; the single file does not use it): `sw.js` caches the page on install, then the list of files the page reports having used. Network first; a page opened
+  from the cache takes all of its files from there, so versions never mix. A navigation that gets no answer in three seconds uses the copy.
+- `test/shell.test.mjs` runs the real `app.js` on `test/fake-dom.mjs`. It has no layout, so sizes, overlap and overflow still need a browser.
