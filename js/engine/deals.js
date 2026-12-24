@@ -968,7 +968,7 @@ const welcome = (S, co, r, x) => (co.ctrl === r && !late(co, r, x)) || S.deals.s
 function seen(S, co, r) { const T = (mem(S).stk[co.id] ||= {}), s = groupStake(S, r, co), x = (T[r] ||= {}); if (s < RULES.own5) { delete T[r]; return; } Object.assign(x, { s, last: s, filed: x.filed ?? S.day, due: null }); delete x.trip; if (x.gf) x.gf = Math.max(x.gf, s); }
 // After a reorganisation the old shares are gone, and with them every record that counted them: filings, clearances, standstills, seats.
 // Holders who come out with more than 5% start as disclosed, so that a rounding trade is not mistaken for a stake built in secret.
-export function newRegister(S, co) { const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
+export function newRegister(S, co) { const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight', 'shop', 'pitch']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
 H.onStake = (S, co, eid) => {
   if (hush || co.status !== 'public' || !S.flags) return;
   const r = root(S, eid), e = ent(S, r); if (!e || r === co.id || e.kind === 'credit' || e.kind === 'block') return;
