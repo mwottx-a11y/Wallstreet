@@ -1,7 +1,7 @@
 // The clock. step(S) advances one trading day; act(S, a) is the single entry point for decisions.
 import { DAYS_QTR, DAYS_YR, sig } from './util.js';
 import { macroDaily, macroWeekly } from './macro.js';
-import { opsWeekly, closeQuarter, distress, minCash, raiseEmergency } from './company.js';
+import { opsWeekly, closeQuarter, distress, minCash, raiseEmergency, cashYield } from './company.js';
 import { marketDaily, ordersDaily, carryDaily, marginDaily, settleTax, netWorth } from './market.js';
 import { yld } from './valuation.js';
 import { ent, controls, reduceDebt, drawDebt, debtsOf } from './ledger.js';
@@ -19,7 +19,8 @@ export function step(S) {
   macroDaily(S);
   if (wk) { macroWeekly(S); for (const id of S.order) if (S.cos[id].status !== 'dead') opsWeekly(S, S.cos[id]); }
   // results are published before the open, so the day's mark already contains the reaction
-  for (const id of [...S.order]) { const co = S.cos[id]; if (co.status !== 'dead' && S.day % DAYS_QTR === co.rd) closeQuarter(S, co); if (co.status !== 'dead' && co.debt.length) maturityCheck(S, co); }
+  const cy = cashYield(S) / DAYS_YR; // cash earns by the day, for companies as for people, so moving it about at quarter end earns nothing extra
+  for (const id of [...S.order]) { const co = S.cos[id]; if (co.status !== 'dead' && co.cash > 0) co.ac.ci = (co.ac.ci ?? co.cash * cy * 5 * co.ac.wk) + co.cash * cy; if (co.status !== 'dead' && S.day % DAYS_QTR === co.rd) closeQuarter(S, co); if (co.status !== 'dead' && co.debt.length) maturityCheck(S, co); }
   marketDaily(S);
   ordersDaily(S);
   for (const m of mods) m.daily?.(S);

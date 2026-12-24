@@ -121,7 +121,8 @@ export function refreshControl(S, co) {
   if (best && bq > co.shares * .5) now = best;
   else if (co.boardBy && (v[co.boardBy] || 0) >= co.shares * .08) now = co.boardBy; // board won by proxy fight
   if (!now) co.boardBy = null;
-  if (now !== was) { co.ctrl = now; co.ctrlDay = S.day; H.onControl?.(S, co, was, now); if (depth < 6) { depth++; try { for (const k of Object.keys(co.port.eq)) if (S.cos[k] && k !== co.id) refreshControl(S, S.cos[k]); } finally { depth--; } } }
+  if (now !== was) { if (was) co.was = { who: was, d: S.day }; co.ctrl = now; co.ctrlDay = S.day; // was: the last controller, and when it let go
+    H.onControl?.(S, co, was, now); if (depth < 6) { depth++; try { for (const k of Object.keys(co.port.eq)) if (S.cos[k] && k !== co.id) refreshControl(S, S.cos[k]); } finally { depth--; } } }
 }
 
 // ---------- debt ----------
@@ -129,7 +130,7 @@ export function refreshControl(S, co) {
 export const debtsOf = (S, co) => co.debt.map((i) => S.debts[i]).filter(Boolean);
 export const totalDebt = (S, co) => { let s = 0; for (const i of co.debt) s += S.debts[i]?.face || 0; return s; };
 export function addDebt(S, co, d) {
-  const D = { id: uid(S, co.id + '-'), co: co.id, kind: 'NOTE', rank: 40, silo: null, face: 0, commit: 0, fix: true, cpn: .06, issued: S.day, mat: S.day + 1820,
+  const D = { id: uid(S, co.id + '-'), co: co.id, kind: 'NOTE', rank: 40, silo: null, face: 0, commit: 0, fix: true, cpn: .06, issued: S.day, ad: S.day, mat: S.day + 1820,
     amort: 0, callDay: S.day, callPrem: 0, pik: false, claimX: 1, guar: null, conv: null, docs: {}, holders: {}, px: 1, rec: .4, ytm: .06, h: .02, hist: [], ...d };
   const held = Object.values(D.holders).reduce((a, b) => a + b, 0);
   if (D.face - held > 1e-9) D.holders.ST = (D.holders.ST || 0) + D.face - held;
@@ -144,17 +145,21 @@ function syncDebt(S, eid, D, price, dface = null) {
   if (!p) e.port.debt[D.id] = { q: f, cost: f * price, day: S.day };
   else { const d = f - p.q; if (d > 0) { p.day = (p.day * p.q + S.day * d) / f; p.cost += d * price; } else p.cost *= p.q > 0 ? f / p.q : 0; p.q = f; }
 }
-export function moveDebt(S, from, to, D, face, price, opts = {}) { // transfers face; the caller moves cash
+// Transfers face. The caller moves the price; the interest accrued on it is settled here, so that no path can
+// forget it: a buyer pays the seller for the days already run, and an issuer retiring paper owes them (see owe).
+// opts.flat: no settlement, because the paper is cancelled for nothing or passes to a successor with its interest.
+export function moveDebt(S, from, to, D, face, price, opts = {}) {
   face = Math.min(face, D.holders[from] || 0); if (face <= 0) return 0;
-  const e = ent(S, from), p = e?.port.debt[D.id];
+  const e = ent(S, from), p = e?.port.debt[D.id], ai = opts.flat ? 0 : face * accrued(S, D);
   if (p && !opts.noTax) realize(S, from, face * (price - p.cost / p.q), S.day - p.day);
   D.holders[from] -= face; if (D.holders[from] < 1e-9) delete D.holders[from];
   syncDebt(S, from, D, price);
   if (to) { D.holders[to] = (D.holders[to] || 0) + face; syncDebt(S, to, D, price); }
+  if (ai > 0) { if (to) { income(S, from, ai); income(S, to, -ai); } else if (from !== D.co) owe(S, S.cos[D.co], from, ai); }
   return face;
 }
 export function reduceDebt(S, D, face, price, cat = 'debt', from = null) {
-  // Issuer retires face pro rata (or from one holder) at `price`, paying holders in cash.
+  // Issuer retires face pro rata (or from one holder) at `price`, paying holders in cash. Interest to date follows with the next coupons.
   const co = S.cos[D.co]; face = Math.min(face, from ? D.holders[from] || 0 : D.face); if (face <= 0) return 0;
   const share = face / D.face;
   for (const k of Object.keys(D.holders)) {
@@ -171,16 +176,40 @@ export function drawDebt(S, D, amt) { // revolver draw, funded pro rata by its h
   const co = S.cos[D.co]; amt = Math.min(amt, Math.max(0, D.commit - D.face)); if (amt <= 0) return 0;
   const src = D.face > 1e-9 ? { ...D.holders } : { ...(D.lenders || { ST: 1 }) }; const tot = Object.values(src).reduce((a, b) => a + b, 0) || 1;
   for (const k in src) { const f = amt * src[k] / tot; D.holders[k] = (D.holders[k] || 0) + f; syncDebt(S, k, D, 1); if (ent(S, k)) cash(S, k, -f, isCo(S, k) ? 'inv' : 'trade'); }
+  D.ad = D.face > 1e-9 ? (paidTo(S, D) * D.face + S.day * amt) / (D.face + amt) : S.day; // new face starts accruing today
   D.face += amt; cash(S, co.id, amt, 'debt'); return amt;
 }
 export function removeDebt(S, D) { // extinguish without payment (exchange, discharge). Remaining holders take the loss.
   const co = S.cos[D.co];
-  for (const k of Object.keys(D.holders)) moveDebt(S, k, null, D, D.holders[k], 0);
+  for (const k of Object.keys(D.holders)) moveDebt(S, k, null, D, D.holders[k], 0, { flat: true });
   co.debt = co.debt.filter((i) => i !== D.id); delete S.debts[D.id];
 }
 export function payHolders(S, D, amt) { // coupon distribution; the caller has already charged the issuer
   if (D.face <= 0) return;
   for (const k in D.holders) { const e = ent(S, k); if (e) income(S, k, amt * D.holders[k] / D.face, 'ord'); }
+}
+
+// ---------- accrued interest ----------
+// Interest runs by the day and is paid when the issuer closes its quarter. D.ad is the day it has been paid to
+// (a face-weighted average once more is drawn), so face x coupon x (today - D.ad) is always what is owed.
+export const cpnOf = (S, D) => (D.fix ? D.cpn : S.mac.short + D.cpn);
+export const paidTo = (S, D, back = (((S.day - S.cos[D.co].rd) % 65) + 65) % 65) => D.ad ?? Math.max(D.issued ?? 0, S.day - back); // saves from before D.ad existed fall back to the issuer's last close
+// As a fraction of face, on top of the quoted (clean) price. Paper in default trades flat: nothing accrues in
+// chapter 11 except on a senior DIP, or while a missed coupon is outstanding.
+export function accrued(S, D) {
+  const co = S.cos[D.co]; if (!co || co.status === 'dead' || !(D.face > 0) || (co.status === 'ch11' ? D.rank >= 10 : co.dis?.arr > 0)) return 0;
+  return cpnOf(S, D) * Math.max(0, S.day - paidTo(S, D)) / DAYS_YR;
+}
+// co.owed[eid]: interest on paper since redeemed or exchanged, paid out with the next coupons. Replaced rather than
+// edited in place, because previews run on shallow copies of the company.
+function owe(S, co, eid, amt) { co.owed = { ...co.owed, [eid]: (co.owed?.[eid] || 0) + amt }; }
+export const owedBy = (co) => { let s = 0; for (const k in co.owed) s += co.owed[k]; return s; };
+export function payOwed(S, co, f = 1) { // f: the share the company can afford. The rest is lost
+  for (const k in co.owed) { cash(S, co.id, -co.owed[k] * f, 'int'); if (ent(S, k) && f > 0) income(S, k, co.owed[k] * f); } delete co.owed;
+}
+export function accruedTo(S, eid) { // everything a holder has earned and not yet been paid
+  const P = ent(S, eid)?.port.debt; let s = 0; for (const k in P) { const D = S.debts[k]; if (D) s += P[k].q * accrued(S, D); }
+  for (const id of S.order) s += S.cos[id].owed?.[eid] || 0; return s;
 }
 
 // ---------- integrity (used by tests and by the debug panel) ----------
@@ -192,6 +221,7 @@ export function audit(S) {
     if (l > co.shares + (co.short || 0) + 1e-6) bad.push(`${id}: holders own ${l} of ${co.shares} shares`);
     if (!(co.shares > 0)) bad.push(`${id}: shares ${co.shares}`);
     if (!isFinite(co.cash) || !isFinite(co.px)) bad.push(`${id}: cash ${co.cash} px ${co.px}`);
+    for (const k in co.owed) if (!(co.owed[k] >= 0) || !isFinite(co.owed[k])) bad.push(`${id}: owes ${k} ${co.owed[k]}`);
     for (const i of co.debt) { const D = S.debts[i]; if (!D) { bad.push(`${id}: missing debt ${i}`); continue; } const s = Object.values(D.holders).reduce((a, b) => a + b, 0); if (Math.abs(s - D.face) > 1e-4 * Math.max(1, D.face)) bad.push(`${i}: holders ${s} != face ${D.face}`); if (!isFinite(D.px)) bad.push(`${i}: px ${D.px}`); }
   }
   for (const m of [S.ents, S.cos]) for (const eid in m) {

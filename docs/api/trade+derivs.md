@@ -26,7 +26,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `quoteOpt(S,eid,leg)` -> {ok,px (fill),mid,bid,ask,iv,greeks...,prem,fee,slip,oi,closing,label}. leg = {und,cp,k,exp,q} or {id,q}
 - `previewOpt(S,{as?,legs:[..]} or a single leg)` -> {ok,msg,legs,cost,margin,room:{before,after,m0,m1,ok},greeks (position $),day,spot,pts:[{x,v}],breakevens,maxGain,maxLoss (null = unlimited),pop}. Payoff fields only if all legs share one underlying
 - `payoff(S,legs,{day,lo,hi,n,shares})` -> {day,spot,pts,at(x)}
-- `previewExercise(S,eid,position,n?)` -> {ok,msg,n,sh,dir,cash,intrinsic,timeValue,stake}
+- `previewExercise(S,eid,position,n?)` -> {ok,msg,n,sh,dir,cash,intrinsic,timeValue,stake}. Index and commodity options too: sh, dir and stake are 0 and cash is what `opt.exercise` pays; index options answer ok:false
 
 **Futures**
 - `futList(S,c)` -> [{c,exp,T,label,px,bid,ask,oi,mult,notional,margin (per contract),vol,basis,roll}]
@@ -36,12 +36,12 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 **Swaps**
 - `quoteSwap(S,spec)`, spec = {as?,kind,side,n,T,co?,q?} -> {ok,msg,kind,dir,label,n,T,exp,rate,mid,bid,ask,fee,margin,room,carry} plus:
   - irs: dv01, floating
-  - cds: rec, pd, cs01, payout
+  - cds: rec, pd, cs01, payout, own (true if the buyer runs the company; payout is then 0: see below)
   - cdx: names (count), cs01
   - trs: px0, q, impact, stake, disclosed
   - var: strike, atm, vix, maxLoss
 - `swpMV(S,w)`, `swapIM(S,w)`, `swapLabel(S,w)`
-- `previewClose(S,eid,id)` -> {ok,mv,cost,pays,impact,label}
+- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,label}. ok:false with the numbers while the holder's own bid is open
 - `previewPhysical(S,eid,id)` -> {ok,msg,co,q,px,mv,cost,own0,own1}
 - `cdsSpread(S,coId,T=5)`: null if in ch11 or dead
 - `cdsCurve(S,coId)` -> [{T,s,pd}]
@@ -81,13 +81,18 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `swp.close {id}`, `trs.physical {id}`
 
 ## trade.js exports
-- `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
-- `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg,ytm,cost,avail,share0,share1,bp,rank,crosses}
+- `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
+- `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg (clean),ytm,cost (all the cash, accrued interest included),accr (the accrued part, signed like cost),avail,share0,share1,bp,rank,crosses}
 - `previewContribute(S,{as?,co,amt})` -> {ok,msg,whole,q,px,own0,own1,cash1,room}
 - `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,heat,forcedSub,interest,free,lev,h}
-- `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,name,avail,own0,own1,aff,crosses,room}
+- `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,haggle (what they say to a worse price),name,avail,own0,own1,aff,crosses,room}
 - `blockHolders(S,coId)` -> [{id,name,q,pct,kind,mine}]
-- `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`
+- `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
+
+## market.js and ledger.js, for screens
+- `moved(impact, side, worked?)`: the lasting price change for an impact figure
+- `ownBid(S,eid,coId)`: the group's open, announced offer for a company, or null (also null once a rival has bid more)
+- `accrued(S,D)`: accrued interest as a fraction of face. `account().accr`: accrued interest owed to the account, included in `account().debt`
 
 ## trade.js actions
 - `eq.trade {co,q,limit?}`
@@ -110,6 +115,17 @@ Buys, blocks and long TRS respect deals.standstill.
 - Closed LMTs are detected from S.lmts and sent to the determinations committee as 'restructuring' (30% yes). lmt.js need not call the hook; duplicates are ignored.
 - Splits (1.5x and up in half steps, and reverse), special dividends over 2% and spin-offs are inferred live from state. Do not also adjust option or TRS positions elsewhere.
 - H.onDelist for mixed deals should pass `cash` per share, as deals.js does. Adjusted contracts (mult != 100) can only be closed.
+
+- A group with its own announced offer open for a company may not sell into it: no share, block, short or worked sales, no closing of long
+  total return swaps, no selling calls or buying puts. Worked sell orders wait. Calls and long swaps that come due settle no higher than
+  the price before the offer (`d.p0`). A higher rival bid lifts all of it; a broker's forced sale is exempt.
+- Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
+  than its average cost, or 93% of that market if higher. Affiliate blocks must be within 5% of the market; more than 1% off still draws heat
+  if minority holders are on the wrong side.
+- In a corner, `o.sq` on the group's own calls takes the squeeze and its own buying out of their mark, sale price and settlement. A liquidation
+  order (daily odds .08 + .5 x (share - .4)) closes them as well. Nobody sells calls to a group mid-corner.
+- Whoever runs a company when it defaults or files, or ran it in the 130 days before (`co.was`), has its bought protection closed at the
+  last mark (index protection: at the accrual) and gets 25 of heat. The credit-event letter says why.
 
 ## Limitations
 - Short options are never assigned early.

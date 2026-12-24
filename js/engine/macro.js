@@ -91,7 +91,9 @@ function maturingGovs(S) {
   for (const id in S.govs) {
     const g = S.govs[id], left = g.mat - S.day;
     const each = (f) => { for (const m of [S.ents, S.cos]) for (const k in m) { const p = m[k].port.gov[id]; if (p) f(k, p, m[k]); } };
-    if (g.cpn && left % 130 === 0 && S.day > g.issued) each((k, p) => income(S, k, p.q * g.cpn / 2));
+    // Coupons are credited by the day, which is what the continuous-coupon price assumes: no accrued interest to trade, and
+    // nothing to gain by owning a note overnight. g.cd: the day paid to (saves from before it existed were paid half-yearly).
+    if (g.cpn) { const due = S.day - (g.cd ?? Math.max(g.issued, S.day - 1 - (129 - (left % 130 + 130) % 130))); if (due > 0) each((k, p) => income(S, k, p.q * g.cpn * due / DAYS_YR)); g.cd = S.day; }
     if (left <= 0) { each((k, p, e) => { cash(S, k, p.q, S.cos[k] ? 'inv' : 'trade'); realize(S, k, p.q - p.cost, S.day - p.day); delete e.port.gov[id]; }); delete S.govs[id]; }
     else if (S.day - g.issued > 200 && !g.held) { let held = false; each(() => { held = true; }); if (!held && Object.values(S.govs).some((h) => h.id !== id && h.bench === g.bench && h.issued > g.issued)) delete S.govs[id]; }
   }

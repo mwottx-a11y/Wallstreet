@@ -7,6 +7,8 @@ import { step } from './sim.js';
 import { netWorth } from './market.js';
 import { DAYS_YR, lerp, sig } from './util.js';
 import { newPort } from './ledger.js';
+import { refreshLiquidity } from './company.js';
+import { capital, hazard, repriceDebt } from './valuation.js';
 
 const PRE = {
   modern: { phase: 'exp', short: .0425, infl: .029, gap: .002, cr: .1, mkt: -.02 },
@@ -14,6 +16,16 @@ const PRE = {
   junk: { phase: 'exp', short: .073, infl: .028, gap: .001, cr: .05, mkt: -.1 },
   bust: { phase: 'late', short: .042, infl: .036, gap: .01, cr: .05, mkt: .05 },
 };
+// The prologue is spent in a kinder market, where management refinances everything a year ahead. If that stood, a crash
+// would arrive to find nobody owing anything soon. So the weak are given the maturities they would have had if the window
+// had shut on them: what is left of each term shrinks, never below ninety days, and the paper is renamed and remarked.
+function wall(S, f) {
+  for (const id of S.order) {
+    const co = S.cos[id]; if (co.status === 'dead' || co.status === 'ch11' || !(co.h > .03)) continue; let n = 0;
+    for (const i of co.debt) { const D = S.debts[i], left = D.mat - S.day; if (D.kind === 'RCF' || left <= 90) continue; D.mat = S.day + Math.round(90 + (left - 90) * f); D.callDay = Math.min(D.callDay, D.mat); D.name = D.name.replace(/due \d{4}$/, `due ${+S.start.slice(0, 4) + Math.floor(D.mat / DAYS_YR)}`); n++; }
+    if (n) { refreshLiquidity(S, co); const k = capital(S, co); co.h = hazard(S, k.V, k.D, k.vol, co.liq); repriceDebt(S, co, k); }
+  }
+}
 export function startGame(opts = {}) { const g = prologue(opts); let r; while (!(r = g.next()).done); return r.value; }
 // Generator form: yields progress 0..1 between days so a slow phone can keep painting.
 export function* prologue(opts = {}) {
@@ -31,6 +43,7 @@ export function* prologue(opts = {}) {
     yield t;
   }
   m.short = sc.short; m.phaseDay = S.day - 60; m.nextFed = S.day + 18;
+  if (sc.wall) wall(S, sc.wall);
   // hand over: the player gets a clean slate, the world keeps its history
   const k = 1000 / S.idx; S.idx = 1000; for (const a of [S.hist.idx, S.idxd]) for (let i = 0; i < a.length; i++) a[i] = sig(a[i] * k, 6);
   Object.assign(P, { cash: cash0, port: newPort(), cf: {}, tax: { st: 0, lt: 0, ord: 0, div: 0, carry: 0, paid: 0 }, stats: { realized: 0 }, nwd: S.idxd.map(() => cash0), heat: 0, rep: 50 }); S.hist.nw = S.hist.nw.map(() => cash0);
