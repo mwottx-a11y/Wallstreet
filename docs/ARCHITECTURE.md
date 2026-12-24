@@ -42,6 +42,12 @@ analytics/*       forecasts, deal maths, risk, reports, screener
 - **Money and ownership move only through ledger functions** (`cash`, `moveShares`, `transferShares`,
   `issueShares`, `retireShares`, `addDebt`, `moveDebt`, `reduceDebt`, `drawDebt`, `removeDebt`...). `audit(S)` must
   return [] after every action and every step. moveShares does not move cash; the caller does.
+- **Interest runs by the day.** Treasuries credit their coupon daily. Corporate interest accrues from `D.ad`, the day it has
+  been paid to, and is paid when the issuer closes its quarter, for the days outstanding. `accrued(S, D)` is the fraction of
+  face owed so far (zero while a coupon is in arrears and in chapter 11, except on a senior DIP). `moveDebt` settles it: a
+  buyer pays the seller, on top of the clean price the caller moves. When an issuer redeems or exchanges paper, interest to
+  that day goes to `co.owed[eid]` and is paid with the next coupons, so a repayment costs its preview today and the stub at
+  the close. `account()` counts both. Pass `{flat: true}` only for paper cancelled for nothing or passing in a merger.
 - **Decisions go through `act(S, {type, as, ...})`.** Every action returns `{ok:boolean, msg:string, ...}`; `msg` is
   a complete, human, slightly dry sentence suitable for a toast. Invalid input returns ok:false with a useful reason
   and changes nothing. Every consequential action has a pure `preview...()` sibling with the numbers behind it.
@@ -66,11 +72,12 @@ Ent = { id:'P'|'R01'..|'F01'..|'FAM'|'SPN', kind:'player'|'raider'|'credit'|'blo
 port = { eq:{TICK:{q,cost,day}}, debt:{debtId:{q:face,cost,day}}, gov:{id:{q,cost,day}}, fut:[], opt:[], swp:[] }
 Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'dead', shares,short,holders{},
   px,p0,adv,vol,pd[],pw[], ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
-  cash,nwc,ppe,intang,otherL,nol, debt:[ids], unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
+  cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
-  def:{pill,stag,chute}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac }
+  def:{pill,stag,chute}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,wk,ci(cash interest)},
+  was:{who,d}(last controller), rc:{who,d,px}(what a group really paid for shares it moved internally) }
 Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
-Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, mat,
+Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, ad(interest paid to), mat,
   amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[] }
 Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cfo,cfx,acq,inv,div,bb,eqi,dbt,oth,
   cash,nwc,ppe,intang,invst,debt,otherL,eq,px,rat,segs[] }

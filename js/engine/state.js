@@ -176,6 +176,7 @@ export function newGame(opts = {}) {
     co.rat = shadowNotch(S, co); repriceDebt(S, co);
     const ni = Math.max(0, (trueEbitda(co) - co.segs.reduce((a, s) => a + s.rev * IND[s.ind].da, 0) - sum(co.debt, (i) => S.debts[i].face * (S.debts[i].fix ? S.debts[i].cpn : S.mac.short + S.debts[i].cpn))) * .75);
     co.div = sig(ni * co.mg.pay / co.shares, 3) || 0;
+    co.ac.ci = co.cash * Math.max(0, S.mac.short - .004) * (co.rd ? DAYS_QTR - co.rd : 0) / DAYS_YR; // the first quarter began before the game did, for interest earned as for interest owed
     if (c.tag === 'family') moveShares(S, 'FAM', co, co.shares * rrange(S, .18, .44), co.px);
     if (c.tag === 'lbo') moveShares(S, 'SPN', co, co.shares * rrange(S, .32, .62), co.px);
     refreshControl(S, co);

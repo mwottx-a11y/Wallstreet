@@ -66,7 +66,8 @@ a sale; at 760 it converts. No case waits for ever.
   break in the price history. Warrants settle net in shares and carry no Black-Scholes protection.
 
 ## Deliberate simplifications
-Claims do not accrue post-petition interest, even for oversecured lenders. All classes vote on the same day. A plan binds a
+Claims do not accrue post-petition interest, even for oversecured lenders, and are measured at face: interest accrued but unpaid
+at the petition date is left out. Prepetition paper, and paper whose issuer has missed a coupon, trades flat (no accrued interest). All classes vote on the same day. A plan binds a
 class uniformly; there are no convenience classes, though a small trade class is paid in cash. The management plan is treated as
 public float. Releases exist only in the prose. There is no equity committee, examiner, trustee election, substantive
 consolidation, venue fight or appeal. Exit lenders always appear if the maths works. A chapter 7 estate is sold and distributed

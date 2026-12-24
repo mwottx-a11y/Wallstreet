@@ -221,6 +221,7 @@ export function audit(S) {
     if (l > co.shares + (co.short || 0) + 1e-6) bad.push(`${id}: holders own ${l} of ${co.shares} shares`);
     if (!(co.shares > 0)) bad.push(`${id}: shares ${co.shares}`);
     if (!isFinite(co.cash) || !isFinite(co.px)) bad.push(`${id}: cash ${co.cash} px ${co.px}`);
+    for (const k in co.owed) if (!(co.owed[k] >= 0) || !isFinite(co.owed[k])) bad.push(`${id}: owes ${k} ${co.owed[k]}`);
     for (const i of co.debt) { const D = S.debts[i]; if (!D) { bad.push(`${id}: missing debt ${i}`); continue; } const s = Object.values(D.holders).reduce((a, b) => a + b, 0); if (Math.abs(s - D.face) > 1e-4 * Math.max(1, D.face)) bad.push(`${i}: holders ${s} != face ${D.face}`); if (!isFinite(D.px)) bad.push(`${i}: px ${D.px}`); }
   }
   for (const m of [S.ents, S.cos]) for (const eid in m) {

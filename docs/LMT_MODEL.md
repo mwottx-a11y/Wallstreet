@@ -37,6 +37,12 @@ second uptier over existing super-priority debt is barred: those documents were 
 obligor until paid in full (*Ivanhoe Building & Loan v. Orr*, 295 U.S. 243 (1935)). The guarantee and the pledged
 intercompany note are collapsed into one tranche with `claimX: 2`. Substantive consolidation is not modelled.
 
+**Accrued interest.** New paper accrues from closing. Interest on the old paper up to that day is owed to the holder who
+exchanged it and is paid with the issuer's next coupons (`co.owed`), so it costs no cash at closing and no holder loses it.
+Afterwards the rescue money stays where the preview put it: routine financing does not prepay a loan inside its call
+protection, pays the call premium after that, and while default odds are above 3% a year keeps cash against everything
+falling due within two years.
+
 **Tax.** Exchanges are recapitalisations: basis and holding period carry over. Cancellation-of-debt income is measured on face
 (not issue price under sections 1273 and 1274), excluded to the extent of insolvency at the cost of NOLs (section 108),
 and otherwise taxed. An ownership change above 50% in a debt-for-equity swap caps NOLs (section 382).
