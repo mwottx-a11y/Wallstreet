@@ -36,7 +36,20 @@ buyouts -8.8, distressed debt -1.6, arbitrage -3.1, and buying control of a doub
 | Merger arbitrage | -10.2 (-14 to -4) | not run | not run | not run |
 | Thirty largest stocks | +1.8 (1 to 4) | not run | not run | not run |
 
-<!--MERGED-->
+**The engine as merged** (run `m24`: raiding, pricing that looks ahead, court and deals together, before default swaps carried the toll and before projections caught up slack after a crash). Same scripts, Partner, Present day, eight years,
+seeds e1 to e6, or e1 to e4 where marked.
+
+| Player | A year | Over the index | Worst fall, median |
+|---|---|---|---|
+| Raider | 18.9% (8 to 24) | +5.8 (-4 to 16) | 37% |
+| Distressed debt | 15.3% (11 to 22) | +3.4 (-1 to 15) | 55% |
+| Value screen, by mispricing | 10.8% (7 to 17) | +1.6 (0 to 4) | 25% |
+| Buyouts | 16.1% (0 to 23) | +0.6 (-6 to 15) | 32% |
+| Value screen with 1.6 times the money (4) | 18.1% (13 to 20) | +6.5 (5 to 9) | 43% |
+| Thirty largest stocks (4) | 10.9% (9 to 13) | +1.0 (-3 to 3) | 36% |
+| Merger arbitrage (4) | 5.9% (5 to 7) | -3.7 (-12 to 2) | 8% |
+
+That is the same picture as `v23` within the noise: nothing beats the index by more than ten points on the median, and the raider and the borrowed value screen lead. The books balanced in every run.
 
 ## How it was measured
 
