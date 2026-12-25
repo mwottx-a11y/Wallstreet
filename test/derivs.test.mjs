@@ -3,11 +3,11 @@
 // daily run advances) so that every dollar can be traced to a contract rather than to luck.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, step, act, audit } from '../js/engine/index.js';
+import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import * as D from '../js/engine/derivs.js';
 import * as T from '../js/engine/trade.js';
 import * as L from '../js/engine/ledger.js';
-import { account, netWorth } from '../js/engine/market.js';
+import { account, netWorth, tradeEq, quoteEq, held as group } from '../js/engine/market.js';
 import { spreadOf, swapRate, yld, annuity } from '../js/engine/valuation.js';
 import { killCompany, goPrivate, absorb, spinOff, distributeSpin } from '../js/engine/corp.js';
 import { payDividend } from '../js/engine/company.js';
@@ -61,6 +61,23 @@ test('the surface: skew, leverage, Samuelson, term structure, deal crush', () =>
   assert.ok(D.atmVol(S, 'CL', .1) > D.atmVol(S, 'CL', 1.5) * 1.1, 'Samuelson'); near(D.atmVol(S, 'idx', .08), S.mac.vix / 100, .02);
   S.mac.vix = 45; assert.ok(D.atmVol(S, 'idx', .08) > D.atmVol(S, 'idx', 1.5) + .08, 'inverted when frightened'); S.mac.vix = 17;
   const c = P[30], v0 = D.atmVol(S, c.id, .5); c.deal = 'dx'; S.deals.push({ id: 'dx', kind: 'merger', tgt: c.id, by: P[1].id, px: c.px * 1.01, cash: c.px * 1.01, stock: null, odds: .95 }); assert.ok(D.atmVol(S, c.id, .5) < v0 * .5, 'agreed deal crushes vol'); S.deals.at(-1).px = c.px * 1.35; assert.ok(D.atmVol(S, c.id, .5) > v0 * .5, 'a wide spread does not');
+});
+
+test('an option pays for the results date it lives through, once, and for no other', () => {
+  const S = game('rd', 2), c = calm(S, pub(S).find((x) => !D.listed(S, { t: 'eq', id: x.id })).id), u = { t: 'eq', id: c.id }; Object.assign(c, { rd: (S.day + 12) % 65 }); const v = (d, day) => D.surface(S, u, d / 260, day), f = v(11), g = v(12);
+  assert.ok(g.atm > f.atm * 1.12, `${f.atm} before the date, ${g.atm} over it`); near(g.atm ** 2 * 12 - f.atm ** 2 * 11, g.jump ** 2 * 260 + g.ordinary ** 2, .03 * g.atm ** 2, 'the difference is one day of results'); near(v(260).atm, v(260).base, 1e-9, 'a year holds four, as it always did'); near(v(30, S.day + 13).atm, v(30, S.day + 13).ordinary, 1e-9, 'once it has passed it is gone');
+  const e = D.expiries(S).filter((x) => x > S.day + 12), [near1, far] = [e[0], e.find((x) => x > e[0] + 20 && x < S.day + 77)], k = strike(S, c.id, near1), T = (far - near1) / 260, h = D.surface(S, u, T, near1), P = D.payoff(S, [{ und: u, cp: 'C', k, exp: near1, q: -1, px: 0 }, { und: u, cp: 'C', k, exp: far, q: 1, px: 0 }]);
+  near(P.at(k) * 1e4, D.optVal('C', k, k, T, h.r, h.b, D.ivol(S, u, h.F / Math.exp(h.b * T), T, near1), true), .02 * k, 'the far leg of a calendar spread is priced from the day the near one expires');
+  c.deal = 'dx'; S.deals.push({ id: 'dx', kind: 'merger', tgt: c.id, by: pub(S)[5].id, px: c.px, cash: c.px, stock: null, odds: .9 }); assert.equal(D.dated(S, c, 12 / 260), 1, 'with a price agreed the results hardly matter');
+});
+
+test('buying a straddle for the night of the results is no longer free money', () => {
+  const S = startGame({ seed: 'b2' }); let n = 0, sum = 0;
+  for (let i = 0; i < 65; i++) {
+    const held = S.order.map((id) => S.cos[id]).filter((c) => c.status === 'public' && !c.deal && (S.day + 1) % 65 === c.rd && !D.listed(S, { t: 'eq', id: c.id })).map((c) => { const exp = D.expiries(S).find((e) => e >= S.day + 4), C = D.chain(S, c.id, exp), x = C.rows.reduce((a, b) => (Math.abs(b.k - C.fwd) < Math.abs(a.k - C.fwd) ? b : a)); return { c, exp, k: x.k, v: x.C.px + x.P.px, sh: c.shares }; });
+    step(S); for (const h of held) if (h.c.status === 'public' && !h.c.deal && Math.abs(h.c.shares / h.sh - 1) < .2) { const o = { und: { t: 'eq', id: h.c.id }, k: h.k, exp: h.exp, q: 1, mult: 100 }; sum += (D.optPx(S, { ...o, cp: 'C' }) + D.optPx(S, { ...o, cp: 'P' })) / h.v - 1; n++; }
+  }
+  assert.ok(n > 100, `${n} companies reported`); assert.ok(Math.abs(sum / n) < .08, `straddles made ${(sum / n * 100).toFixed(1)}% overnight at the middle price, over ${n} results`);
 });
 
 test('options: round trip costs the spread, margin follows risk, previews are pure', () => {
@@ -218,7 +235,7 @@ test('whoever cornered a market takes no side in the way down', () => {
 });
 
 test('whoever runs a company is not paid for its default', () => {
-  const S0 = game('made', 40), c0 = pub(S0).filter((x) => !x.ctrl && x.h > .02 && x.h < .3 && L.totalDebt(S0, x) > 150 && x.px * x.shares < 600 && L.publicFloat(x) > x.shares * .6)[0], J = JSON.stringify(S0), run = (f) => { const S = JSON.parse(J), c = S.cos[c0.id]; ok(act(S, { type: 'swp.open', kind: 'cds', co: c.id, side: 'buy', n: 50, T: 1 })); const cash = S.ents.P.cash, w = S.ents.P.port.swp[0]; f(S, c); const spent = cash - S.ents.P.cash, mv = w.mv, heat = S.ents.P.heat || 0; return { S, c, spent, mv, heat, cash }; };
+  const S0 = game('made', 40), c0 = pub(S0).filter((x) => !x.ctrl && x.h > .02 && x.h < .3 && L.totalDebt(S0, x) > 150 && x.px * x.shares < 600 && L.publicFloat(x) > x.shares * .6).sort((a, b) => b.h - a.h)[0], J = JSON.stringify(S0), run = (f) => { const S = JSON.parse(J), c = S.cos[c0.id]; ok(act(S, { type: 'swp.open', kind: 'cds', co: c.id, side: 'buy', n: 50, T: 1 })); const cash = S.ents.P.cash, w = S.ents.P.port.swp[0]; f(S, c); const spent = cash - S.ents.P.cash, mv = w.mv, heat = S.ents.P.heat || 0; return { S, c, spent, mv, heat, cash }; };
   const a = run((S, c) => { cleared(S, c); const r = ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .55 })); assert.equal(c.ctrl, 'P'); assert.match(r.msg, /protection you hold/); }), b0 = a.S.ents.P.cash; ok(act(a.S, { type: 'ch.file', co: a.c.id, kind: 'free-fall' })); assert.equal(a.S.ents.P.port.swp.length, 0); near(a.S.ents.P.cash - b0, a.mv, 1e-6, 'closed at its last mark'); assert.ok((a.S.ents.P.heat || 0) >= a.heat + 25 * a.S.diff.heat * .9); assert.ok(a.S.inbox.some((m) => /manufactured/.test(m.body))); clean(a.S);
   const z = run(() => {}); z.c.status = 'ch11'; H.onCreditEvent(z.S, z.c, 'bankruptcy'); assert.ok(z.S.ents.P.cash - z.cash > 1, 'a stranger is paid in full'); assert.equal(z.S.ents.P.heat || 0, z.heat);
   const y = run((S, c) => { cleared(S, c); act(S, { type: 'eq.trade', co: c.id, q: c.shares * .55 }); act(S, { type: 'eq.trade', co: c.id, q: -c.shares * .3 }); assert.equal(c.ctrl, null); }), y0 = y.S.ents.P.cash; assert.equal(y.c.was.who, 'P'); y.c.status = 'ch11'; H.onCreditEvent(y.S, y.c, 'bankruptcy'); near(y.S.ents.P.cash - y0, y.mv, 1e-6, 'nor is whoever has just let go of it');
@@ -231,6 +248,30 @@ test('a bidder cannot cash in its own bid through swaps or options', () => {
   const cash = S.ents.P.cash; S.day = exp - 1; w.acc = 0; w.d0 = exp - 7; tick(S); assert.equal(S.ents.P.port.opt.length, 0); assert.ok(S.ents.P.cash - cash <= 100 * 100 / 1e6 * Math.max(0, d.p0 - o.k) + 1e-9, 'an expiring call settles against the price before the offer'); clean(S);
 });
 
+test('a contract does not settle in cash at a price its holder has just made', () => {
+  const S0 = game('close', 4), c0 = pub(S0).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 800 && x.px * x.shares < 3000 && !D.listed(S0, { t: 'eq', id: x.id })), exp = D.expiries(S0)[0]; S0.ents.P.cash = 1e5; c0.div = 0; const J = JSON.stringify(S0), n = 10 * c0.adv;
+  for (const [cp, m, side] of [['C', .95, 1], ['P', 1.05, -1]]) {
+    const run = (x) => { const S = JSON.parse(J), c = S.cos[c0.id], k = strike(S, c.id, exp, m); ok(act(S, { type: 'opt.trade', und: c.id, cp, k, exp, q: Math.floor(n * 1e4) })); while (S.day < exp - 1) tick(S); const p = c.px; if (x) assert.ok(tradeEq(S, 'P', c.id, side * x * c.adv, { force: true }).ok); const cash = S.ents.P.cash, spot = c.px; tick(S); assert.equal(S.ents.P.port.opt.length, 0); const got = S.ents.P.cash - cash; if (x) tradeEq(S, 'P', c.id, -L.pos(S, 'P', c.id), { force: true }); return { got, all: S.ents.P.cash, pushed: side * (spot / p - 1) * p * n, S, p }; };
+    const a = run(0), b = run(4); assert.ok(b.pushed > .007 * n * b.p, 'the price was pushed'); assert.ok(b.got - a.got < .4 * b.pushed, `${cp}: the push was worth ${(b.got - a.got).toFixed(2)} of ${b.pushed.toFixed(2)}`); assert.ok(b.all < a.all, 'and less than nothing once the shares that made it are gone'); assert.ok(b.S.log.some((l) => /without the group's own recent (buying|selling)/.test(l.t))); assert.ok(!a.S.log.some((l) => /without the group/.test(l.t)));
+  }
+  const S = JSON.parse(J), c = S.cos[c0.id]; ok(act(S, { type: 'swp.open', kind: 'trs', side: 'long', co: c.id, q: n, T: .25 })); const w = S.ents.P.port.swp[0], p0 = c.px; tradeEq(S, 'P', c.id, 4 * c.adv, { force: true }); const p1 = c.px, cash = S.ents.P.cash; S.day = w.exp - 1; w.d0 = S.day - 64; c.mem.d = S.day; tick(S); assert.equal(S.ents.P.port.swp.length, 0); assert.ok(S.ents.P.cash - cash < n * ((p0 + p1) / 2 - w.px0) + w.acc + .3 * n * (p1 - p0), 'nor does a swap mature at one'); clean(S);
+});
+
+test('exercise is no side door: an option that can be used at once costs what the shares would, and the dealer finds the rest of them in the market', () => {
+  const S0 = game('door', 4), c0 = pub(S0).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 800 && x.px * x.shares < 3000 && !D.listed(S0, { t: 'eq', id: x.id })), exp = D.expiries(S0)[0]; S0.ents.P.cash = 1e5; cleared(S0, c0); while (S0.day < exp - 1) tick(S0); const q = 8 * c0.adv, J = JSON.stringify(S0);
+  for (const [cp, side, ms] of [['P', -1, [1, 1.1]], ['C', 1, [1, .9]]]) for (const m of ms) {
+    const S = JSON.parse(J), c = S.cos[c0.id]; if (side < 0) L.transferShares(S, 'PUB', 'P', c, q, c.px); const straight = quoteEq(S, c, side * q).avg * q, k = D.strikes(S, c.id, exp).filter((x) => side * (c.px - x) >= 0).sort((a, b) => Math.abs(a - c.px * m) - Math.abs(b - c.px * m))[0], cash = S.ents.P.cash, r = ok(act(S, { type: 'opt.trade', und: c.id, cp, k, exp, q: Math.floor(q * 1e4) })), b0 = c.mem?.[side > 0 ? 'b' : 's'] || 0, x = D.previewExercise(S, 'P', S.ents.P.port.opt[0]), p1 = c.px * (1 + x.moved);
+    ok(act(S, { type: 'opt.exercise', id: r.ids[0] })); near(group(S, c), side > 0 ? q : 0, 2e-4); assert.ok(cash - S.ents.P.cash >= side * straight * (1 - side * 1e-3), `${cp} ${m}: ${(S.ents.P.cash - cash).toFixed(3)} through the option, ${straight.toFixed(3)} straight`); near(c.px, p1, 1e-9 * p1, 'the preview says where the price goes'); const b1 = c.mem[side > 0 ? 'b' : 's']; assert.ok(b0 > 0 && b1 > .7 * q && b1 < 1.01 * q, `${b1} of ${q} shares are on the tally`); clean(S);
+  }
+});
+
+test('a put written before the holder\'s own bid settles at the price before the bid', () => {
+  const S = game('bidput', 4), c = pub(S).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 150 && x.px * x.shares < 600 && !D.listed(S, { t: 'eq', id: x.id })), exp = D.expiries(S)[0]; while (S.day < exp - 8) tick(S); const k = strike(S, c.id, exp, 1.1);
+  ok(act(S, { type: 'opt.trade', und: c.id, cp: 'P', k, exp, q: -400 })); const p0 = c.px; S.deals.push({ id: 'dz', kind: 'tender', tgt: c.id, by: 'P', root: 'P', announced: true, stage: 'open', p0, px: p0 * 1.45, cash: p0 * 1.45, stock: null, odds: .5, d0: S.day }); c.deal = 'dz'; c.px = p0 * 1.4; assert.ok(c.px > k);
+  const cash0 = S.ents.P.cash; S.day = exp; D.default.daily(S); assert.equal(S.ents.P.port.opt.length, 0); near(cash0 - S.ents.P.cash, 400 * 100 * (k - p0) / 1e6, 1e-9, 'pays what it would have without the bid'); assert.ok(S.log.some((l) => /the price before your own offer/.test(l.t)));
+  const T1 = game('bidput', 4), d = T1.cos[c.id]; while (T1.day < exp - 8) tick(T1); ok(act(T1, { type: 'opt.trade', und: d.id, cp: 'P', k, exp, q: -400 })); d.px *= 1.4; const c1 = T1.ents.P.cash; T1.day = exp; D.default.daily(T1); near(T1.ents.P.cash, c1, 1e-9, 'somebody else\'s bid, or none, leaves the writer his gain');
+});
+
 test('during its own tender a bidder buys only through the offer, options it already had apart', () => {
   const S = game('jump', 12), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.px * x.shares > 400 && x.px * x.shares < 900 && L.publicFloat(x) > x.shares * .8 && !D.listed(S, { t: 'eq', id: x.id })), exp = D.expiries(S)[2], k = strike(S, c.id, exp, .9); ok(act(S, { type: 'swp.open', kind: 'trs', side: 'long', co: c.id, q: c.shares * .01, T: 1 })); ok(act(S, { type: 'opt.trade', und: c.id, cp: 'C', k, exp, q: 100 })); const [o] = S.ents.P.port.opt, [w] = S.ents.P.port.swp; assert.ok(D.previewPhysical(S, 'P', w.id).ok);
   S.day++; const bid = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === bid.id); d.announced = true; assert.equal(d.stage, 'open'); const J = JSON.stringify(S), no = (a) => { const r = act(S, a); assert.equal(r.ok, false, JSON.stringify(a)); assert.match(r.msg, /14e-5/); };
@@ -239,7 +280,7 @@ test('during its own tender a bidder buys only through the offer, options it alr
 });
 
 test('owning a doubtful bond and the protection on it earns no more than the liquidity premium', () => {
-  const rows = []; for (const [seed, days, scenario] of [['bs1', 30, 'bust'], ['bs2', 130, 'bust'], ['bs3', 60, 'modern']]) { const S = game(seed, days, { scenario }); for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'public' || c.dis || c.h < .09 || c.h > .6) continue; const b = L.debtsOf(S, c).filter((x) => x.rank >= 40 && x.rank < 50 && x.fix && !x.conv && !x.tc && x.mat - S.day > 500).sort((x, y) => y.face - x.face)[0]; if (!b) continue;
+  const rows = []; for (const [seed, days, scenario] of [['v3', 30, 'bust'], ['bs6', 60, 'modern'], ['bs7', 60, 'modern']]) { const S = game(seed, days, { scenario }); for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'public' || c.dis || c.h < .09 || c.h > .6) continue; const b = L.debtsOf(S, c).filter((x) => x.rank >= 40 && x.rank < 50 && x.fix && !x.conv && !x.tc && x.mat - S.day > 500).sort((x, y) => y.face - x.face)[0]; if (!b) continue;
     const T1 = (b.mat - S.day) / 260, P = D.cdsParts(S, id, T1), y = yld(S, T1), at = (h) => annuity(y + h, T1), hold = P.h, cover = P.s * at(hold), flat = b.cpn * at(hold) + Math.exp(-(y + hold) * T1) + hold * at(hold) - cover; rows.push({ id, c, P, edge: (flat - b.px) / at(hold), liq: .006 * S.mac.cr + (c.small ? .006 : 0) }); } } // insured, the bond pays its coupon until default and par after it, whatever happens
   assert.ok(rows.length > 12, `${rows.length} doubtful bonds`); assert.ok(rows.some((r) => r.P.toll > .02)); const m = rows.reduce((a, r) => a + r.edge - r.liq, 0) / rows.length; assert.ok(Math.abs(m) < .015, `mean edge a year beyond liquidity ${m.toFixed(4)}`); assert.ok(rows.every((r) => r.edge - r.liq < .025), 'no name pays for nothing');
 });

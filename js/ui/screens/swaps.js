@@ -5,7 +5,7 @@ import { coCell, Seal, statusChip, hsrNote, hsrFor, pillNote, failing } from '..
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, groupStake, controls } from '../../engine/ledger.js';
 import { swapRate, RATINGS } from '../../engine/valuation.js';
 import { effCpn } from '../../engine/company.js';
-import { account, moved } from '../../engine/market.js';
+import { account, moved, ownWhy } from '../../engine/market.js';
 import { crossings } from '../../engine/trade.js';
 import { previewInsider } from '../../engine/legal.js';
 import { quoteSwap, swpMV, swapIM, swapLabel, previewClose, previewPhysical, cdsSpread, cdsCurve, cdsParts, cdxSpread, cdxNames, derivBook, hedgeNeeds, fairVar } from '../../engine/derivs.js';
@@ -115,7 +115,7 @@ function posSheet(eid, id) {
   const S = G.S, get = () => ent(S, eid)?.port.swp.find((x) => x.id === id);
   modal({ title: () => { const w = get(); return w ? P[w.kind].name : 'Settled'; }, body: () => { const w = get(); if (!w) return h('p', 'That contract is closed.'); const C = previewClose(S, eid, id), cy = carryOf(S, w), pnl = C.mv + (w.paid || 0) + (w.divs || 0);
     return h('div.grid', h('style', CSS), h('div.w6.col', h('p.sw-say', swapLabel(S, w) + '.'), eid !== 'P' && h('div', chip(`Held by ${nameOf(S, eid)}`)), kpis(kpi('Worth now', money(C.mv), null, { tone: tone(C.mv) }), kpi('Gain since opening', money(pnl), null, { tone: tone(pnl) }), kpi(cy >= 0 ? 'Earns, a year' : 'Costs, a year', w.kind === 'var' ? 'Nothing' : money(Math.abs(cy))), kpi('Margin posted', money(swapIM(S, w)), null, { term: 'initial-margin' })), !C.ok && note(C.msg, 'down'),
-        kv([['Expires', `${fmtDate(S, w.exp)}, ${num((w.exp - S.day) / DAYS_YR, 1)} years`], ['Paid or received so far', money((w.paid || 0) + (w.divs || 0))], ['Cost of getting out early', money(C.cost), 'price-impact'], ['You would settle for', h('b', { class: tone(C.pays) }, money(C.pays))]])),
+        kv([['Expires', `${fmtDate(S, w.exp)}, ${num((w.exp - S.day) / DAYS_YR, 1)} years`], ['Paid or received so far', money((w.paid || 0) + (w.divs || 0))], ['Cost of getting out early', money(C.cost), 'price-impact'], ['You would settle for', h('b', { class: tone(C.pays) }, money(C.pays))]]), C.own > .0025 && note(ownWhy(C.own, w.dir), 'warn')),
       h('div.w6.col', h('h4', 'From here'), h('p.sm.mut', whenText(S, w)), whatChart(S, w, C.mv, ran(S, eid, w)) || h('p.mut', 'The reference company is in court. The contract settles at the auction.'), w.kind === 'trs' && note(w.dir > 0 ? 'You may take delivery: the bank hands you the shares at today’s price and your name goes on the register.' : 'You may settle by handing over shares you own.'), ran(S, eid, w) && note(`You run ${nameOf(S, w.co)}, or did lately. If it defaults the contract is closed at its last mark and the loss is not paid.`, 'warn'))); },
   foot: (close) => { const w = get(); if (!w) return [btn('Close', close)]; const C = previewClose(S, eid, id); return [w.kind === 'trs' ? btn(w.dir > 0 ? 'Take the shares' : 'Hand over shares', () => physSheet(eid, id)) : btn('Keep it', close), btn(C.pays >= 0 ? `Close, receive ${money(C.pays)}` : `Close, pay ${money(-C.pays)}`, () => { const r = G.act({ type: 'swp.close', as: eid, id }); if (r.ok) close(); }, { c: 'pri', off: !C.ok })]; } });
 }

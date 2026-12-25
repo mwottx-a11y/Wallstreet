@@ -75,7 +75,7 @@ Ent = { id:'P'|'R01'..|'F01'..|'FAM'|'SPN', kind:'player'|'raider'|'credit'|'blo
       raiders: style,risk,ruth,pat,likes,mood   credit funds: fk('clo'|'distressed'|'private'|'mutual'|'insurer'|'bankdesk'),aggr,coop,lit,par,size,rel
 port = { eq:{TICK:{q,cost,day}}, debt:{debtId:{q:face,cost,day}}, gov:{id:{q,cost,day}}, fut:[], opt:[], swp:[] }
 Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'dead', shares,short,holders{},
-  px,p0,adv,vol,pd[],pw[], ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
+  px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k}(the player's group's trading, remembered overnight: see market.js), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
   cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
   def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,wk,ci(cash interest)},
