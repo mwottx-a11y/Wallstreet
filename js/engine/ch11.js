@@ -146,7 +146,7 @@ function experts(S, c) { if (c.valuation?.kd) return c.valuation; const n = S.co
 const courtK = (S, c) => { const v = experts(S, c); return v.kc ?? lerp(v.kd, v.ku, clamp(c.court.judge.val + (c.tilt || 0), .05, .9)); };
 export function viewEV(S, c, who = 'court') { // what each side's expert says the business is worth today
   const v = experts(S, c), b = base(S, c);
-  return b * (who === 'court' ? courtK(S, c) : who === 'ucc' ? v.ku : who === 'market' ? 1 : who === 'plan' ? (v.kc ?? lerp(v.kd, courtK(S, c), .7)) : v.kd); // 'plan': where a debtor that has talked to its creditors ends up, which is the court's number once there is one
+  return b * (who === 'court' ? courtK(S, c) : who === 'ucc' ? v.ku : who === 'market' ? 1 : who === 'plan' ? (v.kc ?? (dist(S, c, b * courtK(S, c)).EQ > .002 * b ? courtK(S, c) : lerp(v.kd, courtK(S, c), .7))) : v.kd); // 'plan': where a debtor that has talked to its creditors ends up, which is the court's number once there is one, and the court's likely number if the old shares would be owed something at it, because then they vote
 }
 // Chapter 7 value: hard assets and receivables at auction-room prices plus a little for the brand.
 export function liquidation(S, co) {
@@ -455,10 +455,11 @@ function describe(k, t, ev, p) {
 // A plan is drawn today and tested weeks from now, against a value nobody has found yet and a bank balance that
 // will have changed. So the odds are taken at the hearing: expected cash in the estate, counsel's draft conformed as
 // it will be before the ballots go out, and the votes and section 1129 run at nine equally likely values, or fifteen while the
-// ballots are still to come. Checked against 2,471 rulings in four economies: in every fifth of the scale, what was stated came true to within
-// eight points when the plan was filed and five when the ballots went out.
+// ballots are still to come. Checked in four economies, the old shares voting, against 1,187 rulings on plans and 850 on prepacks: in every
+// band of the scale what was stated came true to within seven points. The table is in docs/CH11_MODEL.md.
 const ARITH = ['short', 'over', 'discrim', 'apr'], QN = [-1.593, -.967, -.589, -.282, 0, .282, .589, .967, 1.593]; // objections that amending to the court's number cures; midpoints of nine equal slices of a normal
 const drift = (S) => .0095 + .0035 * clamp(S.mac.cr, .7, 3); // standard deviation of a debtor's value over a day, in logs: 1.3% in ordinary credit, 1.75% in bad, measured over 1,300 cases and horizons from a week to a quarter
+const RESULTS = .0023, closes = (S, co, a, b) => { let n = 0; for (let d = S.day + Math.floor(a) + 1; d <= S.day + Math.floor(b); d++) if (d % 65 === co.rd) n++; return n; }; // a quarter's results move that value by another 5%, whenever one closes on the way
 function calendar(S, c, draft = false) { // trading days until ballots go out, and until they are counted. draft: a plan not yet on file, whose filing may push the dates back (see filePlan)
   const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, Math.max(ct.day - S.day, draft ? 14 : 0)]; if (vt && !(draft && vt.day < S.day + 8)) return [vt.day - S.day, vt.day - S.day + 23 * pc];
   const d = (c.id == null || S.day - c.d0 >= 25 ? 0 : Math.max(2, 26 - (S.day - c.d0))) + Math.round((c.fails ? 14 : 27) * pc); return [d, d + 23 * pc]; // the same rounding as at(), so that filing a plan does not move its hearing
@@ -480,7 +481,7 @@ export function ahead(S, c, days, m = 1) { // the estate that many days on, if n
 // between, the coupons are paid and results move the price by another 5%. Measured over some 700 weeks; the odds, over 3,000 counts.
 function carryOdds(S, c, p) {
   const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = drift(S) ** 2 * n;
-  for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += .0023; }
+  for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += RESULTS; }
   return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes({ ...S, cos: { ...S.cos, [co.id]: { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) } } }, c, p, []).ok; }) / QN.length);
 }
 // Counsel's drafts are conformed to current value and cash before the ballots go out. Terms the player chose stay as chosen.
@@ -497,13 +498,13 @@ function passes(S, c, p, keep = null) { // chance that the plan passes at the va
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
   if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; const W = sum(sets, (x) => x.w); for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(W > 0 ? odds / W * carryOdds(S, c, p) : 0, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
-  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, late = p.auto && !p.sealed && dv > 0, v1 = drift(S) ** 2, sd = (d, k) => Math.sqrt(v1 * d + (k ? 0 : .0009)), s1 = late ? sd(dv, true) : 0, s2 = sd(late ? dh - dv : dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null], am = {}, Y = late ? [-1.05, 0, 1.05] : [0], Z = late ? [-1.28, -.524, 0, .524, 1.28] : QN, N = Y.length * Z.length; let odds = 0;
+  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, late = p.auto && !p.sealed && dv > 0, v1 = drift(S) ** 2, sd = (a, b, k) => Math.sqrt(v1 * (b - a) + (k ? 0 : .0009) + RESULTS * closes(S, S.cos[c.co], a, b)), s1 = late ? sd(0, dv, true) : 0, s2 = sd(late ? dv : 0, dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null], am = {}, Y = late ? [-1.05, 0, 1.05] : [0], Z = late ? [-1.28, -.524, 0, .524, 1.28] : QN, N = Y.length * Z.length; let odds = 0;
   for (const y of Y) {
     const q = late ? conform(ahead(S, c, dv, Math.exp(y * s1)), c, p) : p; // struck at the value of the day the ballots go out, which nobody knows yet either
     for (const z of Z) {
       const x = y * s1 + z * s2, W = ahead(S, c, dh, Math.exp(x)), r = passes(W, c, q); odds += r.ok / N; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
       if (again && r.soft > .02) { // counsel may amend once to the court's number and ask again, at a value like the one that sank the first plan
-        const g = Math.round(x / .1); if (am[g] == null) { am[g] = 0; const v = Math.exp(g * .1), a = { ...conform(ahead(S, c, dh, v), { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y1 of [-.8, .8]) am[g] += passes(ahead(S, c, dh + 13, v * Math.exp(y1 * sd(13, true))), c, a).ok / 2; } odds += r.soft * am[g] / N;
+        const g = Math.round(x / .1); if (am[g] == null) { am[g] = 0; const v = Math.exp(g * .1), a = { ...conform(ahead(S, c, dh, v), { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y1 of [-.8, .8]) am[g] += passes(ahead(S, c, dh + 13, v * Math.exp(y1 * sd(dh, dh + 13, true))), c, a).ok / 2; } odds += r.soft * am[g] / N;
       }
     }
   }

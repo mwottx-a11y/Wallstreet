@@ -58,28 +58,36 @@ towards the choice between two confirmable plans, which goes by dollars of claim
 | Unfair discrimination | recoveries of equal rank differ by more than ten points beyond what their legal rights explain (after Markell) |
 | New value | the old owner may buy in, but under exclusivity the stake must be exposed to other bidders (*LaSalle*), and not underpriced. A rival bids for the *same* stake at a higher price; the owner may leave a maximum |
 
-**Conforming.** A plan from counsel's template carries `auto`, `basis` and perhaps `tpl`: it is struck at the court's own finding
-once there is one, and redrawn at current value and cash before the ballots go out. New money the player offered stays
-at the amount offered. A plan drawn by hand, or struck at a value somebody chose, goes to the vote as drawn.
+**Conforming.** A plan from counsel's template carries `auto`, `basis` and perhaps `tpl`: it is struck seven tenths of
+the way from the debtor's number to the court's likely one, or at the court's likely one if the old shares would be
+owed something there (they vote, so they have to be offered it), and at the court's own finding once there is one, and
+redrawn at current value and cash before the ballots go out. New money the player offered stays at the amount offered.
+A plan drawn by hand, or struck at a value somebody chose, goes to the vote as drawn.
 
 **Odds.** `planOdds` tests the plan at the hearing, not today: expected cash (quarterly earnings, working capital coming
-back from vendors, fees), the early slide in the business, counsel's conforming redraft, and nine equally likely values
-(1.65% a day of drift, plus 3% while the court has not found a number). At each, every combination of uncertain class
-votes is run through section 1129, and one amendment to the court's number is allowed where only arithmetic fails.
-`band` is the range of court values at which the plan more likely than not passes. For a prepack still being balloted the
-odds are the chance that the ballots carry and the hearing then goes well.
+back from vendors, fees, what the estate's lawsuits should bring), the early slide in the business, counsel's conforming redraft, and nine
+equally likely values (1.3% a day of drift in ordinary credit and 1.65% in bad, 5% more for each set of results on the way, plus 3% while the
+court has not found a number). At each, every combination of uncertain class votes is run through section 1129, and one amendment to the
+court's number is allowed where only arithmetic fails. `band` is the range of court values at which the plan more likely than not passes. For
+a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
-Measured on 223 plans in three worlds (counsel's standard plan, an owner's new-value plan, plans drawn by hand, prepacks
-at the petition, and unattended cases), the odds shown when the plan went on file against what the court then did:
+Measured with the old shares voting, in four economies (After the flood, Present day, and the two booms), value set at 0.6 to 1.3 times debt.
+First, 1,187 plans that went on file: counsel's standard plan, an owner's new-value plan, a junior creditors' plan, plans drawn by hand, and
+cases in which the player held shares. Second, 850 prepacks on the day of the petition, votes already counted.
 
-| Shown | n | Average shown | Confirmed |
-|---|---|---|---|
-| under 10% | 32 | 3% | 9% |
-| 10-25% | 23 | 16% | 26% |
-| 25-50% | 30 | 38% | 43% |
-| 50-70% | 51 | 60% | 59% |
-| 70-85% | 35 | 78% | 74% |
-| over 85% | 52 | 92% | 100% |
+| Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
+|---|---|---|---|---|---|---|
+| under 10% | 264 | 3% | 5% | | | |
+| 10-25% | 161 | 17% | 21% | 54 (all under 25%) | 16% | 17% |
+| 25-50% | 202 | 36% | 43% | 129 | 39% | 37% |
+| 50-70% | 158 | 60% | 57% | 207 | 61% | 55% |
+| 70-85% | 102 | 77% | 80% | 105 | 77% | 70% |
+| over 85% | 300 | 95% | 92% | 355 | 95% | 94% |
+
+Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
+chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts of 1,580 solicitations, and within nine points in every band.
+Settlement offers, 950 to a committee's defendants and 970 by them, were signed within seven points of the odds shown, and the judge
+approved 97% against 98%.
 
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
 AI debtor goes back to choosing between a sale and chapter 7; three failures always mean an auction.
