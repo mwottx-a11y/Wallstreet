@@ -272,7 +272,7 @@ nothing else happens. The rules, all in derivs.js:
 
 - **A bid of one's own.** While it is open nobody in the bidder's group may sell into it, and what comes due settles at the price before it. That now holds on the day it closes as well (`bidMarks`): a long swap on 3% of a company used to pay 27% of its value when its holder's own offer
   closed, and a deep put he had written 21 to 23%. Everybody else gets the offer. A put he wrote is settled with the time it had to run, default swaps on the target end at their last mark, and a company wound up by its controller is treated the same way.
-- **What he has a company do.** An issue of shares, a convertible, a buyback, a bid paid in paper or a withdrawn offer pushes a price for a while (`co.flow`). `co.own` remembers the push, and no contract that gains from it is paid for it, whether opened before or after. Real changes in value are paid.
+- **What he has a company do.** An issue of shares, a convertible, a buyback, a bid paid in paper or a withdrawn offer pushes a price for a while. What a company does itself is on the group's tally (`co.mem.c`, from sway.js), and what else his decisions move is in `co.own`. No contract that has gained from either since it was opened is paid for it (`undone` in market.js, counted once). Real changes in value are paid.
 - **Rights issues.** A share loses the value of the right. Swaps now pass it on and options are adjusted, as for a special dividend; whoever was short by swap used to be paid it.
 - **Default swaps on a company he runs** do not pay for what his own decisions do to its credit.
 
