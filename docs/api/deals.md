@@ -31,7 +31,7 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 **`previewDeal(S,spec)`** returns:
 - `{ok, why, msg, kind, by, byName, tgt, tgtName, px, cash, stock, pct, min, hostile, freeze, last}`
 - Value: `unaffected, fair, hi52, premium, premFair, premHi, eqv, ev, evEbitda, own, buy(shares, m)`
-- Money: `equity (= cashClose, the acquirer's cheque), cashNow (launch cost today), cashClose, cashNeed (total), purse, gap, su:{uses:[{k,label,amt}], sources:[same], total}, debt, maxDebt, breakFee, reverseFee`
+- Money: `equity (= cashClose, the acquirer's cheque), cashNow (launch cost today), cashClose, cashNeed (total), purse, gap, su:{uses:[{k,label,amt}], sources:[same], total}, debt, maxDebt, breakFee, reverseFee`. `fin.topup` is what the bidder would pay of other bidders' break fees because the target cannot; `gap` and `cashNeed` count it, `cashClose` does not
 - `quotes:[{label,at,kind,rank,amt,T,fix,cpn,all,fee,rec,ok,why}]`
 - `refi:[{id,name,rank,face,px,cost,how:'put'|'repay'|'convert'|'cancel'|'amend'|'ports'|'stays'}]`
 - `pf:{who,lev0,lev1,cov0,cov1,debt0,debt1,h0,h1,ebitda1,int1,ltv1}`
@@ -58,7 +58,8 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `finPlan(S,x,{max,soft}?)` -> the uses, sources, tranches and refi above, plus `cheque, bridge, tcash, chute, adv, finFee, issued, launch, dent, gap`
 - `boardView(S,x)` -> `{who,name,odds(null if the player decides),ask,fair,ref,stance,parts:[{k,label,v}]}`
 - `tenderOdds(S,x)`, `voteOdds(S,x)` -> `{odds,need,own,exp,groups:[{id,name,stake,p,own,note}]}`
-- `dealOdds(S,x)` -> number
+- `dealOdds(S,x)` -> number. For the player it counts a rival already standing below his price: see `comeback`.
+- `comeback(S,x)` -> `{by, name, v, p, gone, stuck, d}` or null: the best standing rival the player's price is not below, the chance it is back on top by the count, the chance it has given up by then, and whether the board has signed with it and wants 2.5% more to look elsewhere. Worked out from how reserves are drawn, never from the reserve the bidder has. `previewDeal().comeback` is the same without `d`.
 - `dealSpread(S,idOrDeal)` -> `{offer,win,px,gross,days,ann,odds,implied,fall,down,ev}|null`
 - `previewDrop(S,id)` -> `{ok,fee,free,excuse(text|null),sold,cred0,cred1,past,heat,msg,warnings}`: what withdrawing costs. Print `msg` and `warnings` in the withdraw sheet.
 - `biddable(S,coId,eid='P')` -> `{ok,need,equity,debt,refi}`: could this purse plausibly bid for control. A few ms for the whole market. Agrees with a search over tender and buyout previews on 98-99% of companies at Associate and Partner.

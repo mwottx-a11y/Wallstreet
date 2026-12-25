@@ -13,7 +13,7 @@ import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, Face, Art, st
   result. An open sheet is redrawn just after your handler finishes, so close it in the handler if its preview no longer makes sense · `G.as()` who the player is acting as ('P' or a company id) · `G.rerender()` · `G.openLetter(id)` · `G.showTerm(codexId)`.
 - `local('key', {defaults})` persistent view state for the session. Mutate it, then `G.rerender()` (or `drawModal()` inside a modal; `G.rerender()`
   does both).
-- `modal({title, body: () => node, foot: (close) => [btns], size: 'wide'|'slim'})`: `body` is re-run on every `drawModal()`. The clock stops while a
+- `modal({title, body: () => node, foot: (close) => [btns], size: 'wide'|'slim'|'tall'})`: `body` is re-run on every `drawModal()`. The clock stops while a
   modal is open. Multi-step wizards: keep a `step` in a closure and draw by it.
 - `toast(msg, ok, {go, more, from, ms})` is rarely needed: `G.act` does it. On a phone it shows three lines for at most six seconds; a tap shows the rest and
   holds it. With `go` the tap runs that instead, and `more` is the line that says so.
@@ -84,6 +84,7 @@ The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir
 - **Moving a game**: Save to a file shares or downloads the packed text (`CL1:` plus base64 gzip), Load from a file reads it back, and the front page has the same sheet under
   Saved games. Copy and paste is the fallback; the text box never holds more than 2,000 characters.
 - **`V.id === 'loading'`** while the prologue runs or a career is being filed: nothing draws, navigates or starts until it changes.
+- **The keyboard** lies over the page and leaves its size alone. While a sheet is open, `fit()` in `kit.js` listens to `visualViewport` (`resize` and `scroll`) and cuts the box the sheet stands in to what is visible: `--kb` is the part of its foot that is covered, `--pan` how far the browser has pushed its head out of sight. Under 100 px it does nothing, because the installed app on iOS 26 reports a page shorter than the glass by the status bar. `size:'tall'` keeps a phone's sheet at full height, for a list that changes under the field as one types. Tried with a stand-in for `visualViewport` in a browser tab and in the installed frame; not yet on a real iPhone.
 - **Sheets** own one history entry each. `kit.js` settles the history one step at a time after closing; navigation waits for it (`backPending`). The page behind is `inert`.
 - **Missions**: the engine judges them weekly, so the shell checks `career.goalState` after every action and every week, announces new ones once, and counts the rewards still
   to be collected on Career.

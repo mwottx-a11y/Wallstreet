@@ -13,7 +13,7 @@ const plain = (S, f = () => true) => S.order.map((i) => S.cos[i]).filter((c) => 
 test('a premium is covered by the better way out, never by two that cannot both happen', async () => {
   const S = await world('cover'); let both = 0; S.ents.P.cash = 60000;
   for (const c of plain(S, (c) => c.segs.length > 1 && c.px * c.shares > 100 && c.px * c.shares < 6000).slice(0, 60)) {
-    Object.assign(local('room:' + c.id, { seed: S.seed, co: c.id, as: 'P', way: 'tender', step: 'after', px: sig(c.px * 1.32, 4), pct: .51, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null }));
+    Object.assign(local('room:' + c.id), { seed: S.seed, co: c.id, as: 'P', way: 'tender', step: 'after', px: sig(c.px * 1.32, 4), pct: .51, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null });
     openRoom(c.id); const r = rows(), k = Object.keys(r).find((x) => x.startsWith('Covered')); if (!k) { await shut(); continue; } const [prem, cut, parts, whole] = ['Premium over the market', 'Overheads, once cut', 'Parts, if sold', 'A buyer for the whole, later'].map((x) => cash(r[x].textContent)), one = (cut + Math.max(parts, whole)) / -prem, sum = (cut + parts + whole) / -prem, said = parseFloat(r[k].textContent) / 100, tone = r[k].firstChild.className;
     assert.ok(Math.abs(said - Math.min(one, 9.99)) < .02 + .02 * one, `${c.name}: said ${said}, one route ${one}, both ${sum}`); if (Math.abs(one - 1) > .02) assert.equal(tone, one > 1 ? 'up' : 'down', c.name); if (one < .98 && sum > 1) { both++; assert.match(text(), /Nothing here covers the premium/); } if (parts > 0 && whole > 0) assert.match(k, whole > parts ? /sell the whole/ : /sell the parts/); await shut();
   }
@@ -60,7 +60,7 @@ test('raising over a rival names it and says how likely it is to come back, in t
   const name = S.ents.R07.name, line = () => all('#modal .dr-chain div').find((x) => x.textContent.startsWith(name + ' comes back')); G.go('deals', a.id); await settle(); press('Top it', '#main'); await settle(); const said = [];
   for (const k of [1.03, 1.3]) { const px = sig(D.offerVal(S, b.deal) * k, 5); $('#ra-px').oninput({ target: { value: px } }); const p = D.previewDeal(S, { ...D.dealSpec(S, a.id), px }); assert.ok(p.comeback); assert.equal(line().textContent, `${name} comes back${Math.round(p.comeback.p * 100)}%`); said.push(p.comeback.p); } assert.ok(said[0] > .1 && said[1] < .01, said.join());
   $('#ra-px').oninput({ target: { value: D.offerVal(S, b.deal) * .98 } }); assert.ok(!line(), 'a price that does not top it gets no answer'); await shut();
-  D.dropDeal(S, a.id, 'test'); Object.assign(local('room:' + c.id, { seed: S.seed, co: c.id, as: 'P', way: 'tender', step: 'price', px: sig(D.offerVal(S, b.deal) * 1.04, 5), pct: .51, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null })); openRoom(c.id); assert.ok(line()); assert.match(text(), /Then other rivals/); await shut();
+  D.dropDeal(S, a.id, 'test'); Object.assign(local('room:' + c.id), { seed: S.seed, co: c.id, as: 'P', way: 'tender', step: 'price', px: sig(D.offerVal(S, b.deal) * 1.04, 5), pct: .51, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null }); openRoom(c.id); assert.ok(line()); assert.match(text(), /Then other rivals/); await shut();
 });
 
 test('a margin call leads to the trade that answers it', async () => {
