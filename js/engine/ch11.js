@@ -135,7 +135,7 @@ export function dist(S, c, V, o = {}) {
   const avs = av + (o.more || 0); if (avs > 0) out.EQ += give(cs.filter(behind), out, share(cs, out, avs)); // more: recoveries somebody else would still have to win
   out.admin = wf.admin; return out;
 }
-export const recovery = (S, c, debtId, V = base(S, c)) => { const cs = classesOf(S, c), k = cs.find((x) => x.debts.includes(debtId)); return k ? dist(S, c, V, { cs })[k.key] / k.claim : 0; }; // fraction of face, for one tranche
+export const recovery = (S, c, debtId, V = base(S, c)) => { const cs = classesOf(S, c), k = cs.find((x) => x.debts.includes(debtId)), sold = c.stage === 'sale' || !!pending(c, 'liq'); if (!k) return 0; const p = sold ? null : planTemplate(S, c, 'debtor', { ev: V, tip: false }); return dist(S, c, V, { cs, grant: p ? evalPlan(S, c, p, V, cs).grant : 0 })[k.key] / k.claim; }; // fraction of face, for one tranche: what counsel's plan struck at V would give it, or a sale at that price
 const recs = (cs, d) => { const r = {}; for (const k of cs) r[k.key] = k.claim > 0 ? d[k.key] / k.claim : 0; return r; };
 
 // ---------- valuation ----------
