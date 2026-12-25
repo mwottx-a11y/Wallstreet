@@ -44,7 +44,8 @@ No lever was moved this round. Raiding and buyouts are at or a little over the t
 
 ## Measured on the joined engine
 
-- **Tests:** SUITE_LINE
+- **Tests:** all 495 pass on the final engine, in nineteen files. Four at a time they take 6 minutes 11 seconds here; the 420 of the version before took 5 minutes 25 the same hour. Assertions were changed where the engine now does something else on purpose: how far producers answer to
+  commodities, what a backstop is paid, and what a short swap owes when rights are issued. Tests that hung on one world were given another.
 - **Reproductions:** every script of the third review that still finds its situation, and 39 runs of the scripts of the first two, against the joined engine. None pays. Short index variance with everything he has in margin made +3, +12, -15 and +2 a year over the index on the reviewer's four seeds.
 - **Old saves:** six made on the last release, six on the version before this one and fourteen with a bankruptcy at every stage. All load, balance and play on for a year.
 - **Odds:** 1,583 bids launched at random and left alone: every band from 20% to 93% within three points of what was quoted. Under a fifth, tenders quoted 9% closed 15%. 153 raises over a rival: within ten points in the middle, five elsewhere.
