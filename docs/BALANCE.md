@@ -23,7 +23,7 @@ Six seeds to a letter. The books balanced in all 126 games behind this page.
 | Thirty largest stocks | same | w | 18.4% (9 to 22) | +3.0 (2 to 4) | 34% (22 to 64) |
 
 The r and w games were played first, on the engine as the third review left it. Then the odds on bids were corrected (see "Odds on a bid"), which changes what raiders and buyers choose, so they and the arbitrageur were played again
-on new seeds. The others do not look at those odds and were not.
+on new seeds. The others do not look at those odds and were not. One more correction came after the last game: a quote reads a recession off published growth. It moved the quotes of those 950 bids by nothing on average and by 4 points at the most.
 
 **No lever was moved.** What was wanted, and what came of it, over the index:
 
@@ -139,14 +139,15 @@ What the new quote says, on bids launched and left alone. The first two rows are
 |---|---|---|---|---|
 | A raider's own choice | 490 | 63% | 64% | 46-37, 55-58, 65-67, 74-83, 88-87 |
 | A buyer's own choice | 460 | 56% | 54% | 46-43, 55-54, 64-60, 75-75, 85-78 |
-| Tenders at random, three at a time | 567 | 54% | 54% | 13-10, 30-35, 50-45, 69-69, 87-87, 98-100 |
-| Buyouts at random, three at a time | 254 | 36% | 36% | 9-13, 30-28, 49-50, 71-70, 83-80 |
-| Tenders at random, sixteen at a time | 779 | 55% | 56% | 12-17, 30-21, 50-52, 69-74, 87-90, 97-100 |
-| Buyouts at random, sixteen at a time | 347 | 36% | 42% | 9-15, 30-27, 49-63, 71-81, 83-85 |
+| Tenders at random, three at a time | 861 | 54% | 54% | 13-8, 30-34, 50-45, 69-72, 86-87, 98-100 |
+| Buyouts at random, three at a time | 389 | 35% | 37% | 10-14, 30-29, 49-46, 71-76, 84-82 |
+| Tenders at random, sixteen at a time | 1,073 | 55% | 55% | 13-15, 30-25, 50-51, 69-74, 86-87, 97-100 |
+| Buyouts at random, sixteen at a time | 482 | 36% | 41% | 10-17, 30-28, 49-58, 71-81, 84-88 |
 | Raises of 1% to 4.5% over a rival the board has signed with | 1,156 | 50% | 47% | 6-6, 30-27, 51-49, 72-65, 87-82 |
 | Raises of 2% to 11% over any rival | 562 | 71% | 67% | 16-6, 31-24, 51-52, 72-69, 87-83, 97-95 |
 
-The random bids were quoted 54% and 38% before, and closed the same, so nothing was lost there. A band of 50 is good to about 7 points. Hostile tenders at a premium over 22% still do about 6 points better than quoted (215 bids).
+The random bids were quoted 54% and 37% before, and closed the same, so nothing was lost there. A quarter of them, 294 tenders and 135 buyouts, were launched on the finished engine and on seeds nobody had looked at: 55% quoted and 55% closed, and 34% against 38%. The rest had a part in setting the terms. Hostile and friendly tenders, at any premium, are now within
+four points. A band of 50 bids is good to about 7.
 
 A rival already there is counted by `comeback`: when a topped bidder is asked, how its reserve is drawn (not the one it has), and whether a board that has signed with it will look at the new price before it leaves.
 
