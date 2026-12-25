@@ -5,7 +5,8 @@
 // answer. Each world is read in a thread of its own, so that nothing one page remembered can stand in for what the other would have said.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { Worker } from 'node:worker_threads'; import { world, twist } from './leak-world.mjs'; import { act } from '../js/engine/index.js'; import { capital, estEbitda, trueEbitda } from '../js/engine/valuation.js'; import { previewResearch } from '../js/engine/events.js';
 
-const read = (S, where) => new Promise((done, fail) => { const w = new Worker(new URL('./leak-room.mjs', import.meta.url), { workerData: { S: JSON.stringify(S), where } }); w.on('message', (m) => { done(m); w.terminate(); }); w.on('error', fail); });
+let busy = 0; const line = [], turn = async (f) => { if (busy >= 4) await new Promise((r) => line.push(r)); busy++; try { return await f(); } finally { busy--; line.shift()?.(); } }; // four readers at a time
+const read = (S, where) => turn(() => new Promise((done, fail) => { const w = new Worker(new URL('./leak-room.mjs', import.meta.url), { workerData: { S: JSON.stringify(S), where } }); w.on('message', (m) => { done(m); w.terminate(); }); w.on('error', fail); }));
 const NUM = /(-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)/i, same = (a, b) => { // to the letter, but for the last bit of a long sum
   if (a === b) return true; const x = a.split(NUM), y = b.split(NUM); if (x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) { const p = +x[i], q = +y[i]; if (!(i & 1) || !/\.\d{5}|e/.test(x[i] + y[i]) || !(Math.abs(p - q) <= 1e-9 + 1e-6 * Math.max(Math.abs(p), Math.abs(q)))) return false; } return true; };
 const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; const cut = (s) => s.slice(Math.max(0, i - 90), i + 70).replace(/<\/?[a-z]*( class=[^ >]*)?>?/g, ' ').replace(/\s+/g, ' '); return `\n    ${cut(a)}\n    ${cut(b)}`; };
@@ -15,8 +16,9 @@ test('the twins are twins: one market, two truths', () => {
   for (const i of L) { const a = S.cos[i], b = T.cos[i], k = (x, y) => assert.ok(Math.abs(x - y) <= 1e-8 * Math.max(1, Math.abs(x)), `${i}: ${x} and ${y}`); k(estEbitda(a), estEbitda(b)); k(capital(S, a).EV, capital(T, b).EV); k(capital(S, a).V, capital(T, b).V); assert.equal(a.px, b.px); if (Math.abs(trueEbitda(a) / trueEbitda(b) - 1) > .05) apart++; if (Math.abs(a.ceo.skill - b.ceo.skill) > .05) chiefs++; }
   assert.ok(apart > L.length * .9 && chiefs > L.length * .9, `${apart} and ${chiefs} of ${L.length}`); const id = where.visit.find((i) => !S.flags.research[i] && previewResearch(S, { co: i }).ok), sold = [S, T].map((X) => { X = structuredClone(X); X.rng = 7; X.flags.evt.rot = {}; assert.ok(act(X, { type: 'research.buy', co: id }).ok); return X.flags.research[id].est; }); assert.ok(Math.abs(sold[0] / sold[1] - 1) > .04, 'and what the game sells is the difference between them');
 });
-for (const part of (process.env.PART || 'pages,desks,deals,lab,sums').split(',')) test(`${part}: nothing hidden can be read off them`, async () => {
-  const { S, T, where } = both(), t0 = Date.now(), [a, b] = await Promise.all([read(S, { ...where, part }), read(T, { ...where, part })]), bad = [];
+const PARTS = (process.env.PART || 'pages,deals,lab,desks,sums').split(','), told = {}; const tell = (part) => { if (!told[part]) for (const p of PARTS) { const { S, T, where } = both(); (told[p] = Promise.all([read(S, { ...where, part: p }), read(T, { ...where, part: p })])).catch(() => 0); } return told[part]; };
+for (const part of PARTS) test(`${part}: nothing hidden can be read off them`, async () => {
+  const t0 = Date.now(), [a, b] = await tell(part), bad = [];
   const by = (l) => { const m = new Map(); for (const [k, v] of l) (m.get(k) || m.set(k, []).get(k)).push(v); return m; }, A = by(a), B = by(b);
   for (const [k, l] of A) { const m = B.get(k); if (!m || m.length !== l.length) bad.push(`${k} is to be had in one world and not in the other`); else l.forEach((x, i) => { if (!same(x, m[i])) bad.push(k + apart(x, m[i])); }); } for (const k of B.keys()) if (!A.has(k)) bad.push(`${k} is to be had in one world and not in the other`);
   if (process.env.LEAK) console.log(`${part}: ${a.length} readings, ${bad.length} differ, ${((Date.now() - t0) / 1000).toFixed(0)}s, ${a.reduce((s, x) => s + x[1].length, 0)} characters`);

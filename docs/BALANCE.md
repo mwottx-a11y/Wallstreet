@@ -5,60 +5,58 @@ scripted players. A person who reads the previews should do better than a script
 
 ## The table
 
-These are the figures to rely on. Seeds p1 to p6 and q1 to q4 had never been played before, and nothing was changed after seeing them. Partner. Yearly return, then the same
-less the index in the same run: the median over seeds, with the lowest and highest in brackets. The books balanced in all 58 games.
+These are the figures to rely on: the engine with the third round joined, played on seeds p1 to p6 and q1 to q4. Nothing was tuned on them, before or after. The seeds confirmed the last round too, but every price has moved since, so the
+worlds they make are new. Partner. Yearly return, then the same less the index in the same run: the median over seeds, with the lowest and highest in brackets. The books balanced in all 46 games.
 
 | Player | Start, years, seeds | A year | Over the index | Worst fall |
 |---|---|---|---|---|
-| Raider | Present day, 8, six | 18.9% (15 to 24) | +7.2 (5 to 10) | 39% (24 to 59) |
-| Buyouts | same | 16.8% (8 to 26) | +4.8 (-4 to 17) | 28% (19 to 50) |
-| Value screen, asking for 1.6 times the money | same | 17.0% (6 to 20) | +4.3 (0 to 5) | 28% (19 to 36) |
-| Distressed debt | same | 14.4% (6 to 19) | +2.2 (-5 to 7) | 37% (24 to 61) |
-| Thirty largest stocks | same | 12.3% (4 to 13) | +1.2 (1 to 2) | 40% (32 to 56) |
-| Value screen, by mispricing | same | 10.5% (9 to 12) | -0.3 (-3 to 4) | 23% (12 to 29) |
-| Merger arbitrage | same | 6.6% (5 to 9) | -4.6 (-6 to -1) | 7% (6 to 13) |
-| Distressed debt | After the flood, 5, four | 22.2% (17 to 24) | +3.3 (1 to 8) | 32% (19 to 35) |
-| Thirty largest stocks | same | 15.8% (12 to 19) | +2.3 (1 to 3) | 26% (14 to 52) |
-| Raider | same | 19.0% (12 to 21) | +1.0 (-2 to 7) | 31% (24 to 49) |
-| Buyouts | same | 15.9% (7 to 26) | +0.6 (-9 to 13) | 45% (33 to 65) |
+| Raider | Present day, 8, six | 19.0% (10 to 26) | +9.3 (-2 to 15) | 36% (24 to 55) |
+| Buyouts | same | 19.5% (12 to 29) | +8.3 (2 to 16) | 32% (27 to 65) |
+| Value screen, asking for 1.6 times the money | same | 13.8% (12 to 18) | +4.0 (3 to 7) | 34% (21 to 39) |
+| Distressed debt | same | 13.4% (5 to 19) | +1.5 (-1 to 8) | 54% (35 to 67) |
+| Thirty largest stocks | same | 11.4% (4 to 13) | -0.1 (-1 to 2) | 32% (21 to 46) |
+| Raider | After the flood, 5, four | 27.8% (23 to 39) | +10.9 (8 to 23) | 28% (26 to 38) |
+| Buyouts | same | 22.8% (19 to 24) | +6.0 (0 to 12) | 34% (32 to 40) |
+| Distressed debt | same | 20.7% (18 to 22) | +5.5 (0 to 8) | 38% (26 to 58) |
+| Thirty largest stocks | same | 20.4% (16 to 22) | +3.3 (2 to 5) | 26% (21 to 43) |
+
+The value screen by mispricing alone and merger arbitrage were not replayed: -0.3 (-3 to 4) and -4.6 (-6 to -1) on the engine before.
 
 **What was tuned on what.** The merged engine was first measured as it stood, on seeds n1 to n6 (Present day, eight years) and o1 to o4 (After the flood, five years). The levers were then set on those and on
-u1 to u6, v1 to v6, s1 to s6 and t1 to t10, some 200 games in all. The table above is the confirmation.
+u1 to u6, v1 to v6, s1 to s6 and t1 to t10, some 200 games in all. The last column but one of the history below is the confirmation. The third round changed no lever.
 
-**How it got here.** Over the index, median and range, by engine. Each column is other seeds, so differences of three or four points between two of them mean nothing.
+**How it got here.** Over the index, median and range, by engine. Each column but the last is other seeds, and the worlds of the last are new as well, so differences of three or four points between two of them mean nothing.
 
 **Present day, eight years.**
 
-| Player | First engine, first scripts, b1 to b5 | Rebalanced, e1 to e8 | Release, k1 to k6 | Second review joined, n1 to n6 | Now, p1 to p6 |
-|---|---|---|---|---|---|
-| Raider | -4.5 (-9 to 3) | +9.4 (-5 to 24) | +7.1 (-4 to 14) | +5.3 (1 to 8) | +7.2 (5 to 10) |
-| Buyouts | +1.0 (-9 to 2) | +4.3 (-1 to 8) | +1.8 (-5 to 4) | -2.2 (-5 to 14) | +4.8 (-4 to 17) |
-| Value screen, asking for 1.6 times the money | +16.6 (15 to 20) | +4.6 (2 to 8) | +6.7 (0 to 12) | +5.4 (3 to 9) | +4.3 (0 to 5) |
-| Distressed debt | -6.8 (-8 to 0) | +3.0 (-4 to 12) | +4.3 (-1 to 13) | +3.4 (-2 to 11) | +2.2 (-5 to 7) |
-| Thirty largest stocks | +1.1 (-1 to 2) | +1.0 (-1 to 2) | +0.5 (-2 to 3) | +0.6 (-1 to 1) | +1.2 (1 to 2) |
-| Value screen, by mispricing | +9.8 (8 to 14) | +2.7 (1 to 5) | +1.5 (-1 to 4) | +3.0 (1 to 6) | -0.3 (-3 to 4) |
-| Merger arbitrage | -7.3 (-8 to 0) | -2.6 (-4 to -2) | -5.1 (-10 to -1) | -6.5 (-9 to -5) | -4.6 (-6 to -1) |
+| Player | First engine, first scripts, b1 to b5 | Rebalanced, e1 to e8 | Release, k1 to k6 | Second review joined, n1 to n6 | Levers set, p1 to p6 | Third review joined, p1 to p6 |
+|---|---|---|---|---|---|---|
+| Raider | -4.5 (-9 to 3) | +9.4 (-5 to 24) | +7.1 (-4 to 14) | +5.3 (1 to 8) | +7.2 (5 to 10) | +9.3 (-2 to 15) |
+| Buyouts | +1.0 (-9 to 2) | +4.3 (-1 to 8) | +1.8 (-5 to 4) | -2.2 (-5 to 14) | +4.8 (-4 to 17) | +8.3 (2 to 16) |
+| Value screen, asking for 1.6 times the money | +16.6 (15 to 20) | +4.6 (2 to 8) | +6.7 (0 to 12) | +5.4 (3 to 9) | +4.3 (0 to 5) | +4.0 (3 to 7) |
+| Distressed debt | -6.8 (-8 to 0) | +3.0 (-4 to 12) | +4.3 (-1 to 13) | +3.4 (-2 to 11) | +2.2 (-5 to 7) | +1.5 (-1 to 8) |
+| Thirty largest stocks | +1.1 (-1 to 2) | +1.0 (-1 to 2) | +0.5 (-2 to 3) | +0.6 (-1 to 1) | +1.2 (1 to 2) | -0.1 (-1 to 2) |
+| Value screen, by mispricing | +9.8 (8 to 14) | +2.7 (1 to 5) | +1.5 (-1 to 4) | +3.0 (1 to 6) | -0.3 (-3 to 4) | not run |
+| Merger arbitrage | -7.3 (-8 to 0) | -2.6 (-4 to -2) | -5.1 (-10 to -1) | -6.5 (-9 to -5) | -4.6 (-6 to -1) | not run |
 
-| After the flood, five years | f1 to f5 | m1 to m4 | o1 to o4 | q1 to q4 |
-|---|---|---|---|---|
-| Raider | -9.1 (-10 to 5) | +8.8 (0 to 18) | +8.9 (1 to 10) | +1.0 (-2 to 7) |
-| Buyouts | +6.3 (-4 to 15) | +0.4 (-11 to 7) | +3.9 (-6 to 6) | +0.6 (-9 to 13) |
-| Distressed debt | +7.6 (-1 to 12) | +3.8 (3 to 12) | -5.4 (-7 to 1) | +3.3 (1 to 8) |
-| Thirty largest stocks | +1.8 (1 to 4) | +2.7 (1 to 5) | +3.8 (2 to 4) | +2.3 (1 to 3) |
+| After the flood, five years | f1 to f5 | m1 to m4 | o1 to o4 | q1 to q4 | Third review joined, q1 to q4 |
+|---|---|---|---|---|---|
+| Raider | -9.1 (-10 to 5) | +8.8 (0 to 18) | +8.9 (1 to 10) | +1.0 (-2 to 7) | +10.9 (8 to 23) |
+| Buyouts | +6.3 (-4 to 15) | +0.4 (-11 to 7) | +3.9 (-6 to 6) | +0.6 (-9 to 13) | +6.0 (0 to 12) |
+| Distressed debt | +7.6 (-1 to 12) | +3.8 (3 to 12) | -5.4 (-7 to 1) | +3.3 (1 to 8) | +5.5 (0 to 8) |
+| Thirty largest stocks | +1.8 (1 to 4) | +2.7 (1 to 5) | +3.8 (2 to 4) | +2.3 (1 to 3) | +3.3 (2 to 5) |
 
 What was wanted, and what came of it:
 
-- **Nothing should beat the index by 15 points on the median.** Met: the most is 7. The best single run beat it by 17.
-- **Raiding should beat the index by 5 to 10 points, and be the best thing to do.** Met in the Present day, in every run. Missed after the flood: +1.0.
-- **Buyouts should beat the index by 3 to 6, with a real chance of losing.** Met in the Present day: +4.8, and one run in six trailed. Missed after the flood: +0.6, and two in four trailed. Of the 77 companies bought
-  and sold again in the ten games, 10 lost money and one lost more than half. The median returned 1.8 times the cheque in 2.4 years.
-- **A value screen with borrowed money should make 2 to 4, and not come close to raiding.** Nearly: +4.3 on the median, 3.6 on average, about three points behind the raider.
-- **Distressed debt should make 2 to 6.** Met in both starts, at the lower end.
-- **Arbitrage should pay for its safety.** It falls by 7% at the worst and earns 6.6%. That is well over bills and well under the index, for want of deals.
+- **Nothing should beat the index by 15 points on the median.** Met: the most is 11. The best single run beat it by 23.
+- **Raiding should beat the index by 5 to 10 points, and be the best thing to do.** Met in the Present day, though one run in six trailed. A point over after the flood, where the round before had it at +1.0: nobody chose that, and four seeds put a median
+  within about four points.
+- **Buyouts should beat the index by 3 to 6, with a real chance of losing.** Met after the flood, with one run in four level with the index. +8.3 in the Present day is more than was wanted, by less than the noise; none of the six trailed.
+- **A value screen with borrowed money should make 2 to 4, and not come close to raiding.** Met: +4.0, and about half of what the raider makes.
+- **Distressed debt should make 2 to 6.** Met after the flood. +1.5 in the Present day on the median, 3.1 on average. It falls by half on the way. Fewer liquidations in court should help whoever holds senior notes, and that does not show here.
+- **Arbitrage should pay for its safety.** Not replayed. It earned less than the index for want of deals.
 
-Four seeds say little about the flood, so here is everything played there at or near the final settings, tuning seeds included: the raider +4.2 on average over 28 runs (median +2.5, from -9 to +22), buyouts +3.9 over 20
-(median +2.5, from -9 to +25), give or take a standard error of 1.5 to 2 points. That is less than was wanted. Slowing down cheapness is a small part of it at most: with the other levers where they are and cheapness as quick as before,
-the raider made +5.1 over 20 runs.
+Over the 28 and 20 games played after the flood at or near the final settings of the round before, the raider averaged +4.2 and buyouts +3.9, so the four here probably flatter both.
 
 **The borrowed value screen hardly borrows.** The script asks for 1.6 times its money, but holds no more than 3% of any company, and with a fortune of this size twenty small companies cannot take it. On average it was 98% invested and paid
 0.3% of its money a year in margin interest. It beat the plain screen, which had 71% invested, because more of it was at work. So the margin rate and the margin on small stocks, which were the obvious levers, would have done next to nothing. What pays
@@ -262,7 +260,8 @@ share in the engine (the market, its trade, mood, news of growth, long rates, co
 | Player | Before | Now, median and range |
 |---|---|---|
 | Sells index variance quarterly, a quarter of net worth in margin, the rest in cash | +11.2 (2 to 20) | -7.9 (-12 to 2) |
-| The same, with the rest in the thirty largest stocks, which alone make +1.2 | not played | +2.2 (0 to 3) |
+| The same with everything he has in margin, four seeds, engine joined | +18.6 (17 to 31), at half | +2.6 (-15 to 12) |
+| A quarter in margin, with the rest in the thirty largest stocks, which alone make +1.2 | not played | +2.2 (0 to 3) |
 | Sells straddles on the twenty large stocks whose options look dearest against what they have done, 40% in margin | +9.7 (1 to 12), four seeds | -17.5 (-28 to 7) |
 
 ## Paid for his own doing
@@ -273,7 +272,7 @@ nothing else happens. The rules, all in derivs.js:
 - **A bid of one's own.** While it is open nobody in the bidder's group may sell into it, and what comes due settles at the price before it. That now holds on the day it closes as well (`bidMarks`): a long swap on 3% of a company used to pay 27% of its value when its holder's own offer
   closed, and a deep put he had written 21 to 23%. Everybody else gets the offer. A put he wrote is settled with the time it had to run, default swaps on the target end at their last mark, and a company wound up by its controller is treated the same way.
 - **What he has a company do.** An issue of shares, a convertible, a buyback, a bid paid in paper or a withdrawn offer pushes a price for a while. What a company does itself is on the group's tally (`co.mem.c`, from sway.js), and what else his decisions move is in `co.own`. No contract that has gained from either since it was opened is paid for it (`undone` in market.js, counted once). Real changes in value are paid.
-- **Rights issues.** A share loses the value of the right. Swaps now pass it on and options are adjusted, as for a special dividend; whoever was short by swap used to be paid it.
+- **Rights issues.** A share loses the value of the right. Swaps and options are now adjusted for it on the day, as for a split of that size; whoever was short by swap used to be paid it.
 - **Default swaps on a company he runs** do not pay for what his own decisions do to its credit.
 
 What is left is the bump a stake filing gives a price, which an activist who has bought calls first does collect, in the game as in life.
@@ -295,10 +294,8 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
 - **Small money does better in distress,** or did on the engine of the last table above. An Associate or an Intern has no trouble getting filled, and the distressed script beats the index by 12 to 14 points a year there, falling by half on
   the way. That is how it works in life. It is close to the limit set for this exercise.
 - **A Heir's raider** beat the index by about 12 points over five years, on the same engine. Rivals are weaker at that setting and more companies are within reach.
-- **After the flood, raiding and buyouts** beat the index by less than was wanted: see above. No fault in the engine is known to be behind it. Each bid costs the premium, about a third of the money it ties up, on the day it closes, and the
-  most indebted of the small companies they buy fall twice as far as the index while the recession lasts. The first script, which looks at price and odds alone, trailed by 8 (six runs, an earlier engine). The sheet shows what net worth will
-  be the day after, what could earn the premium back, and how far the shares fall when the index falls a fifth.
-- **The value screen with more money in it** is a third of a point over what it was meant to make, by a column no page shows.
+- **Raiding and buyouts** now sit at or over the top of what was wanted, on ten games each. Each bid costs the premium, about a third of the money it ties up, on the day it closes, and the most indebted of the small companies they buy fall twice as far
+  as the index while a recession lasts. The first script, which looks at price and odds alone, trailed by 8 (six runs, an earlier engine).
 - **The flood is two-faced.** Three-year index returns come out near zero or near fifteen, seldom between, depending on when the recession ends.
 - **Arbitrage is short of deals.** About eight a year clear the test, so three quarters of the money sits in bills.
 - **The first scripts are punished harder.** A raider who bids hostile, raises to 55% if that is what it takes, and never stops cutting now loses about 5% a year. The previews say so before each step.
@@ -306,7 +303,8 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
   Under a fifth the quote is too low (13% against four in eight).
   Buyouts had been checked on 252 bids in young worlds and looked right, but 1,600 bids in worlds up to ten years old closed 5 points less often than quoted, and 12 points less around 45%. Nearly one agreed buyout in five was topped
   by a rival, and the odds allowed for one in sixteen. With that corrected, 336 buyouts in six fresh worlds, from two months to six years old: quoted 37% closed 35%, 51% closed 53%, 70% closed 73%, 87% closed 87%.
-  Bids the scripts choose for themselves still close less often than quoted. On p1 to p6 and q1 to q4 raiders closed 59% of 201 bids against 70% quoted, and buyouts 55% of 188 against 56%. The raider's gap was as wide before the levers moved
+  With the third round joined, 1,583 bids launched at random in the whole game and left alone: tenders quoted 9% closed 15%, 30% closed 33%, 51% closed 51%, 70% closed 69%, 84% closed 85%; buyouts 8% closed 10%, 30% closed 32%, 49% closed 49%, 68% closed 71%.
+  Bids the scripts choose for themselves still close less often than quoted. On p1 to p6 and q1 to q4 raiders closed 59% of 201 bids against 70% quoted, and buyouts 55% of 188 against 56%. On the engine now, 55% of 215 against 67%, and 48% of 225 against 55%. The raider's gap was as wide before the levers moved
   (58% against 67% over 214). They pick the companies where the quote is kindest. In 120 tenders for the cheapest companies in worlds three to four years old, 75% closed against 75%.
 - **Odds on a raise over a rival** used to leave that rival out: raises quoted at 95% closed 71% of the time. `comeback` in deals.js now counts it: when a topped bidder is asked, how its reserve is drawn (not the one it has), and whether a board
   that has signed with it will look at the new price before it leaves. Counted over 1,580 scripted raises at 2 to 14% over the rival, left alone afterwards, in three settings and at three levels: quoted 13% closed 13%, 29% closed 32%, 51% closed 56%,
@@ -314,6 +312,7 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
   73% closed 82%, 86% closed 90%, 96% closed 96%, with 28 to 39 raises in each of the three middle bands, so those are good to about 8 points.
   With all of the second round joined, 306 more on fresh seeds (Present day as Partner, After the flood as Associate): 12% closed 7%, 30% closed 25%, 51% closed 63%, 71% closed 83%, 86% closed 82%, 97% closed 94%. Between 60% and 80% the quote
   has now been about ten points too low twice running, on 85 raises. Few of those are topped again, so it is the ordinary odds of a bid that are careful there and not the rival. Left alone.
+  With the third round joined, 153 more: 16% closed 13%, 31% closed 30%, 51% closed 64%, 70% closed 69%, 87% closed 82%, 97% closed 98%. Against a rival the board has signed with, 149 raises of 1% to 4.5%: 56% quoted, 48% closed.
 - **After the flood, lending at a fixed rate for two years is paid a little too well.** The curve expects the central bank to go back to its neutral rate at 45% a year, and the bank's own rule keeps it near nothing for longer. Receiving two-year
   fixed earned 1.2% a year over the floating leg on twelve fresh five-year paths (Sharpe 1.3, worst quarter -1.0%), and 1.8% on the six worlds first looked at. The margin is 1.35% of the notional, which is about right for the
   contract, so it can be done in size. Played as Partner with fifteen times net worth, renewed every quarter for four years: a median +5.9 points a year over the index on nine seeds (-6.0 to +15.9), falling by up to 24%. On the joined engine, five seeds: -10.4 to +5.6, median -6.3. In the Present

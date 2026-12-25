@@ -12,7 +12,7 @@ import { previewShop } from '../js/engine/deals.js';
 import { DAYS_YR } from '../js/engine/util.js';
 import { expiries, strikes, derivMV, previewClose, listed } from '../js/engine/derivs.js';
 
-const SEEDS = ['door1', 'door2', 'door3'], made = {}, copy = (x) => JSON.parse(JSON.stringify(x)), mc = (c) => c.px * c.shares, sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
+const SEEDS = ['door1', 'door2', 'door3'], made = {}, copy = (x) => JSON.parse(JSON.stringify(x)), fork = (W) => JSON.parse(W.json ||= JSON.stringify(W.S)), mc = (c) => c.px * c.shares, sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
 // A listed company the player controls with 62% of the shares, with money in the bank and no history of its own doings. want: what the case needs of it. own: how much he holds.
 function start(seed, want = () => true, own = .62) {
   if (!made[seed]) { const S = newGame({ seed, difficulty: 'heir', years: 0 }); S.ents.P.cash = 60000; for (let i = 0; i < 68; i++) step(S); made[seed] = JSON.stringify(S); }
@@ -21,7 +21,7 @@ function start(seed, want = () => true, own = .62) {
 }
 const calmly = (S, n) => { for (const id of S.order) { const c = S.cos[id]; c.flow *= (1 - 1 / TAPE.days) ** n; c.sent *= (1 - TAPE.k / DAYS_YR) ** n; } S.day += n; }; // n days on which nothing happens but forgetting
 const look = (S, id, s0) => { const co = S.cos[id], calm = { ...co, sent: s0, flow: 0 }, k = 1 / (co.split_ || 1), a = M.snapshot(S, co).eqv, b = M.snapshot({ ...S, cos: { ...S.cos, [id]: calm } }, calm).eqv; return { px: a / co.shares * k, calm: b / co.shares * k, eqv: a, mood: Math.log(a / b), cash: co.cash, debt: totalDebt(S, co), shares: co.shares, rat: co.rat, lean: lean(S, co) }; };
-function run(W, f) { const S = copy(W.S), co = S.cos[W.id], s0 = co.sent; f(S, co); assert.deepEqual(audit(S), []); return { ...look(S, W.id, s0), S, co }; }
+function run(W, f) { const S = fork(W), co = S.cos[W.id], s0 = co.sent; f(S, co); assert.deepEqual(audit(S), []); return { ...look(S, W.id, s0), S, co }; }
 const does = (S, a) => { const r = act(S, a); assert.ok(r.ok, `${a.type}: ${r.msg}`); return r; }, near = (a, b, tol, why) => assert.ok(Math.abs(Math.log(a / b)) <= tol, `${why}: ${a} against ${b}, ${(100 * Math.log(a / b)).toFixed(2)}%`), N = 20;
 
 // some: the part of it that can be taken back in a day. x(W): the size. go(S, co, x, i): one order of that size. back(S, co, x): takes it back. tol: how far slices may end from the whole, in the price. full: the most the act can put in the price, however often it is done.
@@ -60,7 +60,7 @@ test('the payout dial: judged against the dividend shareholders had, once a quar
     const pumped = run(W, (S, co) => { for (let i = 0; i < 12; i++) { dial(S, co, co.mg.pay * .955); dial(S, co, co.mg.pay * .955); dial(S, co, p); } }); near(pumped.px, still.px, 1e-9, `${t}: down twice and up once, a dozen times`); assert.equal(pumped.co.div, div); assert.ok(Math.abs(pumped.lean) < 1e-9);
     const late = run(W, (S, co) => { dial(S, co, p * .4); calmly(S, 30); dial(S, co, p); }), nil = run(W, (S) => calmly(S, 30)); near(late.px, nil.px, 1e-9, `${t}: taken back a month later`);
     const next = run(W, (S, co) => { dial(S, co, p * .4); calmly(S, 66); dial(S, co, p); }), quiet = run(W, (S) => calmly(S, 66)); assert.ok(next.mood < quiet.mood && next.co.div > one.co.div, `${t}: a quarter later it is a new announcement, and a cut costs more than a rise brings`);
-    const S = copy(W.S), co = S.cos[W.id], j = JSON.stringify(S), P = M.previewPolicy(S, co, { pay: p * .4 }).dividend; assert.equal(JSON.stringify(S), j); const px = M.snapshot(S, co).pps; dial(S, co, p * .4); near(co.px / px, 1 + P.move, 1e-9, `${t}: the preview`); const back = M.previewPolicy(S, co, { pay: p }); near(1 + back.dividend.move, px / co.px, 1e-9, `${t}: the preview of taking it back`); assert.ok(back.warn.some((w) => /heard about the dividend once this quarter/.test(w)));
+    const S = fork(W), co = S.cos[W.id], j = JSON.stringify(S), P = M.previewPolicy(S, co, { pay: p * .4 }).dividend; assert.equal(JSON.stringify(S), j); const px = M.snapshot(S, co).pps; dial(S, co, p * .4); near(co.px / px, 1 + P.move, 1e-9, `${t}: the preview`); const back = M.previewPolicy(S, co, { pay: p }); near(1 + back.dividend.move, px / co.px, 1e-9, `${t}: the preview of taking it back`); assert.ok(back.warn.some((w) => /heard about the dividend once this quarter/.test(w)));
   }
 });
 test('the other dials put nothing in the price today', () => { for (const seed of SEEDS) { const W = start(seed), still = run(W, () => {}), r = run(W, (S, co) => { for (let i = 0; i < N; i++) does(S, { type: 'mg.policy', co: co.id, ...(i % 2 ? { capex: 1, cost: 0, rnd: 1, bb: .2, lev: 2 } : { capex: 2, cost: 1, rnd: 0, bb: 1, lev: 6 }) }); does(S, { type: 'mg.policy', co: co.id, ...W.S.cos[W.id].mg, auto: undefined }); }); near(r.px, still.px, 1e-9, seed); assert.equal(r.mood, still.mood); } });
@@ -75,9 +75,9 @@ test('chief executives: the next welcome replaces the last, and the bill and the
 });
 test('a sale nobody comes to is a disappointment once, however many are held', () => {
   for (const seed of SEEDS) {
-    const W = start(seed, (c) => c.segs.length > 2), one = copy(W.S), two = copy(W.S), put = (S) => { const co = S.cos[W.id]; for (const s of co.segs.slice(1)) act(S, { type: 'mg.auction', co: co.id, seg: s.id, weeks: 5, reserve: 1e9 }); }; put(one); const x = one.flags.sales.length; assert.ok(x > 1);
+    const W = start(seed, (c) => c.segs.length > 2), one = fork(W), two = fork(W), put = (S) => { const co = S.cos[W.id]; for (const s of co.segs.slice(1)) act(S, { type: 'mg.auction', co: co.id, seg: s.id, weeks: 5, reserve: 1e9 }); }; put(one); const x = one.flags.sales.length; assert.ok(x > 1);
     let seen = 0; for (const S of [one, two]) { const co = S.cos[W.id]; if (S === two) does(S, { type: 'mg.auction', co: co.id, seg: co.segs[1].id, weeks: 5, reserve: 1e9 }); for (let i = 0; i < 26; i++) { if (S.flags.sales.length && S.flags.sales.some((q) => q.co === co.id) && S.day === S.flags.sales[0].exp - 1) seen = S.day; step(S); } assert.ok(!M.salesOf(S, co.id).length, 'it failed'); assert.ok(co.did.sale.x > -.0101 && co.did.sale.x < -.0099, `${seed}: ${co.did.sale.x}`); }
-    const S = one, co = S.cos[W.id]; put(S); for (let i = 0; i < 26; i++) step(S); assert.ok(co.did.sale.x > -.0101); const c = copy(W.S), k = c.cos[W.id], s0 = k.sent, f0 = k.flow; for (let i = 0; i < 10; i++) { does(c, { type: 'mg.auction', co: k.id, seg: k.segs[1].id, weeks: 5 }); does(c, { type: 'mg.auction', co: k.id, seg: k.segs[1].id, cancel: true }); } assert.deepEqual([k.sent, k.flow], [s0, f0], 'thinking better of it costs the shares nothing');
+    const S = one, co = S.cos[W.id]; put(S); for (let i = 0; i < 26; i++) step(S); assert.ok(co.did.sale.x > -.0101); const c = fork(W), k = c.cos[W.id], s0 = k.sent, f0 = k.flow; for (let i = 0; i < 10; i++) { does(c, { type: 'mg.auction', co: k.id, seg: k.segs[1].id, weeks: 5 }); does(c, { type: 'mg.auction', co: k.id, seg: k.segs[1].id, cancel: true }); } assert.deepEqual([k.sent, k.flow], [s0, f0], 'thinking better of it costs the shares nothing');
   }
 });
 
@@ -87,7 +87,7 @@ test('a self-tender: the next one waits, holders who have sold are gone, and sma
     const W = start(seed), amt = W.S.cos[W.id].cash * .6, top = 1.6, one = run(W, (S, co) => { does(S, { type: 'mg.buyback', how: 'dutch', co: co.id, amt, px: co.px * top }); calmly(S, 45); }), P = M.previewBuyback(W.S, W.id, { how: 'dutch', amt, px: W.S.cos[W.id].px * top }), t = `${seed} ${W.id}`;
     const many = run(W, (S, co) => { for (let i = 0; i < 5; i++) { if (i) calmly(S, 10); does(S, { type: 'mg.buyback', how: 'dutch', co: co.id, amt: amt / 5, px: co.px * top }); for (const how of ['dutch', 'market']) { const r = M.previewBuyback(S, co, { how, amt: 1 }); assert.equal(r.ok, false); assert.match(r.why, /ten business days/); } calmly(S, i === 4 ? 5 : 0); } });
     assert.ok(P.prem > .05, `${t} pays ${P.prem}`); near(many.calm, one.calm, .015, `${t} by five small auctions`);
-    const S = copy(W.S), co = S.cos[W.id], fl = publicFloat(co); let q = 0; for (let i = 0; i < 30; i++) { const r = act(S, { type: 'mg.buyback', co: co.id, amt: co.cash * .1 }); if (r.ok) q += r.q; } assert.ok(q > fl * .11 && q < fl * .1201, `${t}: the open market parts with ${q / fl} of the float in a day`); assert.match(M.previewBuyback(S, co, { amt: 1 }).why, /what the open market will supply/); calmly(S, 40); assert.ok(M.previewBuyback(S, co, { amt: 1 }).ok, 'and with more in time');
+    const S = fork(W), co = S.cos[W.id], fl = publicFloat(co); let q = 0; for (let i = 0; i < 30; i++) { const r = act(S, { type: 'mg.buyback', co: co.id, amt: co.cash * .1 }); if (r.ok) q += r.q; } assert.ok(q > fl * .11 && q < fl * .1201, `${t}: the open market parts with ${q / fl} of the float in a day`); assert.match(M.previewBuyback(S, co, { amt: 1 }).why, /what the open market will supply/); calmly(S, 40); assert.ok(M.previewBuyback(S, co, { amt: 1 }).ok, 'and with more in time');
   }
 });
 test('a bond tender: small offers one after another do not get the paper for less, and do not cost the rating one by one either', () => {
@@ -129,9 +129,9 @@ test('bids paid in shares, made and pulled, do not lift the bidder', () => {
 // ---------- businesses started, folded in and spun off ----------
 test('forty small start-ups are worth what four of ten times the size are, and folding one in is what the preview says', () => {
   for (const seed of SEEDS) {
-    const W = start(seed, (c) => c.segs.every((s) => s.ind !== 'SOFT')), worth = (n, amt) => { const S = copy(W.S); let v = 0; for (let i = 0; i < n; i++) { const r = does(S, { type: 'mg.startup', ind: 'SOFT', amt, name: `Venture ${String.fromCharCode(65 + i % 26)}${i}`, as: W.id }); v += mc(S.cos[r.newco]); } return v; };
+    const W = start(seed, (c) => c.segs.every((s) => s.ind !== 'SOFT')), worth = (n, amt) => { const S = fork(W); let v = 0; for (let i = 0; i < n; i++) { const r = does(S, { type: 'mg.startup', ind: 'SOFT', amt, name: `Venture ${String.fromCharCode(65 + i % 26)}${i}`, as: W.id }); v += mc(S.cos[r.newco]); } return v; };
     near(worth(40, 2), worth(4, 20), .05, `${seed} in many pieces`); // the luck of the draw is most of what is left
-    const S = copy(W.S), co = S.cos[W.id], ind = co.segs[0].ind, r = does(S, { type: 'mg.startup', ind, amt: Math.min(co.cash * .3, 60), name: 'Annexe Holdings', as: co.id }), N = S.cos[r.newco]; const P = M.previewFold(S, N, { consent: true }); assert.ok(P.ok, P.why); const q = co.segs.length; does(S, { type: 'mg.fold', co: N.id, as: 'P', consent: true }); assert.equal(co.segs.length, q); near(co.px, P.after.pps, 1e-9, `${seed}: the fold`); assert.deepEqual(audit(S), []);
+    const S = fork(W), co = S.cos[W.id], ind = co.segs[0].ind, r = does(S, { type: 'mg.startup', ind, amt: Math.min(co.cash * .3, 60), name: 'Annexe Holdings', as: co.id }), N = S.cos[r.newco]; const P = M.previewFold(S, N, { consent: true }); assert.ok(P.ok, P.why); const q = co.segs.length; does(S, { type: 'mg.fold', co: N.id, as: 'P', consent: true }); assert.equal(co.segs.length, q); near(co.px, P.after.pps, 1e-9, `${seed}: the fold`); assert.deepEqual(audit(S), []);
   }
 });
 
@@ -141,7 +141,7 @@ test('knocking the shares down and buying in, selling them short first, or lifti
   for (const seed of SEEDS) {
     const W = start(seed, undefined, .55), v = mc(W.S.cos[W.id]), t = `${seed} ${W.id}`, paper = (S, co) => { for (let i = 0; i < 30; i++) { does(S, { type: 'mg.issue', co: co.id, amt: .05 }); does(S, { type: 'mg.borrow', kind: 'CONV', co: co.id, amt: .1 }); } does(S, { type: 'mg.split', co: co.id, n: 1.5 }); does(S, { type: 'mg.split', co: co.id, n: 1 / 1.5 }); }, own = (S, co) => pos(S, 'P', co.id) / co.shares;
     const buy = (f) => { let o; run(W, (S, co) => { f(S, co); does(S, { type: 'cap.contribute', co: co.id, amt: v }); o = own(S, co); }); return o; }; assert.ok(Math.abs(buy(paper) - buy(() => {})) < .004, `${t}: ${buy(paper)} of the company against ${buy(() => {})}`);
-    { const S = copy(W.S), co = S.cos[W.id], p0 = co.px; moveShares(S, 'P', co, co.shares * .1, co.px); refreshControl(S, co); does(S, { type: 'mg.issue', co: co.id, amt: v * .15 }); assert.ok(co.px < p0 * .95); const c0 = co.px, was = c0 * Math.exp(-lean(S, co)), px = act(S, { type: 'cap.contribute', co: co.id, amt: 1 }); assert.ok(px.ok && 1 / px.q > was * (1 - 1e-9) && 1 / px.q < p0 * 1.04 && 1 / px.q > c0 * 1.03, `${t}: the controller pays what the shares fetched before the offering took hold`); assert.ok(quoteEq(S, co, co.adv * .01).avg > co.px * 1.03, 'in the market too'); }
+    { const S = fork(W), co = S.cos[W.id], p0 = co.px; moveShares(S, 'P', co, co.shares * .1, co.px); refreshControl(S, co); does(S, { type: 'mg.issue', co: co.id, amt: v * .15 }); assert.ok(co.px < p0 * .95); const c0 = co.px, was = c0 * Math.exp(-lean(S, co)), px = act(S, { type: 'cap.contribute', co: co.id, amt: 1 }); assert.ok(px.ok && 1 / px.q > was * (1 - 1e-9) && 1 / px.q < p0 * 1.04 && 1 / px.q > c0 * 1.03, `${t}: the controller pays what the shares fetched before the offering took hold`); assert.ok(quoteEq(S, co, co.adv * .01).avg > co.px * 1.03, 'in the market too'); }
     for (const how of ['market', 'dutch']) { const worth = (cut) => run(W, (S, co) => { const p = co.mg.pay; if (cut) dial(S, co, 0); does(S, { type: 'mg.buyback', co: co.id, how, amt: v * .04, px: co.px * 1.5 }); dial(S, co, p); }), a = worth(false), b = worth(true); assert.ok(b.px <= a.px * 1.0003, `${t}: the company buys the others out at the low, ${how}: ${b.px} against ${a.px}`); }
     const made = (f, side) => { let c = 0; run(W, (S, co) => { const P = S.ents.P, c0 = P.cash; swap(S, co, side); f(S, co); close(S); c = P.cash - c0; }); return c; };
     const cut = (S, co) => dial(S, co, 0), up = (S, co) => { const p = co.mg.pay; for (let i = 0; i < 6; i++) { dial(S, co, p * .955); dial(S, co, p * .9); dial(S, co, p); } }, big = (S, co) => does(S, { type: 'mg.issue', co: co.id, amt: v * .12 }), back = (S, co) => does(S, { type: 'mg.buyback', co: co.id, amt: v * .04 });
@@ -162,7 +162,7 @@ test('contracts on the shares follow whatever the company does to the count and 
 });
 
 test('nobody pays a premium on what a seller has just put on the price', () => {
-  for (const seed of SEEDS) { const W = start(seed, (c) => mc(c) < 4000, .55), S = copy(W.S), co = S.cos[W.id]; co.ctrlDay = S.day - 700; const a = previewShop(S, co.id); assert.ok(a.ok, a.why); assert.ok(!a.warnings.some((x) => /lately put on it/.test(x))); does(S, { type: 'mg.buyback', co: co.id, amt: Math.min(co.cash * .8, mc(co) * .05) }); const up = lean(S, co); if (up < .005) continue; const b = previewShop(S, co.id); assert.ok(b.warnings.some((x) => /Buyers start from \$/.test(x))); assert.ok(b.hi / a.hi < 1 + up * .7, `${seed}: ${a.hi} to ${b.hi} on a lift of ${up}`); }
+  for (const seed of SEEDS) { const W = start(seed, (c) => mc(c) < 4000, .55), S = fork(W), co = S.cos[W.id]; co.ctrlDay = S.day - 700; const a = previewShop(S, co.id); assert.ok(a.ok, a.why); assert.ok(!a.warnings.some((x) => /lately put on it/.test(x))); does(S, { type: 'mg.buyback', co: co.id, amt: Math.min(co.cash * .8, mc(co) * .05) }); const up = lean(S, co); if (up < .005) continue; const b = previewShop(S, co.id); assert.ok(b.warnings.some((x) => /Buyers start from \$/.test(x))); assert.ok(b.hi / a.hi < 1 + up * .7, `${seed}: ${a.hi} to ${b.hi} on a lift of ${up}`); }
 });
 
 // ---------- the list ----------

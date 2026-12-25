@@ -16,9 +16,14 @@ const reprice = (W) => EV.reprice(W.S, [W.B, W.A].filter((c) => c.status === 'pu
 const tick = (W, n = 1) => { for (let i = 0; i < n; i++) { W.S.day++; W.S.idxR = 0; for (const c of [W.B, W.A]) if (c.status === 'public') { c.flow *= LAST; } reprice(W); deals.daily(W.S); D.default.daily(W.S); } };
 const plain = (S, lo, hi, not = []) => S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.ctrl && !c.deal && !c.def.pill && !not.includes(c.ind) && c.px > 8 && c.px * c.shares > lo && c.px * c.shares < hi && c.h < .02 && L.publicFloat(c) > c.shares * .85 && !D.listed(S, { t: 'eq', id: c.id }) && L.totalDebt(S, c) > .1 * c.px * c.shares);
 const take = (S, c, f) => { L.moveShares(S, 'P', c, c.shares * f, c.px); L.refreshControl(S, c); };
+// Nobody else trades here, so nobody else need be there: the other companies and their paper are left out, and each of a thousand lives starts six times as fast.
+const alone = (S, keep) => {
+  const out = S.order.filter((i) => !keep.includes(i)); for (const i of out) { for (const d of S.cos[i].debt) { delete S.debts[d]; for (const e of [...Object.values(S.ents), ...keep.map((k) => S.cos[k])]) if (e.port) delete e.port.debt[d]; } for (const e of [...Object.values(S.ents), ...keep.map((k) => S.cos[k])]) if (e.port) delete e.port.eq[i]; }
+  for (const i of out) delete S.cos[i]; S.order = [...keep].sort(); S.deals = S.deals.filter((d) => keep.includes(d.tgt)); S.suits = []; S.cases = []; S.inbox = []; S.news = []; for (const c of keep.map((k) => S.cos[k])) for (const h of Object.keys(c.holders)) if (!S.ents[h] && !S.cos[h]) L.moveShares(S, h, c, -c.holders[h], c.px);
+};
 const world = (seed, stake, via) => { // B is the company, A one that could buy it. Filings about the stakes are out of the way
   const S = newGame({ seed, difficulty: 'heir', years: 0 }); for (let i = 0; i < 4; i++) step(S); S.ents.P.cash = 2e4; S.orders = []; const B = plain(S, 700, 2500), A = plain(S, 4000, 14000, [B.ind]); B.div = A.div = 0; if (stake) take(S, B, stake); if (via) { take(S, A, .52); A.cash += 6000; }
-  const W = { S, A, B }; tick(W, 12); (S.flags.ma.hsr ||= {})[B.id] = { d: S.day, clear: S.day, s: 0, last: 0, told: true }; reprice(W); return { json: JSON.stringify(S), A: A.id, B: B.id, p0: B.px, mc: B.px * B.shares };
+  alone(S, [A.id, B.id]); assert.deepEqual(audit(S), []); const W = { S, A, B }; tick(W, 12); (S.flags.ma.hsr ||= {})[B.id] = { d: S.day, clear: S.day, s: 0, last: 0, told: true }; reprice(W); return { json: JSON.stringify(S), A: A.id, B: B.id, p0: B.px, mc: B.px * B.shares };
 };
 const load = (w) => { const S = JSON.parse(w.json); return { S, A: S.cos[w.A], B: S.cos[w.B], w }; };
 const opt = (cp, side, z = 1, i = 1) => (S, as, c) => { const exp = D.expiries(S)[i], k = D.strikes(S, c.id, exp).reduce((a, b) => (Math.abs(b - c.px * z) < Math.abs(a - c.px * z) ? b : a)); return act(S, { type: 'opt.trade', as, und: c.id, cp, k, exp, q: side * Math.max(1, Math.floor(L.publicFloat(c) * 300)) }); };
