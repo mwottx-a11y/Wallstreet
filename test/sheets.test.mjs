@@ -43,3 +43,14 @@ test('the most possible is what can be paid for, the part that waits for the age
     const small = size(c, 11); assert.ok(small.hsr); assert.doesNotMatch(text(), /Buying power covers/); const r = rows(), total = small.notional + small.fee + small.hsr.fee + workPath(S, c, 1, small.hsr.held, .2).cost; if (total < S.ents.P.cash) assert.ok(Math.abs(cash(r['Cash left, once it fills'].textContent) - (S.ents.P.cash - total)) < .02 * nw); else assert.notEqual(r['Cushion by then'].textContent, 'None'); await shut();
   }
 });
+
+test('Your position says how much of a move was the market, how much its trade and how much the company', async () => {
+  const { since } = await import('../js/ui/screens/company.js'), S = await world('why', { difficulty: 'heir' }), [c, e] = plain(S, (c) => c.px * c.shares > 300 && c.px * c.shares < 4000), panel = () => all('#main section').find((x) => x.textContent.startsWith('Your position')), got = () => Object.fromEntries(panel().querySelectorAll('.kv tr').map((r) => { const [a, b] = r.querySelectorAll('td'); return [a.textContent, b.textContent]; })), num = (t) => parseFloat(t.replace('−', '-').replace('+', '')) / 100;
+  for (const x of [c, e]) assert.ok(act(S, { type: 'eq.trade', co: x.id, q: x.shares * .01 }).ok); const day = S.day, p0 = c.pd.at(-1), i0 = S.idx, peers = S.order.map((i) => S.cos[i]).filter((x) => x !== c && x.ind === c.ind && x.status === 'public').map((x) => [x, x.pd.at(-1)]); assert.ok(peers.length > 1); local('co', { tab: 'overview', rng: '9m' }).tab = 'overview'; G.go('company', c.id); await settle(); assert.doesNotMatch(panel().textContent, /Since you bought/, 'not on the day itself');
+  for (const n of [40, 220]) { // daily prices, then weekly ones
+    while (S.day < day + n) step(S); if (c.status !== 'public') break; G.rerender(); await settle(); const w = since(S, c, day), r = got(), k = Object.keys(r); assert.match(panel().textContent, /Since you bought/); assert.ok(Math.abs(w.mkt + (w.trade || 0) + w.own - w.all) < 1e-12, 'the three make the whole');
+    assert.ok(k.some((x) => x.startsWith('The price, from'))); assert.equal(num(r['The market']).toFixed(3), w.mkt.toFixed(3)); assert.ok(Math.abs(num(r['Its trade, against the market']) - w.trade) < 6e-4); assert.ok(Math.abs(num(r['The company, against its trade']) - w.own) < 6e-4);
+    if (n === 40) { assert.ok(Math.abs(w.all - (c.px / p0 - 1)) < 1e-4); assert.ok(Math.abs(w.mkt - (S.idx / i0 - 1)) < 1e-4); const L = peers.filter(([x]) => x.status === 'public'), a = L.reduce((t, [x, q]) => t + q * x.shares, 0), b = L.reduce((t, [x]) => t + x.px * x.shares, 0); assert.ok(Math.abs(w.trade - (b / a - S.idx / i0)) < 2e-3); } else assert.ok(day - w.d0 >= 0 && Math.abs(w.mkt - (S.idx / i0 - 1)) < .06);
+  }
+  const s = JSON.stringify(S); since(S, c, day); assert.equal(JSON.stringify(S), s);
+});
