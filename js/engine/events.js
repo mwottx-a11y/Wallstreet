@@ -364,7 +364,7 @@ export function buyTip(S, { co: id } = {}) {
 export function previewResearch(S, { co: id } = {}) {
   const co = coOf(S, id), cost = co ? researchCost(S, co) : 0, bad = infoCheck(S, id, cost); if (bad) return { ...bad, cost };
   const old = S.flags.research?.[id]; if (old && S.day - old.d < 25) return { ok: false, msg: 'The analysts are still being paid to agree with their last report.', cost };
-  const rd = nextReport(S, co); if (rd - S.day <= QUIET) return { ok: false, msg: `Results are due on ${fmtDate(S, rd)}. In the three weeks before that nobody at ${co.name} will take an analyst’s call, and the lorries prove nothing in time.`, cost, quiet: rd };
+  const rd = nextReport(S, co); if (rd - S.day <= QUIET) return { ok: false, msg: `Results are due on ${fmtDate(S, rd)}. In the three weeks before that nobody at ${co.name} will take an analyst’s call, and the lorries prove nothing in time.`, cost, quiet: rd, err: RES_ERR };
   return { ok: true, cost, err: RES_ERR, exp: rd, expName: fmtDate(S, rd), msg: `${money(cost)} for channel checks, a rebuilt model and a man counting lorries. Narrows true EBITDA to about ±${pct(RES_ERR)}. Entirely lawful, and priced accordingly.` };
 }
 function buyResearch(S, { co: id }) {
