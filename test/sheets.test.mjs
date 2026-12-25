@@ -62,3 +62,9 @@ test('raising over a rival names it and says how likely it is to come back, in t
   $('#ra-px').oninput({ target: { value: D.offerVal(S, b.deal) * .98 } }); assert.ok(!line(), 'a price that does not top it gets no answer'); await shut();
   D.dropDeal(S, a.id, 'test'); Object.assign(local('room:' + c.id, { seed: S.seed, co: c.id, as: 'P', way: 'tender', step: 'price', px: sig(D.offerVal(S, b.deal) * 1.04, 5), pct: .51, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null })); openRoom(c.id); assert.ok(line()); assert.match(text(), /Then other rivals/); await shut();
 });
+
+test('a margin call leads to the trade that answers it', async () => {
+  const S = await world('call', { difficulty: 'partner' }), c = plain(S, (c) => c.px * c.shares > 900 && c.px * c.shares < 2500)[0]; let q = c.shares * .09; while (!act(S, { type: 'eq.trade', co: c.id, q }).ok) q *= .9; S.ents.P.cash -= Math.max(0, account(S, 'P').excess) + 5; for (let i = 0; i < 5 && !S.inbox.some((m) => m.kind === 'margin'); i++) step(S); const m = S.inbox.find((x) => x.kind === 'margin' && x.exp != null); assert.ok(m && !m.done);
+  G.openLetter(m.id); await settle(); const b = button('What to sell', '#main'); assert.ok(b.classList.contains('pri')); assert.equal(all('#main article.lt .btn').filter((x) => x.classList.contains('pri')).length, 1); assert.ok(!all('#main article.lt button').some((x) => x.textContent === 'Your holdings'), 'one way there is enough'); assert.ok(button('Noted', '#main').classList.contains('ghost'));
+  b.click(); await settle(); assert.equal(G.view.id, 'desk'); assert.match($('#main').textContent, /Margin call: \$.* short/); assert.ok(all('#main .note button').some((x) => /^Sell /.test(x.textContent)));
+});
