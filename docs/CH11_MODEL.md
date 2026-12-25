@@ -172,7 +172,8 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   revives would collect (502(h)) and less money lent again since without a lien: new value counts only if it is "not secured by an otherwise
   unavoidable security interest" (547(c)(4)(A)), so a loan that comes back on a first lien, or at a ring-fenced subsidiary, takes nothing off. The
   sheet for a loan inside the group says so (`relendNote`). An exchange that gave a lien to old notes nine tenths of which are the owner's is a
-  preference for the same year; if he holds less, only the ninety days that apply to everyone, since a tranche is undone whole. There is no claim if a chapter 7 would have paid the debt anyway
+  preference for the same year, and the lien goes. If he holds less, the others keep theirs after ninety days, and he owes the estate what the lien
+  is worth to him (550(a)). There is no claim if a chapter 7 would have paid the debt anyway
   (547(b)(5)). Insolvency is presumed for ninety days (547(f)); before that the odds fall with the cover there was on the day. Scheduled
   payments, interest and payments to other lenders inside ninety days are left alone. Uptiers and double-dips are absent on
   purpose: they rearrange lenders among themselves, the sacred-rights claim is the excluded lender's own (*Caplin v. Marine

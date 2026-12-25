@@ -275,7 +275,7 @@ export function evalPlan(S, c, p, V = p.ev, cs = classesOf(S, c)) {
 // asked him: that claim passes to a litigation trust, whose funder advances the same figure against it, and it goes to trial after the case.
 const STEPS = .85;
 const closeAt = (S, c, i) => { const cut = carved(S, i), x = i.st === 'agreed' ? i.deal.amt : valOf(S, c, i) * fairDeal(i) * STEPS; return sig(Math.max(0, Math.min(x, !cut && i.def && entity(S, i.def) && !mine(S, i.def) ? avail(S, i.def) : 1e9)), 3); };
-const prefOdds = (f) => (f.recent ? .72 * (f.cov > 1.3 ? .7 : 1) : .47 * clamp(1.9 - f.cov, .25, 1)), prefWorth = (S, c) => (S.cos[c.co].insPref?.length ? STEPS * sum(insiderPrefs(S, S.cos[c.co], c), (f) => f.net * prefOdds(f)) : 0); // before anybody has sued
+const prefOdds = (f) => (f.recent ? .72 * (f.cov > 1.3 ? .7 : 1) : .47 * clamp(1.9 - f.cov, .25, 1)), prefWorth = (S, c) => (S.cos[c.co].insPref?.length || S.cos[c.co].lmt?.length ? STEPS * sum(insiderPrefs(S, S.cos[c.co], c), (f) => f.net * prefOdds(f)) : 0); // before anybody has sued
 function claimsDue(S, c) { // [{amt, ids, cut}] in litigation or signed for, and, until the committee has decided, what it will decide to file. cut: carved out of collateral
   if (!c.challenge) { const x = c.type === 'prepack' ? 0 : prefWorth(S, c); return x > .005 ? [{ amt: x, ids: null, cut: false }] : []; } const deciding = pending(c, 'inv') || pending(c, 'fileall');
   return c.challenge.items.filter((i) => i.st === 'filed' || i.st === 'agreed' || deciding && i.st === 'open' && !i.held && i.merit * i.val > i.cost * 1.6).map((i) => ({ amt: closeAt(S, c, i), ids: i.ids || (i.debt ? [i.debt] : null), cut: carved(S, i) })).filter((x) => x.amt > .005);
@@ -553,7 +553,7 @@ export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan:
   return {
     ok: !why, why, type, typeLabel: T.label, solicits: type === 'prepack' && !sol, solicitation: sol ? solView(S, co) : null, ev: V, debt: D, liq: liquidation(S, S.cos[coId]).gross, months: T.months, fees: feeRun(c, V) * (T.months[0] + T.months[1]) / 2 + succFee(c), dip: dipNeed(S, c), fulcrum: fulcrumOf(S, c, V), equity: d.EQ, plan: p,
     classes: cs.filter((x) => x.key !== 'DIP').map((x) => ({ key: x.key, n: x.n, name: x.name, claim: x.claim, rec: x.key === 'EQ' ? null : r[x.key], value: d[x.key], floor: x.claim ? l7[x.key] / x.claim : 0 })),
-    repaid: insiderPrefs(S, S.cos[coId], c).map((x) => ({ to: x.to, name: nameOf(S, x.to), amt: x.amt, net: x.net, d: x.d })), carry: type === 'prepack' && !sol && !why ? carryOdds(S, c, p) : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
+    repaid: insiderPrefs(S, S.cos[coId], c).map((x) => ({ to: x.to, name: nameOf(S, x.to), amt: x.amt, net: x.net, d: x.d, lien: !!x.lien })), carry: type === 'prepack' && !sol && !why ? carryOdds(S, c, p) : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
   };
 }
 const TYPES = { prepack: { months: [1.5, 2.5], label: 'Prepackaged' }, prenegotiated: { months: [4, 6], label: 'Prenegotiated' }, 363: { months: [3, 4], label: 'Section 363 sale' }, 'free-fall': { months: [9, 18], label: 'Free-fall' } };
@@ -804,7 +804,15 @@ function insiderPrefs(S, co, c) {
     const l = [...cs, { key: '_p', rank: x.rank, silo: null, debts: ['_p'], claim: x.amt, other: 0 }], o = { cs: l, debts: [...ds, { id: '_p', kind: 'NOTE', rank: x.rank, silo: null, face: x.amt }] }, r = dist(S, c, V, o)._p / x.amt, r7 = dist7(S, c, l, { debts: o.debts })._p / x.amt; if (r7 > .985) continue;
     const y = m[to] ||= { to, by: x.by, d: x.d, amt: 0, net: 0, cov: 9 }; y.d = Math.max(y.d, x.d); y.amt += x.amt; y.net += x.amt * (1 - r); y.cov = Math.min(y.cov, x.cov ?? 1);
   }
-  return Object.values(m).map((y) => { const again = sum(ds, (D) => (D.issued > y.d && D.kind !== 'DIP' && D.rank >= 40 && !D.silo ? sum(Object.keys(D.holders), (h) => (h === y.to || root(S, h) === y.by ? D.holders[h] : 0)) : 0)); return { ...y, net: y.net * Math.max(0, 1 - again / y.amt), recent: c.d0 - y.d <= PREF }; }).filter((y) => y.net > .05).sort((a, b) => b.net - a.net);
+  return Object.values(m).map((y) => { const again = sum(ds, (D) => (D.issued > y.d && D.kind !== 'DIP' && D.rank >= 40 && !D.silo ? sum(Object.keys(D.holders), (h) => (h === y.to || root(S, h) === y.by ? D.holders[h] : 0)) : 0)); return { ...y, net: y.net * Math.max(0, 1 - again / y.amt), recent: c.d0 - y.d <= PREF }; }).concat(lienPrefs(S, co, c)).filter((y) => y.net > .05).sort((a, b) => b.net - a.net);
+}
+// A lien given to an insider's old notes is a preference to him for the same year. Where nearly all of them were his the lien itself goes (lmtClaims). Where strangers took it as well their part stands
+// after ninety days, and he owes what his is worth to him instead: section 550(a) gives the estate the property or its value.
+function lienPrefs(S, co, c) {
+  const x = c.owner && [].concat(co.lmt || []).filter((x) => x?.kind === 'exchange' && fin(x.d) && c.d0 - x.d > PREF && c.d0 - x.d <= INSIDE && (!x.lit || x.lit === 'void')).pop(); if (!x) return [];
+  const ds = debtsOf(S, co), l = ds.filter((D) => x.ids?.includes(D.id) && D.rank < 40), F = sum(l, (D) => D.face), his = (D) => heldBy(S, D, c.owner), amt = sum(l, his), to = S.debts[[].concat(S.lmts?.find((y) => y.id === x.lmt)?.spec?.target || [])[0]]?.rank ?? 40; if (!(amt > .02 * F) || amt >= .9 * F || !(to > l[0].rank)) return [];
+  const cs = [...classesOf(S, c), { key: '_p', rank: to, silo: null, debts: ['_p'], claim: 1e-6, other: 0 }], debts = [...ds, { id: '_p', kind: 'NOTE', rank: to, silo: null, face: 1e-6 }], d = dist(S, c, base(S, c), { cs, debts }), d7 = dist7(S, c, cs, { debts }), rec = (o, D) => { const k = cs.find((k) => k.debts.includes(D.id)); return k?.claim > 0 ? Math.min(1, o[k.key] / k.claim) : 0; };
+  return d7._p / 1e-6 > .985 ? [] : [{ to: c.owner, by: c.owner, d: x.d, amt, net: sum(l, (D) => his(D) * Math.max(0, rec(d, D) - d._p / 1e-6)), cov: 1, recent: false, lien: true }];
 }
 // For whoever is about to lend to a company that repaid him within the year.
 export function relendNote(S, coId, from, rank) {
@@ -855,7 +863,7 @@ function buildChallenge(S, c) {
     });
   }
   for (const f of insiderPrefs(S, co, c)) add('ipref', { // insolvency is presumed for ninety days (547(f)). Before that the committee has to prove it, and value over debt that morning is the evidence
-    title: `${money(f.amt)} of debt repaid to ${nameOf(S, f.to)} ${agoOf(c.d0 - f.d)}`, law: 'Section 547(b)(4)(B): a preference to an insider, whom the estate can pursue for a year and not ninety days. Valued net of the claim that revives when the money comes back, section 502(h)',
+    title: f.lien ? `The lien given to ${money(f.amt)} of ${nameOf(S, f.to)}’s old notes ${agoOf(c.d0 - f.d)}` : `${money(f.amt)} of debt repaid to ${nameOf(S, f.to)} ${agoOf(c.d0 - f.d)}`, law: `Section 547(b)(4)(B): a preference to an insider, whom the estate can pursue for a year and not ninety days. ${f.lien ? 'Other holders keep theirs, so it is what the lien is worth to him, section 550(a)' : 'Valued net of the claim that revives when the money comes back, section 502(h)'}`,
     p: f.recent ? rrange(S, .6, .85) * (f.cov > 1.3 ? .7 : 1) : rrange(S, .35, .6) * clamp(1.9 - f.cov, .25, 1), val: f.net, amt: f.net, def: f.to, defName: nameOf(S, f.to)
   });
   if (c.owner) for (const D of debtsOf(S, co)) {
