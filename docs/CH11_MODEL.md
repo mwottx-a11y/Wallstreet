@@ -9,13 +9,25 @@ applies comes from. Written for readers who have sat through a confirmation hear
   super-priority tiers, silos with structural seniority, double-dip claims, unencumbered value, deficiency claims
   sharing with the notes, and contractual turnover. Two court-made adjustments sit on top: `c.pot` is a carve-out
   the secured lenders conceded in a settlement, paid for by the lenders who made it (`c.pots`); `c.av` is
-  avoidance recoveries, which are nobody's collateral. The fulcrum is read before any carve-out.
+  avoidance recoveries, which are nobody's collateral. The fulcrum is read before any carve-out. When the result is to be set beside a
+  plan, the shares that plan gives management are passed in as one more cost of the exit (`grant`).
 - **`evalPlan(S, c, plan, V)`** asks what a plan *gives* each class at V. Share counts are fixed at plan value, so
-  a higher court value enriches whoever took equity. That is why valuation is worth fighting about.
+  a higher court value enriches whoever took equity. That is why valuation is worth fighting about. Management's part of the new shares
+  comes off here, once, before anybody else's, and every fraction and dollar this returns is net of it.
 - **`planTests(...)`** compares the two under section 1129 and returns numbered objections.
 
-At plan value the recoveries add up exactly: value to classes + backstop fee + DIP + exit costs + assumed trade =
-enterprise value + cash + investments. The tests hold it to one part in a million.
+At plan value the recoveries add up exactly: value to classes + backstop fee + management's shares + DIP + exit costs + assumed trade =
+enterprise value + cash + investments. The tests hold it to one part in a million, and a standing check follows two dozen built cases from the
+petition letter to the player's account and wants every figure on the way to be the one that lands there.
+
+## Management's shares
+A plan gives management 8% of the new shares unless it says otherwise (at most 15%), and the closing of a credit bid 6%. Disclosure statements
+usually print recoveries "subject to dilution by the management incentive plan". Here every recovery on a plan, a ballot, a bid sheet or a letter is
+after it, and says so where a reader might wonder. The grant is treated as a cost of getting out, like the success fee, in what each class is
+entitled to under a plan, so the class where value runs out bears it, a class owed payment in full is given enough shares to be paid in full, and
+nobody can plead absolute priority over the grant itself. Best interests is tested against a chapter 7 that grants nothing. Buyers in a rights offering
+and whoever puts in new value pay the price a share is worth after the grant. Figures on the Value and Classes pages are the bare waterfall, before
+any plan, and say that. No test under section 1129(a)(5) or 503(c) is made of the size of the grant.
 
 ## Subordination
 Contractually subordinated debt (rank 50) is one more unsecured claim against the estate. It shares pari passu with
@@ -71,19 +83,23 @@ court has not found a number). At each, every combination of uncertain class vot
 court's number is allowed where only arithmetic fails. `band` is the range of court values at which the plan more likely than not passes. For
 a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
-Measured with the old shares voting, on the engine as it stands after the second review, value set at 0.6 to 1.4 times debt. First, 5,652 plans
-that went on file in four economies: counsel's standard plan in the Present day and the Cov-lite binge, and in the other two (After the flood and Junk
-bond summer) a mix of that, an owner's new-value plan, a junior creditors' plan, plans drawn by hand and cases in which the player held shares.
-Second, 1,899 prepacks on the day of the petition, votes already counted, in the Present day and After the flood.
+Counted again once management's part came off every recovery and chapter 7 needed a ground, on fresh seeds, value set at 0.6 to 1.4 times debt.
+First, 5,234 plans that went on file in 160 worlds of four economies: counsel's standard plan in the Present day and the Cov-lite binge, and in the
+other two (After the flood and Junk bond summer) that and a mix of an owner's new-value plan, a junior creditors' plan, plans drawn by hand and cases in
+which the player held shares. Second, 2,744 prepacks on the day of the petition, votes already counted, in the Present day and After the flood.
 
 | Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
 |---|---|---|---|---|---|---|
-| under 10% | 1,110 | 3% | 4% | | | |
-| 10-25% | 846 | 17% | 17% | 397 (all under 25%) | 10% | 13% |
-| 25-50% | 909 | 37% | 38% | 385 | 38% | 37% |
-| 50-70% | 715 | 60% | 60% | 365 | 60% | 55% |
-| 70-85% | 520 | 77% | 76% | 233 | 77% | 76% |
-| over 85% | 1,552 | 95% | 94% | 519 | 95% | 96% |
+| under 10% | 849 | 3% | 5% | 250 | 4% | 8% |
+| 10-25% | 716 | 17% | 22% | 282 | 17% | 22% |
+| 25-50% | 1,044 | 37% | 41% | 526 | 38% | 40% |
+| 50-70% | 750 | 60% | 60% | 553 | 60% | 59% |
+| 70-85% | 501 | 78% | 75% | 338 | 78% | 79% |
+| over 85% | 1,374 | 95% | 94% | 795 | 95% | 95% |
+
+Taken on the day the ballots go out, the same plans come within three points in every band. The bands hold across economies, not inside each: every case in a
+world shares its market, and in twenty worlds After the flood one band came out ten points under what was shown and the next ten over. Widening the
+spread of values in bad credit made one such sample better and the next one worse, so it stays as it was.
 
 The three figures below were counted before the last branches were joined, on 1,580 solicitations and 1,920 offers, and not again since.
 Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
@@ -92,7 +108,7 @@ Settlement offers, 950 to a committee's defendants and 970 by them, were signed 
 approved 97% against 98%.
 
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
-AI debtor goes back to choosing between a sale and chapter 7; three failures always mean an auction.
+AI debtor sells or tries a third plan at the court's number, evenly; three failures always mean an auction.
 
 ## The calendar (trading days; the judge's pace scales it)
 Prepack 30-50, after a week of balloting that ends before the petition. Section 363 sale 50-75. Prenegotiated 85-130. Free-fall 160-350. Exclusivity 87 days (120 calendar) with
@@ -100,6 +116,26 @@ extensions, never past eighteen months. The committee has 55 days (75 calendar) 
 and claims, which is all the challenge period protects. Preferences and fraudulent transfers may be sued on for two years
 from the petition (546(a)), while the case is open. At 560 days the court orders
 a sale; at 760 it converts. No case waits for ever.
+
+## How cases end
+Chapter 7 needs a ground, and the docket prints the one there was (`spent`): the business loses money before interest; or another three months of
+fees, exit costs and losses would leave it worth no more than its pieces; or a plan has been refused and an auction has drawn no bid. That is about what
+section 1112(b) calls cause, and a creditor who moves to convert is held to it. The debtor may convert whenever it likes (1112(a)). Besides those, a case
+converts when the estate cannot pay its own bills, nobody will lend it more and no bid is on the table, or when an auction fails with no money or time
+left for a plan. A loss-maker still tries a sale about half the time. A business that makes money and gets no bid goes back to its creditors with a plan.
+Whether it makes money is read off the books as they are, on the footing that a debtor in court files operating reports every month.
+
+Natural play in the same twenty worlds before and after (After the flood, Junk bond summer and the Present day, 700 or 900 trading days each):
+
+| | Cases | Reorganised | Sold for cash | Credit bid | Chapter 7 |
+|---|---|---|---|---|---|
+| Before | 66 | 32% | 39% | 5% | 24% |
+| Now | 62 | 52% | 35% | 10% | 3% |
+
+Of the sixteen liquidations before, fifteen were of businesses that made money and were worth 1.4 to 4.4 times their pieces, converted before any auction and mostly
+before any plan. Among large American cases, as generally reported and not looked up case by case, most confirm a plan, something like a third set out to
+sell all or nearly all of the business, and conversion to chapter 7 is the exception. So the game still sells more readily than life, by perhaps ten points.
+Two thirds of these worlds begin in a credit crunch, which is part of it; a fifth of debtors choose a sale at the outset, and half of those twice refused a plan.
 
 ## Prepackaged cases
 Section 1126(b) lets a debtor solicit before it files. `ch.file {kind:'prepack'}` therefore sends ballots, not a
@@ -133,7 +169,10 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   anything paid to the public; recharacterisation of owner loans; preferences to vendors (547).
   Debt repaid early to whoever controls the company (`cap.repay`, `mg.repay`, `mg.tenderdebt`) is kept in `co.insPref` for the year that
   547(b)(4)(B) reaches back for insiders. Control is tested on the day of the payment. The claim is the payment less what the claim it
-  revives would collect (502(h)) and less money lent again since (547(c)(4)); there is none if a chapter 7 would have paid the debt anyway
+  revives would collect (502(h)) and less money lent again since without a lien: new value counts only if it is "not secured by an otherwise
+  unavoidable security interest" (547(c)(4)(A)), so a loan that comes back on a first lien, or at a ring-fenced subsidiary, takes nothing off. The
+  sheet for a loan inside the group says so (`relendNote`). An exchange that gave a lien to old notes nine tenths of which are the owner's is a
+  preference for the same year; if he holds less, only the ninety days that apply to everyone, since a tranche is undone whole. There is no claim if a chapter 7 would have paid the debt anyway
   (547(b)(5)). Insolvency is presumed for ninety days (547(f)); before that the odds fall with the cover there was on the day. Scheduled
   payments, interest and payments to other lenders inside ninety days are left alone. Uptiers and double-dips are absent on
   purpose: they rearrange lenders among themselves, the sacred-rights claim is the excluded lender's own (*Caplin v. Marine
