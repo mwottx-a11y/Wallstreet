@@ -11,11 +11,11 @@ Three adversarial reviews have been answered. Everything is on this branch.
 
 | Check | What it holds | Takes |
 |---|---|---|
-| `test/leak.test.mjs` | Two worlds that differ only in what is hidden read the same on 9,500 pages, sheets, reports and previews | LEAK_T |
-| `test/doors.test.mjs` | No act of a company moves its own price by more in slices, there and back, or repeatedly. A new write to a price has to be listed | DOORS_T |
-| `test/group.test.mjs`, `npm run doors` | Dealings inside a group: whoever outside pays is found through every layer, and is refused, paid or able to sue | GROUP_T |
-| `test/own-acts.test.mjs` | Eight kinds of contract around seventeen acts of their holder: none is paid for what he did | OWN_T |
-| `test/ch11.test.mjs`, "what a case says is what it pays" | Every figure of a plan, a sale or a chapter 7 against what holders end up with | with the file |
+| `test/leak.test.mjs` | Two worlds that differ only in what is hidden read the same on 9,500 pages, sheets, reports and previews | 75 seconds |
+| `test/doors.test.mjs` | No act of a company moves its own price by more in slices, there and back, or repeatedly. A new write to a price has to be listed | 45 |
+| `test/group.test.mjs`, `npm run doors` | Dealings inside a group: whoever outside pays is found through every layer, and is refused, paid or able to sue | 15 |
+| `test/own-acts.test.mjs` | Eight kinds of contract around seventeen acts of their holder: none is paid for what he did | 10 |
+| `test/ch11.test.mjs`, "what a plan says is what it pays" and its neighbour | Every figure of a plan, a sale or a chapter 7 against what holders end up with | with the file |
 
 ## What the player will notice since the last release
 
@@ -31,15 +31,40 @@ Three adversarial reviews have been answered. Everything is on this branch.
 
 ## Balance
 
-BALANCE_BLOCK
+Forty-six games on the joined engine, nothing tuned on them (`docs/BALANCE.md`). Over the index a year, on the median, with the range:
+
+| | Present day, eight years, six seeds | After the flood, five years, four seeds | Wanted |
+|---|---|---|---|
+| Raider | +9.3 (-2 to 15) | +10.9 (8 to 23) | +5 to +10 |
+| Buyouts | +8.3 (2 to 16) | +6.0 (0 to 12) | +3 to +6 |
+| Value screen with more money | +4.0 (3 to 7) | not run | +2 to +4 |
+| Distressed debt | +1.5 (-1 to 8) | +5.5 (0 to 8) | +2 to +6 |
+
+No lever was moved this round. Raiding and buyouts are at or a little over the top of what was wanted, by less than the noise of so few games. After the flood they had been under it.
 
 ## Measured on the joined engine
 
-MEASURED_BLOCK
+- **Tests:** SUITE_LINE
+- **Reproductions:** every script of the third review that still finds its situation, and 39 runs of the scripts of the first two, against the joined engine. None pays. Short index variance with everything he has in margin made +3, +12, -15 and +2 a year over the index on the reviewer's four seeds.
+- **Old saves:** six made on the last release, six on the version before this one and fourteen with a bankruptcy at every stage. All load, balance and play on for a year.
+- **Odds:** 1,583 bids launched at random and left alone: every band from 20% to 93% within three points of what was quoted. Under a fifth, tenders quoted 9% closed 15%. 153 raises over a rival: within ten points in the middle, five elsewhere.
+- **Dealings inside a group:** 2,200 random ones in a minute of `npm run doors`. $0.3m of $16,600m taken from outside holders was not answered for.
+- **Previews:** 154 company actions drawn at random over 700 days of four games did to the price what their previews said. Policies, splits and bond tenders were not compared.
+- **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, four random players over 3,600 steps, two of them in a world with companies, courts and bids. No console error, no overflow, no accounting break.
+- **Build:** `npm run build` works and the file opens from disk and plays. The built file in `dist/` is not from this version.
 
 ## Still off
 
-STILL_BLOCK
+- **Brazen self-dealing still pays a little.** He answers on average for about three quarters of what he takes: the claim is one and a half times the loss, but not every suit is brought, won or paid in full. The Commission takes notice as well.
+- **Raises over a rival whose board has signed** closed 48% of the time against 56% quoted, over 149.
+- **A raider's own picks** close 55% of the time against 67% quoted. Bids launched at random close as quoted; a script that takes the kindest quote collects the errors in it, and so will a person.
+- **After the flood**, two years of fixed-rate lending is still paid a little too well: +3.5 a year over the index on the median of five seeds, with fifteen times net worth.
+- **Many small bond issues** cost 0.1 to 0.45 points less coupon than one large one, because each is priced on the leverage of its day.
+- **The bump from a stake filing** still pays contracts bought beforehand. Real activists do hold swaps, so it was left.
+- **Sales in court** look about ten points too common beside large American cases, on general knowledge and one search excerpt.
+- **Two-year crude futures** can sit about 5% under the Lab's average.
+- **Merger arbitrage** is short of deals.
+- Rule 14e-5(b)(1), which lets a bidder exercise calls he owned before the announcement, was applied from memory and has not been checked against the text.
 
 ## Not done
 
