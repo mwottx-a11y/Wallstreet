@@ -62,6 +62,14 @@ function main() {
     assert.ok(e.cls.R40.parts.rights > 0 && e.backstopFee > 0); near(Object.values(e.cls).reduce((s, x) => s + x.share, 0) + e.f + e.bk + e.nv + e.mip, 1, 1e-9, 'shares');
   });
 
+  test('counsel’s own plan gives each class what it is due and no more, however it is paid, and the grant trips nobody', () => {
+    let full = 0, rights = 0; for (const cover of [.45, .6, .75, .9, 1.05, 1.25, 1.5]) for (const dip of [0, .3]) {
+      const { S, co, c } = world({ seed: 'due', cover }), V = K.viewEV(S, c); if (dip) cash(S, co.id, -.9 * co.cash, 'ops'); if (dip) addDebt(S, co, { kind: 'DIP', name: 'DIP Term Loan', rank: 0, face: dip * marketEV(S, co), docs: {}, mat: S.day + 300, holders: {} }); const cs = classes(S, c), p = K.planTemplate(S, c, 'debtor', { ev: V, tip: false }), e = K.evalPlan(S, c, p), no = Object.fromEntries(cs.filter((k) => k.key !== 'DIP').map((k) => [k.key, { accept: false, outside: false, deemed: null }])), t = K.planTests(S, c, p, V, no, cs), at = `cover ${cover}${dip ? ', with a large DIP' : ''}`; if (p.rights) rights++; if (e.E <= 0) continue;
+      for (const k of cs) { if (!k.claim || k.key === 'DIP') continue; assert.ok(e.cls[k.key].rec < 1.002, `${at}: ${k.name} get ${e.cls[k.key].rec}`); if (t.ent[k.key] > k.claim * .9999 && p.tr[k.key].eq > 1e-6) { full++; assert.ok(e.cls[k.key].rec > .9995, `${at}: ${k.name} are owed all of it and get ${e.cls[k.key].rec}`); } }
+      for (const x of t.issues) assert.ok(!['apr', 'over', 'discrim'].includes(x.code) && (x.code !== 'short' || p.rights), `${at}: ${x.t}`); // the fee for a backstop is a fair thing to object to; management's part is not
+    } assert.ok(full > 3 && rights > 1, `${full} classes paid in full partly in shares, ${rights} rights offerings`);
+  });
+
   test('section 1126(c): two thirds in amount and more than half in number, of those voting', () => {
     const { S, co, c } = world(), D = debtsOf(S, co).find((d) => d.rank === 40); for (const d of debtsOf(S, co)) if (d.rank === 40 && d !== D) d.rank = 50;
     for (const h of Object.keys(D.holders)) if (h !== 'P') moveDebt(S, h, 'P', D, 1e9, D.px); const F = D.face, fund = Object.keys(S.ents).filter((k) => S.ents[k].kind === 'credit');

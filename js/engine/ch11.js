@@ -206,8 +206,8 @@ function drawPlan(S, c, by, o, cs, grant) {
     const tip = trap.length ? (o.tipSize ?? .02) : 0; for (const k of eqs) tr[k.key].eq *= 1 - tip;
     const Q = sum(cs.filter((k) => trap.includes(k.key)), (k) => k.claim); for (const k of cs) if (trap.includes(k.key)) { tr[k.key].eq = tip * k.claim / Q; tr[k.key].war = .05 * k.claim / Q; }
   }
+  const to = cs.filter((k) => k.key !== 'DIP' && k.key !== 'EQ' && tr[k.key].eq > 1e-9 && !trap.includes(k.key)).sort((a, b) => tr[b.key].eq - tr[a.key].eq)[0]; if (!to) { X += R; R = 0; } // cheap shares for a class that is paid without them would be more than payment in full
   const D = X + sum(cs, (k) => (tr[k.key]?.debt || 0) + (tr[k.key]?.rein && k.debts.length ? k.claim : 0)), cpn = sig(paperSpread(S, D, V) + .003, 3);              // struck a little wide, so that it is still worth par on the day
-  const to = [...cs].filter((k) => k.key !== 'DIP' && k.key !== 'EQ').sort((a, b) => tr[b.key].eq - tr[a.key].eq)[0];
   const trapped = sum(trap, (k) => tr[k].eq); const plan = { by, as: o.as || null, ev: V, exit: { amt: X, cpn, T: 5 }, tb: { cpn, T: 5 }, tr, war: { k: 1.5, T: 4 }, rights: R > 1e-6 && to ? { amt: R, disc: .25, to: to.key, backstop: topHolder(S, to), fee: .08 } : null, mip: .08, nv, trap, seen: seenBy(c) };
   // A rights offering, warrants and a tip all come out of the same shares, and the discount on the rights is worth money to the class they are offered to. So the
   // shares are dealt by what each class then ends up with: one owed payment in full gets as many as that takes, and those behind it divide the rest as the waterfall would.
