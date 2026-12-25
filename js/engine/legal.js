@@ -308,6 +308,7 @@ export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   if (who === 'P' && co.sol && co.status !== 'ch11' && co.ctrl !== who && debtsOf(S, co).some((D) => Object.keys(D.holders).some((k) => k !== 'ST' && root(S, k) === 'P'))) add('ballot', .85, 'a ballot on a bankruptcy plan nobody else has seen');
   if (onCommittee(S, who, coId)) add('committee', .85, 'a seat on the creditors\' committee');
   if (S.deals.some((d) => d.tgt === coId && d.by !== eid && (d.root || root(S, d.by)) === who && (d.announced === false || d.secret || ['talks', 'secret', 'plan', 'prep', 'draft'].includes(d.stage)))) add('deal', .9, 'an unannounced bid');
+  if (co.ctrl === who && (S.flags.ma?.shop?.[coId]?.due || S.deals.some((d) => d.tgt === coId && !d.announced && d.kind !== 'proxy' && (d.root || root(S, d.by)) !== who))) add('sale', .9, 'a sale of the company that nobody has been told about');
   if (co.ctrl === who) add('control', .5, 'control of the company'); else if (co.boardBy === who || S.flags.ma?.seats?.[coId]?.root === who) add('board', .55, 'a seat on the board');
   if (groupStake(S, who, co) > .1) add('holder', .3, 'a holding above 10%');
   return out.sort((a, b) => b.sev - a.sev);
@@ -325,7 +326,7 @@ export function insiderCheck(S, eid, coId, amt, side = 1) {
   const co = coOf(S, coId), by = eid, who = S.ents[eid] ? eid : root(S, eid); if (!co || co.status === 'dead' || !num(amt) || !amt || !isPerson(S, who)) return { flagged: false, why: [] };
   const sd = side === 'buy' ? 1 : side === 'sell' ? -1 : Math.sign(side) * Math.sign(amt) || 1, a = Math.abs(amt), why = insiderWhy(S, eid, coId), sev = severity(S, co, why), L = law(S).tr;
   const t = L.find((x) => x.co === coId && x.by === by && x.sd === sd && x.d === S.day);
-  if (t) { t.px = (t.px * t.amt + co.px * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: a, px: co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? verdictDay(S, co) : S.day + 46 });
+  if (t) { t.px = (t.px * t.amt + co.px * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: a, px: co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? Math.max(verdictDay(S, co), why.some((w) => w.k === 'sale') ? (S.flags.ma?.shop?.[coId]?.due || S.day) + 20 : 0) : S.day + 46 });
   if (L.length > 120) L.shift();
   return { flagged: sev > .35, sev, why: why.map((w) => w.txt) };
 }
@@ -341,7 +342,9 @@ function reviewTrades(S) {
     }
     // buying for yourself before a company you run bids for the same stock needs no report to explain it
     const d = S.deals.find((x) => x.tgt === t.co && x.d0 > t.d && x.d0 - t.d <= 45 && x.by !== t.by && (x.root || root(S, x.by)) === t.who);
-    if (d) { t.fr = true; t.sev = Math.max(t.sev, .92); t.why = ['deal', ...t.why]; t.ev = Math.min(t.ev, S.day + 2); }
+    if (d) { t.fr = true; t.sev = Math.max(t.sev, .92); t.why = ['deal', ...t.why]; t.ev = Math.min(t.ev, S.day + 2); continue; }
+    // and so does buying after the bank was hired to sell the company, once the buyer it found is in the paper
+    if (t.sd > 0 && t.why.includes('sale') && S.deals.some((x) => x.tgt === t.co && x.announced && x.d0 > t.d && (x.root || root(S, x.by)) !== t.who)) { t.fr = true; t.ev = Math.min(t.ev, S.day + 2); }
   }
   if (!L.some((t) => S.day >= t.ev)) return;
   for (const t of L.filter((x) => S.day >= x.ev && x.sev > 0)) {

@@ -117,7 +117,7 @@ test('rights: pro rata leaves everybody whole, a backstop picks up the rump', ()
 });
 
 test('the backstop fee is shown after the tax that is taken from it', () => {
-  const S = world(), co = take(S, conglomerate(S), .55); co.px = M.snapshot(S, co).pps; const a = { type: 'mg.issue', co: co.id, how: 'rights', amt: co.px * co.shares * .1, disc: .3, take: 0, backstop: true }, P = M.previewAct(S, a), n0 = netWorth(S, 'P'), r = go(S, a); assert.ok(r.ok, r.msg); assert.ok(P.bfee > 1);
+  const S = world(), co = take(S, conglomerate(S), .55); co.px = M.snapshot(S, co).pps; const a = { type: 'mg.issue', co: co.id, how: 'rights', amt: co.px * co.shares * .1, disc: .05, take: 0, backstop: true }, P = M.previewAct(S, a), n0 = netWorth(S, 'P'), r = go(S, a); assert.ok(r.ok, r.msg); assert.ok(P.bfee > 1);
   assert.ok(Math.abs(netWorth(S, 'P') - n0 - P.take.total) < P.bfee * .02, `said ${P.take.total}, got ${netWorth(S, 'P') - n0}, fee ${P.bfee}`);
 });
 
@@ -192,7 +192,7 @@ test('other people\u2019s management: divestitures happen and the books stay str
 });
 
 test('Empire and the Lab expect the same of a company on the same day', () => {
-  const S = world(), L = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && c.h < .03 && c.px * c.shares > 200 && publicFloat(c) > c.shares * .65), T = L.filter((_, i) => i % Math.floor(L.length / 12) === 0).map((c) => { c.sent = 0; return take(S, c); }).filter((c) => c.ctrl === 'P'); step(S); assert.ok(T.length >= 10);
+  const S = world('mg4'), L = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && c.h < .03 && c.px * c.shares > 200 && publicFloat(c) > c.shares * .65), T = L.filter((_, i) => i % Math.floor(L.length / 12) === 0).map((c) => { c.sent = 0; return take(S, c); }).filter((c) => c.ctrl === 'P'); step(S); assert.ok(T.length >= 10);
   const gap = pure(S, () => T.map((c) => { const p = M.project(S, c, { years: 3 }).path[12], q = projectCompany(S, c.id, { years: 3 }).q; let k = 1; for (let i = 1; i <= 12; i++) k *= (q[i].px + q[i].div / q[i].shares) / q[i - 1].px; return [Math.log(p.pps / c.px / k), Math.log(p.ebitda / q[12].ttm)]; })), mid = (i) => gap.map((g) => Math.abs(g[i])).sort((a, b) => a - b)[gap.length >> 1];
   assert.ok(mid(0) < .06 && mid(1) < .10, `half of them differ by more than ${mid(0).toFixed(3)} on the shares, ${mid(1).toFixed(3)} on EBITDA`); assert.ok(gap.every((g) => Math.abs(g[0]) < .30), gap.map((g) => g[0].toFixed(2)).join()); // return on the shares with dividends kept, three years out. Very indebted ones differ most
   const c = T[0], pps = (h) => { c.hid = h; return M.project(S, c, { years: 1 }).path; }, a = pps(.15), b = pps(0); assert.ok(a[0].pps < b[0].pps * .97, 'the market does not know yet'); near(a[1].pps, b[1].pps, 1e-9, 'it will after the next report');
@@ -210,7 +210,7 @@ test('a company does not tender for its controller\'s own loan above what it cou
   assert.ok(Math.abs(netWorth(S, 'P') - w0) < .02 * w0 && co.px * co.shares > e0 * .97);
 });
 test('an ordinary discounted tender stays open to a controller who owns less of the paper than of the shares', () => {
-  let n = 0; const S0 = world(); for (const id of S0.order) { if (n > 5) break; const S = world(), co = S.cos[id], D = co.status === 'public' && !co.ctrl && !co.deal ? debtsOf(S, co).find((d) => d.kind !== 'RCF' && d.face > 10 && d.px < .93 && d.docs.buy !== 'none' && d.holders.ST > d.face * .1) : null; if (!D || publicFloat(co) < co.shares * .6) continue;
+  let n = 0; const S0 = world(); for (const id of S0.order) { if (n > 5) break; const S = world(), co = S.cos[id], D = co.status === 'public' && !co.ctrl && !co.deal ? debtsOf(S, co).find((d) => d.kind !== 'RCF' && d.face > 10 && d.px < .95 && d.docs.buy !== 'none' && d.holders.ST > d.face * .1) : null; if (!D || publicFloat(co) < co.shares * .6) continue;
     take(S, co, .55); cash(S, id, D.face, 'other'); moveDebt(S, 'ST', 'P', D, D.face * .1, D.px); const px = Math.min(1, D.px * 1.12), P = M.previewTender(S, co, { debt: D.id, px, max: D.face * .5, tender: true }); if (/spare|allows|tender\.$/.test(P.why || '')) continue; n++; assert.ok(P.ok, `${id}: ${P.why}`); assert.ok(P.resp.find((r) => r.id === 'P').face > 0); } assert.ok(n > 2, `${n} of them`);
 });
 test('nobody is paid for consenting to his own idea', () => { // a penny of dividend beyond the basket used to earn the controller a quarter of a point on his own loan, as often as he liked

@@ -21,7 +21,7 @@ DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 2
 - `underOrder(S,eid)`: a consent order runs (three years after any sanction on a file opened above heat 70). New heat counts 1.5x under it.
 - `isBarred(S,eid)`
 - `insiderCheck(S,eid,coId,amt,side ±1|'buy'|'sell')` -> `{flagged,sev,why[]}`. The trade is judged one day after the next report, trial result or guidance, on the two-day move net of the index.
-- `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'control'|'board'|'holder',sev,txt}]`
+- `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'sale'|'control'|'board'|'holder',sev,txt}]`. `sale`: the bank has been hired to sell a company you run, or an offer for it has arrived that nobody else has heard of; a purchase made then is judged by the bid
 - `previewInsider(S,eid,coId)` -> `{insider,why[],sev,report (day),window:'open'|'closed',risk:'none'|'low'|'material'|'high',msg}`
 - `previewSwing(S,eid,coId,q signed)` -> $m the company would reclaim from that account. The ten percent test counts the whole group; matching is account by account
 - `newsBreak(S,coId)`

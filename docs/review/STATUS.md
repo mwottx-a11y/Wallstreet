@@ -1,69 +1,76 @@
 # Review: where it stands
 
-Two adversarial reviews have been answered, and the balance has been set again on the result. Everything is on this branch.
+Three adversarial reviews have been answered and released. A fourth is open.
 
 - **First review:** 80 findings, 79 confirmed (`findings.json`), then a round of playing every flow by touch (`needs-2.md`). All done.
-- **Second review, 25 December:** 30 findings, 28 confirmed (`findings-2.json`, where each now carries `fixed` and its commit, or the reason). 26 are fixed, each with a regression test. Two are left alone on purpose, with their
-  figures in `docs/BALANCE.md`: fixed-rate lending after the flood, and the futures curve's belief in a move. Of the two the skeptic threw out, the margin-call letter was improved anyway.
-- **Third attack, on this version:** 14 findings, being answered now. Five are money machines: the Divisions tab shows a company's true margin the night before its results, small moves of the payout dial lift the shares, tiny issues sink them,
-  and a half-owned company's cash or subsidiary can be taken for almost nothing. All five are in the version before this one too. The rest: index variance pays its seller too well, a bidder's own contracts settle at his offer, rights issues and
-  a sale of the company leave a way round the self-dealing test, sound debtors are sometimes sent to chapter 7, recoveries in shares leave out management's 8%, a repaid insider loan can be lent back on a lien, and two figures on the buy ticket.
+- **Second review:** 30 findings, 28 confirmed (`findings-2.json`). 26 are fixed, two left alone on purpose with their figures in `docs/BALANCE.md`.
+- **Third review, 25 December:** 14 findings by two reviewers (`findings-3.json`, each with what was done and its commit). All 14 reproduced and fixed. Each also has a standing check that would have caught it, and the checks turned up more of the same kind.
+- **Fourth attack, 25 December:** 13 findings on the joined engine (`findings-4.json`), all older than this release and all open. The ones that matter: default protection sold without limit on a company the seller runs, research the night before results, drug-trial dates the option desk does not price, a buyer's shares falling for a tiny side line, a recession headline the prices have not heard of, and unsecured loans called second lien.
+
+## The standing checks
+
+| Check | What it holds | Takes |
+|---|---|---|
+| `test/leak.test.mjs` | Two worlds that differ only in what is hidden read the same on 9,500 pages, sheets, reports and previews | 65 seconds, on four cores |
+| `test/doors.test.mjs` | No act of a company moves its own price by more in slices, there and back, or repeatedly. A new write to a price has to be listed | 45 |
+| `test/group.test.mjs`, `npm run doors` | Dealings inside a group: whoever outside pays is found through every layer, and is refused, paid or able to sue | 15 |
+| `test/own-acts.test.mjs` | Eight kinds of contract around seventeen acts of their holder: none is paid for what he did | 10 |
+| `test/ch11.test.mjs`, "what a plan says is what it pays" and its neighbour | Every figure of a plan, a sale or a chapter 7 against what holders end up with | with the file |
 
 ## What the player will notice since the last release
 
-- **Results.** A company's cash reaches its share price as it is earned. Results day now moves the shares by what nobody knew. Options are priced for the date.
-- **His own trading.** Every route into a stock shares one tally, buyers look through a price he has just made, and so do companies he half owns, tender premiums and cash-settled contracts.
-- **Dealing with himself.** Paper bought back or repaid above the market, loans at a stranger's rate or away from it, blocks and break fees inside a group: priced at the market, or refused, or sued over, as the sheet says.
-- **Court.** Old shares vote by amount. A credit bid sets debt off against the price and does no more. The estate's lawsuits outlive a sale. A loan repaid to an insider can be clawed back for a year.
-- **Buyouts pay.** Taking a company off the exchange ends what it spends on being listed, about $0.5m a year at $100m of revenue and $5m at ten billion. The bid sheet, the buyout model, the flotation sheet and Empire say how much. A
-  flotation starts it again, and buyers price it in.
-- **Selling a company** you run brings 26% to 46% over the market once it is ripe, six points less from a financier. It was 20% to 38%.
-- **Cheap shares stay cheap longer.** A gap between price and worth takes two years to halve, not seventeen months, and is a tenth smaller on average.
-- **Phone.** Search keeps its field above the keyboard, a ticket counts the part that waits, raises count the rival, and the odds of each were measured again.
+- **What the market believes** is one figure for each company, on every screen. The margin of a division is the market's estimate until he runs the company.
+- **Running a company.** The payout dial, small issues, splits and new chief executives move the price once and by size. Open-market buybacks stop at 12% of the float until earlier ones fade, an auction waits ten trading days for the next and a
+  bond tender twenty.
+- **Dealing with himself.** Every dealing inside a group is priced at the marks of the minute, and the sheet says who loses by it, how likely they are to sue and for how much. Rights nobody uses are paid for.
+- **Selling a company.** Buyers start from the price before he or the company talked it up, and a swap bought after hiring the bank counts as buying.
+- **Contracts.** The volatility index reads about a point lower, more in a panic, because the desk charges for what the index does. Sellers of variance post what they can lose. A bidder's own swaps and options settle at the price before his offer.
+- **Commodity producers** answer a jump in crude with 5% to 6% where it was 13% to 19%, and keep it.
+- **Court.** Chapter 7 needs a ground, and the log prints the one that applied. Recoveries in new shares are after management's part. A repayment to an owner is not cured by lending the money back on a lien.
+- **Tickets.** The cushion is the fall in everything held that brings the call. The most possible leaves alone what working orders will want.
 
 ## Balance
 
-Fifty-eight games on seeds nobody had played, after the levers were set (`docs/BALANCE.md`). Over the index a year, on the median:
+126 games, nothing tuned on them (`docs/BALANCE.md`). Over the index a year, on the median, with the range:
 
-| | Present day, eight years, six seeds | After the flood, five years, four seeds | Wanted |
+| | Present day, eight years | After the flood, five years | Wanted, Present day and after |
 |---|---|---|---|
-| Raider | +7.2 | +1.0 | +5 to +10 |
-| Buyouts | +4.8, one run in six behind | +0.6, two in four behind | +3 to +6 |
-| Value screen with more money | +4.3 | not run | +2 to +4 |
-| Distressed debt | +2.2 | +3.3 | +2 to +6 |
+| Raider, twelve seeds each | +6.9 (-2 to 18) | +4.2 (-11 to 26) | +5 to +9, +2 to +7 |
+| Buyouts, twelve | +3.3 (-4 to 17) | +3.6 (-12 to 13) | +3 to +6, +2 to +7 |
+| Distressed debt, six | +5.0 (1 to 7) | +6.6 (3 to 12) | +2 to +5 |
+| Value screen with more money, six | +3.8 (3 to 9) | not run | +2 to +4 |
+| Value screen, six | +1.2 (-2 to 4) | not run | 0 to +2 |
+| Merger arbitrage, twelve | -5.7 (-11 to -3) | not run | no worse than -4 |
 
-The two promised changes hold in the Present day, the second within a third of a point. After the flood raiding and buyouts still pay less than was wanted. Over all 28 and 20 games played there at or near the final settings they average +4.2 and
-+3.9, with medians of +2.5.
+No lever was moved. Arbitrage is the one miss: less than the noise of a batch, but on the same side as in every round but one.
 
-## Measured on the final engine
+## Measured on the joined engine
 
-- **Tests:** all 420 pass, in fifteen files, each file run by itself on the final engine. The four new ones fail on the engine before. Eight that hung on one world were given another when the levers moved it; no assertion was changed.
-- **Old saves:** six from the last release, each with a company, contracts and a case or a bid open. All load, balance and play on for a year.
-- **Phone:** the changed panels (bid sheet, buyout model, Empire, buyout report, Lab) at 390 wide in both themes. No console error, no overflow.
-- **Breaking it:** creeping to control and selling (-5 a year against the index), the same without running the company (-7), and a value screen that borrows in earnest (+2), four worlds each. None comes near raiding.
-
-Measured before the balance was set, on the same code but for those levers:
-
-- **Reproductions:** every script of the second review and nine exploit scripts of the first. `block1` was stopped for time after 60 trading days without a flip. None pays, except the futures signal (`lab45`), which beat the index in five worlds of five by a median of 7 points a year.
-- **Odds:** 5,652 bankruptcy plans and 1,899 prepacks, every band within five points of what was shown. 306 raises over a rival: 66% quoted, 66% closed; between 60% and 80% the quote is about ten points too low.
-- **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, three old saves walked through 22 or 23 screens each, twice, and five random players who took about 2,600 steps. No console error, no overflow, no accounting break.
+- **Tests:** all 498 pass on the final engine, in nineteen files. Four at a time the 495 before the odds were corrected took 6 minutes 11 seconds here; the 420 of the version before took 5 minutes 25 the same hour. Assertions were changed where the engine now does something else on purpose: how far producers answer to
+  commodities, what a backstop is paid, and what a short swap owes when rights are issued. Tests that hung on one world were given another.
+- **Reproductions:** every script of the third review that still finds its situation, and 39 runs of the scripts of the first two, against the joined engine. None pays, but for lending at a fixed rate after the flood, which is under Still off. Short index variance with everything he has in margin made +3, +12, -15 and +2 a year over the index on the reviewer's four seeds.
+- **Old saves:** six made on the last release, six on the version before this one and fourteen with a bankruptcy at every stage. All load, balance and play on for a year.
+- **Odds:** a raider's own picks were quoted 69% and closed 60%, and now 63% and 64% over 490 fresh ones; buyouts 56% and 54% over 460. Random bids still close as quoted (54% and 54%, 35% and 37%, over 1,250), raises over a rival 71% and 67% over 562, other people's tenders 71% and 70% over 159. What the quote had not counted is in `docs/BALANCE.md`, "Odds on a bid".
+- **Dealings inside a group:** 2,200 random ones in a minute of `npm run doors`. $0.3m of $16,660m taken from outside holders was not answered for.
+- **Previews:** 154 company actions drawn at random over 700 days of four games did to the price what their previews said. Policies, splits and bond tenders were not compared.
+- **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, four random players over 3,600 steps, two of them in a world with companies, courts and bids. No console error, no overflow, no accounting break.
 - **Build:** `npm run build` works and the file opens from disk and plays.
 
 ## Still off
 
-- **After the flood** raiding and buyouts pay less than was wanted, as above.
-- **A raider's own picks** close 59% of the time against 70% quoted, over 201 bids. The gap was as wide before the levers moved. Bids launched at random close as quoted; a script that takes the kindest quote collects the errors in it, and so will a person.
-- **Commodity futures** believe too much of a move. Playing against that beats the index by about 7 points a year, which is as good as raiding and less work. It is the first thing to look at when balance is next opened.
-- **Tenders quoted under a fifth** close more often than quoted. There were eight such bids.
-- **Merger arbitrage** is short of deals.
-- **A five-year projection of a large portfolio** takes 0.8 to 1.4 seconds here, and up to 1.8 the first time. The Lab offers one, two and three years for a book, so no screen asks for it.
-- **Airlines** fall 32% (plus or minus 4) by day 65 after crude jumps 40%, which is past the 25% aimed at. Without the dice the figure is 19%.
-- **The weakest names** (over 25% market-implied default odds) restructure in 64% of simulated first years, and in 56% of the engine's.
-- **In a harsh flood** the owner of a doubtful bond who also insures it loses 1% to 2.5% a year more than the toll explains, in six worlds of six. It did before.
+- **Brazen self-dealing still pays a little.** He answers on average for about three quarters of what he takes: the claim is one and a half times the loss, but not every suit is brought, won or paid in full. The Commission takes notice as well.
+- **Raises over a rival whose board has signed** closed 47% of the time against 50% quoted, over 1,156. At 60% and above they are quoted about six points too high.
+- **After the flood**, two years of fixed-rate lending is still paid a little too well: +3.5 a year over the index on the median of five seeds, with fifteen times net worth.
+- **Many small bond issues** cost 0.1 to 0.45 points less coupon than one large one, because each is priced on the leverage of its day.
+- **The bump from a stake filing** still pays contracts bought beforehand. Real activists do hold swaps, so it was left.
+- **Sales in court** look about ten points too common beside large American cases, on general knowledge and one search excerpt.
+- **Two-year crude futures** can sit about 5% under the Lab's average.
+- **Merger arbitrage** is short of deals, and trails the index by a point or two more than was wanted.
 - Rule 14e-5(b)(1), which lets a bidder exercise calls he owned before the announcement, was applied from memory and has not been checked against the text.
 
 ## Not done
 
 - Search and tickets with a real keyboard on a real iPhone, real Safari, the share sheet.
 - The other difficulties have not been replayed since a much earlier engine.
+- Letters and news were read by eye for leaks and are not in the leak check.
 - Not measured: options beyond the tricks listed, start-ups, and running a listed group for its own sake.

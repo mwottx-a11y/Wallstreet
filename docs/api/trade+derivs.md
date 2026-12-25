@@ -13,7 +13,10 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `ivol(S,und,K,T,day?)`, `atmVol(S,und,T)`
 - `surface(S,und,T,day?)` -> {s,r,b,amer,F,atm,skew,smile}; needs a canonical und. For a stock also {base, ordinary, jump}: the vol without the results calendar, the vol of the days
   between results, and the standard deviation of a results day over and above an ordinary one. `day`: the day the option is looked at, if not today (it decides which results are still to come)
-- `dated(S,co,T,day?)`: what the calendar multiplies the vol by. An option T years from expiry on `day` carries .135² of a year's variance for each results date it lives through, and the days between carry a little less, so a year is unchanged. 1 while a deal is pending
+- `dated(S,co,T,day?)`: what the calendar multiplies the vol by. An option T years from expiry on `day` carries the variance of one set of results (`eqParts().res`²) for each date it lives through, and the days between carry a little less, so a year is unchanged. 1 while a deal is pending
+- `eqParts(S,co)` -> {gear, lev, mkt, mood, rest, flow, res}: what moves the share a year, read off the engine's own constants. `eqStir(parts,vix,T)`: the vol they make over T years from a given `m.vix`
+- `swing(vix,T)`, `stir(vix)`, `vixOf(S | m.vix)` in macro.js: the index's expected vol over T years, its variance at today's rate, and the volatility index as quoted (a month's variance strike). **Show `vixOf`, never `S.mac.vix`**, and map `S.hist.vix` through it
+- `futAt(c,T,{x,shock,gap,infl,carry,cost,day})`, `futPx(S,c,T)`, `lasts(c,T)`, `settles(c,T)`, `season(c,day)` in macro.js: the futures price as a pure function and from a state, how much of a deviation is left, a contract's vol against the spot's, and the season
 - `volSurface(S,und)` -> [{exp,T,atm,base,put25,call25,ks,ivs}]
 
 **Options**
@@ -44,7 +47,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   - trs: px0, q, impact, stake, disclosed
   - var: strike, atm, vix, maxLoss
 - `swpMV(S,w)`, `swapIM(S,w)`, `swapLabel(S,w)`
-- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,own,label}. ok:false with the numbers while the holder's own bid is open
+- A short variance swap carries `w.im`, its margin as a multiple of notional at the strike: what it can lose. Those from before have none and keep .6
+- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,own,acts,label}. acts: what it is not paid for because the holder's own companies did it (log of the price for a total return swap, $mm for a default swap; `actWhy(acts)` is the sentence). ok:false with the numbers while the holder's own bid is open
 - `previewPhysical(S,eid,id)` -> {ok,msg,co,q,px,mv,cost,own0,own1}
 - `cdsSpread(S,coId,T=5)`: null if in ch11 or dead
 - `cdsCurve(S,coId)` -> [{T,s,pd}]
@@ -88,8 +92,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 ## trade.js exports
 - `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,own,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
 - `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg (clean),ytm,cost (all the cash, accrued interest included),accr (the accrued part, signed like cost),avail,share0,share1,bp,rank,crosses}
-- `previewContribute(S,{as?,co,amt})` -> {ok,msg,whole,q,px,own0,own1,cash1,room}
-- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`).
+- `previewContribute(S,{as?,co,amt})` -> {ok,msg,warn,whole,q,px,mkt,own0,own1,cash1,room,kin,loans}. `px` is the market, or what the company is worth without recent selling where that is more than 4% higher; `mkt` is the screen. `kin`: money put into a company whose price is already agreed. `loans`: money that makes the controller's own loans to it good. Both are group.js dealings
+- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`). `kin` is the group.js dealing with its `warn`. What a parent lends its own subsidiary harms nobody. A loan that gives away more than the lender's own lenders allow is refused.
 - `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,haggle (what they say to a worse price),name,avail,own0,own1,aff,crosses,room}
 - `blockHolders(S,coId)` -> [{id,name,q,pct,kind,mine}]
 - `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
@@ -108,7 +112,13 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   leaves behind is `WORKED` of a fresh order of its size, as before
 - `lean(S,co)`: how far the group's own recent trading holds the price up (+) or down (-), log. `held(S,co)`: the group's position in shares, synthetic ones included
 - `printed(S,co,q,off,eid)`: a block's print. Up to 3% for a block of 1% of the company, less in proportion below that, once, however many blocks it comes in
-- `unlifted(S,eid,co,side)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
+- `lean` counts what companies the player runs have done to their own price too: `stirred(S,co)` is that part (`co.mem.c`, written by `stir` from sway.js; `mem.n` is the news in it, which sits in `co.sent`). `quoteEq` adds it to
+  `own` when it stands the trader's way
+- `doings(S,co)`, `undone(S,eid,co,side,a0)`, `since0(S,co,side)`: what the player's decisions have in the price (log): `stirred`, and whatever else they moved in `co.flow` (`co.own` {d,x}, which `act()` reports through `H.before` and
+  `H.after` from `untold`). A contract remembers what it was opened at (`a0`, from `since0`); what has gone its way since is taken off when it is closed, settled or taken out by a bid (`acts` in the quotes, `actWhy` for the sentence). Contracts
+  are therefore closed with `{desk: true}`, which leaves the company's part out of `own`: it is counted once
+- `bidSays(S,eid,coId)` in derivs.js: the sentence for a ticket while the group's own bid is open, or null
+- `unlifted(S,eid,co,side,px?,ago?)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
 - `ownBid(S,eid,coId)`: the group's open, announced offer for a company, or null (also null once a rival has bid more)
 - `accrued(S,D)`: accrued interest as a fraction of face. `account().accr`: accrued interest owed to the account, included in `account().debt`
 
@@ -136,7 +146,8 @@ Buys, blocks and long TRS respect deals.standstill.
 
 - A group with its own announced offer open for a company may not sell into it: no share, block, short or worked sales, no closing of long
   total return swaps, no selling calls or buying puts. Worked sell orders wait. Calls and long swaps that come due settle no higher than
-  the price before the offer (`d.p0`). A higher rival bid lifts all of it; a broker's forced sale is exempt.
+  the price before the offer (`d.p0`), and so do they on the day it closes: deals.js passes `{deal, marks: H.bidMarks(S,d)}` to `H.onDelist`. A higher rival bid lifts all of it; a broker's forced sale is exempt.
+- `H.onRights(S,co,x)`: a rights issue took x off each share. Swaps pay it across and options are adjusted.
 - Block sellers price off the market before the group's own recent selling (`lean`). Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
   than its average cost, or 93% of that market if higher. Affiliate blocks must be within 5% of the market; more than 1% off still draws heat
   if minority holders are on the wrong side.

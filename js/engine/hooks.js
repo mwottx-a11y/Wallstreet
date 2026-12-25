@@ -5,10 +5,14 @@ export const H = {
   // onControl(S, co, from, to)  ultimate controller changed
   // onReport(S, co, q)          quarter closed for co (q = the stored quarter record)
   // onCreditEvent(S, co, kind)  'bankruptcy' | 'failure-to-pay' | 'restructuring'
-  // onDelist(S, co, info)       company stops trading: settle derivatives. info {kind, px, conv:{co, ratio}}
+  // onDelist(S, co, info)       company stops trading: settle derivatives. info {kind, px, conv:{co, ratio}, deal: the bid that closed}
+  // before(S), after(S, was)    around every decision of the player's: what it did to prices his contracts depend on
   // onStake(S, co, eid)         a holding in co changed by trade
+  // onPayout(S, co, dps)        a special dividend: the price of a pending offer for co falls by it
   // derivMV(S, e)               market value of options + swaps for an entity
   // derivMargin(S, e)           margin requirement for options + futures + swaps
   // dealPx(S, co, px)           price anchored to a pending deal (returns adjusted px)
+  // adjust(S, id?)              the derivatives desk brings its contracts up to date. Called just before and just after a split or a special dividend, so that it sees that alone; id: what this company has paid since is special, however small
+  // onRights(S, co, n)          new shares were offered to holders below the market: n is the price before over the price after, and contracts follow it as they would a split of n
   // buyRoom(S, eid, co)         shares a worked order may still buy before an antitrust filing is needed (Infinity if none is)
 };

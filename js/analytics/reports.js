@@ -14,10 +14,11 @@
 // Nothing here mutates S or draws S.rng, and nothing reads co.hid.
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, coRev, spreadOf, isIG, RATINGS, rankName } from '../engine/valuation.js';
+import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen } from '../engine/valuation.js';
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
+import { vixOf } from '../engine/macro.js';
 import * as F from './forecast.js';
 import * as RISK from './risk.js';
 import * as DEALS from '../engine/deals.js';
@@ -170,17 +171,17 @@ function research(S, { co: id }) {
         table('What happens next', ['d|Date|date', 'what|Event|text|main'], catalysts(S, co)),
         text('Disclosure', `The research department has no position, no bonus and no window. ${f.src === 'Street estimates' ? 'Its estimates use only what has been published.' : `Its estimates rest on ${f.src}, which the public has not seen.`}`)], act: todo };
 }
-const divisions = (S, co) => { const k = eyes(S, co).kSeg, R = coRev(co); return table('Divisions',
+const divisions = (S, co) => { const R = coRev(co); return table('Divisions',
       ['name|Division', 'ind|Industry|text|hide', 'rev|Revenue|money|sub', 'ebitda|EBITDA|money|main', 'margin|Margin|pct|sub', 'share|Of revenue|pct|sub'],
-      [...co.segs].sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn * k, margin: s.mgn * k, share: s.rev / R }))); };
+      segsSeen(S, co).sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn, margin: s.mgn, share: s.rev / R }))); };
 export function ownersOf(S, co) { // disclosed holders, largest first; the rest is one line. A raider still inside the filing window is not named
-  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = []; let secret = 0;
+  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = [];
   for (const k in co.holders) { const s = co.holders[k] / co.shares, r = root(S, k);
-    if (Q.undisclosed(S, co.id, k)) { secret += s; continue; } rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
+    if (Q.undisclosed(S, co.id, k)) continue; rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
           note: r === co.ctrl ? (r === 'P' ? 'You, in control' : 'In control') : f[r] ? `13D, ${fmtDate(S, f[r].day)}` : k === 'FAM' ? 'Founders' : k === 'SPN' ? 'Sponsor' : r === 'P' ? 'You' : 'Below 5%' }); }
-  rows.sort(by((r) => -r.stake)); const rest = publicFloat(co) / co.shares + secret;
+  rows.sort(by((r) => -r.stake)); const rest = Q.crowd(S, co) / co.shares;
   rows.push({ id: null, name: 'Public shareholders', stake: rest, v: rest * cap(co),
-        note: co.short > 1e-6 ? `${pct(co.short / Math.max(publicFloat(co), 1e-9))} of the float is sold short` : '' }); return rows;
+        note: co.short > 1e-6 ? `${pct(co.short / Math.max(Q.crowd(S, co), 1e-9))} of the float is sold short` : '' }); return rows;
 }
 
 // ---------- financial statements ----------
@@ -514,8 +515,8 @@ function calendar(S, { days, who }) {
 function industry(S, { ind }) {
   const I = IND[ind], MS = DEALS.marketShares?.(S, ind), h0 = DEALS.hhi?.(S, ind), cos = alive(S).filter((c) => c.segs.some((s) => s.ind === ind)),
     tot = MS?.total || I.tam + sum(cos, (c) => sum(c.segs, (s) => (s.ind === ind ? s.rev : 0))),
-    R = cos.map((co) => { const f = facts(S, co), k = eyes(S, co).kSeg, r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
-        e = sum(co.segs, (s) => (s.ind === ind ? s.rev * s.mgn * k : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
+    R = cos.map((co) => { const f = facts(S, co), r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
+        e = sum(segsSeen(S, co), (s) => (s.ind === ind ? s.rev * s.mgn : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
           evx: co.ind === ind ? f.evx : null, growth: co.ind === ind ? f.growth : null, lev: f.lev, r1y: Q.ret(co.pw, 52), pure: co.ind === ind ? 'Core' : 'Division', mcap: f.mcap };
       }).sort(by((r) => -r.rev)), pure = R.filter((r) => r.pure === 'Core'), md = (k, xs = pure) => { const v = xs.map((r) => r[k]).filter((x) => x != null && x > -9 && x < 90);
     return v.length ? median(v) : null; }, evx = md('evx'), mg = sum(R, (r) => r.ebitda) / Math.max(sum(R, (r) => r.rev), 1e-9), h = S.ind[ind].h, gr = md('growth');
@@ -574,7 +575,7 @@ function macro(S, { scenario }) {
       summary: `The model gives ${pct(lead.p, 0)} to ${low(lead.label)}, and puts the odds of a recession within a year at ${pct(R.p12, 0)}. Growth last printed at ${pct(lagG)}, inflation at ${pct(m.infl)}. The policy rate is ${pct(m.short, 2)} and the panel expects it ${Math.abs(cut) < .0015 ? 'to stay there' : `${bps(Math.abs(cut))} ${cut > 0 ? 'higher' : 'lower'} in a year`}. ${R.p12 > .5 ? 'Economists do not usually see these coming, which makes this one unsettling.' : 'Forecasts are to one decimal place, to show that economists have a sense of humour.'}`,
     kpis: [kpi('Growth', pct(lagG), 'last print', dir(lagG)), kpi('Inflation', pct(m.infl)), kpi('Policy rate', pct(m.short, 2), `next meeting ${fmtDate(S, m.nextFed)}`),
         kpi('Recession in a year', pct(R.p12, 0), null, R.p12 > .4 ? 'down' : null), kpi('Credit spreads', mult(m.cr, 2), 'normal is 1.00×', dir(1.05 - m.cr, .1)),
-        kpi('Volatility', num(m.vix, 1))],
+        kpi('Volatility', num(vixOf(S), 1))],
     sections: [table(`The forecast: ${low(T.scenario.name)}`, ['label|Measure', ...T.cols.map((c, i) => `c${i}|${c}`)],
           T.rows.map((r) => ({ label: r.label, ...Object.fromEntries(r.cells.map((c, i) => [`c${i}`,
               `${show(r.fmt, c.mean)}${i && c.lo != null ? ` (${show(r.fmt, c.lo)} to ${show(r.fmt, c.hi)})` : ''}`])) })),
@@ -765,14 +766,14 @@ function league(S) {
 }
 function rival(S, { rid }) {
   const D = AI.dossier?.(S, rid), e = S.ents[rid]; if (!D || !e) refuse('No file exists on that person.');
-  const A = account(S, rid), nw = e.nw || [], st = D.stakes.filter((x) => !Q.undisclosed(S, x.co, rid)), ds = past(S).filter((d) => d.root === rid),
-    won = ds.filter((d) => d.out === 'done' || d.out === 'won').length, lev = D.nw > 0 ? A.loan / D.nw : 0, live = S.deals.find((d) => d.root === rid && d.announced),
+  const nw = e.nw || [], st = D.stakes.filter((x) => !Q.undisclosed(S, x.co, rid)), ds = past(S).filter((d) => d.root === rid),
+    won = ds.filter((d) => d.out === 'done' || d.out === 'won').length, lev = D.nw > 0 ? D.loan / D.nw : 0, live = S.deals.find((d) => d.root === rid && d.announced),
     g = nw.length > 4 && nw.at(-5) > 0 ? nw.at(-1) / nw.at(-5) - 1 : null, mood = D.mood > .3 ? 'Warm' : D.mood < -.3 ? 'Hostile' : 'Watchful',
     weak = [lev > .5 && 'borrows heavily and can be squeezed', st[0] && st[0].v > D.nw * .4 && `has ${pct(st[0].v / D.nw, 0)} of net worth in ${st[0].name}`,
       D.pat < .4 && 'runs out of patience', D.risk > .7 && 'overreaches', !D.ctrl.length && 'controls nothing'].filter(Boolean);
   return { title: `Dossier: ${D.name}`,
       summary: D.bust ? `${D.name} is bankrupt and is said to be writing a book.` : `${D.name} of ${D.firm} is worth ${money(D.nw)}${g == null ? '' : `, ${spct(g, 0)} on the year`}, and controls ${s1(D.ctrl.length, 'company', 'companies')}. ${weak.length ? `Known weaknesses: ${list(weak)}.` : 'No weaknesses are known, which is not the same as none.'} ${live ? `Currently bidding for ${S.cos[live.tgt].name}.` : ds.length ? `Has won ${num(won)} of ${s1(ds.length, 'contest')} on record.` : 'Has not made a public bid on record.'}`,
-    kpis: [kpi('Net worth', money(D.nw), g == null ? null : spct(g, 0), dir(g)), kpi('Borrowed', money(A.loan), `${pct(lev, 0)} of net worth`, lev > .5 ? 'down' : null),
+    kpis: [kpi('Net worth', money(D.nw), g == null ? null : spct(g, 0), dir(g)), kpi('Borrowed', money(D.loan), `${pct(lev, 0)} of net worth`, lev > .5 ? 'down' : null),
         kpi('Cash', money(D.cash)), kpi('Controls', num(D.ctrl.length)), kpi('Toward you', mood, null, dir(D.mood, .3)), kpi('Contests won', ds.length ? `${won} of ${ds.length}` : 'n/a')],
     sections: [text('Who this is', D.bio, D.line && `“${D.line}”`, `Style: ${D.style}. Likes ${list(D.likes.map((i) => IND[i]?.name.toLowerCase() || i))}.`),
         nw.length > 3 && line('Net worth', nw.map((_, i) => fmtQtr(S, S.day - (nw.length - 1 - i) * DAYS_QTR)), [{ name: 'Net worth', y: nw }], { yf: 'money' }),
@@ -1026,7 +1027,7 @@ function desk(S) { // the morning note: one page that says where to look
     r = S.idxR || 0, moved = Math.abs(mv[0]?.r || 0) > 5e-5, P = S.ents.P, held = [...groupOf(S, 'P').map((i) => S.cos[i])].sort(by((c) => -c.h)), sick = held.find((c) => pd1(c) > .05 || inCourt(c)), X = groupOf(S, 'P').map((i) => offerOut(S, S.cos[i]) && S.cos[i]).find(Boolean),
     mineSoon = soon.find((c) => P.port.eq[c.id] || c.ctrl === 'P'), bid = S.deals.find((d) => d.announced && d.root !== 'P' && S.cos[d.tgt]?.ctrl === 'P'), first = ideas.filter((x) => x.n > 0 && ['bait', 'cheap', 'conglom'].includes(PID[x.screen]))[0];
   return { title: 'Morning note',
-      summary: `${moved ? `The index ${Math.abs(r) < .001 ? 'was flat' : `${r > 0 ? 'rose' : 'fell'} ${pct(Math.abs(r), 1)}`}` : 'Nothing has traded yet'} and volatility stands at ${num(S.mac.vix, 1)}. ${moved ? `${mv[0].name} moved most, ${spct(mv[0].r)}.` : ''} ${soon.length ? `${s1(soon.length, 'company', 'companies')} report${soon.length === 1 ? 's' : ''} this week, ${soon[0].name} the largest.` : 'Nobody reports this week.'} ${arbs.length ? `${s1(arbs.length, 'takeover spread')} look${arbs.length === 1 ? 's' : ''} worth holding.` : 'No takeover spread pays for its risk.'}`,
+      summary: `${moved ? `The index ${Math.abs(r) < .001 ? 'was flat' : `${r > 0 ? 'rose' : 'fell'} ${pct(Math.abs(r), 1)}`}` : 'Nothing has traded yet'} and volatility stands at ${num(vixOf(S), 1)}. ${moved ? `${mv[0].name} moved most, ${spct(mv[0].r)}.` : ''} ${soon.length ? `${s1(soon.length, 'company', 'companies')} report${soon.length === 1 ? 's' : ''} this week, ${soon[0].name} the largest.` : 'Nobody reports this week.'} ${arbs.length ? `${s1(arbs.length, 'takeover spread')} look${arbs.length === 1 ? 's' : ''} worth holding.` : 'No takeover spread pays for its risk.'}`,
     kpis: [kpi('Index', num(S.idx), spct(r), dir(r)), kpi('10-year yield', pct(yld(S, 10), 2)),
         kpi('Crude oil', fpx(S.cmd.CL.px), spct(S.cmd.CL.px / (S.cmd.CL.p0 || S.cmd.CL.px) - 1), dir(S.cmd.CL.px - (S.cmd.CL.p0 || S.cmd.CL.px))),
         kpi('Credit spreads', mult(S.mac.cr, 2), 'of normal'), kpi('Your net worth', money(A.nw)), kpi('Distressed names', num(hot.length))],

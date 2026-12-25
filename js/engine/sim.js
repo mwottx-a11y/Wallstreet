@@ -4,6 +4,7 @@ import { macroDaily, macroWeekly } from './macro.js';
 import { opsWeekly, closeQuarter, distress, balloting, minCash, raiseEmergency, cashYield } from './company.js';
 import { marketDaily, ordersDaily, carryDaily, marginDaily, settleTax, netWorth } from './market.js';
 import { yld } from './valuation.js';
+import { H } from './hooks.js';
 import { ent, controls, reduceDebt, drawDebt, debtsOf } from './ledger.js';
 
 // Feature modules register here (see engine/index.js). Each may export any of:
@@ -56,5 +57,5 @@ export function act(S, a) {
   if (!a.ai && as !== 'P' && !controls(S, 'P', as)) return { ok: false, msg: `You do not control ${ent(S, as).name}.` };
   if (S.over && !A.always) return { ok: false, msg: 'The game is over. The obituary has been filed.' };
   const c = A.check?.(S, { ...a, as }); if (c && c.ok === false) return c;
-  return A.run(S, { ...a, as }) || { ok: true };
+  const was = a.ai ? null : H.before?.(S), r = A.run(S, { ...a, as }) || { ok: true }; if (was) H.after?.(S, was); return r; // a contract is not paid for what its holder does to the price (derivs.js)
 }

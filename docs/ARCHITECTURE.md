@@ -10,9 +10,10 @@ engine/hooks      H: late-bound callbacks so core never imports feature modules
 engine/ledger     cash, shares, debt registries, control, audit  (the ONLY place ownership changes)
 engine/valuation  curve, EV, equity-as-option, hazard, waterfall, debt pricing, ratings
 engine/state      worldgen, documents (genDocs), lenders, newGame
-engine/macro      cycle, central bank, curve, commodities (futPx)
+engine/macro      cycle, central bank, curve, commodities (futPx), what volatility comes to (swing, vixOf)
 engine/company    weekly ops, closeQuarter, quoteDebt/issueDebt, routine financing, distress
 engine/market     daily marks, order execution, worked orders, margin, account(), tax
+engine/sway       what a company's own acts do to its price: by size, counted once, and on the group's tally
 engine/corp       sell/absorb/spin/list/kill: balance-sheet-correct surgery
 engine/news       news(), inbox()
 engine/sim        step(S), act(S, action), register(module)
@@ -22,6 +23,7 @@ engine/trade      player-facing trading actions + capital movements
 engine/derivs     options, futures, swaps
 engine/deals      tenders, mergers, LBOs, proxy fights, greenmail, defences, antitrust, 13D
 engine/manage     running a company you control; divestitures, spin-offs, IPOs, start-ups
+engine/group      dealings between a controller and his companies: the fair price, who pays for the difference, the suit
 engine/lmt        documents and liability-management transactions
 engine/ch11       bankruptcy court
 engine/legal      suits, SEC, inside information
@@ -82,7 +84,7 @@ Ent = { id:'P'|'R01'..|'F01'..|'FAM'|'SPN', kind:'player'|'raider'|'credit'|'blo
       raiders: style,risk,ruth,pat,likes,mood   credit funds: fk('clo'|'distressed'|'private'|'mutual'|'insurer'|'bankdesk'),aggr,coop,lit,par,size,rel
 port = { eq:{TICK:{q,cost,day}}, debt:{debtId:{q:face,cost,day}}, gov:{id:{q,cost,day}}, fut:[], opt:[], swp:[] }
 Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'dead', shares,short,holders{},
-  px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k}(the player's group's trading, remembered overnight: see market.js), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
+  px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k,c,n}(the player's group's trading, remembered overnight, and in c what a company it runs did to its own price: see market.js), own?:{d,x}(what else his decisions moved: see market.js untold), did?:{kind:{d,x,n?..}}(what the company has done to its own price lately, by kind of act: see sway.js; did.div is the dividend shareholders were last told of), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
   cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
   def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,cx(capital spending),wk,ci(cash interest)}, taxDue(tax on divisions sold this quarter, in otherL until the close), fc(growth news this week, for companies the player follows),
@@ -90,16 +92,33 @@ Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'de
   paid(has ever paid a dividend), sol(a prepackaged plan out for votes), ch(number of chapter 11 filings) }
 Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
 Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, ad(interest paid to), mat,
-  amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[] }
+  amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[],
+  tnd?:{d,f}(the last tender for it, and the share of the class that has sold into tenders lately) }
 Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cfo,cfx,acq,inv,div,bb,eqi,dbt,oth,
   cash,nwc,ppe,intang,invst,debt,otherL,eq,px,rat,segs[] }
 ```
 `co.hid` is the hidden log gap between true and market-perceived EBITDA: it is revealed at the next report
 (`closeQuarter`). That is what inside information *is* in this game. `trueEbitda` vs `estEbitda`. It is centred so that a print is
 worth on average what was expected.
+**Who knows what.** Only the engine's own events may read the truth about a company the player does not run. Everything shown or quoted to him goes
+through valuation.js: `eyes(S, co)` (the accounts if he runs it, his research while it is fresh, otherwise the market's estimate), `segsSeen` and
+`segWorth` for divisions, `asSeen(S, co)` for a copy of the company as an outsider would model it, `asKnown` for one with his research in it, and
+`street(S, ...ids)` for a world a preview can work in: those copies, without the stakes nobody has filed and the approaches nobody has announced.
+The market's belief is one number, spread evenly over the divisions (`belief`), so prices, estimates and forecasts all come from the same place. A
+merger does not reveal it (`pooled` in corp.js adds the two surprises up); results do. What the engine works out and keeps (`co.liq`, `d.odds`, a
+rating) counts as shown. `test/leak.test.mjs` reads two worlds that differ only in what is hidden and wants the same words from both: run it with
+`LEAK=20` to see what differs, `PART=pages|desks|deals|lab|sums` for one part and `SEED=leak7` (or 8, 9, 10) for another world.
 Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
 `co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
 fundamentals (`seg.*`), or the capital structure.
+
+**What a company does to its own price goes through `sway.js`**, never straight to `co.sent` or `co.flow`. `pile(S, co, kind, dn, f)` is for
+amounts (shares sold less shares bought back, stock sold short against a convertible): f(n) is what n in all does, so slices add up to the
+whole, a sale and a purchase cancel, and a tiny act has a tiny effect. `sway(S, co, kind, x)` is for news (dividend, chief executive, a failed
+auction, a slate, a pulled bid): the last word replaces the one before. Both put the move on the group's tally (`stir` in market.js), so
+contributions, blocks, bid premiums, tickets and contracts look through it. `test/doors.test.mjs` tries every such act in slices, there and
+back and repeatedly, and its last test fails when a new write to `co.sent`, `co.flow`, `co.rat` or a division's margin, quality or growth
+appears that is not on its list.
 
 ## Documents (`Debt.docs`, from `genDocs`)
 | field | meaning |
@@ -126,7 +145,7 @@ counterparty accepts or not; exports `quoteBlock(S,{co,from|to,q,eid})`).
 
 **derivs.js** exports `ivol(S,und,K,T)`, `optPx(S,o)`, `greeks(S,o)`, `expiries(S)`, `chain(S,und,exp)`, `futList(S,cmdId)`,
 `swpMV(S,w)`, `cdsSpread(S,coId,T)`, `cdxSpread(S)`, `quoteSwap(S,spec)`, and sets `H.derivMV`, `H.derivMargin`, `H.onCreditEvent`,
-`H.onDelist` (chain any existing handler), `setDerivMV`. `und` = `{t:'eq',id}|{t:'idx'}|{t:'cmd',id}`.
+`H.onDelist` (chain any existing handler), `H.adjust` (call it before and after a split or special dividend), `H.onRights`, `setDerivMV`. `und` = `{t:'eq',id}|{t:'idx'}|{t:'cmd',id}`.
 Option position `{id,und,cp:'C'|'P',k,exp(day),q(contracts, signed),avg,mult}`; future `{id,c,exp,q,avg,last}`;
 swap `{id,kind:'irs'|'cds'|'cdx'|'trs'|'var',...,d0,exp,mv}`.
 Actions: `opt.trade {und,cp,k,exp,q}` · `opt.combo {legs:[...]}` · `opt.exercise {id,q}` (calls/puts on stock settle in shares) · `fut.trade {c,exp,q}` ·
@@ -145,7 +164,11 @@ Actions: `deal.tender`, `deal.merge`, `deal.lbo`, `deal.raise`, `deal.drop`, `de
 **manage.js** actions (all `as` a controlled company or on one via `co`): `mg.policy {co,capex,cost,rnd,pay,bb,lev,auto}` · `mg.dividend {co,amt}` (special) · `mg.recap {co,...}` ·
 `mg.borrow {co,...quoteDebt spec}` · `mg.repay {co,debt,face}` · `mg.tenderdebt {co,debt,px,max}` (discounted cash tender to all holders) · `mg.issue {co,amt}` · `mg.buyback {co,amt}` ·
 `mg.ceo {co}` (search; returns candidates) / `mg.hire {co,i}` · `mg.sellseg {co,seg,...}` / `mg.auction` · `mg.buyseg` · `mg.spin {co,segs,debt,...}` · `mg.ipo {co,...}` · `mg.startup {ind,amt,name}` ·
-`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews, `selfDeal` (records a controller's gain at the minority's cost) and its pure half `selfDealRisk`.
+`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews, `selfDeal` (records a controller's gain at the minority's cost) and its pure half `selfDealRisk`, both from group.js.
+
+**group.js** answers for every dealing with the same controller on both sides (docs/api/group.md). An action that moves value between him and his companies, or between two of them, says who came out ahead
+and behind of a fair price, `dealing(S, boss, {id: $m}, dev)`, prints its `warn`, refuses on its `why`, and afterwards calls `answer`. Prices come from `fairIn` or `fresh`, never from `co.px`, which may be from before
+today's dealings; whatever changes a company's value calls `mark` before it returns. `tools/doors.mjs` checks the rule on random dealings.
 
 **lmt.js** exports `docCheck(S,co)`, `previewLmt(S,spec)`, `launchLmt(S,spec)`, `voteTable(S,spec)`, `aiLmt(S,co)` (try to find and launch a deal for a non-player
 company; returns true if launched), `lmtActive(S,coId)`, `coopStatus(S,coId)`, `tally(S,L)` and `liveOdds(S,L)` (the count and the chance from here; letters, screens and the closing all use these),

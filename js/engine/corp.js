@@ -46,16 +46,20 @@ export function killCompany(S, co, info = {}) {
 // (valuation.js unbooked). A preview has to leave the same marks on its copy as the action leaves on the company.
 export const note = (c, k, amt) => { c.qx = { ...c.qx, [k]: (c.qx[k] || 0) + amt }; };
 export const owes = (S, c, D, face) => { const x = Math.min(face, D.face - (D.holders[D.co] || 0)) * accrued(S, D); if (x > 0) c.owed = { ...c.owed, ST: (c.owed?.ST || 0) + x }; };
+// What the market did not know of either, it does not learn from a merger: it goes on believing the two estimates, added up. Results day tells it.
+function unseen(A, B) {
+  const both = { segs: [...A.segs, ...B.segs.map((s) => ({ ...s, silo: null }))].map((s) => ({ ...s })) }; mergeSame(both); const t = trueEbitda(both), x = [A, B].reduce((v, c) => v + Math.abs(trueEbitda(c)) * (Math.exp(c.hid || 0) - 1), 0); return Math.abs(t) > 1e-6 ? clamp(Math.log(Math.max(.4, 1 + x / Math.abs(t))), -.45, .45) : 0;
+}
 export function pooled(A, B) { // what A's books say when B has been folded into them, as absorb() leaves them
   const add = (x, y) => { const o = { ...x }; for (const k in y) if (k !== 'wk' && !(k === 'cx' && o.cx == null)) o[k] = (o[k] || 0) + (y[k] || 0); return o; }; // the quarter B was part-way through closes with A's
-  return { ppe: A.ppe + B.ppe, nwc: A.nwc + B.nwc, intang: A.intang + B.intang, nol: A.nol + B.nol * .6, taxDue: (A.taxDue || 0) + (B.taxDue || 0), qx: add(A.qx, B.qx), ac: add(A.ac, B.ac), owed: A.owed || B.owed ? add(A.owed, B.owed) : null }; // tax losses: section 382 haircut
+  return { ppe: A.ppe + B.ppe, nwc: A.nwc + B.nwc, intang: A.intang + B.intang, nol: A.nol + B.nol * .6, taxDue: (A.taxDue || 0) + (B.taxDue || 0), hid: unseen(A, B), qx: add(A.qx, B.qx), ac: add(A.ac, B.ac), owed: A.owed || B.owed ? add(A.owed, B.owed) : null }; // tax losses: section 382 haircut
 }
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
 export function absorb(S, A, B, paid) {
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
-  A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
+  const { owed, ...books } = pooled(A, B); A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
   A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
-  const { owed, ...books } = pooled(A, B); Object.assign(A, books, { intang: A.intang + Math.max(0, B.intang + paid - bookB), otherL: A.otherL + B.otherL }); B.taxDue = 0; B.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; // owed is dealt with below
+  Object.assign(A, books, { intang: A.intang + Math.max(0, B.intang + paid - bookB), otherL: A.otherL + B.otherL }); B.taxDue = 0; B.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; // owed is dealt with below
   for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
   for (const k of Object.keys(B.port.eq)) { const t = S.cos[k], p = B.port.eq[k]; if (!t) continue; const q = p.q, c = t === A ? 0 : t.px; moveShares(S, B.id, t, -q, c, { noTax: true }); if (t === A) A.shares -= q; else moveShares(S, A.id, t, q, t.px); }
   for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true, flat: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true, flat: true }); }
@@ -99,11 +103,11 @@ export function listNew(S, spec, { raise = 0, owner = null, keep = 0 } = {}) {
   const px = clamp(sig(rrange(S, 9, 32), 3), 1, 90); co.shares = sig(E / px, 4); co.px = co.p0 = px; co.cash += raise; co.cf.eqiss = raise; co.adv = co.shares * .012;
   if (owner && keep) moveShares(S, owner, co, co.shares * keep, px); settleNew(S, co); refreshControl(S, co); return co;
 }
-export function goPrivate(S, co) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { kind: 'private', px: co.px }); }
+export function goPrivate(S, co, info = {}) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { ...info, kind: 'private', px: co.px }); delete co.did; delete co.mem; delete co.own; } // info.deal: the bid that did it. Off the tape nobody remembers what moved the price
 // What a share of a private company is worth to people who know that it will have to pay for being listed.
 export function asListed(S, co) { const c = { ...co, segs: co.segs.map((s) => ({ ...s })) }; relist(c); const k = capital(S, c); return Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares; }
 export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company
-  if (co.status === 'private') relist(co); co.status = 'public'; co.flow = 0; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
+  if (co.status === 'private') relist(co); co.status = 'public'; co.flow = 0; delete co.did; delete co.mem; delete co.own; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
   if (secondaryQ > 0) { moveShares(S, secondaryFrom, co, -secondaryQ, px); cash(S, secondaryFrom, secondaryQ * px * .945, isCo(S, secondaryFrom) ? 'inv' : 'trade'); }
   co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co);
 }

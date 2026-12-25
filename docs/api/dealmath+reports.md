@@ -74,7 +74,9 @@ Run reports on demand and memoise by day and params, never per tick.
 
 **Company facts**
 - `pd1(co | h)` → market-implied odds of default within a year, `1 - exp(-h)`, and 1 for a company in chapter 11. The only way to print `co.h`.
-- `eyes(S, co)` → `{ebitda, src, kSeg, err}`. This is the only place that decides estimate or truth: true for player-controlled companies, fresh bought research if held, otherwise `estEbitda`.
+- `eyes(S, co)` → `{ebitda, src, kSeg, err}`. This is the only place that decides estimate or truth: true for player-controlled companies, fresh bought research if held, otherwise `estEbitda`. It lives in valuation.js, next to `segsSeen(S, co)` (a company's divisions on the same view), because the engine's previews use both; dealmath.js re-exports it. Nothing shown to the player about a company's earnings may bypass it: test/leak.test.mjs renders every screen in two worlds that differ only in what nobody outside could know.
+- `brink(S, eid, {co, dq, px, fee, to, orders})` → `{room, fall, rise}`: what would bring a person's margin call once the trade is done. `fall.all` is the fall in all his shares and company bonds at once, `fall.one` in this share alone, `rise` the same upwards for shorts, `null` where nothing would do it. `orders: true` counts what he has working as filled.
+- `onOrder(S, eid)` → `{cost, hold, n, of(bp)}`: what an account's working orders still want, and what is left of a buying power after them. `orderPath(S, co, side, q, part)`: workPath behind the group's own orders for the same shares.
 - `facts(S, co)` → id, name, ind, sec, src, px, shares, mcap, debt, debtMkt (with accrued interest), owe (without), soon (earned since the last close and not in the bank yet, interest taken off), cash, inv, other, net, ev (at `owe`, less `soon`), rev, ebitda, margin, da, capex, int, ni, eps, fcf, growth, ttm, evx, evs, pe, lev, netLev, cov, fcfy, divy, h, pd, rat. Never print `h`; `pd` is `pd1`. `ev` is shares and debt at market plus other claims, less cash and investments. `lev` 99 means no EBITDA.
 - `ttm(co)` → last four quarters, or null.
 

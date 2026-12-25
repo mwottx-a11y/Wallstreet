@@ -9,6 +9,7 @@ import { news, inbox } from './news.js';
 import { cash, controls, groupOf, groupStake, root, debtsOf, totalDebt } from './ledger.js';
 import { account, netWorth } from './market.js';
 import { estEbitda, yld } from './valuation.js';
+import { vixOf } from './macro.js';
 import { liquidity, minCash, fcfRun } from './company.js';
 import { DIFFICULTY } from './state.js';
 import { act } from './sim.js';
@@ -96,7 +97,7 @@ export const ACHIEVEMENTS = [
   { id: 'greeks', tier: 1, name: 'Know Your Greeks', desc: 'Hold eight option positions at once.', t: (f) => f.P.port.opt.length >= 8 },
   { id: 'swap', tier: 1, name: 'By Mutual Agreement', desc: 'Enter into a swap.', t: (f) => f.P.port.swp.length > 0 || cs(f).some((c) => c.port.swp.length > 0) },
   { id: 'limits', tier: 2, name: 'Weather Permitting', desc: 'Hold futures on five commodities at once.', t: (f) => new Set(f.P.port.fut.map((x) => x.c)).size >= 5 },
-  { id: 'mattress', tier: 1, name: 'Sleeps on the Left Side', desc: 'Be 80% in cash and Treasuries while volatility is above 35.', t: (f) => f.S.mac.vix > 35 && f.a.cash + f.a.gov > f.nw * .8 },
+  { id: 'mattress', tier: 1, name: 'Sleeps on the Left Side', desc: 'Be 80% in cash and Treasuries while volatility is above 28.', t: (f) => vixOf(f.S) > 28 && f.a.cash + f.a.gov > f.nw * .8 },
   { id: 'fournine', tier: 1, name: 'Four Point Nine', desc: 'Hold between 4.9% and 5% of a company, by coincidence.', secret: true, t: (f) => Object.values(f.st).some((x) => x >= .049 && x < .05) },
   { id: 'disaster', tier: 1, name: 'Educational Losses', desc: 'Lose half your peak net worth and still be here.', secret: true, t: (f) => f.nw > 0 && f.c.peak > 0 && f.nw < f.c.peak * .5 },
   // companies
@@ -264,14 +265,14 @@ export function paper(S, q = lastEdition(S)) { // the front page for quarter q. 
   const lead = take(1) || quiet, second = [take(1), take(2), take(2), take(2)].filter(Boolean), briefs = Array.from({ length: 7 }, () => take(3)).filter(Boolean);
   // the numbers, first column to last
   const h = S.hist, i0 = clamp(weekIx(S, d0), 0, h.d.length - 1), i1 = clamp(weekIx(S, d1), 0, h.d.length - 1), at = (k, i) => h[k][i] ?? h[k].at(-1) ?? 0, off = Math.max(0, h.d.length - 1 - i1);
-  const row = (label, k, fmt, pt) => { const v = at(k, i1), w = at(k, i0); return { k, label, v: fmt(v), chg: pt ? `${v - w >= 0 ? '+' : '\u2212'}${Math.abs((v - w) * 1e4).toFixed(0)} bp` : spct(w ? v / w - 1 : 0), up: v >= w }; };
+  const row = (label, k, fmt, pt, of = (x) => x) => { const v = of(at(k, i1)), w = of(at(k, i0)); return { k, label, v: fmt(v), chg: pt ? `${v - w >= 0 ? '+' : '\u2212'}${Math.abs((v - w) * 1e4).toFixed(0)} bp` : spct(w ? v / w - 1 : 0), up: v >= w }; };
   const cmdRow = (c) => { const p = S.cmd[c].pw, v = p[p.length - 1 - off] ?? p.at(-1) ?? S.cmd[c].px, w = p[p.length - 14 - off] ?? p[0] ?? v; return { k: c, label: CMD[c].name, v: fpx(v), chg: spct(v / w - 1), up: v >= w }; };
-  const market = [row('Share index', 'idx', (x) => x.toFixed(0)), row('Short rate', 'short', (x) => pct(x, 2), 1), row('10-year Treasury', 'y10', (x) => pct(x, 2), 1), row('Volatility', 'vix', (x) => x.toFixed(1)), row('Inflation', 'infl', (x) => pct(x), 1), ...['CL', 'GC', 'HG', 'ZW'].map(cmdRow)];
+  const market = [row('Share index', 'idx', (x) => x.toFixed(0)), row('Short rate', 'short', (x) => pct(x, 2), 1), row('10-year Treasury', 'y10', (x) => pct(x, 2), 1), row('Volatility', 'vix', (x) => x.toFixed(1), 0, vixOf), row('Inflation', 'infl', (x) => pct(x), 1), ...['CL', 'GC', 'HG', 'ZW'].map(cmdRow)];
   const mv = S.order.map((k) => S.cos[k]).filter((c) => c.status === 'public' && c.pw.length > 14 + off && c.px * c.shares > 150).map((c) => ({ co: c.id, name: c.name, px: c.pw[c.pw.length - 1 - off], chg: c.pw[c.pw.length - 1 - off] / c.pw[c.pw.length - 14 - off] - 1 })).sort((a, b) => b.chg - a.chg);
   const league = ['P', ...ai.raiders(S).map((e) => e.id)].map((id) => { const v = ai.nwAt(S, id, d1), w = ai.nwAt(S, id, Math.max(d0, id === 'P' ? t0(S) : 0)); return { id, name: S.ents[id].name, firm: S.ents[id].firm, nw: v, chg: w > 0 ? v / w - 1 : 0 }; }).sort((a, b) => b.nw - a.nw).map((x, i) => ({ rank: i + 1, ...x }));
   // features rotate through the drawer, so nothing repeats until everything has run
   const seed = hash(String(S.seed)), rot = (L, n, step) => Array.from({ length: n }, (_, i) => L[(seed + q * step + i) % L.length]), m = S.mac, idx = at('idx', i1) / Math.max(1e-6, at('idx', i0)) - 1;
-  const weather = idx < -.1 ? 'Severe. Boards are advised to remain indoors.' : at('cr', i1) > 1.8 ? 'Credit frozen overnight. Black ice on all refinancings.' : at('vix', i1) > 26 ? 'Squalls, with isolated margin calls.' : idx > .08 ? 'Unseasonably warm. Do not put away the coat.' : m.phase === 'late' && q === lastEdition(S) ? 'Fair, with a ring around the moon.' : 'Mild. Spreads tight by evening.';
+  const weather = idx < -.1 ? 'Severe. Boards are advised to remain indoors.' : at('cr', i1) > 1.8 ? 'Credit frozen overnight. Black ice on all refinancings.' : at('vix', i1) > 26 ? 'Squalls, with isolated margin calls.' : idx > .08 ? 'Unseasonably warm. Do not put away the coat.' : m.gap > .015 && q === lastEdition(S) ? 'Fair, with a ring around the moon.' : 'Mild. Spreads tight by evening.';
   return { q, label: fmtQtr(S, d0), date: fmtDate(S, d1, true), no: 4117 + q, name: PAPER.name, motto: rot(PAPER.mottos, 1, 1)[0], price: `$${(2 + Math.floor((q + 2) / 6) * .25).toFixed(2)}`, weather, lead, second, briefs, market, movers: { up: mv.slice(0, 5), down: mv.slice(-5).reverse() }, league, oped: rot(PAPER.op_eds, 1, 1)[0], classifieds: rot(PAPER.classifieds, 4, 4), corrections: rot(PAPER.corrections, 2, 2), page: 1 + Math.floor(rnd(r) * 3) };
 }
 const section = (k) => (/^(ch11|lawsuit|sec_|lmt_)/.test(k) ? 'Law Courts' : /^(uptier|dropdown|doubledip|pariplus|ae_|exchange|coop|covenant|waiver|missed|refi|debt|upgrade|downgrade|fallen|credit)/.test(k) ? 'Credit & Restructuring' : /^(tender|merger|proxy|stake|pill|greenmail|white|lbo|antitrust|takeover|raider|activist|control|going)/.test(k) ? 'Mergers & Sieges' : /^(cmd|geo)/.test(k) ? 'Commodities & Weather' : /^(rate|recession|expansion|infl|crash|rally|market|vix)/.test(k) ? 'The Economy' : /^ceo/.test(k) ? 'People & Severance' : 'Companies & Markets');

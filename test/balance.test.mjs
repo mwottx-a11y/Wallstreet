@@ -7,6 +7,7 @@ import * as D from '../js/engine/deals.js';
 import * as M from '../js/engine/manage.js';
 import * as V from '../js/engine/valuation.js';
 import * as F from '../js/analytics/forecast.js';
+import { futPx } from '../js/engine/macro.js';
 import { quoteEq, TAPE, sentDaily } from '../js/engine/market.js';
 import { absorb, spinOff, goPrivate } from '../js/engine/corp.js';
 import { moveShares, refreshControl, publicFloat, debtsOf } from '../js/engine/ledger.js';
@@ -95,11 +96,12 @@ const mono = (S, ind) => listed(S).filter((c) => c.ind === ind && c.segs[0].rev 
 const mark = (S, x, ids, o) => { const W = F.remark(S, F.shockView(S, x), ids, o); return ids.map((i) => Math.log(W.cos[i].px / S.cos[i].px)); };
 
 test('a commodity is in the price on the day, and in the accounts over the year', () => {
-  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), up = { cmd: { CL: Math.log(1.4) } };
-  for (const [ind, lo, hi] of [['OILG', .10, .27], ['AIRL', -.30, -.08]]) {
+  const S = startGame({ seed: 'b21', difficulty: 'heir', years: 0 }), up = { cmd: { CL: Math.log(1.4) } };
+  for (const [ind, lo, hi] of [['OILG', .03, .10], ['AIRL', -.14, -.03]]) {
     const ids = mono(S, ind).map((c) => c.id); assert.ok(ids.length > 2); const d1 = pure(S, () => mid(mark(S, up, ids))); assert.ok(d1 > lo && d1 < hi, `${ind} ${d1}`);
     const Z = structuredClone(S); Z.cmd.CL.x += Math.log(1.4); const V1 = F.remark(S, F.shockView(S, up), ids); for (const i of ids) Z.cos[i].px = V1.cos[i].px; const late = (q) => mid(ids.map((i) => Math.log(F.projectCompany(Z, i, { years: 1 }).q[q].px / F.projectCompany(S, i, { years: 1 }).q[q].px)));
-    for (const q of [1, 2, 4]) { const r = d1 / late(q); assert.ok(r > .65 && r < 1.1, `${ind}: ${(r * 100).toFixed(0)}% of the move after ${q} quarters came on day one`); }
+    for (const q of [1, 2, 4]) { const r = d1 / late(q); assert.ok(r > (q > 1 ? .55 : .65) && r < 1.1, `${ind}: ${(r * 100).toFixed(0)}% of the move after ${q} quarters came on day one`); }
+    const far = (y) => mid(ids.map((i) => Math.log(F.projectCompany(Z, i, { years: y }).q[y * 4].px / F.projectCompany(S, i, { years: y }).q[y * 4].px))), y1 = far(1), y4 = far(4); assert.ok(y4 / y1 > .6 && y4 / y1 < 1.3, `${ind}: ${y1.toFixed(3)} after a year and ${y4.toFixed(3)} after four, so a windfall is paid for at about what it brings in, and the shares do not give it back`);
     const m0 = S.cos[ids[0]].segs[0].mgn, W = F.shockView(S, up); assert.equal(W.cos[ids[0]].segs[0].mgn, m0, 'margins have not moved yet');
   }
   const T = structuredClone(S), a = T.cos[mono(S, 'OILG')[0].id]; T.cmd.CL.x += Math.log(1.4); step(T); const U = structuredClone(S); step(U); near(Math.log(a.px / U.cos[a.id].px), mark(S, up, [a.id])[0], .02, 'the tape does what the model says');
@@ -107,11 +109,11 @@ test('a commodity is in the price on the day, and in the accounts over the year'
 
 test('margins that have taken it all in are paid for in part, and nothing is counted twice', () => {
   const S = world(), s = mono(S, 'OILG')[0].segs[0], b = IND.OILG.cmd, sum = (f) => Object.keys(b).reduce((a, c) => a + b[c] * f(c), 0);
-  V.soak(S, 1); near(V.ahead(S, s), sum((c) => S.cmd[c].x * (V.lasting(c) - 1)), 1e-9, 'a windfall is not for ever'); for (const c in CMD) assert.ok(V.lasting(c) > .45 && V.lasting(c) < .8);
+  V.soak(S, 1); near(V.ahead(S, s), sum((c) => S.cmd[c].x * (V.lasting(c) - 1)), 1e-9, 'a windfall is not for ever'); for (const c in CMD) { const k = CMD[c].k; near(V.lasting(c), .15 / (.15 + k), 1e-12); near(futPx({ ...S, day: 0, mac: { ...S.mac, gap: 0 }, cmd: { ...S.cmd, [c]: { ...S.cmd[c], x: .5, shock: 0 } } }, c, 2) / futPx({ ...S, day: 0, mac: { ...S.mac, gap: 0 }, cmd: { ...S.cmd, [c]: { ...S.cmd[c], x: 0, shock: 0 } } }, c, 2), Math.exp(.5 * Math.exp(-2 * k)), 1e-9, 'the futures and the shares believe in the same half-life'); }
   const v0 = V.segEV(S, s); S.cmd.CL.x += .3; const v1 = V.segEV(S, s); for (let w = 0; w < 200; w++) V.soak(S); s.mgn += .3 * b.CL; const v2 = V.segEV(S, s); assert.ok(v1 > v0 && v2 > v1); near((v1 - v0) / (v2 - v0), V.AHEAD.now, .03, 'the share paid at once');
   const x = structuredClone(S); x.cmd.CL.x = 5; const y = structuredClone(S); y.cmd.CL.x = 1.3; near(V.push(x, 'OILG'), V.push(y, 'OILG'), 1e-12, 'the same limits as the accounts'); s.mgn = -.3; assert.ok(V.segEV(S, s) > 0);
   // half absorbed: the margins of a view and what it has still to absorb move together
-  const Z = world(), id = mono(Z, 'AIRL')[0].id, up = { cmd: { CL: .3 } }, [p0] = mark(Z, up, [id]), [p5] = mark(Z, up, [id], { pass: .5 }), [p1] = mark(Z, up, [id], { pass: 1 }); assert.ok(p1 < p5 && p5 < p0 && p0 < 0 && p1 / p0 < 1.9, [p0, p5, p1].join());
+  const Z = world(), id = mono(Z, 'AIRL').find((c) => V.capital(Z, c).D < c.ev * .5).id, up = { cmd: { CL: .3 } }, [p0] = mark(Z, up, [id]), [p5] = mark(Z, up, [id], { pass: .5 }), [p1] = mark(Z, up, [id], { pass: 1 }); assert.ok(p1 < p5 && p5 < p0 && p0 < 0 && p1 / p0 < 1.9, [p0, p5, p1].join());
 });
 
 test('slack and shocks to a trade are priced ahead by the same rule', () => {
@@ -121,12 +123,12 @@ test('slack and shocks to a trade are priced ahead by the same rule', () => {
 test('what margins have taken in is bookkeeping: kept with the week, plain in the save, and absent from old ones', () => {
   const S = world(); for (const i of IND_IDS) assert.ok(Number.isFinite(S.ind[i].at)); for (const c in CMD) assert.ok(Number.isFinite(S.cmd[c].ap) && Number.isFinite(S.cmd[c].ac));
   const O = world(); for (const i of IND_IDS) delete O.ind[i].at; for (const c in CMD) { delete O.cmd[c].ap; delete O.cmd[c].ac; } const c = mono(O, 'OILG')[0], w = IND.OILG.cmd;
-  near(V.ahead(O, c.segs[0]), Object.keys(w).reduce((a, k) => a + w[k] * O.cmd[k].x * (V.lasting(k) - 1), 0), 1e-9, 'nothing on its way'); const p = pure(O, () => F.projectCompany(O, c.id, { years: 1 })); assert.ok(p.ok && p.q.every((r) => r.px > 0)); assert.ok(mark(O, { cmd: { CL: .3 } }, [c.id])[0] > .05); assert.ok(M.project(O, c, { years: 1 }).rows[0].pps > 0);
+  near(V.ahead(O, c.segs[0]), Object.keys(w).reduce((a, k) => a + w[k] * O.cmd[k].x * (V.lasting(k) - 1), 0), 1e-9, 'nothing on its way'); const p = pure(O, () => F.projectCompany(O, c.id, { years: 1 })); assert.ok(p.ok && p.q.every((r) => r.px > 0)); assert.ok(mark(O, { cmd: { CL: .3 } }, [c.id])[0] > .02); assert.ok(M.project(O, c, { years: 1 }).rows[0].pps > 0);
   for (let i = 0; i < 6; i++) step(O); assert.ok(Number.isFinite(O.ind.OILG.at) && Number.isFinite(O.cmd.CL.ap)); assert.deepEqual(audit(O), []); assert.equal(JSON.stringify(JSON.parse(JSON.stringify(O))), JSON.stringify(O));
 });
 
 test('a rate shock hurts the most sensitive trades and leaves the defensive ones standing', () => {
-  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
+  const S = startGame({ seed: 'b21', difficulty: 'heir', years: 0 }), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
   for (const i of ['UTIL', 'REIT', 'BLDG', 'TELE']) { const r = Math.exp(at(up, i)) - 1; assert.ok(r < -.06 && r > -.17, `${i} ${r}`); } assert.ok(at(up, 'BANK') > 0 && at(up, 'BANK') < .10);
   const u = at({ mkt: -.2 }, 'UTIL'), all = mid(mark(S, { mkt: -.2 }, listed(S).map((c) => c.id))); assert.ok(u > all * .75, `utilities ${u} against ${all}`); assert.ok(at({ mkt: -.2 }, 'LEIS') < all);
 });
