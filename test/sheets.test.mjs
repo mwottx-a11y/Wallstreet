@@ -34,7 +34,7 @@ test('Draw opens the revolver at no more than is left on it, and is off when not
 });
 
 test('the most possible is what can be paid for, the part that waits for the agencies included', async () => {
-  const S = await world('most3', { difficulty: 'partner' }), nw = account(S, 'P').nw, bp = buyingPower(S, 'P'), big = plain(S, (c) => c.px * c.shares > nw * 7).sort((a, b) => a.px * a.shares - b.px * b.shares).slice(0, 6); assert.equal(big.length, 6);
+  const S = await world('most5', { difficulty: 'partner' }), nw = account(S, 'P').nw, bp = buyingPower(S, 'P'), big = plain(S, (c) => c.px * c.shares > nw * 7).sort((a, b) => a.px * a.shares - b.px * b.shares).slice(0, 6); assert.equal(big.length, 6);
   const size = (c, v) => { const i = $('#tk-q'); i.oninput({ target: { value: v } }); return previewEq(S, { co: c.id, q: v / 100 * c.shares }); };
   for (const c of big) {
     stockTicket(c.id, 1, { route: 'now' }); press('Most possible'); await settle(); const q = parseFloat($('#tk-q').value) / 100 * c.shares, p = previewEq(S, { co: c.id, q }); assert.ok(p.ok && p.hsr, 'part of it has to wait'); const now = p.notional + p.fee + p.hsr.fee, all = now + workPath(S, c, 1, p.hsr.held, .2).cost;
