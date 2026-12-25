@@ -313,25 +313,28 @@ function opinion(S, c, p, k, cs, cache) {
 // plan gives with what the waterfall would, at the value the court is likely to find or at the market's if that is higher, and wants nine tenths
 // of it. A class with nothing coming takes any tip; a class in the money is not bought with one. The group of whoever is playing votes as one block.
 const gets = (t) => !!t && (t.cash > 1e-9 || t.debt > 1e-9 || t.eq > 1e-9 || t.war > 1e-9);
-function tallyEquity(S, c, p, k, cs, rng, cache, pid) {
+// The player's ballot: what was cast, else null, for silence is not a vote. A forecast (no rng) of a plan the player is proposing takes it that he will
+// vote for it, and the row says so; at the count only what was cast is counted.
+const myVote = (S, c, p, key, rng) => { const v = c.votes?.[p.id || 'draft']?.[key]; return v != null ? { yes: +!!v } : !rng && (p.by === 'P' || c.owner === 'P' && ['debtor', 'equity'].includes(p.by)) ? { yes: 1, assumed: true } : { yes: null }; };
+function tallyEquity(S, c, p, k, cs, rng, cache) {
   const co = S.cos[c.co], { al, got } = cache.eq ||= (() => { const V = base(S, c) * Math.max(1, courtK(S, c)); return { al: dist(S, c, V, { cs }).EQ, got: evalPlan(S, c, p, V, cs).cls.EQ.value }; })(), r = al > 1e-6 * got ? got / al : 9, rows = [], hold = {}; let st = co.shares;
   for (const h in co.holders) { const id = mine(S, h) ? 'P' : h; hold[id] = (hold[id] || 0) + co.holders[h]; st -= co.holders[h]; }
-  for (const h in hold) { const v = c.votes?.[pid]?.EQ; rows.push({ id: h, name: nameOf(S, h), face: hold[h], n: 1, yes: h === 'P' ? (v == null ? null : +!!v) : rng ? +(r + .05 * rndn(rng) > .9) : ncdf((r - .9) / .05), ins: false }); }
+  for (const h in hold) rows.push({ id: h, name: nameOf(S, h), face: hold[h], n: 1, ins: false, ...(h === 'P' ? myVote(S, c, p, 'EQ', rng) : { yes: rng ? +(r + .05 * rndn(rng) > .9) : ncdf((r - .9) / .05) }) });
   if (st > 1e-6 * co.shares) rows.push({ id: 'ST', name: 'Public shareholders', face: st * .55, n: 1, yes: clamp(ncdf((r - .9) / .05) + (rng ? .07 * rndn(rng) : 0), 0, 1), ins: false, turnout: .55 });
   const v = rows.filter((x) => x.yes != null), A = sum(v, (x) => x.face), yA = sum(v, (x) => x.face * x.yes), any = A > 1e-9 * co.shares, accept = any ? yA / A >= 2 / 3 - 1e-9 : true;
   return { deemed: null, accept, silent: !any, prob: !any ? 1 : rng ? +accept : classOdds(rows, true), yesA: yA, noA: A - yA, yesN: 0, noN: 0, pA: any ? yA / A : 0, pN: null, any, needA: A * 2 / 3, rows, outside: false, op: { got, alt: al } };
 }
 export function tally(S, c, p, k, cs = classesOf(S, c), rng = null, cache = {}) {
   const t = p.tr[k.key]; if (!t) return null;
-  const pid = p.id || 'draft', ev0 = cache.own ||= evalPlan(S, c, p, p.ev, cs), v0 = ev0.cls[k.key].value;
-  if (k.key === 'EQ' && gets(t) && v0 > 1e-6) return tallyEquity(S, c, p, k, cs, rng, cache, pid);
+  const ev0 = cache.own ||= evalPlan(S, c, p, p.ev, cs), v0 = ev0.cls[k.key].value;
+  if (k.key === 'EQ' && gets(t) && v0 > 1e-6) return tallyEquity(S, c, p, k, cs, rng, cache);
   if (k.key !== 'EQ' && !impaired(k, t)) return { deemed: 'accept', accept: true, prob: 1, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 1, pN: 1, rows: [], outside: false };
   if (k.key === 'EQ' || v0 <= k.claim * 1e-5) return { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
   const op = opinion(S, c, p, k, cs, cache), hold = {}, rows = []; let st = k.other;
   for (const i of k.debts) { const h = S.debts[i].holders; for (const e in h) if (e === 'ST') st += h[e]; else { const r = mine(S, e) ? 'P' : e; hold[r] = (hold[r] || 0) + h[e]; } }
   for (const e in hold) {
     const x = S.ents[e] || {}, ins = !!c.owner && (e === c.owner || root(S, e) === c.owner); let y;
-    if (e === 'P') { const v = c.votes?.[pid]?.[k.key]; if (v == null) { rows.push({ id: e, name: nameOf(S, e), face: hold[e], n: 1, yes: null, ins }); continue; } y = v ? 1 : 0; }
+    if (e === 'P') { rows.push({ id: e, name: nameOf(S, e), face: hold[e], n: 1, ins, ...myVote(S, c, p, k.key, rng) }); continue; }
     else if (ins) y = p.by === 'debtor' || p.by === 'equity' ? 1 : 0;
     else { const u = op.u + (x.coop ?? .4) * .03 - (x.lit ?? .3) * .025 - (x.par ?? .3) * .045 * op.eqp + .015 * c.fails; y = rng ? (u + .035 * rndn(rng) > 0 ? 1 : 0) : ncdf(u / .035); }
     rows.push({ id: e, name: nameOf(S, e), face: hold[e], n: 1, yes: y, ins });
@@ -431,10 +434,10 @@ export function previewPlan(S, caseId, plan = null) {
     const tr = p.tr[k.key], v = votes[k.key], x = own.cls[k.key], y = k.debts.length ? sum(k.debts, (i) => heldBy(S, S.debts[i], 'P')) : 0;
     if (k.key === 'DIP') return { key: k.key, n: 0, name: k.name, rank: 0, claim: k.claim, impaired: false, deemed: 'accept', treatment: 'Paid in full in cash on the effective date', value: k.claim, rec: 1, recCourt: 1, floor: 1, yours: y, votes: null };
     return { key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, impaired: k.key === 'EQ' || impaired(k, tr), deemed: v.deemed, treatment: describe(k, tr, own, p), tr, value: x.value, valueCourt: t.ev.cls[k.key].value, floorAmt: t.l7[k.key], parts: x.parts, share: x.share, rec: x.rec, recCourt: t.ev.cls[k.key].rec, recMarket: mk.cls[k.key].rec, entitled: k.claim > 0 ? t.ent[k.key] / k.claim : null, entitledAmt: t.ent[k.key], floor: k.claim > 0 ? t.l7[k.key] / k.claim : 0, floorOk: k.key === 'EQ' ? !t.issues.some((x) => x.code === 'bi' && x.cls === 'EQ') : !impaired(k, tr) || t.ev.cls[k.key].rec >= t.l7[k.key] / k.claim - .015, yours: k.key === 'EQ' ? groupStake(S, 'P', co) : y,
-      votes: v.deemed ? null : { yesAmt: v.yesA, noAmt: v.noA, yesN: v.yesN, noN: v.noN, pctAmt: v.pA, pctNum: v.pN, needAmt: 2 / 3, needNum: k.key === 'EQ' ? null : .5, accept: v.accept, prob: v.prob, pivotal: !!v.pivotal, holders: v.rows.map((r) => ({ id: r.id, name: r.name, face: r.face, yes: r.yes, insider: r.ins })) } };
+      votes: v.deemed ? null : { yesAmt: v.yesA, noAmt: v.noA, yesN: v.yesN, noN: v.noN, pctAmt: v.pA, pctNum: v.pN, needAmt: 2 / 3, needNum: k.key === 'EQ' ? null : .5, accept: v.accept, prob: v.prob, pivotal: !!v.pivotal, holders: v.rows.map((r) => ({ id: r.id, name: r.name, face: r.face, yes: r.yes, insider: r.ins, assumed: !!r.assumed })) } };
   });
   const cram = t.issues.filter((x) => ['short', 'secured', 'till', 'apr', 'discrim', 'over', 'nv', 'a10'].includes(x.code)), F = facts(S, c, cs), Xf = p.exit.amt;
-  return { ok: true, plan: filled(p0, cs), claims: sum(claimsDue(at0, c0), (x) => x.amt), classes, fulcrum: fulcrumOf(S, c, p.ev), fulcrumCourt: fulcrumOf(S, c, V), ev: p.ev, evCourt: V, evMarket: base(S, c), confirmable: t.ok, odds: O.odds, band: O.band, hearing: O.day, conforms: !!p.auto && !p.sealed, issues: t.issues, consensual: !t.dissent.length, dissent: t.dissent,
+  return { ok: true, plan: filled(p0, cs), assumed: Object.values(votes).some((v) => v?.rows?.some((r) => r.assumed)), claims: sum(claimsDue(at0, c0), (x) => x.amt), classes, fulcrum: fulcrumOf(S, c, p.ev), fulcrumCourt: fulcrumOf(S, c, V), ev: p.ev, evCourt: V, evMarket: base(S, c), confirmable: t.ok, odds: O.odds, band: O.band, hearing: O.day, conforms: !!p.auto && !p.sealed, issues: t.issues, consensual: !t.dissent.length, dissent: t.dissent,
     cramdown: { needed: t.dissent.length > 0, ok: !cram.length, issues: cram }, best: { ok: !t.issues.some((x) => x.code === 'bi'), issues: t.issues.filter((x) => x.code === 'bi') },
     feasible: { ok: !t.issues.some((x) => ['cash', 'feas', 'rein'].includes(x.code)), lev: t.lev, limLev: t.limLev, cov: t.cov, cash: t.keep, minCash: t.minCash, issues: t.issues.filter((x) => ['cash', 'feas', 'rein'].includes(x.code)) },
     own: Object.keys(om).sort((a, b) => om[b] - om[a]).map((k) => ({ id: k, name: k === 'MIP' ? 'Management incentive plan' : nameOf(S, k), pct: om[k] })), you, youControl: you > .5, lev: t.lev, exitDebt: own.D, equity: own.E, equityCourt: t.ev.E,
@@ -1078,7 +1081,7 @@ function countVotes(S, c) {
   for (const r of res) r.p.result = { ok: r.t.ok, issues: r.t.issues.slice(0, 6), votes: Object.fromEntries(Object.entries(r.votes).map(([k, x]) => [k, { deemed: x.deemed, accept: x.accept, pA: sig(x.pA, 3), pN: x.pN == null ? null : sig(x.pN, 3) }])) };
   c.plans = res.map((r) => r.p); const win = res.filter((r) => r.t.ok).sort((a, b) => b.like - a.like || (a.p.by === 'debtor' ? -1 : 1))[0], judge = c.court.judge.name; log(S, c, `The court values the business at ${money(V)}.`);
   if (win) {
-    c.plan = win.p; c.stage = 'confirm'; const cram = win.t.dissent.filter((k) => k !== 'EQ' || !win.votes.EQ.deemed), dis = cs.filter((k) => cram.includes(k.key)).map((k) => k.name.toLowerCase()); c.cram = cram; strike(c, 'excl', 'chal', 'sol', 'setl', 'lit', 'mile', 'mile2', 'fileall', 'inv');
+    c.plan = win.p; c.stage = 'confirm'; const cram = win.t.dissent.filter((k) => k !== 'EQ' || !win.votes.EQ?.deemed), dis = cs.filter((k) => cram.includes(k.key)).map((k) => k.name.toLowerCase()); c.cram = cram; strike(c, 'excl', 'chal', 'sol', 'setl', 'lit', 'mile', 'mile2', 'fileall', 'inv');
     for (const i of c.challenge?.items || []) if (i.st === 'open') i.st = 'released'; at(S, c, rint(S, 6, 11), 'eff', 'Effective date');
     const lead = topOwner(S, c, win.p, cs), who = lead === 'PUB' ? 'Nobody in particular' : nameOf(S, lead), sec = cs.filter((k) => cram.includes(k.key) && k.rank < 40); if (cram.join() === 'EQ') wire(S, c, 'ch11_cramdown', { who }, { hl: `${c.name} plan confirmed over its shareholders`, body: `The old shareholders voted no and will receive what the plan gives them, which ${judge} found to be what the valuation leaves. They had a different valuation.` }); else if (cram.length) wire(S, c, 'ch11_cramdown', { who }, { facts: { secured: sec.length > 0, notes: sec.some((k) => win.p.tr[k.key]?.debt > 0), juniors: cs.some((k) => cram.includes(k.key) && unsecured(k)), nothing: !cs.some((k) => k.rank > Math.max(...cs.filter((x) => cram.includes(x.key)).map((x) => x.rank)) && win.t.ev.cls[k.key]?.value > 1e-6), nv: !!win.p.nv } });
     else wire(S, c, 'ch11_confirm', {}, { hl: `${c.name} plan confirmed`, body: `Every class entitled to vote said yes. ${judge} thanked the parties and looked for the catch.`, tone: 1 });

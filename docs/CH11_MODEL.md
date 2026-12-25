@@ -33,7 +33,8 @@ trade is assumed and paid in the ordinary course (critical vendors, cure costs) 
 Acceptance is section 1126(c): two thirds in amount and more than half in number *of those voting*. Funds vote one by
 one, comparing the plan with what they think litigation yields at their own idea of value (juniors are optimists, CLOs
 dislike shares, litigious funds dislike everything). Dispersed holders turn out at 55%, trade at 40%. The player's group
-votes as one holder; silence is not a vote. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
+votes as one holder; silence is not a vote. A forecast of a plan the player is proposing takes it that he will vote for it, and says so; the
+count takes only ballots that were cast. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
 A class in which nobody votes counts as accepting under 1129(a)(8), though not as the accepting class that 1129(a)(10) asks for. The courts are split on this: *Ruti-Sweetwater*, 836 F.2d 1263 (10th Cir. 1988) and
 *Tribune*, 464 B.R. 126 (Bankr. D. Del. 2011) say yes, others want an actual acceptance. It can only happen when the player holds all of a
 class, because funds and dispersed holders always vote, and the ballot letter and sheet say so to that player.
