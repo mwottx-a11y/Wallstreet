@@ -289,7 +289,7 @@ function closeClaims(S, c, where) {
       log(S, c, `${cap1(KIND[i.kind])} against ${nameOf(S, i.def)} passes to a litigation trust ${where}. A funder advances unsecured creditors ${money(x)} against it.`); say.push(`${i.title}. Nothing was signed, so the claim against ${i.def === 'P' ? 'you' : nameOf(S, i.def)} does not end here. It passes to a litigation trust, and unsecured creditors have been advanced ${money(x)} on the strength of it. The trial is still on ${fmtDate(S, s?.due ?? tr)}, and you can settle before then from the list of your litigation.`);
     } else if (x > .005) { i.st = 'settled'; i.res = x; collect(S, c, i, x); log(S, c, `${cap1(KIND[i.kind])} settled at ${money(x)} ${where}: the trial would have come too late.`); if (told) say.push(`${i.title}. Settled at ${money(x)}, ${carved(S, i) ? 'set aside for unsecured creditors out of those lenders’ recovery' : 'paid to the estate'}, because the trial would have come too late.`); } else i.st = 'released';
   }
-  if (say.length) letter(S, c, null, { pause: false, subj: `${c.name}: the claims that were not tried in time`, body: say.join('\n\n') });
+  if (say.length) letter(S, c, null, { pause: false, keep: true, subj: `${c.name}: the claims that were not tried in time`, body: say.join('\n\n') });
 }
 function endOf(S, c) { // the day the case stops waiting for its lawsuits, as far as the calendar shows it
   const x = pending(c, 'close') || pending(c, 'count'); if (x) return { day: x.day, sale: c.stage === 'sale' }; const a = pending(c, 'auction'); if (a) return { day: a.day + 6, sale: true }; const v = pending(c, 'vote'); return v ? { day: Math.round(v.day + 23 * c.court.judge.pace), sale: false } : null;
@@ -634,7 +634,7 @@ export function stakeOf(S, c) { // which chairs the player occupies
 }
 const interested = (S, c) => stakeOf(S, c).any || S.watch.includes(c.co);
 function letter(S, c, k, m) { if (k && c.sent[k]) return null; if (k) c.sent[k] = S.day; return inbox(S, { from: COUNSEL, cos: [c.co], kind: 'ch11', case: c.id, ...m }); }
-function shut(S, c, tag = null) { for (const m of S.inbox) if (m.case === c.id && !m.done && (!tag || m.tag === tag)) { m.done = true; m.lapsed = true; } } // decisions whose moment has passed
+function shut(S, c, tag = null) { for (const m of S.inbox) if (m.case === c.id && !m.done && !m.keep && (!tag || m.tag === tag)) { m.done = true; m.lapsed = true; } } // decisions whose moment has passed
 function settled(S, c) { // a ballot or a complaint can be dealt with from the case page: a letter that has nothing left to ask closes itself
   const moot = ({ act: a } = {}) => (a?.type === 'ch.vote' ? c.votes?.[a.plan]?.[a.cls] != null : a?.type === 'ch.rights' ? c.rightsYes != null : a?.type === 'ch.challenge' ? c.challenge?.items.some((i) => i.id === a.item && (i.st !== 'open' || i.held)) : false);
   for (const m of S.inbox) if ((m.case === c.id || c.pre && m.co === c.co) && !m.done && ['vote', 'inv', 'sol'].includes(m.tag) && m.acts?.length && m.acts.every(moot)) Object.assign(m, { done: true, read: true, result: 'Answered from the case page.' });
@@ -1495,7 +1495,7 @@ export function caseView(S, caseId) { // everything a case page shows, computed 
       key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, debts: k.debts, rec: k.key === 'EQ' ? null : { market: rr.market[k.key], debtor: rr.debtor[k.key], ucc: rr.ucc[k.key], court: rr.court[k.key], liq: l7[k.key] },
       value: dd.market[k.key], yours: k.key === 'EQ' ? st.eq : k.key === 'DIP' ? st.dip : st.claims[k.key] || 0, blocking: k.claim > 0 && (st.claims[k.key] || 0) / k.claim > 1 / 3
     })),
-    need: c.need, offers: c.offers.map((o) => ({ ...o, score: dipScore(S, c, o) })), dip: c.dip, ucc: c.ucc, challenge: c.challenge && { deadline: pending(c, 'chal')?.day ?? c.challenge.deadline, items: c.challenge.items.map((i) => ({ ...i, val: valOf(S, c, i) })).filter((i) => i.st !== 'open' || i.val > .01).map(({ p, span, ...i }) => ({ ...i, label: KIND[i.kind], yours: defends(S, c, i), exp: i.merit * i.val, until: i.st === 'open' ? lastDay(S, c, i) : null, shut: i.st === 'open' && !!cantSue(S, c, i), late: overtaken(S, c, i) })) }, plans: c.plans, exclusivity: { ...c.excl, odds: exclOdds(S, c) }, sale: c.sale && { stalk: c.sale.stalk, fee: c.sale.fee, cur: c.sale.cur, win: c.sale.win, round: c.sale.round, min: floorBid(S, c) }, bids: c.bids, votes: c.votes, fails: c.fails };
+    need: c.need, offers: c.offers.map((o) => ({ ...o, score: dipScore(S, c, o) })), dip: c.dip, ucc: c.ucc, challenge: c.challenge && { deadline: pending(c, 'chal')?.day ?? c.challenge.deadline, items: c.challenge.items.map((i) => ({ ...i, val: valOf(S, c, i) })).filter((i) => i.st !== 'open' || i.val > .01).map(({ p, span, ...i }) => ({ ...i, label: KIND[i.kind], yours: defends(S, c, i), exp: i.merit * i.val, until: i.st === 'open' ? lastDay(S, c, i) : null, shut: i.st === 'open' && !!cantSue(S, c, i), late: overtaken(S, c, { ...i, p }) })) }, plans: c.plans, exclusivity: { ...c.excl, odds: exclOdds(S, c) }, sale: c.sale && { stalk: c.sale.stalk, fee: c.sale.fee, cur: c.sale.cur, win: c.sale.win, round: c.sale.round, min: floorBid(S, c) }, bids: c.bids, votes: c.votes, fails: c.fails };
 }
 
 // ---------- motions ----------
