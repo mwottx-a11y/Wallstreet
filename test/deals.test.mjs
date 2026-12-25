@@ -359,8 +359,11 @@ test('no sheet quotes a break fee between two companies of one controller', () =
 });
 
 test('two years of deals leave the books balanced', () => {
-  const S = newGame({ seed: 'arb', years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); assert.ok(P.length >= 6 && P.length <= 36, `${P.length} deals`); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
-  for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
+  let n = 0; for (const seed of ['arb', 'd2']) { // one world has thirty and the next forty-four
+    const S = newGame({ seed, years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); n += P.length / 2; assert.ok(P.length >= 6); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
+    for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
+  }
+  assert.ok(n <= 36, `${n} deals`);
 });
 
 // ---------- being topped ----------

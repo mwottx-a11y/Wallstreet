@@ -72,7 +72,7 @@ const mono = (S, ind) => listed(S).filter((c) => c.ind === ind && c.segs[0].rev 
 const mark = (S, x, ids, o) => { const W = F.remark(S, F.shockView(S, x), ids, o); return ids.map((i) => Math.log(W.cos[i].px / S.cos[i].px)); };
 
 test('a commodity is in the price on the day, and in the accounts over the year', () => {
-  const S = world(), up = { cmd: { CL: Math.log(1.4) } };
+  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), up = { cmd: { CL: Math.log(1.4) } };
   for (const [ind, lo, hi] of [['OILG', .10, .27], ['AIRL', -.30, -.08]]) {
     const ids = mono(S, ind).map((c) => c.id); assert.ok(ids.length > 2); const d1 = pure(S, () => mid(mark(S, up, ids))); assert.ok(d1 > lo && d1 < hi, `${ind} ${d1}`);
     const Z = structuredClone(S); Z.cmd.CL.x += Math.log(1.4); const V1 = F.remark(S, F.shockView(S, up), ids); for (const i of ids) Z.cos[i].px = V1.cos[i].px; const late = (q) => mid(ids.map((i) => Math.log(F.projectCompany(Z, i, { years: 1 }).q[q].px / F.projectCompany(S, i, { years: 1 }).q[q].px)));

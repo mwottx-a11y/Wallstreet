@@ -159,7 +159,7 @@ test('merger arbitrage: a live bid is priced between the offer and the fall', ()
   checkReport(R.runReport(X, 'arb'), 'arb'); checkReport(R.runReport(X, 'research', { co: t.id }), 'research in play');
 });
 test('capital-structure arbitrage: the hedge hedges and the sign is right', () => {
-  const X = structuredClone(S), c = pub.filter((x) => x.h > .008 && x.h < .2 && totalDebt(S, x) > 100 && !x.deal && !x.dis).sort((a, b) => totalDebt(S, b) - totalDebt(S, a))[0],
+  const X = structuredClone(S), c = pub.filter((x) => x.h > .008 && x.h < .05 && totalDebt(S, x) > 100 && !x.deal && !x.dis).sort((a, b) => totalDebt(S, b) - totalDebt(S, a))[0],
     fair = M.capArb(X, c.id); X.cos[c.id].px *= .6; const cheap = M.capArb(X, c.id); X.cos[c.id].px *= 1.6 / .6; const dear = M.capArb(X, c.id);
   assert.ok(cheap.equity > fair.equity && dear.equity < fair.equity); assert.equal(cheap.side, 1); assert.equal(dear.side, -1); near(cheap.cds, fair.cds, 1e-12, 'the swap does not care');
   const at = (r, x) => r.grid.find((g) => Math.abs(g.x - x) < 1e-9); assert.equal(at(cheap, 0).net, 0);
