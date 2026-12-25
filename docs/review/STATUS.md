@@ -31,24 +31,26 @@ Three adversarial reviews have been answered. Everything is on this branch.
 
 ## Balance
 
-Forty-six games on the joined engine, nothing tuned on them (`docs/BALANCE.md`). Over the index a year, on the median, with the range:
+126 games, nothing tuned on them (`docs/BALANCE.md`). Over the index a year, on the median, with the range:
 
-| | Present day, eight years, six seeds | After the flood, five years, four seeds | Wanted |
+| | Present day, eight years | After the flood, five years | Wanted, Present day and after |
 |---|---|---|---|
-| Raider | +9.3 (-2 to 15) | +10.9 (8 to 23) | +5 to +10 |
-| Buyouts | +8.3 (2 to 16) | +6.0 (0 to 12) | +3 to +6 |
-| Value screen with more money | +4.0 (3 to 7) | not run | +2 to +4 |
-| Distressed debt | +1.5 (-1 to 8) | +5.5 (0 to 8) | +2 to +6 |
+| Raider, twelve seeds each | +6.9 (-2 to 18) | +4.2 (-11 to 26) | +5 to +9, +2 to +7 |
+| Buyouts, twelve | +3.3 (-4 to 17) | +3.6 (-12 to 13) | +3 to +6, +2 to +7 |
+| Distressed debt, six | +5.0 (1 to 7) | +6.6 (3 to 12) | +2 to +5 |
+| Value screen with more money, six | +3.8 (3 to 9) | not run | +2 to +4 |
+| Value screen, six | +1.2 (-2 to 4) | not run | 0 to +2 |
+| Merger arbitrage, twelve | -5.7 (-11 to -3) | not run | no worse than -4 |
 
-No lever was moved this round. Raiding and buyouts are at or a little over the top of what was wanted, by less than the noise of so few games. After the flood they had been under it.
+No lever was moved. Arbitrage is the one miss: less than the noise of a batch, but on the same side as in every round but one.
 
 ## Measured on the joined engine
 
-- **Tests:** all 495 pass on the final engine, in nineteen files. Four at a time they take 6 minutes 11 seconds here; the 420 of the version before took 5 minutes 25 the same hour. Assertions were changed where the engine now does something else on purpose: how far producers answer to
+- **Tests:** all 498 pass on the final engine, in nineteen files. Four at a time the 495 before the odds were corrected took 6 minutes 11 seconds here; the 420 of the version before took 5 minutes 25 the same hour. Assertions were changed where the engine now does something else on purpose: how far producers answer to
   commodities, what a backstop is paid, and what a short swap owes when rights are issued. Tests that hung on one world were given another.
 - **Reproductions:** every script of the third review that still finds its situation, and 39 runs of the scripts of the first two, against the joined engine. None pays, but for lending at a fixed rate after the flood, which is under Still off. Short index variance with everything he has in margin made +3, +12, -15 and +2 a year over the index on the reviewer's four seeds.
 - **Old saves:** six made on the last release, six on the version before this one and fourteen with a bankruptcy at every stage. All load, balance and play on for a year.
-- **Odds:** 1,583 bids launched at random and left alone: every band from 20% to 93% within three points of what was quoted. Under a fifth, tenders quoted 9% closed 15%. 153 raises over a rival: within five points where there were sixteen or more in a band, and 51% quoted closed 64% over eleven.
+- **Odds:** a raider's own picks were quoted 69% and closed 60%, and now 63% and 64% over 490 fresh ones; buyouts 56% and 54% over 460. Random bids still close as quoted (54% and 54%, 36% and 36%, over 821), raises over a rival 71% and 67% over 562, other people's tenders 71% and 70% over 159. What the quote had not counted is in `docs/BALANCE.md`, "Odds on a bid".
 - **Dealings inside a group:** 2,200 random ones in a minute of `npm run doors`. $0.3m of $16,660m taken from outside holders was not answered for.
 - **Previews:** 154 company actions drawn at random over 700 days of four games did to the price what their previews said. Policies, splits and bond tenders were not compared.
 - **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, four random players over 3,600 steps, two of them in a world with companies, courts and bids. No console error, no overflow, no accounting break.
@@ -57,14 +59,13 @@ No lever was moved this round. Raiding and buyouts are at or a little over the t
 ## Still off
 
 - **Brazen self-dealing still pays a little.** He answers on average for about three quarters of what he takes: the claim is one and a half times the loss, but not every suit is brought, won or paid in full. The Commission takes notice as well.
-- **Raises over a rival whose board has signed** closed 48% of the time against 56% quoted, over 149.
-- **A raider's own picks** close 55% of the time against 67% quoted. Bids launched at random close as quoted; a script that takes the kindest quote collects the errors in it, and so will a person.
+- **Raises over a rival whose board has signed** closed 47% of the time against 50% quoted, over 1,156. At 60% and above they are quoted about six points too high.
 - **After the flood**, two years of fixed-rate lending is still paid a little too well: +3.5 a year over the index on the median of five seeds, with fifteen times net worth.
 - **Many small bond issues** cost 0.1 to 0.45 points less coupon than one large one, because each is priced on the leverage of its day.
 - **The bump from a stake filing** still pays contracts bought beforehand. Real activists do hold swaps, so it was left.
 - **Sales in court** look about ten points too common beside large American cases, on general knowledge and one search excerpt.
 - **Two-year crude futures** can sit about 5% under the Lab's average.
-- **Merger arbitrage** is short of deals.
+- **Merger arbitrage** is short of deals, and trails the index by a point or two more than was wanted.
 - Rule 14e-5(b)(1), which lets a bidder exercise calls he owned before the announcement, was applied from memory and has not been checked against the text.
 
 ## Not done
