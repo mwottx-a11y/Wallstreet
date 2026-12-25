@@ -38,6 +38,32 @@ engine items are in `needs-2.md`. All of it is merged on this branch. One item i
 
 ## Second review (25 December)
 
-Four fresh reviewers attacked the release and a skeptic checked each finding: 30 reported, 28 confirmed (`findings-2.json`). Being fixed now. The worst: a quarter's cash lands in the share price in one
-day, so buying before results pays; swaps and options sliced into small orders push a price almost free; a controlled company can tender for its owner's loan at a premium; old equity counts as accepting any plan
-that gives it a cent; a credit bid takes more than the lien secures; odds quoted after a rival bid leave the rival out.
+Four fresh reviewers attacked the release and a skeptic checked each finding: 30 reported, 28 confirmed (`findings-2.json`). 26 are fixed, each with a regression test, and two are left alone on purpose
+with the figures in `docs/BALANCE.md`: fixed-rate lending after the flood and the futures curve's belief in a move. Of the two the skeptic threw out, the margin-call letter was improved anyway.
+
+What the player will notice:
+
+- **Results.** A company's cash reaches its share price as it is earned. Results day now moves the shares by what nobody knew. Options are priced for the date.
+- **His own trading.** Every route into a stock shares one tally, buyers look through a price he has just made, and so do companies he half owns, tender premiums and cash-settled contracts.
+- **Dealing with himself.** Paper bought back or repaid above the market, loans at a stranger's rate or away from it, blocks and break fees inside a group: priced at the market, or refused, or sued over, as the sheet says.
+- **Court.** Old shares vote by amount. A credit bid sets debt off against the price and does no more. The estate's lawsuits outlive a sale. A loan repaid to an insider can be clawed back for a year.
+- **Phone.** Search keeps its field above the keyboard, a ticket counts the part that waits, raises count the rival, and the odds of each were measured again.
+
+Joining the four branches turned up four more of the same family, fixed here: a transfer inside a group at one per cent off the market, there and back; the whole holding sold to a half-owned company at a price
+he had just lifted; an offer measured from a price the bidder had sold down, worth about one per cent of the company; and an affiliate loan whose message promised a lawsuit the engine never brought.
+
+### Measured on the joined engine
+
+- **Tests:** all 416 pass, in fifteen files, each file run by itself on the final engine. Every new test of a fault was also run on the release before and fails there, except the Lab's option over a results date:
+  that release did not charge for the date to begin with. Eight tests that hung on one world were given another after the merge; no assertion was loosened.
+- **Reproductions:** every script of the second review and nine exploit scripts of the first. `block1` was stopped for time after 60 trading days without a flip. None pays, except the futures signal (`lab45`), which beat the index in five worlds of five by a median of 7 points a year.
+- **Odds:** 5,652 bankruptcy plans and 1,899 prepacks, every band within five points of what was shown. 306 raises over a rival: 66% quoted, 66% closed; between 60% and 80% the quote is about ten points too low.
+- **Old saves:** six from the release before this one, each with a company, contracts and a case or a bid open. All load and balance and play on for a year.
+- **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, three old saves walked through 22 or 23 screens each, twice, and five random players who took about 2,600 steps. No console error, no overflow, no accounting break.
+- **Build:** `npm run build` works and the file opens from disk and plays. `dist` itself has not been rebuilt.
+
+### Not done
+
+- Search and tickets with a real keyboard on a real iPhone.
+- The multi-year strategy games in `docs/BALANCE.md` were played before sound bonds moved daily and before cash accrued. Nobody has replayed them.
+- In a harsh flood the owner of a doubtful bond who also insures it loses 2% to 3% a year more than the toll explains. It did before.
