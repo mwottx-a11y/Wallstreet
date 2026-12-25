@@ -155,9 +155,9 @@ const TRIAL_IND = ['BIOT', 'PHRM'], DATED = [
   ['Mark {when}: {co} has something to say', 'Eighteen hundred patients have been counted. The company will publish the total along with the reason for counting.'],
   ['{co} drug faces its verdict on {when}', 'One molecule, one endpoint, one conference call. The chief executive has reserved a room that suits either outcome.'],
   ['Trial readout at {co} due {when}', 'Holders of the shares describe themselves as long-term investors, meaning until {when}.']];
-// How far a verdict usually moves the shares of a company without debt, in logs: the study's weight in the company, its size, and .235 for a study of ordinary importance (measured by giving 177 companies both answers)
-export function trialMove(co) { let a = 0, b = 0; const R = coRev(co); for (const s of co.segs) { const w = (EVENTS.trial_win.w[s.ind] || 0) * s.rev; a += w * s.rev; b += w; } return b > 0 && R > 0 ? MOVES * a / b / R * sizeF(co) : 0; }
-const MOVES = .235;
+// How far a verdict usually moves the shares of a company without debt, in logs: the study's weight in the company, the company's size, and MOVES for a study of ordinary importance (measured by giving 177 companies both answers)
+export function trialMove(co) { let a = 0, b = 0; const R = coRev(co); for (const s of co.segs) { const w = (EVENTS.trial_win.w[s.ind] || 0) * s.rev; a += w * s.rev * (MOVES[s.ind] || MOVES.BIOT); b += w; } return b > 0 && R > 0 ? a / b / R * sizeF(co) : 0; }
+const MOVES = { BIOT: .235, PHRM: .28 };
 function trialDesk(S) { // weekly
   const E = evt(S);
   if (Object.keys(E.trials).length < 6 && chance(S, .14)) {

@@ -66,7 +66,7 @@ export function segEV(S, seg, mgn = seg.mgn) { // mgn: what it earns today, or i
   return seg.rev * (Math.log(Math.exp((ev - fl) / w) + 1) * w + fl);
 }
 // How many businesses a company is really in: one over the sum of the squared shares of revenue. Two equal ones make two, a giant with a side line hardly more than one, so neither charge below jumps when something tiny is bought or sold.
-export const spread = (co, by = (s) => s.id) => { const m = {}; let R = 0; for (const s of co.segs) { const r = Math.max(s.rev, 0), k = by(s); m[k] = (m[k] || 0) + r; R += r; } let h = 0; for (const k in m) h += (m[k] / R) ** 2; return R > 0 ? 1 / h : 1; };
+export const spread = (co, by = (s, i) => i) => { const m = {}; let R = 0; co.segs.forEach((s, i) => { const r = Math.max(s.rev, 0), k = by(s, i); m[k] = (m[k] || 0) + r; R += r; }); let h = 0; for (const k in m) h += (m[k] / R) ** 2; return R > 0 ? 1 / h : 1; };
 export const hqCost = (co) => (co.segs.length > 1 ? HQ * (spread(co) - 1) : 0); // conglomerate overhead, share of revenue
 export const congDisc = (co) => { const n = co.segs.length > 1 ? spread(co, (s) => IND[s.ind].sec) - 1 : 0; return n <= 1 ? WIDE * n : Math.min(.15, WIDE + .07 * (n - 1)); };
 const HQ = .014, WIDE = .08;

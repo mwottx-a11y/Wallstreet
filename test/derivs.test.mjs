@@ -325,3 +325,22 @@ test('a mixed book in three economies: books balance every day and saves replay'
     assert.equal(S.hist.cdx.length, S.hist.d.length);
   }
 });
+test('nobody sells default protection on a company he runs, and the desk counts what the whole group has open and only what strangers have lent', () => {
+  const S = newGame({ seed: 'prot', scenario: 'bust', difficulty: 'heir', years: 5 }); for (let i = 0; i < 3; i++) step(S);
+  const co = S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.dis && c.h > .01 && c.h < .3 && L.totalDebt(S, c) > 60 && L.totalDebt(S, c) < 900 && !c.deal && D.quoteSwap(S, { kind: 'cds', side: 'sell', co: c.id, n: 5, T: 1 }).ok), lim = L.totalDebt(S, co) * .75;
+  let sold = 0; for (let i = 0; i < 12; i++) { const r = act(S, { type: 'swp.open', kind: 'cds', side: 'sell', co: co.id, n: lim * .2, T: 1 }); if (r.ok) sold += lim * .2; else assert.match(r.msg, /desk/); }
+  assert.ok(sold > lim * .5 && sold <= lim * 1.0001, `sold ${sold} against ${lim}`);
+  const had = S.ents.P.port.swp.length; L.moveShares(S, 'P', co, L.publicFloat(co) * .995, .001); L.refreshControl(S, co); if (co.ctrl !== 'P') { co.ctrl = 'P'; }
+  if (L.root(S, co.id) === 'P') { const q = D.quoteSwap(S, { kind: 'cds', side: 'sell', co: co.id, n: 1, T: 1 }); assert.equal(q.ok, false); assert.match(q.msg, /You run/); step(S); assert.ok(S.ents.P.port.swp.every((w) => w.co !== co.id), `${had} contracts end when he takes the company`); assert.deepEqual(audit(S), []); }
+  else assert.fail('the test did not get control');
+});
+test('a drug trial is in the price of every option that lives through it, whichever way it goes, and of none that does not', async () => {
+  const V = await import('../js/engine/events.js'), S = newGame({ seed: 'trialday', scenario: 'modern', difficulty: 'partner', years: 5 }); for (let i = 0; i < 6; i++) step(S);
+  const all = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !c.deal && V.trialMove(c) > .1).slice(0, 14); assert.ok(all.length > 8); let paid = 0, back = 0, far0 = 0, far1 = 0;
+  for (const c of all) for (const [win, sev] of [[true, 1.05], [false, 1.05]]) {
+    const X = JSON.parse(JSON.stringify(S)), u = { t: 'eq', id: c.id }; X.flags.evt.trials = {}; const [e0, e1] = D.expiries(X), T0 = (e0 - X.day) / 260, T1 = (e1 - X.day) / 260, bare = [D.atmVol(X, u, T0), D.atmVol(X, u, T1)]; X.flags.evt.trials[c.id] = { d: X.day - 30, due: e0 + 1, win, sev };
+    assert.equal(D.atmVol(X, u, T0), bare[0], 'an expiry before the day leaves it out'); assert.ok(D.atmVol(X, u, T1) > bare[1] * 1.3); const other = JSON.parse(JSON.stringify(X)); other.flags.evt.trials[c.id].win = !win; assert.equal(D.atmVol(other, u, T1), D.atmVol(X, u, T1), 'the price does not know the answer');
+    X.flags.evt.trials[c.id].due = X.day + 1; const K = X.cos[c.id].px, J = D.trialJump(X, X.cos[c.id]), val = (k, cp) => D.optPx(X, { und: u, cp, k, exp: e0, q: 1 }) / K, a = val(K, 'C') + val(K, 'P'), hi = K * Math.exp(J), lo = K * Math.exp(-J), b = val(hi, 'C') + val(lo, 'P'); step(X); paid += a; back += val(K, 'C') + val(K, 'P'); far0 += b; far1 += val(hi, 'C') + val(lo, 'P');
+  }
+  assert.ok(back / paid > .8 && back / paid < 1.08, `a straddle bought the evening before returns ${back / paid} of its price`); assert.ok(far1 / far0 > .5 && far1 / far0 < 1.15, `and the wings ${far1 / far0}`);
+});

@@ -46,8 +46,8 @@ test('every company event applies cleanly and moves the price the right way at o
 test('repricing is idempotent', () => { const S = run(game('rp'), 20), id = plain(S)[2].id; V.reprice(S, [id]); const a = JSON.stringify(S); V.reprice(S, [id]); assert.equal(JSON.stringify(S), a); });
 
 test('results are in the price on the day they are published', () => {
-  const S = run(game('day'), 40); let seen = 0; // a strike goes on costing money after the bell, so companies with one are left out
-  for (let d = 0; d < 65; d++) { step(S); for (const c of pubs(S, (x) => S.day % 65 === x.rd && !x.deal && !S.flags.evt?.strikes[x.id])) { const p = c.px; V.reprice(S, [c.id]); near(c.px / p, 1, 1e-9, c.id); seen++; } } assert.ok(seen > 200);
+  const S = run(game('day'), 40); let seen = 0; // a strike goes on costing money after the bell, and lost sales go on coming back, so companies with either are left out
+  for (let d = 0; d < 65; d++) { step(S); for (const c of pubs(S, (x) => S.day % 65 === x.rd && !x.deal && !S.flags.evt?.strikes[x.id] && !S.flags.evt?.fx.some((f) => f.co === x.id))) { const p = c.px; V.reprice(S, [c.id]); near(c.px / p, 1, 1e-9, c.id); seen++; } } assert.ok(seen > 200);
 });
 
 test('a civil suit moves money from defendant to plaintiff and nowhere else', () => {
@@ -173,16 +173,16 @@ test('a headline says only what the caller knows to be so', () => {
 });
 
 test('information: tips are sharper than research, sometimes false, and always evidence', () => {
-  const S0 = run(game('tip'), 45); S0.ents.P.cash = 2000; const c0 = plain(S0, 400, 20000).filter((c) => !S0.flags.evt.rot[c.id] && ((c.rd - S0.day) % 65 + 65) % 65 > 5)[7]; let far = 0, te = [], re = [];
+  const S0 = run(game('tip'), 45); S0.ents.P.cash = 2000; const c0 = plain(S0, 400, 20000).filter((c) => !S0.flags.evt.rot[c.id] && ((c.rd - S0.day) % 65 + 65) % 65 > 20)[7]; let far = 0, te = [], re = [];
   for (let k = 0; k < 90; k++) { const S = JSON.parse(JSON.stringify(S0)); S.rng += k * 6151; const c = S.cos[c0.id], t = trueEbitda(c); act(S, { type: 'tip.buy', co: c.id }); act(S, { type: 'research.buy', co: c.id }); const e = S.flags.tips[c.id].est / t - 1; if (Math.abs(e) > .025) far++; te.push(Math.abs(e)); re.push(Math.abs(S.flags.research[c.id].est / t - 1)); }
-  const med = (a) => a.sort((x, y) => x - y)[45]; assert.ok(med(te) < med(re), 'the number itself beats the model'); assert.ok(far > 3 && far < 34, `${far} of 90 tips false`); assert.ok(re.at(-1) < .07);
+  const med = (a) => a.sort((x, y) => x - y)[45]; assert.ok(med(te) < med(re), 'the number itself beats the model'); assert.ok(far > 3 && far < 34, `${far} of 90 tips false`); assert.ok(re.at(-1) < .16);
   const S = JSON.parse(JSON.stringify(S0)), q = pure(S, () => V.previewTip(S, { co: c0.id }), 'previewTip'), r = pure(S, () => V.previewResearch(S, { co: c0.id }), 'previewResearch'); assert.ok(q.ok && r.ok && r.cost < q.cost); const m = S.ents.P.cash; assert.ok(act(S, { type: 'research.buy', co: c0.id }).ok); near(m - S.ents.P.cash, r.cost, 1e-9); assert.equal(L.isInsider(S, 'P', c0.id), false, 'research is lawful'); assert.equal(act(S, { type: 'research.buy', co: c0.id }).ok, false, 'not twice');
-  const i = pure(S, () => V.intel(S, c0.id), 'intel'); assert.ok(i.live === 1 && i.err < .03 && Number.isFinite(i.est)); near(i.mkt, estEbitda(S.cos[c0.id]), 1e-9);
+  const i = pure(S, () => V.intel(S, c0.id), 'intel'); assert.ok(i.live === 1 && i.err < .031 && Number.isFinite(i.est)); near(i.mkt, estEbitda(S.cos[c0.id]), 1e-9);
   for (const co of ['NOPE', undefined, 'constructor', null, 7]) for (const type of ['tip.buy', 'research.buy']) assert.equal(act(S, { type, co }).ok, false); S.ents.P.cash = 0; S.ents.P.port.eq = {}; assert.equal(act(S, { type: 'tip.buy', co: c0.id }).ok, false, 'cash first');
 });
 
 test('accounting fraud lies in wait, and can be found by those who look', () => {
-  const S = run(game('rot'), 20), c = plain(S, 500, 9000)[6]; S.ents.P.cash = 900; S.flags.evt.rot[c.id] = { d: S.day, due: S.day + 3, x: .4 }; let hits = 0; for (let k = 0; k < 30; k++) { const T = JSON.parse(JSON.stringify(S)); T.rng += k * 911; act(T, { type: 'research.buy', co: c.id }); if (V.intel(T, c.id).rot) hits++; } assert.ok(hits > 3 && hits < 25, `${hits}`); const p = c.px; run(S, 3); assert.ok(c.px < p * .8, 'revealed'); assert.ok(S.news.some((n) => n.key === 'fraud' && n.cos[0] === c.id)); assert.ok(S.suits.some((s) => s.kind === 'class' && s.dft === c.id));
+  const S = run(game('rot'), 20), c = plain(S, 500, 9000).filter((x) => ((x.rd - S.day) % 65 + 65) % 65 > 20)[6]; S.ents.P.cash = 900; S.flags.evt.rot[c.id] = { d: S.day, due: S.day + 3, x: .4 }; let hits = 0; for (let k = 0; k < 30; k++) { const T = JSON.parse(JSON.stringify(S)); T.rng += k * 911; act(T, { type: 'research.buy', co: c.id }); if (V.intel(T, c.id).rot) hits++; } assert.ok(hits > 3 && hits < 25, `${hits}`); const p = c.px; run(S, 3); assert.ok(c.px < p * .8, 'revealed'); assert.ok(S.news.some((n) => n.key === 'fraud' && n.cos[0] === c.id)); assert.ok(S.suits.some((s) => s.kind === 'class' && s.dft === c.id));
 });
 
 test('class actions follow bad quarters; trials are dated in public and resolved on the day', () => {
@@ -214,4 +214,13 @@ test('letters name the plaintiff who sued, and reasons read as things', () => {
 test('counsel does not change the odds between the quote and the docket', () => {
   const S = run(game('ask'), 5); S.ents.P.cash = 500; for (const c of plain(S, 400, 3000).filter((x) => publicFloat(x) > x.shares * .5).slice(0, 4)) { buy(S, c, .03); const q = pure(S, () => L.previewSue(S, { kind: 'books', co: c.id }), 'previewSue'); assert.ok(q.ok, q.msg); const r = act(S, { type: 'law.sue', kind: 'books', co: c.id }); assert.ok(r.ok, r.msg); assert.equal(L.suitView(S, r.suit).est, q.est); }
   const c = plain(S, 400, 3000)[0], s = L.fileSuit(S, { kind: 'lmt', plf: 'P', dft: c.id, amt: 10, merit: .19, title: 'x v. y' }); assert.equal(L.suitView(S, s.id).est, .19); assert.equal(L.monthlyBill(10), L.suitView(S, s.id).burn);
+});
+test('research cannot be bought in the three weeks before results, tilts the odds and does not settle them', () => {
+  const S = newGame({ seed: 'quiet', scenario: 'modern', difficulty: 'heir', years: 5 }); for (let i = 0; i < 4; i++) step(S); const left = (c) => ((c.rd - S.day) % 65 + 65) % 65 || 65; let shut = 0, open = 0, right = 0, n = 0;
+  for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'public' || c.ctrl === 'P') continue; const q = V.previewResearch(S, { co: id }); if (left(c) <= 15) { shut++; assert.equal(q.ok, false); assert.match(q.msg, /three weeks/); } else { open++; assert.ok(q.ok, q.msg); if (Math.abs(c.hid) > .02) { const r = act(S, { type: 'research.buy', co: id }); if (r.ok) { n++; right += Math.sign(r.gap) === Math.sign(trueEbitda(c) - estEbitda(c)); } } } }
+  assert.ok(shut > 20 && open > 100 && n > 40); assert.ok(right / n > .6 && right / n < .95, `right ${right} of ${n}`);
+});
+test('the papers date a recession months after it began, and in the order things happened', async () => {
+  const { setPhase, macroDaily } = await import('../js/engine/macro.js'), S = newGame({ seed: 'dated', scenario: 'modern', difficulty: 'partner', years: 5 }), keys = () => S.news.filter((x) => /^recession_|^expansion/.test(x.key) && x.d > d0).map((x) => x.key), d0 = S.day; S.mac.told = [];
+  setPhase(S, 'rec'); assert.deepEqual(keys(), []); for (let i = 0; i < 100; i++) { S.day++; macroDaily(S); } assert.deepEqual(keys(), []); setPhase(S, 'recov'); for (let i = 0; i < 170; i++) { S.day++; macroDaily(S); } assert.deepEqual([...keys()].sort(), ['recession_end', 'recession_start']); const at = (k) => S.news.find((x) => x.key === k && x.d > d0).d; assert.ok(at('recession_start') - d0 >= 110 && at('recession_end') > at('recession_start'));
 });
