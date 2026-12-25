@@ -88,7 +88,7 @@ All take `co` and optional `as` unless noted.
 ## Limitations
 - Strategic buyers are never player-controlled. The player bids through `mg.bid`.
 - A subsidiary's convertible loses its conversion right when folded, because `absorb` nulls it.
-- Option holders are not adjusted for spin-offs or rights issues.
+- Contracts follow spin-offs, splits, special dividends (`H.adjust`) and rights issues (`H.onRights`); derivs.js does the adjusting.
 - Mergers that absorb a company between a division sale and its next quarterly close leave `taxDue` stuck in the acquirer's `otherL`. `mg.fold` handles it; deals.js would need `A.taxDue += B.taxDue`.
 - `D.incrUsed` is spent basket capacity. lmt.js should subtract it if it wants consistent `docs.incr` room.
 

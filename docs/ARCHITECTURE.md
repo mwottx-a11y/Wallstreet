@@ -136,7 +136,7 @@ counterparty accepts or not; exports `quoteBlock(S,{co,from|to,q,eid})`).
 
 **derivs.js** exports `ivol(S,und,K,T)`, `optPx(S,o)`, `greeks(S,o)`, `expiries(S)`, `chain(S,und,exp)`, `futList(S,cmdId)`,
 `swpMV(S,w)`, `cdsSpread(S,coId,T)`, `cdxSpread(S)`, `quoteSwap(S,spec)`, and sets `H.derivMV`, `H.derivMargin`, `H.onCreditEvent`,
-`H.onDelist` (chain any existing handler), `setDerivMV`. `und` = `{t:'eq',id}|{t:'idx'}|{t:'cmd',id}`.
+`H.onDelist` (chain any existing handler), `H.adjust` (call it before and after a split or special dividend), `H.onRights`, `setDerivMV`. `und` = `{t:'eq',id}|{t:'idx'}|{t:'cmd',id}`.
 Option position `{id,und,cp:'C'|'P',k,exp(day),q(contracts, signed),avg,mult}`; future `{id,c,exp,q,avg,last}`;
 swap `{id,kind:'irs'|'cds'|'cdx'|'trs'|'var',...,d0,exp,mv}`.
 Actions: `opt.trade {und,cp,k,exp,q}` · `opt.combo {legs:[...]}` · `opt.exercise {id,q}` (calls/puts on stock settle in shares) · `fut.trade {c,exp,q}` ·
