@@ -66,6 +66,11 @@ test('a finished mission is announced once, badged on every phone control, and c
   all('#dock .tab')[3].click(); await settle(); assert.match(all('#modal .tile').find((x) => /Career/.test(x.textContent)).textContent, /Career1/); await shut(); t.click(); DOM.crank(); assert.deepEqual([G.view.id, G.view.p], ['career', 'missions']); assert.match(all('#sub button').at(-1).textContent, /Career1/);
   G.act({ type: 'goal.claim', id: 'stake' }); DOM.crank(); assert.equal(all('#dock .tab')[3].textContent, 'More'); G.go('desk');
 });
+test('the links that lead a new player to a first trade are buttons, as large as a finger', () => {
+  G.go('desk'); DOM.crank(); const small = all('#main a').filter((e) => e.classList.contains('sm') && !e.closest('.wire')).map((e) => e.textContent); assert.deepEqual(small, []);
+  for (const t of ['All goals', 'Go', 'Take me there']) { const b = all('#main button').find((x) => x.textContent === t); assert.ok(b?.classList.contains('xs'), t); } const css = read('css/app.css'), finger = css.slice(css.indexOf('@media(max-width:820px),(pointer:coarse)')); assert.ok(+/\.btn\.xs\{min-height:(\d+)px/.exec(finger)[1] >= 34);
+  all('#main button').find((x) => x.textContent === 'All goals').click(); DOM.crank(); assert.equal(G.view.id, 'career'); G.go('desk');
+});
 test('Enter in the search box opens one page and nothing else', async () => {
   G.palette(); await settle(); const T = G.S.order[8], i = $('#pal'); i.value = T; i.fire('input'); const e = i.fire('keydown', { key: 'Enter' }); assert.ok(e.defaultPrevented, 'the same key press must not land on whatever regains focus'); await settle(); assert.deepEqual([G.view.id, G.view.p, sheet()], ['company', T, null]);
 });
