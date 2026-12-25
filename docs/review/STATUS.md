@@ -5,7 +5,9 @@ Two adversarial reviews have been answered, and the balance has been set again o
 - **First review:** 80 findings, 79 confirmed (`findings.json`), then a round of playing every flow by touch (`needs-2.md`). All done.
 - **Second review, 25 December:** 30 findings, 28 confirmed (`findings-2.json`, where each now carries `fixed` and its commit, or the reason). 26 are fixed, each with a regression test. Two are left alone on purpose, with their
   figures in `docs/BALANCE.md`: fixed-rate lending after the flood, and the futures curve's belief in a move. Of the two the skeptic threw out, the margin-call letter was improved anyway.
-- **Open:** `dist/covenant-lite.html` has to be rebuilt at release.
+- **Third attack, on this version:** 14 findings, being answered now. Five are money machines: the Divisions tab shows a company's true margin the night before its results, small moves of the payout dial lift the shares, tiny issues sink them,
+  and a half-owned company's cash or subsidiary can be taken for almost nothing. All five are in the version before this one too. The rest: index variance pays its seller too well, a bidder's own contracts settle at his offer, rights issues and
+  a sale of the company leave a way round the self-dealing test, sound debtors are sometimes sent to chapter 7, recoveries in shares leave out management's 8%, a repaid insider loan can be lent back on a lien, and two figures on the buy ticket.
 
 ## What the player will notice since the last release
 
