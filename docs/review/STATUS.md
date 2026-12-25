@@ -62,7 +62,8 @@ No lever was moved. Arbitrage is the one miss: less than the noise of a batch, b
 - **Research** is out by 3.5% where it was 1.4%, and is not sold in the 15 trading days before results.
 - **Options** over a drug trial carry its jump. **Recessions** are dated five to seven months late.
 - **Being in several businesses** costs by how much of each there is (`spread` in valuation.js), an eighth of value on average as before. It moved every price, so buyers and raiders were replayed: Present day raider +3.9 (mean 5.0, -4 to 21), buyouts +4.3 (-2 to 17), twelve games each; after the flood raider +6.0 (-4 to 8), buyouts +4.3 (-6 to 15), six each. The table above is from before. Distressed debt, value and arbitrage were not replayed.
-- **Tests:** 502 pass. About a dozen moved to another world. Loosened: deals in two years (36 to 40), other people's hostile tenders (now asks that the quote exceeds .66), the bond with its protection (may cost up to 3 points), contributions in slices (.10% to .15%). `npm run doors` now counts a present to a company already sold as coming back at the closing.
+- **Old careers** keep their prices: the difference is carried as mood and wears off by half in two years (`carryOver`).
+- **Tests:** 503 pass. About a dozen moved to another world. Loosened: deals in two years (36 to 40), other people's hostile tenders (now asks that the quote exceeds .66), the bond with its protection (may cost up to 3 points), contributions in slices (.10% to .15%). `npm run doors` now counts a present to a company already sold as coming back at the closing.
 
 ## Still off
 

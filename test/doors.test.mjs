@@ -178,7 +178,7 @@ const WRITES = {
   'legal.js': 1, // a court takes a pill away, at most once a year
   'manage.js': 1, // the rating after a distressed tender, by size
   'market.js': 5, // the tape
-  'sway.js': 2,
+  'sim.js': 1 /* old saves, once: carryOver */, 'sway.js': 2,
 };
 const DIVISIONS = {
   'company.js': 6, // a week's work, a day's growth news, and the bill for being listed
