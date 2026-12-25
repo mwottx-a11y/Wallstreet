@@ -29,7 +29,9 @@ the act, so the least generous one governs. `docRead` gives the clauses; `docChe
 
 **Uptier mechanics.** New money is first-out (rank 10) with the backstop fee paid in kind to the three largest providers;
 participants' loans roll into second-out (12) at the exchange price; late joiners into third-out (14) at a worse one.
-The revolver is elevated to first-out and extended, which is why it usually votes yes. Rank does the subordinating.
+The whole revolver is elevated to first-out, which is why it usually votes yes. Only the commitments that signed are extended: a maturity
+belongs to each lender, so banks that refused or never answered keep the old date in a revolver of their own. If a court puts the ranking
+back, both revolvers return to the first lien and the extension stands. Rank does the subordinating.
 Exit consents delete covenants from the stub, never pro rata sharing, lien protection, principal or maturity. A
 second uptier over existing super-priority debt is barred: those documents were written with this one in mind.
 

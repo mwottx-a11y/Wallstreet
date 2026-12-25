@@ -21,7 +21,7 @@ export function betaOf(S, co, n = 130) {
 }
 export const surprise = (q) => (q && Math.abs(q.est) > 1e-6 ? (q.ebitda - q.est) / Math.abs(q.est) : null);
 export function docScore(D) { // 0 (a creditor wrote it) to 10 (the borrower did)
-  const d = D?.docs; if (!d) return null; if (d.stripped) return 10; const t = [d.prs === 'req', d.buy === 'purchase' ? 1 : d.buy === 'open' ? .6 : 0, !d.antiSub, !d.jc, !d.chewy, !d.dd,
+  const d = D?.docs; if (d?.thr == null) return null; if (d.stripped) return 10; const t = [d.prs === 'req', d.buy === 'purchase' ? 1 : d.buy === 'open' ? .6 : 0, !d.antiSub, !d.jc, !d.chewy, !d.dd,
       clamp((d.unsub - .4) / 1.2, 0, 1), clamp((d.incr - .5) / 1.2, 0, 1), clamp((d.nong - .3) / 1.1, 0, 1), clamp((d.rp - .15) / .6, 0, 1)]; return sum(t, Number);
 }
 const leadDoc = (S, co) => debtsOf(S, co).filter((d) => !d.silo && (d.face > 0 || d.commit > 0)).sort((a, b) => a.rank - b.rank || b.face - a.face)[0];
