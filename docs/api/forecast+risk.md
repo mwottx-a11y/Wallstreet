@@ -67,12 +67,15 @@ DONE: js/analytics/forecast.js, js/analytics/risk.js, test/forecast-risk.test.mj
 - `scenarioShock(S, scenario)`
 - `stress(S, eid, scenario='hard')` also accepts `{shock:{mkt,cr,vix,cmd{},ind{} (log), rates,short,curve,gap,infl,gdp}, name, pass}` -> `{scenario,shock,pos:[{key,kind,id,label,mv0,mv1,pnl,pct}],pnl,pct,nw0,nw1,excess0,excess1,breaks:[{what:'margin'|'ruin'|'distress'|'covenant',who,amt,label}]}`
 - `stressAll(S, eid)` -> `{rows:[{id,label,pnl,pct,nw1,excess1,breaks,call,worst}],worst}`
+- `gapRisk(S, eid)` -> null unless the book is net short variance; then `{pnl, pct, nw1, call, msg}`, the air pocket marked today. Print it wherever the monthly odds of ruin are printed: a seller of variance is lost between two readings.
 - `marginBreak(S, eid)` -> `{now,called,rows:[{id,label,at|null,fmt,text}]}`; ok:false for companies
 - `corrMatrix(S, ids|null, window=130)`: ids are tickers, commodity ids or 'idx' -> `{ids,labels,n,m[][],vol[],avg,cells[{x,y,v}]}`
 - `hedgeIdeas(S, eid)` -> `{ideas:[{id,factor,title,why,unit,before,after,cost,margin,carry?,blocked?,act}]}`. act is ready for act(), including `as`. `blocked` means the desk refused, with the reason. Option hedges are cut to the largest size `previewOpt` accepts, so position limits, insider rules and margin are already in the size, the cost and `after`; `why` says when that is less than the hedge asked for.
 
 ## Calibration
 - Company mood (`co.sent`) and order flow fade at the engine's rates in `projectCompany` and in `monteCarlo`, so the central case and the median future agree: within a few per cent at three years for sound companies, where one out of favour used to differ by a fifth and a levered one by half.
+- The quarter in progress (`unbooked` in valuation.js) is in every price here. A projected or simulated quarter end is as far into its quarter as today is, so it carries that share of the cash the last close brought in, and the first close banks nothing twice.
+- A held option keeps today's volatility scaled by the index, and by what the results calendar does to it on the simulated day (`dated` in derivs.js), so the premium for a date goes once it has passed.
 - Otherwise not fitted: the engine's own equations at monthly steps. Checked against 30 two-year forward runs of the full engine (3 starting states): price percentiles close to uniform, chapter 11 frequency 0.3-0.8% simulated vs 0.04-0.5% actual.
 - Exchanges and court. `DEAL(h)`, the share of attempted exchanges that close (half at the threshold, fewer the worse the credit), and `RESCUE`, the odds that a first and a second failure end in an extension, were fitted to 39 two-year runs of the engine from 13 starting states and checked on 18 runs from six fresh ones. The table pools all 57 (12 Present day and 7 After the flood starts, 2,466 two-year runs of a company with market-implied odds over 3%). Re-estimate them if lmt.js or ch11.js behaviour changes. They are zero when H.onDistress is unset.
 
