@@ -14,7 +14,7 @@ import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEqu
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, mixFat, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, onOffer, seo, heard, declare } from './company.js';
 import { done, sway, dealt, placing, hedged, soldBack, takeBack, unknocked, perShare, OFFER, BACK } from './sway.js';
-import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
+import { PTAX, TAPE, buyingPower, tradeGov, ownBid, lean as pressed } from './market.js';
 import { SCAR } from './macro.js';
 import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker, mergeSame } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
@@ -511,8 +511,9 @@ function issuePlan(S, co, a) {
   for (const k in co.holders) { const ent = co.holders[k] * sc * ratio, mine = root(S, k) === who, sub = Math.min(ent * (mine ? tk : 1), can(k) / p); purse[k] -= sub * p; rows.push({ id: k, name: nameOf(S, k), mine, ent, sub }); }
   const pe = Math.max(0, co.shares - held) * ratio, ps = co.status === 'public' ? pe * clamp(.5 + 1.3 * disc - 1.5 * co.h, .3, .95) : 0; if (pe > 1e-9) rows.push({ id: 'PUB', name: 'Public shareholders', mine: false, ent: pe, sub: ps });
   // A right to buy below the market is worth something, and it belongs to the holder whether or not he can find the price. What he leaves is paid for: by whoever takes the shares up, the
-  // backstop included, or by the company, which cancels the right. So everybody ends whole at the ex-rights price (terp, costs included), families and the parents of subsidiaries too.
-  const full = pro(S, co, (c) => { c.shares += q; c.cash += a.amt; }), terp = px0 * full.after.pps / full.before.pps, val = Math.max(0, terp - p), open = rows.find((r) => r.id === 'PUB'), left = () => q - sum(rows, (r) => r.sub); if (!a.backstop && open) open.sub += left() * .35;
+  // backstop included, or by the company, which cancels the right. So everybody ends whole at the ex-rights price (terp, costs included), families and the parents of subsidiaries too. What the
+  // controller has lately knocked off the shares does not come off the right as well.
+  const full = pro(S, co, (c) => { c.shares += q; c.cash += a.amt; }), terp = px0 * full.after.pps / full.before.pps, val = Math.max(0, terp * Math.exp(Math.max(0, -pressed(S, co))) - p), open = rows.find((r) => r.id === 'PUB'), left = () => q - sum(rows, (r) => r.sub); if (!a.backstop && open) open.sub += left() * .35;
   for (const r of rows) r.got = (r.ent - r.sub) * val; const rump = left(), bs = a.backstop ? rump : 0, bill = a.backstop ? sum(rows, (r) => (r.id === who ? 0 : r.got)) : 0, buyIn = a.backstop ? 0 : rump * val; if (bs * p + bill > can(who) + 1e-6) return no(`Standing behind the rump takes ${money(bs * p + bill)}. You have ${money(can(who))}.`);
   const sold = sum(rows, (r) => r.sub) + bs, bfee = a.backstop ? sum(rows, (r) => (r.mine ? 0 : r.ent)) * p * standby(disc) : 0, net = sold * p * .98 - bfee - buyIn, spent = sum(rows.filter((r) => r.mine), (r) => reach(S, who, r.id) * (r.sub * p - (a.backstop && r.id === who ? 0 : r.got))) + bs * p + bill; if (sold > 0 && net <= 0) return no('The company would pay more for the rights nobody uses than the new shares bring in. Take up your own, or stand behind the issue.');
   const K = bfee > 0 ? dealing(S, who, { [co.id]: -bfee, [who]: bfee }, 0) : null, P = pro(S, co, (c) => { c.shares += sold; c.cash += net; note(c, 'fee', bfee); for (const r of rows) if (r.id !== 'PUB') c.holders[r.id] = (c.holders[r.id] || 0) + r.sub; if (bs) c.holders[who] = (c.holders[who] || 0) + bs; });

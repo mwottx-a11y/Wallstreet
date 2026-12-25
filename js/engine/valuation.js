@@ -119,9 +119,11 @@ export function assetVol(S, co) { let v = 0, r = 0; for (const s of co.segs) { v
 export function marketEV(S, co) { return fundEV(S, co) * Math.exp(assetBeta(co) * S.mac.mkt + co.sent); }
 
 // Investments at market, bonds with the interest accrued on them. Uses last prices, so circular cross-holdings settle over a day or two.
+// An offer the holder's own group has made for one of them does not make it worth more to the holder: that is a price it would pay, and not one it is paid.
+export const inHands = (S, e, co) => { const on = co.deal ? S.deals.filter((d) => d.tgt === co.id && d.kind !== 'proxy' && d.announced !== false) : [], r = on.length && root(S, e.id); return on.length && on[0].p0 > 0 && on.every((d) => d.root === r) ? Math.min(co.px, on[0].p0) : co.px; };
 export function portMV(S, e) {
   let v = 0; const P = e.port;
-  for (const k in P.eq) v += P.eq[k].q * (S.cos[k]?.px || 0);
+  for (const k in P.eq) if (S.cos[k]) v += P.eq[k].q * inHands(S, e, S.cos[k]);
   for (const k in P.debt) { const D = S.debts[k]; if (D) v += P.debt[k].q * (D.px + accrued(S, D)); }
   for (const k in P.gov) v += P.gov[k].q * (S.govs[k]?.px || 0);
   return v;

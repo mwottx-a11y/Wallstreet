@@ -2,7 +2,7 @@
 // answered by a claim of about that size which the sheet quoted beforehand. tools/doors.mjs looks for the doors nobody has thought of yet.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { step, act, audit } from '../js/engine/index.js';
+import { newGame, step, act, audit } from '../js/engine/index.js';
 import { build, count, still, run, owing, SHAPES } from '../tools/doors.mjs';
 import * as L from '../js/engine/ledger.js';
 import * as M from '../js/engine/manage.js';
@@ -10,7 +10,7 @@ import * as G from '../js/engine/group.js';
 import * as D from '../js/engine/deals.js';
 import * as T from '../js/engine/trade.js';
 import * as LAW from '../js/engine/legal.js';
-import { netWorth, impact } from '../js/engine/market.js';
+import { netWorth, impact, lean } from '../js/engine/market.js';
 import { sum } from '../js/engine/util.js';
 
 const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
@@ -55,6 +55,18 @@ test('rights nobody uses are paid for, through a chain and in a listed company w
   }
   const S = world('s3', 'whole'), F = S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.ctrl && !c.def.pill && !c.deal && c.holders.FAM > .15 * c.shares && L.publicFloat(c) > c.shares * .55 && c.px * c.shares < 4000); S.ents.P.cash = 20000; L.transferShares(S, 'PUB', 'P', F, F.shares * .505, F.px); assert.equal(F.ctrl, 'P'); F.px = G.fresh(S, F).px;
   const fam = () => S.ents.FAM.cash + F.holders.FAM * F.px, f0 = fam(), a = { type: 'mg.issue', co: F.id, how: 'rights', amt: F.px * F.shares * 1.3, disc: .35, take: 1, backstop: true }, P = pure(S, () => M.previewAct(S, a)), row = P.rows.find((r) => r.id === 'FAM'); assert.ok(P.ok, P.why); assert.equal(row.sub, 0); assert.ok(row.got > .05 * f0); go(S, a); assert.ok(fam() > f0 * .97, `the family had ${f0} and has ${fam()}`); near(F.px, P.after.pps, 1e-6);
+});
+
+test('a rights issue after a sale of shares takes nothing more from holders who cannot follow it', () => { // the right used to be valued at the price the sale had just made
+  let n = 0; for (const seed of ['f1', 'f2', 'f3']) {
+    const S = newGame({ seed, years: 0 }); for (let i = 0; i < 3; i++) step(S); S.ents.P.cash = 3e4; const F = S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.ctrl && !c.def.pill && !c.deal && c.holders.FAM > .08 * c.shares && L.publicFloat(c) > c.shares * .7 && c.px * c.shares < 4000); if (!F) continue; L.transferShares(S, 'PUB', 'P', F, F.shares * .66, F.px); L.refreshControl(S, F); n++;
+    const lost = (knock) => { const X = copy(S), c = X.cos[F.id]; if (knock) { go(X, { type: 'mg.issue', co: c.id, amt: c.px * c.shares * .15 }); assert.ok(lean(X, c) < -.03); } const v = () => c.holders.FAM * c.px * Math.exp(-lean(X, c)) + X.ents.FAM.cash, f0 = v(); go(X, { type: 'mg.issue', co: c.id, how: 'rights', amt: c.px * c.shares * 1.3, disc: .7, take: 1, backstop: true }); return (f0 - v()) / (F.holders.FAM * F.px); };
+    const a = lost(false), b = lost(true); assert.ok(b < a + .02, `${seed} ${F.id}: the family loses ${a} of its holding, and ${b} after a sale`);
+  } assert.ok(n > 1, String(n));
+});
+
+test('an offer for a subsidiary does not lift the shares of the parent that would be paid it, or is asked for it', () => {
+  for (const seed of ['p1', 'p2', 'p3']) { const S = world(seed, 'part'), [A, N] = chain(S); S.ents.P.cash = 5e4; M.mark(S, N); M.mark(S, A); const p0 = A.px, n0 = N.px, q = A.port.eq[N.id].q; go(S, { type: 'deal.tender', co: N.id, px: +(N.px * 1.9).toPrecision(5), pct: 1 }); M.mark(S, N); M.mark(S, A); assert.ok(N.px > n0 * 1.4, 'the target runs up'); assert.ok(A.px - p0 < .05 * q * (N.px - n0) / A.shares, `${seed}: ${p0} to ${A.px}`); go(S, { type: 'deal.drop', deal: S.deals.at(-1).id }); }
 });
 
 test('the fee for standing behind an issue is a banker\'s, on what other people had the right to', () => {

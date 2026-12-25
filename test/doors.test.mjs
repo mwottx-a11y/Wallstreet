@@ -8,6 +8,7 @@ import { newGame, step, act, audit } from '../js/engine/index.js';
 import * as M from '../js/engine/manage.js';
 import { cash, moveShares, refreshControl, debtsOf, totalDebt, publicFloat, pos } from '../js/engine/ledger.js';
 import { lean, TAPE, quoteEq } from '../js/engine/market.js';
+import { previewShop } from '../js/engine/deals.js';
 import { DAYS_YR } from '../js/engine/util.js';
 import { expiries, strikes, derivMV, previewClose, listed } from '../js/engine/derivs.js';
 
@@ -158,6 +159,10 @@ test('contracts on the shares follow whatever the company does to the count and 
     same('a rights issue at seventy per cent off', (S, co) => does(S, { type: 'mg.issue', how: 'rights', disc: .7, co: co.id, amt: v * .8 }), .05); // the fees and the option value are real
     const one = held((S, co) => does(S, { type: 'mg.dividend', co: co.id, amt: v * .15 })), many = held((S, co) => { for (let i = 0; i < 10; i++) { does(S, { type: 'mg.dividend', co: co.id, amt: v * .015 }); calmly(S, 0); } }); near(many.k, one.k, 1e-3, `${t}: the strike after a special dividend in ten parts`); assert.ok(one.k < nil.k * .9 && Math.abs(many.opt - one.opt) < .001 * nil.n);
   }
+});
+
+test('nobody pays a premium on what a seller has just put on the price', () => {
+  for (const seed of SEEDS) { const W = start(seed, (c) => mc(c) < 4000, .55), S = copy(W.S), co = S.cos[W.id]; co.ctrlDay = S.day - 700; const a = previewShop(S, co.id); assert.ok(a.ok, a.why); assert.ok(!a.warnings.some((x) => /lately put on it/.test(x))); does(S, { type: 'mg.buyback', co: co.id, amt: Math.min(co.cash * .8, mc(co) * .05) }); const up = lean(S, co); if (up < .005) continue; const b = previewShop(S, co.id); assert.ok(b.warnings.some((x) => /Buyers start from \$/.test(x))); assert.ok(b.hi / a.hi < 1 + up * .7, `${seed}: ${a.hi} to ${b.hi} on a lift of ${up}`); }
 });
 
 // ---------- the list ----------
