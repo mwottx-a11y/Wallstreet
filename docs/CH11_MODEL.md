@@ -72,17 +72,17 @@ court's number is allowed where only arithmetic fails. `band` is the range of co
 a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
 Measured with the old shares voting, in four economies (After the flood, Present day, and the two booms), value set at 0.6 to 1.3 times debt.
-First, 1,187 plans that went on file: counsel's standard plan, an owner's new-value plan, a junior creditors' plan, plans drawn by hand, and
+First, 1,920 plans that went on file: counsel's standard plan, an owner's new-value plan, a junior creditors' plan, plans drawn by hand, and
 cases in which the player held shares. Second, 850 prepacks on the day of the petition, votes already counted.
 
 | Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
 |---|---|---|---|---|---|---|
-| under 10% | 264 | 3% | 5% | | | |
-| 10-25% | 161 | 17% | 21% | 54 (all under 25%) | 16% | 17% |
-| 25-50% | 202 | 36% | 43% | 129 | 39% | 37% |
-| 50-70% | 158 | 60% | 57% | 207 | 61% | 55% |
-| 70-85% | 102 | 77% | 80% | 105 | 77% | 70% |
-| over 85% | 300 | 95% | 92% | 355 | 95% | 94% |
+| under 10% | 395 | 3% | 4% | | | |
+| 10-25% | 275 | 17% | 22% | 54 (all under 25%) | 16% | 17% |
+| 25-50% | 331 | 37% | 36% | 129 | 39% | 37% |
+| 50-70% | 258 | 60% | 60% | 207 | 61% | 55% |
+| 70-85% | 178 | 78% | 75% | 105 | 77% | 70% |
+| over 85% | 483 | 95% | 95% | 355 | 95% | 94% |
 
 Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
 chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts of 1,580 solicitations, and within nine points in every band.
