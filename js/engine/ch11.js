@@ -264,14 +264,14 @@ function claimsDue(S, c) { // [{amt, ids, cut}] in litigation or signed for, and
   if (!c.challenge) { const x = c.type === 'prepack' ? 0 : prefWorth(S, c); return x > .005 ? [{ amt: x, ids: null, cut: false }] : []; } const deciding = pending(c, 'inv') || pending(c, 'fileall');
   return c.challenge.items.filter((i) => i.st === 'filed' || i.st === 'agreed' || deciding && i.st === 'open' && !i.held && i.merit * i.val > i.cost * 1.6).map((i) => ({ amt: closeAt(S, c, i), ids: i.ids || (i.debt ? [i.debt] : null), cut: carved(S, i) })).filter((x) => x.amt > .005);
 }
-function expecting(S, c, p = null) { // the estate as it will stand at the hearing or the closing, those claims turned into money. A shallow copy, for looking at
-  const l = claimsDue(S, c), co = S.cos[c.co], cut = l.filter((x) => x.cut), av = sum(l.filter((x) => !x.cut), (x) => x.amt), was = seenBy(c); if (!l.length) return { S, c, p: p && passDown(S, c, p, was), amt: 0 };
-  const c2 = { ...c, av: was.av + av, pot: was.pot + sum(cut, (x) => x.amt), pots: [...(c.pots || []), ...cut.filter((x) => x.ids).map(({ amt, ids }) => ({ amt, ids }))] }, S2 = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash + av } } }; return { S: S2, c: c2, p: p && passDown(S2, c2, p, was), amt: sum(l, (x) => x.amt) };
+function expecting(S, c, p = null, l = claimsDue(S, c)) { // the estate as it will stand at the hearing or the closing, those claims turned into money. A shallow copy, for looking at
+  const co = S.cos[c.co], cut = l.filter((x) => x.cut), av = sum(l.filter((x) => !x.cut), (x) => x.amt), was = seenBy(c); if (!l.length) return { S, c, p: p && passDown(S, c, p, was), amt: 0 };
+  const c2 = { ...c, av: was.av + av, pot: was.pot + sum(cut, (x) => x.amt), pots: [...(c.pots || []), ...cut.filter((x) => x.ids).map(({ amt, ids }) => ({ amt, ids }))] }, S2 = withCo(S, { ...co, cash: co.cash + av }); return { S: S2, c: c2, p: p && passDown(S2, c2, p, was), amt: sum(l, (x) => x.amt) };
 }
 // Whatever the lawsuits have brought in since a plan was struck belongs to unsecured creditors under that plan too, and not to the people who will
 // own the company. Cash is paid out on top of the plan's own terms; a carve-out moves a slice of the paying lenders' treatment across.
 function passDown(S, c, p, was = seenBy(c)) {
-  const old = p.seen || was, now = seenBy(c), av = now.av - old.av, pot = now.pot - old.pot; if (av < .005 && pot < .005) return p; const cs = classesOf(S, c), co = S.cos[c.co], q = JSON.parse(JSON.stringify(p)), ev = evalPlan({ ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - Math.max(0, av) } } }, c, p, p.ev, cs); q.seen = now;
+  const old = p.seen || was, now = seenBy(c), av = now.av - old.av, pot = now.pot - old.pot; if (av < .005 && pot < .005) return p; const cs = classesOf(S, c), co = S.cos[c.co], q = JSON.parse(JSON.stringify(p)), ev = evalPlan(withCo(S, { ...co, cash: co.cash - Math.max(0, av) }), c, p, p.ev, cs); q.seen = now;
   const U = cs.filter((k) => unsecured(k) && q.tr[k.key] && !q.tr[k.key].rein).map((k) => ({ ...k, claim: Math.max(0, k.claim - ev.cls[k.key].value) })).filter((k) => k.claim > 1e-9), split = (x) => { const o = Object.fromEntries(U.map((k) => [k.key, 0])); share(U, o, x); return o; }, due = (q.due = { ...(p.due || {}) });
   if (av > .005) { const o = split(av); for (const k in o) { q.tr[k].cash += o[k]; due[k] = (due[k] || 0) + o[k]; } }
   const l = (c.pots || []).slice(old.n), rest = pot - sum(l, (x) => x.amt); for (const x of rest > .005 ? [...l, { amt: rest, ids: null }] : l) {
@@ -460,6 +460,7 @@ function describe(k, t, ev, p) {
 const ARITH = ['short', 'over', 'discrim', 'apr'], QN = [-1.593, -.967, -.589, -.282, 0, .282, .589, .967, 1.593]; // objections that amending to the court's number cures; midpoints of nine equal slices of a normal
 const drift = (S) => .0095 + .0035 * clamp(S.mac.cr, .7, 3); // standard deviation of a debtor's value over a day, in logs: 1.3% in ordinary credit, 1.75% in bad, measured over 1,300 cases and horizons from a week to a quarter
 const RESULTS = .0023, closes = (S, co, a, b) => { let n = 0; for (let d = S.day + Math.floor(a) + 1; d <= S.day + Math.floor(b); d++) if (d % 65 === co.rd) n++; return n; }; // a quarter's results move that value by another 5%, whenever one closes on the way
+const withCo = (S, co) => { const cos = Object.create(S.cos); cos[co.id] = co; return { ...S, cos }; }; // S with one company replaced, for looking at. The rest is read through, because copying a thousand companies fifteen times is most of what a preview costs. Do not list its cos, or ask hasOwn of it
 function calendar(S, c, draft = false) { // trading days until ballots go out, and until they are counted. draft: a plan not yet on file, whose filing may push the dates back (see filePlan)
   const pc = c.court.judge.pace, ct = pending(c, 'count'), vt = pending(c, 'vote'); if (c.pre) return [0, Math.max(0, ct.day - S.day) + 32 * pc]; if (ct) return [0, Math.max(ct.day - S.day, draft ? 14 : 0)]; if (vt && !(draft && vt.day < S.day + 8)) return [vt.day - S.day, vt.day - S.day + 23 * pc];
   const d = (c.id == null || S.day - c.d0 >= 25 ? 0 : Math.max(2, 26 - (S.day - c.d0))) + Math.round((c.fails ? 14 : 27) * pc); return [d, d + 23 * pc]; // the same rounding as at(), so that filing a plan does not move its hearing
@@ -474,7 +475,7 @@ export function ahead(S, c, days, m = 1) { // the estate that many days on, if n
   }
   cash -= feeRun(c, base(S, c)) * 12 / 52 * wk; const run = Math.max(0, S.day - c.d0) / 5; // the first shock to sentiment wears off while customers drift away, fastest at the start
   const f = m * Math.exp(-.13 * Math.pow(.945, run) * (1 - Math.pow(.945, wk)) - .0017 * wk), v0 = marketEV(S, co), q = { ...co, cash, nwc, segs: co.segs.map((s) => ({ ...s, mgn: s.mgn > 0 ? s.mgn * f : s.mgn })) }; q.sent = sent * Math.pow(.985, wk); // value moves because earnings do, so leverage and interest cover move with it
-  q.sent += Math.log(v0 * Math.exp(q.sent - co.sent) * f / Math.max(marketEV(S, q), 1e-9)); return { ...S, cos: { ...S.cos, [co.id]: q } };
+  q.sent += Math.log(v0 * Math.exp(q.sent - co.sent) * f / Math.max(marketEV(S, q), 1e-9)); return withCo(S, q);
 }
 // Ballots on a prepack are counted a week after they go out, on that day's value and that day's cash. So the chance that they carry is averaged
 // over what a week does to a company in this state: its value moves either way, some of its gloom lifts, and, if a quarter closes in
@@ -482,7 +483,7 @@ export function ahead(S, c, days, m = 1) { // the estate that many days on, if n
 function carryOdds(S, c, p) {
   const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = drift(S) ** 2 * n;
   for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += RESULTS; }
-  return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes({ ...S, cos: { ...S.cos, [co.id]: { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) } } }, c, p, []).ok; }) / QN.length);
+  return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes(withCo(S, { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) }), c, p, []).ok; }) / QN.length);
 }
 // Counsel's drafts are conformed to current value and cash before the ballots go out. Terms the player chose stay as chosen.
 const conform = (S, c, p, ev = null) => { if (!p.auto) return p; const by = c.valuation?.kc ? 'court' : p.basis, q = { ...planTemplate(S, c, p.tpl || (p.basis === 'ucc' ? 'ucc' : 'debtor'), { ...p.auto, ev: ev ?? viewEV(S, c, by) }), id: p.id, by: p.by, as: p.as, d: p.d, live: p.live, auto: p.auto, basis: p.basis }; if (p.tpl) q.tpl = p.tpl; if (p.nv) q.nv = { ...p.nv }; return q; };
@@ -491,20 +492,20 @@ function outcomes(votes) { // every way the uncertain classes could break, with 
   for (let m = 0; m < 1 << open.length; m++) { const vs = {}; let w = 1; for (const k in votes) { const v = votes[k], i = open.indexOf(k); if (!v) continue; if (v.deemed || v.silent) { vs[k] = { ...v }; continue; } const y = i < 0 ? v.prob > .5 : !!(m >> i & 1); if (i >= 0) w *= y ? v.prob : 1 - v.prob; vs[k] = { ...v, accept: y, outside: y && (v.outside || !v.rows.some((r) => r.ins)) }; } out.push({ w, vs }); }
   return out;
 }
-function passes(S, c, p, keep = null) { // chance that the plan passes at the value and cash of this S, and that it fails on arithmetic alone
-  p = filled(p, classesOf(S, c)); if (!c.pre) ({ S, c, p } = expecting(S, c, p)); const cs = classesOf(S, c), V = viewEV(S, c), memo = {}; let ok = 0, soft = 0;
+function passes(S, c, p, keep = null, due = undefined) { // chance that the plan passes at the value and cash of this S, and that it fails on arithmetic alone
+  p = filled(p, classesOf(S, c)); if (!c.pre) ({ S, c, p } = expecting(S, c, p, due)); const cs = classesOf(S, c), V = viewEV(S, c), memo = {}; let ok = 0, soft = 0;
   for (const { w, vs } of outcomes(poll(S, c, p, cs, null))) { const was = keep && JSON.stringify(vs), t = planTests(S, c, springTrap(p, vs), V, vs, cs, memo); if (t.ok && (!keep || t.accepted.length)) { ok += w; keep?.push({ w, vs: JSON.parse(was) }); } else if (t.issues.every((x) => ARITH.includes(x.code))) soft += w; }
   return { ok, soft };
 }
 export function planOdds(S, c, p) { // { odds, day: the hearing, band: [lowest, highest] value found by the court at which the plan would still more likely than not pass }
   if (c.stage === 'confirm') return { odds: 1, day: S.day, band: null, V: viewEV(S, c) }; if (c.pre && !p.sealed) { const sets = [], day = S.day; passes(S, c, p, sets); let odds = 0, band = null; const W = sum(sets, (x) => x.w); for (const { w, vs } of sets) { const o = planOdds(S, c, { ...p, sealed: vs }); odds += w * o.odds; band = o.band || band; } return { odds: clamp(W > 0 ? odds / W * carryOdds(S, c, p) : 0, .01, .97), day: Math.round(calendar(S, c)[1]) + day, band, V: viewEV(S, c) }; } // the ballots have to carry first, and are then fixed
-  const [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, late = p.auto && !p.sealed && dv > 0, v1 = drift(S) ** 2, sd = (a, b, k) => Math.sqrt(v1 * (b - a) + (k ? 0 : .0009) + RESULTS * closes(S, S.cos[c.co], a, b)), s1 = late ? sd(0, dv, true) : 0, s2 = sd(late ? dv : 0, dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null], am = {}, Y = late ? [-1.05, 0, 1.05] : [0], Z = late ? [-1.28, -.524, 0, .524, 1.28] : QN, N = Y.length * Z.length; let odds = 0;
+  const due = claimsDue(S, c), [dv, dh] = calendar(S, c, !p.sealed && !c.plans.some((x) => x.id === p.id)), kc = !!c.valuation?.kc, late = p.auto && !p.sealed && dv > 0, v1 = drift(S) ** 2, sd = (a, b, k) => Math.sqrt(v1 * (b - a) + (k ? 0 : .0009) + RESULTS * closes(S, S.cos[c.co], a, b)), s1 = late ? sd(0, dv, true) : 0, s2 = sd(late ? dv : 0, dh, kc), again = p.auto && !c.tries.amend && !c.pre, V0 = viewEV(S, c), band = [null, null], am = {}, Y = late ? [-1.05, 0, 1.05] : [0], Z = late ? [-1.28, -.524, 0, .524, 1.28] : QN, N = Y.length * Z.length; let odds = 0;
   for (const y of Y) {
     const q = late ? conform(ahead(S, c, dv, Math.exp(y * s1)), c, p) : p; // struck at the value of the day the ballots go out, which nobody knows yet either
     for (const z of Z) {
-      const x = y * s1 + z * s2, W = ahead(S, c, dh, Math.exp(x)), r = passes(W, c, q); odds += r.ok / N; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
+      const x = y * s1 + z * s2, W = ahead(S, c, dh, Math.exp(x)), r = passes(W, c, q, null, due); odds += r.ok / N; if (r.ok > .5) { const v = viewEV(W, c); band[0] = Math.min(band[0] ?? v, v); band[1] = Math.max(band[1] ?? v, v); }
       if (again && r.soft > .02) { // counsel may amend once to the court's number and ask again, at a value like the one that sank the first plan
-        const g = Math.round(x / .1); if (am[g] == null) { am[g] = 0; const v = Math.exp(g * .1), a = { ...conform(ahead(S, c, dh, v), { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y1 of [-.8, .8]) am[g] += passes(ahead(S, c, dh + 13, v * Math.exp(y1 * sd(dh, dh + 13, true))), c, a).ok / 2; } odds += r.soft * am[g] / N;
+        const g = Math.round(x / .1); if (am[g] == null) { am[g] = 0; const v = Math.exp(g * .1), a = { ...conform(ahead(S, c, dh, v), { ...c, valuation: { ...(c.valuation || {}), kc: courtK(S, c) } }, p), sealed: null }; for (const y1 of [-.8, .8]) am[g] += passes(ahead(S, c, dh + 13, v * Math.exp(y1 * sd(dh, dh + 13, true))), c, a, null, due).ok / 2; } odds += r.soft * am[g] / N;
       }
     }
   }
