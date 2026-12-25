@@ -174,13 +174,13 @@ const divisions = (S, co) => { const R = coRev(co); return table('Divisions',
       ['name|Division', 'ind|Industry|text|hide', 'rev|Revenue|money|sub', 'ebitda|EBITDA|money|main', 'margin|Margin|pct|sub', 'share|Of revenue|pct|sub'],
       segsSeen(S, co).sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn, margin: s.mgn, share: s.rev / R }))); };
 export function ownersOf(S, co) { // disclosed holders, largest first; the rest is one line. A raider still inside the filing window is not named
-  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = []; let secret = 0;
+  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = [];
   for (const k in co.holders) { const s = co.holders[k] / co.shares, r = root(S, k);
-    if (Q.undisclosed(S, co.id, k)) { secret += s; continue; } rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
+    if (Q.undisclosed(S, co.id, k)) continue; rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
           note: r === co.ctrl ? (r === 'P' ? 'You, in control' : 'In control') : f[r] ? `13D, ${fmtDate(S, f[r].day)}` : k === 'FAM' ? 'Founders' : k === 'SPN' ? 'Sponsor' : r === 'P' ? 'You' : 'Below 5%' }); }
-  rows.sort(by((r) => -r.stake)); const rest = publicFloat(co) / co.shares + secret;
+  rows.sort(by((r) => -r.stake)); const rest = Q.crowd(S, co) / co.shares;
   rows.push({ id: null, name: 'Public shareholders', stake: rest, v: rest * cap(co),
-        note: co.short > 1e-6 ? `${pct(co.short / Math.max(publicFloat(co), 1e-9))} of the float is sold short` : '' }); return rows;
+        note: co.short > 1e-6 ? `${pct(co.short / Math.max(Q.crowd(S, co), 1e-9))} of the float is sold short` : '' }); return rows;
 }
 
 // ---------- financial statements ----------

@@ -191,8 +191,8 @@ export function stockTicket(coId, side = 1, o = {}) {
 }
 
 // ---------- orders being worked ----------
-// What an account's other orders have first call on, and whether the new one leaves enough for them. O: onOrder(). bp: its buying power, or null for a sale.
-export const ordersNote = (S, as, O, bp, short, later) => (!(O.hold > .005) ? null : [short ? 'warn' : '', `${O.n > 1 ? 'Other orders are' : 'Another order is'} waiting to ${O.cost > .005 ? `spend ${money(O.cost)}` : `tie up ${money(O.hold)} of collateral`}${bp != null && O.cost > .005 ? ` of ${as === 'P' ? 'your' : 'its'} ${money(bp)} of buying power` : ''}. ${short ? 'With this one there would not be enough for all of them, and an order stops when the money does.' : `The most possible here leaves that alone${later ? ', and the figures for later count it' : ''}.`}`]);
+// What an account's other orders have first call on, and whether the new one leaves enough for them. O: onOrder(). bp: its buying power, or null for a sale. most: the sheet offers the most possible.
+export const ordersNote = (S, as, O, bp, short, later, most = true) => (!(O.hold > .005) ? null : [short ? 'warn' : '', `${O.n > 1 ? 'Other orders are' : 'Another order is'} waiting to ${O.cost > .005 ? `spend ${money(O.cost)}` : `tie up ${money(O.hold)} of collateral`}${bp != null && O.cost > .005 ? ` of ${as === 'P' ? 'your' : 'its'} ${money(bp)} of buying power` : ''}. ${short ? 'With this one there would not be enough for all of them, and an order stops when the money does.' : most ? `The most possible here leaves that alone${later ? ', and the figures for later count it' : ''}.` : `There is enough for ${O.n > 1 ? 'all of them' : 'both'}.`}`]);
 export function heldUp(S, x) { // why an order is resting although its price is right, or null
   const c = S.cos[x.co]; if (x.side < 0) return ownBid(S, x.eid, x.co) ? 'Waiting: your own offer for the company is open, and a bidder may not sell into it.' : null;
   const v = hsrView(S, x.eid, c); return v.room < 1e-6 ? `At the antitrust line. ${v.until ? `Resting until ${fmtDate(S, v.until)}.` : 'The filing goes in tonight.'}` : null;

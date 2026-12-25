@@ -94,10 +94,10 @@ export function asKnown(S, co) {
 // A stake over five per cent is nobody's business until the 13D goes in, five trading days later, or he bids.
 export const unfiled = (S, coId, eid) => { const r = root(S, eid), x = S.flags.ma?.stk?.[coId]?.[r]; return r !== 'P' && !!x && x.filed == null && !S.deals.some((d) => d.root === r && d.tgt === coId && d.announced); };
 // The world as it looks from outside, for a preview to work in: the companies named as the market believes them to be, with nobody on the register who has yet to say so, and
-// without the approaches nobody has announced. Asking again for the same companies hands back the same view.
+// without the approaches nobody has announced. Whoever is named among them knows about his own. Asking again for the same companies hands back the same view.
 export function street(S, ...ids) {
-  ids = ids.filter((i) => S.cos[i] && !S.view?.has(i)); if (S.view && !ids.length) return S; const X = { ...S, cos: { ...S.cos }, view: new Set([...(S.view || []), ...ids]) };
-  for (const i of ids) { let c = asSeen(S, S.cos[i]); const L = Object.keys(c.holders || {}).filter((k) => unfiled(S, i, k)); if (L.length) { c = { ...c, holders: { ...c.holders } }; for (const k of L) delete c.holders[k]; } X.cos[i] = c; }
+  const self = new Set(ids.filter(Boolean).map((i) => root(S, i))); ids = ids.filter((i) => S.cos[i] && !S.view?.has(i)); if (S.view && !ids.length) return S; const X = { ...S, cos: { ...S.cos }, view: new Set([...(S.view || []), ...ids]) };
+  for (const i of ids) { let c = asSeen(S, S.cos[i]); const L = Object.keys(c.holders || {}).filter((k) => unfiled(S, i, k) && !self.has(root(S, k))); if (L.length) { c = { ...c, holders: { ...c.holders } }; for (const k of L) delete c.holders[k]; } X.cos[i] = c; }
   const hush = S.view ? [] : S.deals.filter((d) => d.announced === false && d.root !== 'P' && S.cos[d.tgt]?.ctrl !== 'P'); if (hush.length) { X.deals = S.deals.filter((d) => !hush.includes(d)); for (const d of hush) { const c = X.cos[d.tgt]; if (c?.deal === d.id) X.cos[d.tgt] = { ...c, deal: null }; } } return X;
 }
 export const usual = (co) => chief(co).skill; // what shareholders, who have never met the chief executive, take him to be worth

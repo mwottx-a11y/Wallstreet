@@ -33,7 +33,10 @@ export function disguise(S, c, h) {
   const under = (e) => (e > 0 ? e / (2 - Math.exp(h)) : e / Math.exp(h)), t = trueEbitda(c), t1 = under(estEbitda(c)), A = c.ac, w = ((((S.day - c.rd) % 65) + 65) % 65) / 260 - A.wk / 52, m = A.ebitda + t * w;
   A.ebitda = under(m - Math.abs(m) * (Math.exp(c.hid || 0) - 1)) - t1 * w; for (const s of c.segs) s.mgn += (t1 - t) / coRev(c); c.hid = h;
 }
-// Every difference the twin is allowed, and why nobody could know it.
+// Every difference the twin is allowed, and why nobody could know it. What it leaves alone, because the game publishes it or prices it: a division's quality and the growth
+// expected of it (the market pays for both every day, in segMult, and the wire reports the changes); overheads (they are in the accounts); a judge's record and a lender's
+// temperament (each has a page that says so); how loyal a chief executive is (the type is public); the odds of a suit between lenders (counsel has read the same documents);
+// what the experts in a bankruptcy will say, which is drawn from the seed and not from the business; and the companies the player runs, whose accounts are open to him.
 export function twist(S0) {
   const S = clone(S0); let flip = 1;
   for (const id of S.order) { const c = S.cos[id]; if (c.status === 'dead' || c.ctrl === 'P') continue; flip = -flip;

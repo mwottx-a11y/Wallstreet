@@ -9,6 +9,7 @@ import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
 import { hsrView } from '../../engine/deals.js';
 import { pd1, facts } from '../../analytics/dealmath.js';
+import { crowd } from '../../analytics/screener.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, fmtDate, fmtMY, fmtQtr, sum, DAYS_YR } from '../../engine/util.js';
 
 export const ttm = (c, k) => { const a = c.q.slice(-4); return a.length ? sum(a, (x) => x[k] || 0) * 4 / a.length : null; };
@@ -68,10 +69,9 @@ const T = {
       panel('Can it pay', kv([['Liquidity: cash plus undrawn revolver', money(liquidity(S, c))], ['Interest, annual', money(s.it)], ['EBITDA / interest', s.cov ? mult(s.cov) : 'n/a'], ['Market-implied odds of default', pct(pd1(c)) + ' a year', 'probability-of-default'], ['Value breaks in', ful ? `${ful.name} (${pct(ful.rec, 0)})` : 'the equity', 'fulcrum-security']]), { w: 3 }),
       panel('What the documents allow', h('div.col', checks.slice(0, 6).map((x) => h('div', h('div.row', h('b', x.label || x.kind), chip(x.status, x.status === 'open' ? 'up' : x.status === 'barred' ? 'down' : 'warn'), x.capacity > 0 && h('span.sm.mut', money(x.capacity))), h('div.sm.mut', x.reasons?.[0]))), btn('Open in the liability lab', () => G.go('lmt', c.id), { ic: 'flask' })), { w: 4 }));
   },
-  holders(c) { return h('div.grid', panel('Shareholders', ownTable(c, 99), { w: 7 }), panel('Votes', h('div.col', kv([['Shares outstanding', shs(c.shares)], ['Public float', `${shs(publicFloat(c))} (${pct(publicFloat(c) / c.shares, 0)})`], ['Sold short', c.short > 1e-4 ? shs(c.short) : 'none'], ['Your group', pct(groupStake(G.S, 'P', c), 2)], ['Controlled by', c.ctrl ? nameOf(G.S, c.ctrl) : 'Nobody in particular']]), c.def.pill > 0 && note(h('span', 'The rights plan triggers at ', h('b', pct(c.def.pill, 0)), '. Buy past it and everyone but you gets half-price shares.'), 'warn')), { w: 5 })); },
+  holders(c) { return h('div.grid', panel('Shareholders', ownTable(c, 99), { w: 7 }), panel('Votes', h('div.col', kv([['Shares outstanding', shs(c.shares)], ['Public float', `${shs(crowd(G.S, c))} (${pct(crowd(G.S, c) / c.shares, 0)})`], ['Sold short', c.short > 1e-4 ? shs(c.short) : 'none'], ['Your group', pct(groupStake(G.S, 'P', c), 2)], ['Controlled by', c.ctrl ? nameOf(G.S, c.ctrl) : 'Nobody in particular']]), c.def.pill > 0 && note(h('span', 'The rights plan triggers at ', h('b', pct(c.def.pill, 0)), '. Buy past it and everyone but you gets half-price shares.'), 'warn')), { w: 5 })); },
 };
-function ownTable(c, n) { const S = G.S, all = Object.entries(c.holders).map(([k, q]) => ({ k, q, p: q / c.shares })), r = all.filter((x) => !unfiled(S, c.id, x.k)).sort((a, b) => b.q - a.q), q = publicFloat(c) + sum(all.filter((x) => !r.includes(x)), (x) => x.q); r.push({ k: 'PUB', q, p: q / c.shares }); // a stake inside its filing window is still one of the crowd
-  return table([{ k: 'k', label: 'Holder', cell: (x) => who(x.k) }, { k: 'q', label: 'Shares', fmt: 'shs' }, { k: 'p', label: 'Stake', fmt: 'pct' }], r.slice(0, n), { id: 'own' + n, nosort: true }); }
+function ownTable(c, n) { const S = G.S, r = Object.entries(c.holders).filter(([k]) => !unfiled(S, c.id, k)).map(([k, q]) => ({ k, q, p: q / c.shares })).sort((a, b) => b.q - a.q), q = crowd(S, c); r.push({ k: 'PUB', q, p: q / c.shares }); return table([{ k: 'k', label: 'Holder', cell: (x) => who(x.k) }, { k: 'q', label: 'Shares', fmt: 'shs' }, { k: 'p', label: 'Stake', fmt: 'pct' }], r.slice(0, n), { id: 'own' + n, nosort: true }); }
 
 export default {
   id: 'company', nav: 'Company', icon: 'chart',

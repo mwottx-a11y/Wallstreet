@@ -36,6 +36,7 @@ export function filed(S, coId) { // 13D filings on record: [{id, stake, day}]. A
           day: T[r].filed })).sort(by((x) => -x.stake));
 }
 export { unfiled as undisclosed };
+export const crowd = (S, co) => publicFloat(co) + sum(Object.keys(co.holders).filter((k) => unfiled(S, co.id, k)), (k) => co.holders[k]); // the public's shares as far as anybody can tell: a stake inside its filing window is still in them
 export function topHolder(S, co) { // the largest holder anybody admits to
   const g = {}; for (const k in co.holders) { const r = root(S, k); if (!unfiled(S, co.id, k)) g[r] = (g[r] || 0) + co.holders[k]; } let id = null, q = 0;
   for (const k in g) if (g[k] > q) { q = g[k]; id = k; } return id && { id, name: nameOf(S, id), stake: q / co.shares };
@@ -100,11 +101,11 @@ export const FIELDS = [
     F('minpx', 'Credit', 'Cheapest debt, price', 'cents', (S, co) => { const d = live(S, co); return d.length ? Math.min(...d.map((z) => z.px)) : null; }),
   F('loose', 'Credit', 'Document looseness', 'n1', (S, co) => docScore(leadDoc(S, co)), '0 to 10. Ten means the borrower’s counsel typed it'),
     F('head', 'Credit', 'Covenant headroom', 'pct', (S, co, x) => covenant(S, co, x.v.ebitda)?.fall ?? null, 'How far EBITDA may fall before the leverage test fails'),
-  F('float', 'Ownership', 'Free float', 'pct', (S, co) => publicFloat(co) / Math.max(co.shares, 1e-9)),
+  F('float', 'Ownership', 'Free float', 'pct', (S, co) => crowd(S, co) / Math.max(co.shares, 1e-9)),
     F('top', 'Ownership', 'Largest holder', 'pct', (S, co) => topHolder(S, co)?.stake ?? 0), F('fam', 'Ownership', 'Family stake', 'pct', (S, co) => groupStake(S, 'FAM', co)),
     F('raid', 'Ownership', 'Disclosed raider stake', 'pct', (S, co) => Math.max(0, ...filed(S, co.id).filter((r) => S.ents[r.id]?.kind === 'raider').map((r) => r.stake))),
     F('open', 'Ownership', 'Nobody in control', 'yes', (S, co) => bool(!co.ctrl)),
-    F('short', 'Ownership', 'Short interest', 'pct', (S, co) => (co.short || 0) / Math.max(publicFloat(co), 1e-9), 'Share of the float'),
+    F('short', 'Ownership', 'Short interest', 'pct', (S, co) => (co.short || 0) / Math.max(crowd(S, co), 1e-9), 'Share of the float'),
     F('pill', 'Ownership', 'Poison pill at', 'pct', (S, co) => co.def.pill || 0), F('stag', 'Ownership', 'Staggered board', 'yes', (S, co) => bool(co.def.stag)),
     F('you', 'Ownership', 'Your stake', 'pct', (S, co) => groupStake(S, 'P', co)),
   F('r1m', 'Tape', 'One month', 'pct', (S, co) => ret(co.pd, 21)), F('r3m', 'Tape', 'Three months', 'pct', (S, co) => ret(co.pd, 65)),

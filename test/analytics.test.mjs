@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import { transferShares, debtsOf, totalDebt, groupOf, pos, cash, nameOf } from '../js/engine/ledger.js';
-import { estEbitda, trueEbitda, debtYield, yld } from '../js/engine/valuation.js';
+import { estEbitda, trueEbitda, coRev, debtYield, yld } from '../js/engine/valuation.js';
 import { account, accruedTax } from '../js/engine/market.js';
 import * as DV from '../js/engine/derivs.js';
 import * as LMT from '../js/engine/lmt.js';
@@ -281,4 +281,11 @@ test('house screens work on the day a career opens', () => {
 test('a merger is worth to the buyer what its steps add up to', () => {
   for (const [a, b, o] of [[large[1], large[40], { cashPct: .2, debtPct: .3 }], [large[2], large[30], { cashPct: 1, debtPct: 0 }]]) { const x = R.runReport(S, 'merger', { acq: a.id, tgt: b.id, cash: o.cashPct, debt: o.debtPct }), w = x.sections.find((s) => s.kind === 'waterfall'), v = M.merger(S, a.id, b.id, { ...o, premium: .3 }).value;
     near(w.items.slice(0, -1).reduce((s, i) => s + i.v, 0), w.items.at(-1).v, 1e-6 * (1 + Math.abs(v.toAcquirer))); near(w.items.at(-1).v, v.toAcquirer, 1e-6 * (1 + Math.abs(v.toAcquirer))); }
+});
+
+test('a merger, a petition and a fund manager all go by the same estimate', async () => {
+  const V = await import('../js/engine/valuation.js'), C = await import('../js/engine/corp.js'), K = await import('../js/engine/company.js'), X = structuredClone(S), L = X.order.map((i) => X.cos[i]).filter((c) => c.status === 'public' && !c.ctrl && !c.deal && !Object.keys(c.port.eq).length && trueEbitda(c) > 5), hq = (c) => coRev(c) * V.hqCost(c); let n = 0;
+  for (const c of L) { const seen = V.asSeen(X, c), k0 = V.capital(X, c), k1 = V.capital({ ...X, cos: { ...X.cos, [c.id]: seen } }, seen); near(k1.EV / k0.EV, 1, 1e-9, c.name); near(k1.V / k0.V, 1, 1e-9, c.name); near(seen.segs.reduce((t, s) => t + s.rev * s.mgn, 0) - hq(c), estEbitda(c), 1e-6 * Math.abs(estEbitda(c)) + 1e-9, 'the divisions add up to the estimate'); }
+  for (let i = 0; i + 1 < 24; i += 2) { const A = L[i], B = L[i + 1]; disguise(X, A, .2); disguise(X, B, -.25); const want = estEbitda(A) + estEbitda(B) + hq(A) + hq(B), t = trueEbitda(A) + trueEbitda(B) + hq(A) + hq(B); C.absorb(X, A, B, B.px * B.shares); near(estEbitda(A) + hq(A), want, 1e-6 * want, 'closing day tells the market nothing it did not know'); if (Math.abs(t / want - 1) > .02) n++; }
+  assert.ok(n > 4); const c = L.find((x) => K.fcfRun(X, x) < 0) || L[30], a = structuredClone(c), b = structuredClone(c); disguise(X, a, .3); disguise(X, b, -.3); for (const x of [a, b]) K.refreshLiquidity(X, x); near(a.liq, b.liq, 1e-9, 'nor does the liquidity the price is worked out from');
 });
