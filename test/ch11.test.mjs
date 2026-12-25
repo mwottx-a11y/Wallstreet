@@ -8,7 +8,7 @@ import * as K from '../js/engine/ch11.js';
 import { H } from '../js/engine/hooks.js';
 import { addDebt, moveDebt, debtsOf, totalDebt, pos, cash, moveShares, refreshControl, publicFloat, noteInsider } from '../js/engine/ledger.js';
 import { previewRepay, previewTender } from '../js/engine/manage.js';
-import { capital, marketEV, portMV, estEbitda, waterfall, coRev } from '../js/engine/valuation.js';
+import { capital, marketEV, portMV, estEbitda, trueEbitda, waterfall, coRev } from '../js/engine/valuation.js';
 import { launchLmt } from '../js/engine/lmt.js';
 import { suitView, previewSettle as previewSuit } from '../js/engine/legal.js';
 import { mkRng, rnd } from '../js/engine/util.js';
@@ -183,6 +183,15 @@ function main() {
   test('chapter 7 pays by priority and ends the company', () => {
     const { S, co, c } = world({ cover: .5, prep: (S, co) => { for (const D of debtsOf(S, co)) if (D.rank === 20) take(S, D, .5); co.ctrl = 'P'; moveShares(S, 'P', co, co.shares * .6, 1); } }); assert.equal(c.owner, 'P'); assert.equal(co.ctrl, null, 'the estate answers to the court'); const L = K.liquidationValue(S, co), P0 = S.ents.P.cash, held = debtsOf(S, co).filter((d) => d.rank === 20).reduce((s, d) => s + (d.holders.P || 0), 0);
     assert.ok(act(S, { type: 'ch.convert', case: c.id, to: '7' }).ok); clean(S); run(S, () => c.outcome, 40); assert.equal(c.outcome, 'liquidated'); assert.equal(co.status, 'dead'); assert.equal(pos(S, 'P', co.id), 0); const r1 = c.result.rec.find((x) => x.key === 'R20'), r4 = c.result.rec.find((x) => x.key === 'R40'); assert.ok(r1.rec > r4.rec); assert.ok(sum(c.result.rec, (x) => x.value) < L * 1.4 + 200); near(S.ents.P.cash - P0, held * r1.rec, held * .02 + P0 * .01, 'your share of the class');
+  });
+
+  test('chapter 7 is for a business with nothing to save, and the reason in the log is the reason', () => {
+    const at = (S, c, ev) => { c.deadlines = [{ day: S.day, label: '', ev, arg: null }]; c.next = S.day; K.default.daily(S); }, dice = (S, c, n, f) => { const J = JSON.stringify(S), out = []; for (let i = 0; i < n; i++) { const Z = JSON.parse(J), z = K.caseById(Z, c.id); Z.rng = (Z.rng + 104729 * i) >>> 0; out.push(f(Z, z)); } return out; }, seven = (z) => z.deadlines.some((d) => d.ev === 'liq');
+    { const { S, co, c } = world({ cover: .8 }); run(S, () => c.stage === 'case', 40); assert.ok(trueEbitda(co) > 0 && marketEV(S, co) > 1.8 * K.liquidationValue(S, co), 'a business worth twice its pieces'); assert.equal(pure(S, () => K.spent(S, c)), null); assert.deepEqual([...new Set(dice(S, c, 60, (Z, z) => { at(Z, z, 'path'); return seven(z); }))], [false], 'never at the first choice');
+      for (const D of debtsOf(S, co)) if (D.rank === 40) take(S, D, .6); const f = pure(S, () => K.previewConvert(S, c.id, '7')); assert.equal(f.ok, false); assert.match(f.why, /1112\(b\) wants cause/); assert.equal(act(S, { type: 'ch.convert', case: c.id, to: '7' }).ok, false, 'nor because a creditor would rather'); assert.ok(K.previewConvert(S, c.id, '363').odds > 0, 'a sale is another matter');
+      c.stage = 'sale'; c.sale = { d0: S.day, stalk: null, fee: 0, cur: null, round: 0, res: [], win: null, last: null }; const n0 = c.log.length; c.tries.naked = 1; const J = JSON.stringify(S); at(S, c, 'auction'); assert.equal(seven(c), false, 'nobody bid, and no plan has been tried'); assert.equal(c.stage, 'case'); assert.ok(c.deadlines.some((d) => d.ev === 'plan')); assert.match(c.log.slice(n0).map((l) => l.t).join(), /makes money and is worth more than its pieces/); clean(S); run(S, () => c.plans.length, 30);
+      const Z = JSON.parse(J), z = K.caseById(Z, c.id); z.fails = 1; at(Z, z, 'auction'); assert.ok(seven(z), 'a plan refused and an auction without a bid is the end'); assert.match(z.log.at(-1).t, /already refused a plan/); }
+    { const { S, co, c } = world({ cover: .8 }); run(S, () => c.stage === 'case', 40); for (const s of co.segs) s.mgn = -Math.abs(s.mgn); assert.ok(trueEbitda(co) < 0); assert.match(K.spent(S, c), /loses money/); const got = dice(S, c, 40, (Z, z) => { at(Z, z, 'path'); return seven(z) ? z.log.at(-1).t : null; }), k = got.filter(Boolean); assert.ok(k.length > 4 && k.length < 38, `${k.length} of 40 loss-makers liquidated at once`); for (const t of k) assert.match(t, /^The business loses money before anyone is paid interest\./); }
   });
 
   test('DIP: terms are trimmed, priming needs protection or consent, the lender ranks first and is repaid', () => {

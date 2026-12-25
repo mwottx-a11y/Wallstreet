@@ -939,7 +939,7 @@ function tryItem(S, c, it) { // judgment
 const EV = {
   dip(S, c) {
     shut(S, c, 'dip'); const can = (o) => S.ents[o.by]?.kind === 'credit' || avail(S, o.by) >= o.amt - 1e-6, l = c.offers.filter(can).sort((a, b) => dipScore(S, c, a) - dipScore(S, c, b)), o = l.find((x) => x.id === c.pick) || l[0];
-    if (c.stage === 'first') c.stage = 'case'; if (!(c.need > 0) || !o) { log(S, c, c.need > 0 ? 'No DIP lender appeared. The company will run on its own cash, for as long as it has any.' : 'The company will use its lenders’ cash collateral by consent. No DIP loan is needed.'); return; }
+    if (c.stage === 'first') c.stage = 'case'; if (!(c.need > 0) || !o) { log(S, c, c.need > 0 ? 'No DIP lender appeared. The company will run on its own cash, for as long as it has any.' : secTop(S, c) ? 'The company will use its lenders’ cash collateral by consent. No DIP loan is needed.' : 'The company has cash of its own and no lien on it. No DIP loan is needed.'); return; }
     fundDip(S, c, o);
     if (mine(S, o.by)) letter(S, c, 'dipwon', {
       subj: `Your DIP loan to ${c.name} is approved`,
@@ -1003,23 +1003,29 @@ function endExclusivity(S, c, why) {
     acts: [{ label: 'File the standard plan in your name', act: { type: 'ch.plan', case: c.id } }], exp: S.day + 25, pause: false
   });
 }
+// Chapter 7 is for a business that loses money, for one that seeing the case through would cost as much as it is worth over its pieces, and for one
+// whose plan was refused and whose auction drew nobody: about what section 1112(b) calls cause. Everyone else tries a plan, then an auction. Returns
+// the ground, which is the one that is printed, or null. The bench wants the same one from a creditor who moves to convert.
+export function spent(S, c) {
+  const co = S.cos[c.co], e = trueEbitda(co), V = base(S, c), net = liquidation(S, co).net, run = e - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, stay = 3 * feeRun(c, V) + succFee(c) + Math.max(0, -run) / 4; // three months, about what is left of a case when it has to choose
+  return e <= 0 ? 'The business loses money before anyone is paid interest' : V - stay <= net ? `The business is worth ${money(V)} and another three months in court would cost ${money(stay)}, which leaves no more than the ${money(net)} the pieces would bring` : c.fails > 0 && c.tries.naked > 0 ? 'The court has refused a plan and an auction has closed without a bid' : null;
+}
 function choosePath(S, c) {
   shut(S, c, 'path'); const co = S.cos[c.co]; if (['sale', 'confirm', 'vote', 'hearing', 'plan'].includes(c.stage)) return;
   if (c.owner === 'P' && !c.want && !c.sent.path) { // the debtor's one real decision, with a default
     at(S, c, 8, 'path', 'Debtor to choose between a plan and a sale'); const V = viewEV(S, c, 'debtor'), pv = previewPlan(S, c.id, draftPlan(S, c).plan), nv = draftPlan(S, c, { template: 'equity' }).plan.nv.amt;
     letter(S, c, 'path', {
       tag: 'path', subj: `${c.name}: plan, sale or surrender`,
-      body: `The value question has to be answered. On our number, ${money(V)}, value breaks in ${pv.classes.find((k) => k.key === pv.fulcrum)?.name.toLowerCase() || 'the equity'}, and a standard plan would ${pv.confirmable ? `probably be confirmed (${pct(pv.odds, 0)})` : 'meet objections'}.\n\nYou can propose that plan and lose the shares; put in about ${money(nv)} of new money and keep some, subject to a market test; or sell the business and let the waterfall decide. Without instructions we file the plan on ${fmtDate(S, S.day + 8)}. The plan screen will let you draft your own.`,
+      body: `The value question has to be answered. On our number, ${money(V)}, value breaks in ${pv.classes.find((k) => k.key === pv.fulcrum)?.name.toLowerCase() || 'the equity'}, and a standard plan would ${pv.confirmable ? `probably be confirmed (${pct(pv.odds, 0)})` : 'meet objections'}.\n\nYou can propose that plan${(pv.classes.find((k) => k.key === 'EQ')?.value || 0) > .05 ? `, under which the old shares get about ${money(pv.classes.find((k) => k.key === 'EQ').value)}` : ' and lose the shares'}; put in about ${money(nv)} of new money and keep some, subject to a market test; or sell the business and let the waterfall decide. Without instructions we file the plan on ${fmtDate(S, S.day + 8)}. The plan screen will let you draft your own.`,
       acts: [{ label: 'File the standard plan', act: { type: 'ch.convert', case: c.id, to: 'plan' } }, { label: `New-value plan: contribute ${money(nv)}`, act: { type: 'ch.plan', case: c.id, template: 'equity' }, tone: 'good' }, { label: 'Run a section 363 sale', act: { type: 'ch.convert', case: c.id, to: '363' } }, { label: 'Convert to chapter 7', act: { type: 'ch.convert', case: c.id, to: '7' }, tone: 'bad' }],
       exp: S.day + 8
     });
     return;
   }
-  // Chapter 7 is for businesses worth little more running than broken up. Everyone else tries a plan first, then an auction.
-  const e = trueEbitda(co), q = sum(co.segs, (s) => s.q * s.rev) / coRev(co), g = liquidationValue(S, co) / Math.max(base(S, c), 1e-6), doom = clamp((.06 + (e <= 0 ? .45 : 0) + (co.small ? .05 : 0) + (q < .3 ? .07 : 0) + clamp((g - .42) * .9, 0, .25) + (S.mac.cr > 1.8 ? .04 : 0) + (c.fails ? .05 : 0)) * (c.D0 > 400 ? .6 : 1), .02, .8);
-  const want = c.want || (c.owner === 'P' ? 'plan' : null) || (chance(S, doom) ? '7' : c.fails > 1 || chance(S, .2) ? '363' : 'plan');
-  if (want === '7') toSeven(S, c, `${e <= 0 ? 'The business loses money before anyone is paid interest' : g > .45 ? 'The business is worth little more alive than in pieces' : 'No plan has a sponsor and no sale has a buyer'}. Conversion to chapter 7 is ordered.`, 'doomed');
-  else if (want === '363') startSale(S, c, 'the company chose a sale'); else at(S, c, 1, 'plan', 'Plan and disclosure statement due');
+  const why = spent(S, c), q = sum(co.segs, (s) => s.q * s.rev) / coRev(co), doom = trueEbitda(co) > 0 ? .85 : clamp((.5 + (co.small ? .05 : 0) + (q < .3 ? .07 : 0) + (S.mac.cr > 1.8 ? .04 : 0) + (c.fails ? .05 : 0)) * (c.D0 > 400 ? .6 : 1), .3, .8); // a loss-maker may still find a buyer who thinks he knows better
+  const want = c.want || (c.owner === 'P' ? 'plan' : null) || (why && chance(S, doom) ? '7' : c.fails > 1 || chance(S, .2) ? '363' : 'plan');
+  if (want === '7') toSeven(S, c, `${why}. The debtor asks to convert, and the case goes to chapter 7.`, 'doomed');
+  else if (want === '363') startSale(S, c, c.fails > 1 ? 'two plans have been refused' : 'the company chose a sale'); else at(S, c, 1, 'plan', 'Plan and disclosure statement due');
 }
 // The plan that would be filed on these instructions, to the last term. ch.plan, the debtor's own counsel and every
 // letter that offers one use this, so what is previewed is what is filed. opts: { template: 'equity'|'ucc'|null, plan }.
@@ -1292,8 +1298,11 @@ function runAuction(S, c) { // ascending: rivals compete until the second-highes
     }
   }
   if (s.cur) { s.win = { ...s.cur }; log(S, c, `${s.cur.name} win${many(s.cur) ? '' : 's'} at ${money(s.cur.amt)}${s.cur.kind === 'credit' ? ', by credit bid' : ''}.`); return at(S, c, rint(S, 4, 7), 'close', 'Sale hearing and closing'); }
-  c.tries.naked = (c.tries.naked || 0) + 1; if (c.tries.naked < 2 && trueEbitda(S.cos[c.co]) > 0) { log(S, c, 'The auction closed without a bid. The court allows one more attempt.'); s.res = null; return at(S, c, 25, 'auction', 'Second auction'); }
-  toSeven(S, c, 'The auction closed without a bid. The case is converted to chapter 7.', 'nobid');
+  const n = c.tries.naked = (c.tries.naked || 0) + 1, co = S.cos[c.co]; if (n < 2 && trueEbitda(co) > 0) { log(S, c, 'The auction closed without a bid. The court allows one more attempt.'); s.res = null; return at(S, c, 25, 'auction', 'Second auction'); }
+  const why = spent(S, c), end = why ? (/^The court has refused/.test(why) ? 'The court has already refused a plan' : why) : co.cash < minCash(co) * .35 ? 'There is no money left to wait for a plan' : S.day - c.d0 > 540 ? 'The case is too old to begin again with a plan' : n > 2 ? 'It is the third to do so' : null;
+  if (end) return toSeven(S, c, `The auction closed without a bid. ${end}. The case is converted to chapter 7.`, 'nobid');
+  log(S, c, 'The auction closed without a bid, but the business makes money and is worth more than its pieces. The debtor goes back to its creditors with a plan.'); c.stage = 'case'; c.sale = null; c.want = null; const d = 15; at(S, c, d, 'plan', 'Plan and disclosure statement due'); // nobody will pay cash for it, so its creditors take it
+  if (c.owner === 'P') letter(S, c, 'nobid' + n, { tag: 'path', subj: `Nobody bid for ${c.name}`, body: `Two auctions have closed without a bid. The business makes money and we value it at about ${money(base(S, c))}, against ${money(liquidationValue(S, co))} in pieces, so there is no cause to liquidate it and no buyer to sell it to. We file a plan on ${fmtDate(S, S.day + d)} unless you say otherwise.`, acts: [{ label: 'File the standard plan', act: { type: 'ch.convert', case: c.id, to: 'plan' } }, { label: 'File a plan with new money from you', act: { type: 'ch.plan', case: c.id, template: 'equity' }, tone: 'good' }, { label: 'Convert to chapter 7', act: { type: 'ch.convert', case: c.id, to: '7' }, tone: 'bad' }], exp: S.day + d - 1 });
 }
 const toSeven = (S, c, why, how = 'court') => { hearDeals(S, c); shut(S, c); c.stage = 'case'; c.deadlines = []; c.plans = []; c.plan = null; wire(S, c, 'ch11_liquidate', { amt: money(c.D0) }, { facts: { how } }); log(S, c, why); at(S, c, 14, 'liq', 'Chapter 7 distribution'); };
 function sellPort(S, co) { // the estate turns its investments into money before anyone divides it
@@ -1343,14 +1352,14 @@ function tick(S, c) {
   for (let i = 0; i < 8 && !c.outcome; i++) { const x = c.deadlines.find((y) => y.day <= S.day); if (!x) break; c.deadlines.splice(c.deadlines.indexOf(x), 1); EV[x.ev]?.(S, c, x.arg); }
   if (c.outcome) return;
   if (!c.deadlines.some((x) => ['path', 'plan', 'vote', 'count', 'eff', 'stalk', 'auction', 'close', 'liq'].includes(x.ev))) at(S, c, 5, 'path', 'Status conference');   // no case waits for ever
-  if (S.day - c.d0 > 560 && !['confirm', 'sale'].includes(c.stage) && !pending(c, 'liq')) startSale(S, c, 'the court has run out of patience'); if (S.day - c.d0 > 760 && !pending(c, 'liq') && c.stage !== 'confirm') toSeven(S, c, 'After three years the court converts the case to chapter 7.');
+  if (S.day - c.d0 > 560 && !['confirm', 'sale'].includes(c.stage) && !pending(c, 'liq')) startSale(S, c, 'the court has run out of patience'); if (S.day - c.d0 > 760 && !pending(c, 'liq') && !pending(c, 'close') && c.stage !== 'confirm') toSeven(S, c, 'After nearly three years the court will wait no longer and converts the case to chapter 7.');
   c.next = c.deadlines[0]?.day ?? null;
 }
 function caseWeekly(S, c) {
   const co = S.cos[c.co], f = feeRun(c, base(S, c)) * 12 / 52; cash(S, co.id, -f, 'fee'); co.qx.fee += f; c.fees += f; co.sent *= .985; revalue(S, c);                                              // the shock wears off slowly
   for (const D of debtsOf(S, co)) if (D.kind === 'DIP' && D.rank >= 10) { const i = D.face * effCpn(S, D) / 52; if (co.cash > i) { cash(S, co.id, -i, 'int'); payHolders(S, D, i); } }    // the core keeps first-ranking DIPs current; junior ones are serviced here
   if (co.cash < minCash(co) * .35 && !['confirm'].includes(c.stage) && !pending(c, 'liq') && !pending(c, 'close') && !pending(c, 'dip')) {
-    if (lateDip(S, c, sig(Math.max(minCash(co) * 2 - co.cash, c.need * .4), 3))) return; if (co.cash > -minCash(co) * 3) { if (c.stage !== 'sale') startSale(S, c, 'the money is running out'); } else toSeven(S, c, 'The estate cannot pay its own bills. Administrative insolvency ends the case.', 'cash');
+    if (lateDip(S, c, sig(Math.max(minCash(co) * 2 - co.cash, c.need * .4), 3))) return; if (co.cash > -minCash(co) * 3) { if (c.stage !== 'sale') startSale(S, c, 'the money is running out and nobody will lend more'); } else if (!c.sale?.cur) toSeven(S, c, 'The estate cannot pay its own bills and nobody will lend it more. Administrative insolvency ends the case.', 'cash'); // a buyer at the table pays them at the closing
   }
 }
 const quit = (S, c) => { shut(S, c, 'inv'); for (const i of c.challenge?.items || []) { shut(S, c, 'off' + i.id); delete i.offer; } }; // letters to a member who is no longer one
@@ -1492,7 +1501,7 @@ export function caseView(S, caseId) { // everything a case page shows, computed 
   if (!open) return out;
   const cs = classesOf(S, c), v = { market: base(S, c), debtor: viewEV(S, c, 'debtor'), ucc: viewEV(S, c, 'ucc'), court: viewEV(S, c), decided: !!c.valuation?.kc, exchanged: !!c.valuation }, st = stakeOf(S, c), rr = {}, dd = {};
   for (const k of ['market', 'debtor', 'ucc', 'court']) { dd[k] = dist(S, c, v[k], { cs }); rr[k] = recs(cs, dd[k]); } const l7 = recs(cs, dist7(S, c, cs));
-  return { ...out, valuation: v, liq: liquidation(S, co), fulcrum: fulcrumOf(S, c), fulcrumDebtor: fulcrumOf(S, c, v.debtor), fulcrumUcc: fulcrumOf(S, c, v.ucc), pot: c.pot || 0, avoidance: c.av || 0, stake: st, monthlyFees: feeRun(c, v.market), cash: co.cash,
+  return { ...out, valuation: v, liq: liquidation(S, co), ground7: spent(S, c), fulcrum: fulcrumOf(S, c), fulcrumDebtor: fulcrumOf(S, c, v.debtor), fulcrumUcc: fulcrumOf(S, c, v.ucc), pot: c.pot || 0, avoidance: c.av || 0, stake: st, monthlyFees: feeRun(c, v.market), cash: co.cash,
     classes: cs.map((k) => ({
       key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, debts: k.debts, rec: k.key === 'EQ' ? null : { market: rr.market[k.key], debtor: rr.debtor[k.key], ucc: rr.ucc[k.key], court: rr.court[k.key], liq: l7[k.key] },
       value: dd.market[k.key], yours: k.key === 'EQ' ? st.eq : k.key === 'DIP' ? st.dip : st.claims[k.key] || 0, blocking: k.claim > 0 && (st.claims[k.key] || 0) / k.claim > 1 / 3
@@ -1509,17 +1518,17 @@ export function previewExclusivity(S, caseId) {
   else if (avail(S, 'P') < cost) why = `The motion costs ${money(cost)}.`; return { ok: !why, why, odds: exclOdds(S, c), cost };
 }
 export function previewConvert(S, caseId, to = '7') {
-  const c = live(S, caseId); if (!c) return { ok: false, why: 'No such case.' }; to = String(to); const x = stakeOf(S, c), co = S.cos[c.co], cs = classesOf(S, c), r = recs(cs, dist7(S, c, cs)); let why = null, odds = 1, cost = 0;
+  const c = live(S, caseId); if (!c) return { ok: false, why: 'No such case.' }; to = String(to); const x = stakeOf(S, c), co = S.cos[c.co], cs = classesOf(S, c), d7 = dist7(S, c, cs), r = recs(cs, d7); let why = null, odds = 1, cost = 0;
   if (!['7', '363', 'plan'].includes(to)) why = 'A case can become a plan, a 363 sale or a chapter 7.'; else if (c.stage === 'confirm') why = 'A plan is confirmed. The moment has passed.';
   else if (pending(c, 'liq')) why = 'The case is already on its way to chapter 7.'; else if (to === '363' && c.stage === 'sale') why = 'There is a sale process already.';
   else if (to === 'plan' && !x.owner) why = 'Only the debtor can choose that. Creditors file plans.'; else if (to === 'plan' && c.sale?.cur) why = 'There is a bid on the table. The buyer has rights and a lawyer.';
   if (!why && !x.owner) {
     cost = sig(clamp(.001 * c.D0, .1, 5), 2); const late = c.dip && S.day > c.dip.mile && x.dip > 0;
     odds = clamp((to === '363' ? .22 : .10) + (S.day - c.d0) / 1300 + c.fails * .2 + (trueEbitda(co) <= 0 ? .25 : 0) + (co.cash < minCash(co) ? .15 : 0) + (late ? .5 : 0) + Math.min(.15, x.face / Math.max(c.D0, 1) * .4), .03, .95);
-    if (x.face + x.dip < .05 * c.D0) why = 'The court hears motions from creditors with something at stake. Five percent of the debt would do.';
+    if (x.face + x.dip < .05 * c.D0) why = 'The court hears motions from creditors with something at stake. Five percent of the debt would do.'; else if (to === '7' && !spent(S, c)) { why = `Section 1112(b) wants cause, and there is none: ${c.name} makes money before interest and is worth ${money(base(S, c))} alive against ${money(liquidation(S, co).net)} in pieces.`; odds = 0; }
     else if (S.day - (c.tries.conv ?? -99) < 45) why = 'You asked recently. The answer has not aged.'; else if (avail(S, 'P') < cost) why = `The motion costs ${money(cost)}.`;
   }
-  return { ok: !why, why, to, odds, cost, liq: liquidation(S, co), classes: cs.filter((k) => k.claim > 0).map((k) => ({ key: k.key, name: k.name, claim: k.claim, rec: r[k.key] })) };
+  return { ok: !why, why, to, odds, cost, ground: to === '7' ? spent(S, c) : null, liq: liquidation(S, co), equity: d7.EQ, classes: cs.filter((k) => k.claim > 0).map((k) => ({ key: k.key, name: k.name, claim: k.claim, rec: r[k.key] })) };
 }
 export function previewClaims(S, caseId, amt) { // trade creditors sell for cash now; Rule 3001(e) covers the paperwork
   const c = live(S, caseId); if (!c) return { ok: false, why: 'No such case.' }; const cs = classesOf(S, c), k = cs.find((x) => x.key === 'GUC'), r = recs(cs, dist(S, c, base(S, c), { cs })).GUC || 0, have = (k?.other || 0) * .6;
@@ -1641,7 +1650,7 @@ const actions = {
     if (f.cost) { cash(S, 'P', -f.cost, 'fee'); c.tries.conv = S.day; if (!chance(S, f.odds)) { log(S, c, `Motion to ${f.to === '7' ? 'convert to chapter 7' : 'compel a sale'} denied.`); return ok('Motion denied. The judge would like the parties to keep talking.', { granted: false }); } }
     if (f.to === '363') {
       c.want = '363'; startSale(S, c, f.cost ? 'a creditor asked and the court agreed' : 'the owner chose a sale'); return ok('A sale process is under way.');
-    } if (f.to === '7') { toSeven(S, c, f.cost ? 'The case is converted to chapter 7 on a creditor’s motion.' : 'The debtor converts its case to chapter 7.', f.cost ? 'motion' : 'debtor'); return ok(`${c.name} will be liquidated. A trustee has been given the keys.`); }
+    } if (f.to === '7') { toSeven(S, c, f.cost ? `The case is converted to chapter 7 on a creditor’s motion. ${f.ground}.` : 'The debtor converts its case to chapter 7.', f.cost ? 'motion' : 'debtor'); return ok(`${c.name} will be liquidated. A trustee has been given the keys.`); }
     c.want = 'plan';
     if (c.stage === 'sale') { c.stage = 'case'; c.sale = null; strike(c, 'stalk', 'auction', 'close'); shut(S, c, 'bid'); } if (!['plan', 'vote', 'hearing'].includes(c.stage)) { strike(c, 'path'); at(S, c, Math.max(2, 26 - (S.day - c.d0)), 'plan', 'Plan and disclosure statement due'); } return ok('We are drafting. It will be long.');
   } },
