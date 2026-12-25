@@ -186,6 +186,15 @@ test('bonds and Treasuries: the preview is the trade', () => {
   const g = Object.values(S.govs).find((x) => x.T === 10); ok(act(S, { type: 'gov.trade', gov: g.id, face: 50 })); assert.match(ok(act(S, { type: 'gov.trade', gov: g.id, face: -50 })).msg, /Sold/); clean(S);
 });
 
+test('a loan inside the group at a price no stranger would pay is sued over as often as its sheet says', () => {
+  const S = game('cap', 5), [a, b] = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 600 && x.cash > 3); for (const c of [a, b]) L.transferShares(S, 'PUB', 'P', c, c.shares * .6, c.px); b.cash += 100; S.ents.P.cash += 100;
+  for (const [from, who, rate] of [['P', a, .35], [b.id, b, 0]]) {
+    const o = { from, to: a.id, amt: 20, rate, T: 5 }, J = JSON.stringify(S), p = T.previewLoan(S, o); assert.equal(JSON.stringify(S), J); assert.ok(p.ok, p.msg); assert.deepEqual(p.wronged.map((x) => x.id), [who.id]); const w = p.wronged[0]; assert.ok(w.dmg > 20 * Math.abs(p.gap) * 3 * .35 && w.dmg < 20 * Math.abs(p.gap) * 5 * .45, 'the difference, for as long as it runs, times what is not his'); let n = 0;
+    for (let i = 0; i < 60; i++) { const X = JSON.parse(J); X.rng = (S.rng + i * 7919) >>> 0; const h0 = X.ents.P.heat || 0, r = ok(act(X, { type: 'cap.loan', ...o })), s = X.suits.at(-1); near((X.ents.P.heat || 0) - h0, p.heat * (X.diff?.heat ?? 1), .02); if (s?.d0 === X.day && s.kind === 'fiduciary' && s.co === who.id) { n++; near(s.amt, w.amt, 1e-3); assert.equal(s.dft, 'P'); } assert.ok(r.heat > 0); }
+    assert.ok(Math.abs(n / 60 - w.p) < .15, `${n} of 60 against ${w.p}`);
+  }
+});
+
 test('capital: contributions, affiliate loans and repayments conserve cash', () => {
   const S = game('cap', 5), few = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 600 && x.cash > 3), [a, b] = few; for (const c of [a, b]) L.transferShares(S, 'PUB', 'P', c, c.shares * .6, c.px); const tot = () => S.ents.P.cash + a.cash + b.cash; let t0 = tot();
   const own = L.groupStake(S, 'P', a), J = JSON.stringify(S); assert.ok(T.previewContribute(S, { co: a.id, amt: 20 }).own1 > own); T.previewLoan(S, { from: 'P', to: a.id, amt: 10 }); assert.equal(JSON.stringify(S), J); ok(act(S, { type: 'cap.contribute', co: a.id, amt: 20 })); near(tot(), t0, 1e-9); assert.ok(L.groupStake(S, 'P', a) > own); clean(S);

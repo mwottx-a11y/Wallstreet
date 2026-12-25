@@ -15,7 +15,7 @@ import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, retireShares, addDebt, reduceDebt, removeDebt, cashOutEquity, publicFloat, heldLong, pos, root, groupStake, controls, refreshControl, debtsOf } from './ledger.js';
 import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV, unbooked } from './valuation.js';
-import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
+import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder, lean } from './market.js';
 import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, TAX } from './company.js';
 import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment, note as jot, owes, pooled } from './corp.js';
 import { genDocs, depLife } from './state.js';
@@ -96,6 +96,7 @@ export function standalone(S, co) { // where the stock would trade if the teleph
 }
 const specFlow = (S, co) => { const T = peek(S, 'stk')[co.id]; let b = 0; for (const r in T) if (T[r].bump) b += T[r].bump * Math.exp(-(S.day - T[r].filed) / 55); return b; };
 export const unaffected = (S, co) => (co.deal || co.status === 'private' ? standalone(S, co) : co.px) * Math.exp(-specFlow(S, co)); // strips out takeover speculation
+const pressed = (S, co, r) => (r === 'P' ? Math.max(0, -lean(S, co)) : 0), before = (S, co, r) => unaffected(S, co) * Math.exp(pressed(S, co, r)); // and what the bidder's own selling took off the price: an offer is measured from where the shares stood before he sold them down
 export function fairPx(S, co, truth = true) { // the insiders' view: true run-rate, and only half of the market's mood. truth = false: what an outsider's bankers would say
   const k = capital(S, co), EV = fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + unbooked(S, co, truth) + k.inv - co.otherL, .02 * EV);
   return Math.max(equityValue(V, k.D, k.vol), V * .0015) / co.shares;
@@ -125,7 +126,7 @@ function draft(S, spec) {
   if (co.shares - own < co.shares * 1e-6) return no(`There is nothing left of ${co.name} to buy.`);
   const mine = S.deals.find((x) => x.tgt === co.id && x.root === r && x.id !== spec.revise && (x.kind === 'proxy') === (kind === 'proxy') && !LIVE_PRIVATE.includes(x.stage));
   if (mine) return no(kind === 'proxy' ? 'You are already fighting that election.' : `There is already an offer for ${co.name} in your name. Raise it or drop it.`);
-  const d = { kind, by, root: r, tgt: co.id, d0: S.day, exp: null, px: 0, cash: 0, stock: null, mixc: 1, pct: 1, min: .501, hostile: false, keep: !!spec.keepSeparate, mom: !!spec.mom, debt: null, board: 'pending', hsr: null, anti: null, stage: 'board', odds: 0, announced: false, signed: null, hold: {}, log: [], p0: unaffected(S, co) };
+  const d = { kind, by, root: r, tgt: co.id, d0: S.day, exp: null, px: 0, cash: 0, stock: null, mixc: 1, pct: 1, min: .501, hostile: false, keep: !!spec.keepSeparate, mom: !!spec.mom, debt: null, board: 'pending', hsr: null, anti: null, stage: 'board', odds: 0, announced: false, signed: null, hold: {}, log: [], p0: before(S, co, r) };
   if (kind === 'proxy') {
     if (LEGAL.isBarred?.(S, r)) return no(`The Commission has barred ${r === 'P' ? 'you' : nameOf(S, r)} from boards for now. Winning one would be awkward.`);
     if (co.status !== 'public') return no(`${co.name} is private. There is no meeting to disrupt.`);
@@ -335,7 +336,7 @@ export function cheapestMajority(S, eid = 'P') { // {co, name, q, cost, px, stak
   let best = null; const r = root(S, eid);
   for (const id of S.order) {
     const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || eid === id || standstill(S, eid, id) || LMT.lmtActive?.(S, id)) continue; const q = co.shares * .501 - groupStake(S, r, co) * co.shares; if (!(q > 0) || q > publicFloat(co) * .98 || q * co.px > (best?.cost ?? Infinity) || q > pillRoom(S, eid, co) || q > hsrRoom(S, eid, co)) continue;
-    const Q = quoteEq(S, co, q), cost = Q.notional + Q.fee; if (!best || cost < best.cost) best = { co: id, name: co.name, q, cost, px: Q.avg, stake: .501 };
+    const Q = quoteEq(S, co, q, eid), cost = Q.notional + Q.fee; if (!best || cost < best.cost) best = { co: id, name: co.name, q, cost, px: Q.avg, stake: .501 };
   }
   if (best) { const bp = buyingPower(S, eid, S.cos[best.co]); best.ok = best.cost <= bp; best.short = Math.max(0, best.cost - bp); best.loan = isCo(S, eid) ? 0 : Math.max(0, best.cost - Math.max(0, ent(S, eid).cash)); } return best;
 }
@@ -592,6 +593,7 @@ export function previewDeal(S, spec) {
   if (a.level === 'high') W.push(`${a.name}: the combined share is ${fpct(a.share, 0)}. The agencies presume this is illegal and will say so.`); else if (a.level === 'review') W.push(`${a.name}: enough overlap for a second request.`);
   if (P.pf.lev1 > 6.5) W.push(`${mult(P.pf.lev1)} of leverage. The lenders have agreed to call it ${mult(P.pf.lev1 * .85)}.`); if (S.mac.cr > 2.2 && P.debt > 0) W.push('Credit is tight. If the window shuts before closing you owe the reverse fee.');
   if (co.legal > .05 * eqAll) W.push(`${co.name} is carrying ${money(co.legal)} of litigation reserves. You will be buying those too.`);
+  if (!live && pressed(S, co, d.root) > .0025) W.push(`Your own selling has taken about ${fpct(1 - Math.exp(-pressed(S, co, d.root)), 1)} off the price. The offer is measured from ${fpx(d.p0)}, where the shares stood without it.`);
   const R = rival(S, d); if (R) W.push(`${nameOf(S, R.d.by)} is already offering ${fpx(R.v)}.`);
   if (d.kind === 'tender' && !live && S.orders.some((o) => o.co === co.id && o.side > 0 && root(S, o.eid) === d.root)) W.push(`Your order for ${co.name} shares in the market stops while the offer is open. A bidder may buy only through the offer (Rule 14e-5).`);
   if (!live && credence(S, d.root) < .98) { const n = walkouts(S, d.root).length; W.push(`${d.root === 'P' ? 'You have' : `${nameOf(S, d.root)} has`} walked away from ${n === 1 ? 'an announced offer' : `${n} announced offers`} in the last two years. The price will move about ${fpct(credence(S, d.root), 0)} as far on this one, and the board wants more to be convinced.`); }
@@ -599,7 +601,7 @@ export function previewDeal(S, spec) {
   if (P.ok && P.gap <= 1e-6 && !ok) W.unshift(`Launching costs ${money(P.launch)}, payable today, and ${d.by === 'P' ? 'you do' : `${nameOf(S, d.by)} does`} not have it.`);
   return { ok, why: ok ? null : W[0], msg: ok ? `${fpct(odds, 0)} to complete.` : W[0], kind: d.kind, by: d.by, byName: nameOf(S, d.by), tgt: co.id, tgtName: co.name, px: v, cash: d.cash, stock: d.stock, pct: d.pct, min: d.min, hostile: d.hostile, freeze: d.freeze, unaffected: d.p0, fair, hi52: hi52(S, co, d), premium: sour, premFair: v / fair - 1, premHi: v / hi52(S, co, d) - 1, last: co.px,
     eqv: eqAll, ev, evEbitda: e > 0 ? ev / e : null, own, buy: P.Q, equity: P.cheque, cashNow: P.launch, cashClose: P.cheque, cashNeed: P.launch + P.cheque + P.topup, purse: P.purse, gap: P.gap, su: { uses: P.uses, sources: P.sources, total: P.total }, quotes: P.tranches.map((t) => ({ label: t.label, at: t.at, kind: t.kind, rank: t.rank, amt: t.amt, T: t.T, fix: t.fix, cpn: t.q.cpn, all: t.q.all, fee: t.q.fee, rec: t.q.rec, ok: t.q.ok, why: t.q.why })), debt: P.debt, maxDebt: P.maxDebt, refi: P.refi, pf: P.pf, fin: P,
-    board: bv, holders: H0, anti: { ...a, hsr: big }, defences: hurdles(S, d), timeline: schedule(S, d, a), accretion: acc, breakFee: eqAll * RULES.breakFee, reverseFee: P.eqv * RULES.reverseFee, odds, comeback: C && { by: C.by, name: C.name, v: C.v, p: C.p, gone: C.gone, stuck: C.stuck }, belief: credence(S, d.root), fairness: F, nw0: N?.nw0 ?? null, nw1: N?.nw1 ?? null, nwText: N?.text ?? null, margin: N?.margin ?? null, warnings: W };
+    board: bv, holders: H0, anti: { ...a, hsr: big }, defences: hurdles(S, d), timeline: schedule(S, d, a), accretion: acc, breakFee: inHouse(S, d) ? 0 : eqAll * RULES.breakFee, reverseFee: inHouse(S, d) ? 0 : P.eqv * RULES.reverseFee, odds, comeback: C && { by: C.by, name: C.name, v: C.v, p: C.p, gone: C.gone, stuck: C.stuck }, belief: credence(S, d.root), fairness: F, nw0: N?.nw0 ?? null, nw1: N?.nw1 ?? null, nwText: N?.text ?? null, margin: N?.margin ?? null, warnings: W };
 }
 // A live offer as it would stand with a new price: the same steps raiseOffer takes, so the preview is of the raise and
 // not of some other offer made from scratch.
@@ -665,6 +667,7 @@ const dealFacts = (S, d) => { const co = S.cos[d.tgt], own = Math.max(0, (d.fin?
 const WHY = [[/withdr/, 'withdrawn'], [/^too few/, 'short'], [/^outbid/, 'topped'], [/^shareholders voted no/, 'vote']]; // why an offer died, in the newsdesk's words
 const wire = (S, d, key, o = {}) => news(S, key, tok(S, d), { cos: S.cos[d.by] ? [d.tgt, d.by] : [d.tgt], imp: front(S, d), ...o, facts: { ...dealFacts(S, d), ...o.facts } });
 const spent = (S, eid, amt) => { if (amt <= 0) return; cash(S, eid, -amt, 'fee'); if (S.cos[eid]) S.cos[eid].qx.fee += amt; };
+export const inHouse = (S, d) => root(S, d.tgt) === d.root; // both sides of the agreement answer to the same person, so no fee is ever paid for breaking it
 function penalty(S, from, to, amt) { // a break fee, in either direction. Income to whoever gets it. None inside a group: a promise to oneself is broken for nothing, or a company would pay its controller for changing his mind
   if (root(S, from) === root(S, to)) return 0;
   amt = Math.min(amt, S.cos[from] ? Math.max(0, S.cos[from].cash) : Math.max(0, account(S, from).equity)); if (amt <= 0) return 0;
@@ -672,7 +675,7 @@ function penalty(S, from, to, amt) { // a break fee, in either direction. Income
 }
 
 // The other signed agreements that this bid would break, and what leaving one of them costs.
-const jilted = (S, d) => S.deals.filter((x) => x.id !== d.id && x.tgt === d.tgt && x.root !== d.root && x.signed && x.kind !== 'proxy'), feeDue = (S, x, n = S.cos[x.tgt].shares) => RULES.breakFee * offerVal(S, x) * n;
+const jilted = (S, d) => S.deals.filter((x) => x.id !== d.id && x.tgt === d.tgt && x.root !== d.root && x.signed && x.kind !== 'proxy'), feeDue = (S, x, n = S.cos[x.tgt].shares) => (inHouse(S, x) ? 0 : RULES.breakFee * offerVal(S, x) * n);
 // The target pays the bidder it leaves. What it cannot pay, the bidder it leaves for does, as toppers do: until the fee is paid there is nothing to sign.
 function breakFee(S, x, d, n) { // {due, paid, own (the target's part), rest (the new bidder's)}
   const due = feeDue(S, x, n), own = penalty(S, x.tgt, x.by, due), rest = due - own > 1e-9 ? penalty(S, d.by, x.by, Math.min(due - own, purse(S, d.by))) : 0; return { due, paid: own + rest, own, rest };
@@ -764,7 +767,7 @@ function bidderReacts(S, d, why, ask) {
   if (why === 'topped') { drop(S, d, 'outbid', { fee: 'break' }); return false; }
   if (d.kind === 'tender') return true; // the offer stands; the clock decides
   const co = S.cos[d.tgt], bold = e ? (e.ruth ?? .5) : .22; if (co.status === 'public' && !(co.ctrl && groupStake(S, co.ctrl, co) > .5) && chance(S, bold)) {
-    Object.assign(d, { kind: 'tender', hostile: true, stage: 'open', pct: 1, keep: d.keep, bd: S.day + RULES.replyDays, board: 'pending', d0: S.day, exp: S.day + RULES.tenderDays, p0: unaffected(S, co) }); note(S, d, 'Took the offer to shareholders.'); announce(S, d); startReview(S, d); askOwner(S, d); return true;
+    Object.assign(d, { kind: 'tender', hostile: true, stage: 'open', pct: 1, keep: d.keep, bd: S.day + RULES.replyDays, board: 'pending', d0: S.day, exp: S.day + RULES.tenderDays, p0: before(S, co, d.root) }); note(S, d, 'Took the offer to shareholders.'); announce(S, d); startReview(S, d); askOwner(S, d); return true;
   }
   drop(S, d, 'talks failed'); return false;
 }
@@ -906,8 +909,8 @@ function tryClose(S, d, z = 0) { // money first, then paper, then champagne. Ret
   const short = !P.ok || P.gap > 1e-6;
   if (short) {
     d.miss = (d.miss || 0) + 1; const cause = P.ok ? `${who(S, d)} is ${money(P.gap)} short of the ${money(P.cheque)} due` : P.why; note(S, d, `Closing postponed: ${cause}`);
-    if (d.miss > 3) { if (mine(d)) mail(S, d, { subj: `${B.name}: the financing has failed`, body: `${cause}. ${d.signed ? 'The agreement calls this a reverse termination event. The rest of us call it four per cent.' : 'The offer lapses.'}` }); const empty = P.ok && d.announced && !excuse(S, d); drop(S, d, 'financing failed', { fee: 'reverse' }); if (empty) walked(S, d); return false; } // no money of its own is the bidder's doing, as closed lenders are not
-    if (d.miss === 1 && mine(d)) mail(S, d, { subj: `${B.name} cannot close`, body: `${cause}. We have bought you five trading days, and can do so twice more. After that ${d.signed ? `the reverse fee of ${money(RULES.reverseFee * P.eqv || 0)} is due` : 'the offer lapses'}.` }); return wait(5);
+    if (d.miss > 3) { if (mine(d)) mail(S, d, { subj: `${B.name}: the financing has failed`, body: `${cause}. ${d.signed && !inHouse(S, d) ? 'The agreement calls this a reverse termination event. The rest of us call it four per cent.' : 'The offer lapses.'}` }); const empty = P.ok && d.announced && !excuse(S, d); drop(S, d, 'financing failed', { fee: 'reverse' }); if (empty) walked(S, d); return false; } // no money of its own is the bidder's doing, as closed lenders are not
+    if (d.miss === 1 && mine(d)) mail(S, d, { subj: `${B.name} cannot close`, body: `${cause}. We have bought you five trading days, and can do so twice more. After that ${d.signed && !inHouse(S, d) ? `the reverse fee of ${money(RULES.reverseFee * P.eqv || 0)} is due` : 'the offer lapses'}.` }); return wait(5);
   }
   if (d.hsr?.fix) { divest(S, d); P = finPlan(S, d, { soft: true }); }
   const full = d.pct === 1, tk = tok(S, d), fx = { ...dealFacts(S, d), debt: P.debt > 0, listed: B.status === 'public' }, losers = dealsOn(S, B.id).filter((x) => x !== d), wasMine = groupStake(S, 'P', B), pay = pos(S, 'P', B.id) * P.v, sh0 = B.shares;

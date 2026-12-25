@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { install, fakeIDB } from './fake-dom.mjs';
 const DOM = install({ phone: true }); globalThis.indexedDB = fakeIDB().indexedDB;
-const { G, local, closeModal } = await import('../js/ui/kit.js'); await import('../js/ui/app.js'); const { newGame, step, act, audit } = await import('../js/engine/index.js'), L = await import('../js/engine/ledger.js'), D = await import('../js/engine/deals.js'), { openRoom } = await import('../js/ui/screens/deals.js'), { stockTicket, workPath } = await import('../js/ui/parts.js'), { previewEq } = await import('../js/engine/trade.js'), { account, buyingPower } = await import('../js/engine/market.js'), { sig } = await import('../js/engine/util.js');
+const { G, local, closeModal } = await import('../js/ui/kit.js'); await import('../js/ui/app.js'); const { newGame, step, act, audit } = await import('../js/engine/index.js'), L = await import('../js/engine/ledger.js'), D = await import('../js/engine/deals.js'), { openRoom } = await import('../js/ui/screens/deals.js'), { stockTicket } = await import('../js/ui/parts.js'), { previewEq } = await import('../js/engine/trade.js'), { account, buyingPower, workPath } = await import('../js/engine/market.js'), { sig } = await import('../js/engine/util.js');
 const nap = (ms = 0) => new Promise((r) => setTimeout(r, ms)), all = (s) => document.querySelectorAll(s), $ = (s) => document.querySelector(s), settle = async () => { for (let i = 0; i < 6; i++) { DOM.crank(); await nap(2); } };
 const shut = async () => { while ($('#modal .dlg')) { closeModal(true); await settle(); } }, text = () => $('#modal .dlg').textContent, title = () => $('#modal h2').textContent;
 const button = (t, at = '#modal') => { const b = all(at + ' button').find((x) => x.textContent.startsWith(t)); assert.ok(b, `a button saying "${t}"`); return b; }, press = (t, at) => { const b = button(t, at); assert.ok(!b.hasAttribute('disabled'), t + ' is off'); b.click(); };
@@ -42,6 +42,12 @@ test('the most possible is what can be paid for, the part that waits for the age
     const over = size(c, 60), bill = over.notional + over.fee + over.hsr.fee + workPath(S, c, 1, over.hsr.held, .2).cost, m = /Buying power covers (\$[\d.]+\w+) of about (\$[\d.]+\w+), which is ([\d.]+)m of these/.exec(text()); assert.ok(m, 'any size says so, not only the preset'); assert.ok(Math.abs(cash(m[1]) - bp) < .01 * bp && Math.abs(cash(m[2]) - bill) < .01 * bill); assert.ok(+m[3] > over.q && +m[3] < c.shares * .6); assert.match(text(), /buys on margin until the money stops/); assert.ok(rows()['Cushion by then']);
     const small = size(c, 11); assert.ok(small.hsr); assert.doesNotMatch(text(), /Buying power covers/); const r = rows(), total = small.notional + small.fee + small.hsr.fee + workPath(S, c, 1, small.hsr.held, .2).cost; if (total < S.ents.P.cash) assert.ok(Math.abs(cash(r['Cash left, once it fills'].textContent) - (S.ents.P.cash - total)) < .02 * nw); else assert.notEqual(r['Cushion by then'].textContent, 'None'); await shut();
   }
+});
+
+test('a ticket that sells into the group\'s own lift says why the price is below the usual one', async () => {
+  const S = await world('own', { difficulty: 'heir' }), c = plain(S, (c) => c.px * c.shares > 300 && c.px * c.shares < 900)[0]; S.ents.P.cash += 5000; L.transferShares(S, 'PUB', 'P', c, c.shares * .05, c.px);
+  stockTicket(c.id, -1, { route: 'now' }); await settle(); assert.doesNotMatch(text(), /own later buying/); await shut(); assert.ok(act(S, { type: 'eq.trade', co: c.id, q: c.adv * 4 }).ok); step(S); const p = previewEq(S, { co: c.id, q: -c.adv }); assert.ok(p.own > .0025, String(p.own));
+  for (const route of ['now', 'work']) { stockTicket(c.id, -1, { route, q: c.adv }); await settle(); assert.match(text(), /The group's own later buying has moved the price [\d.]+% its way/, route); await shut(); }
 });
 
 test('Your position says how much of a move was the market, how much its trade and how much the company', async () => {

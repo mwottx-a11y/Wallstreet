@@ -165,6 +165,14 @@ test('transfers inside a group are done near the market', () => {
   for (const f of [20, 1.06, .9]) { const r = act(S, { type: 'block.buy', as: a.id, co: b.id, from: 'P', q, px: b.px * f }); assert.equal(r.ok, false); assert.match(r.msg, /five per cent/); } assert.equal(JSON.stringify(S), J); ok(act(S, { type: 'block.buy', as: a.id, co: b.id, from: 'P', q })); clean(S);
 });
 
+test('with outside holders on the wrong side a transfer inside a group is done at the market and nowhere near it', () => { // one per cent, there and back, as often as he liked
+  const S = game('aff', 6), [a, b, z] = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .7 && x.cash > 5); own(S, a); own(S, b, .1); for (const h of ['PUB', ...Object.keys(z.holders)]) L.transferShares(S, h, a.id, z, h === 'PUB' ? L.publicFloat(z) : z.holders[h], .0001); assert.equal(L.root(S, z.id), 'P'); z.cash = a.cash = 200; const q = b.shares * .02;
+  for (const id of [a.id, z.id]) { // z belongs wholly to a, and a does not belong wholly to the player
+    const J = JSON.stringify(S); for (const f of [1.009, 1.0002]) { const r = act(S, { type: 'block.buy', as: id, co: b.id, from: 'P', q, px: b.px * f }); assert.equal(r.ok, false); assert.match(r.msg, /outside holders/); } assert.equal(JSON.stringify(S), J);
+    const n0 = [S.ents.P.cash, S.cos[id].cash]; ok(act(S, { type: 'block.buy', as: id, co: b.id, from: 'P', q, px: b.px * .991 })); assert.equal(act(S, { type: 'block.buy', as: 'P', co: b.id, from: id, q, px: b.px * .991 }).ok, false, 'he may be generous to them, and not to himself'); ok(act(S, { type: 'block.buy', as: 'P', co: b.id, from: id, q })); assert.ok(S.ents.P.cash < n0[0] && S.cos[id].cash > n0[1]); clean(S);
+  }
+});
+
 test('a bidder may not sell into its own bid, unless somebody has topped it', () => {
   const S = game('bid', 12, { difficulty: 'heir' }), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.px * x.shares > 150 && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .8 && x.h < .02); ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .04 })); const o = ok(act(S, { type: 'eq.order', co: c.id, side: 'sell', q: c.shares * .01, part: .5 })), have = L.pos(S, 'P', c.id);
   const r = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === r.id); d.announced = true; assert.equal(ownBid(S, 'P', c.id), d); const J = JSON.stringify(S), no = (a) => { const x = act(S, a); assert.equal(x.ok, false, a.type); assert.match(x.msg, /own offer/); };

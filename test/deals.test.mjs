@@ -347,6 +347,17 @@ test('a bid on margin says how far prices may fall before the broker calls, and 
     const r = D.startDeal(X, spec); assert.ok(r.ok, r.msg); hurry(X, r.deal); tick(X); assert.equal(C.ctrl, 'P'); C.px = D.standalone(X, C); near(account(X, 'P').loan, q.margin.loan, .03); const at = (f) => { const T = JSON.parse(JSON.stringify(X)); T.cos[C.id].px *= 1 - f; return account(T, 'P').excess; }; assert.ok(at(Math.max(0, q.margin.fall - .05)) > 0 && at(q.margin.fall + .05) < 0, `${k}: ${q.margin.fall}`); } assert.ok(seen > 0);
 });
 
+test('a bidder who sells a company down first is held to the price it stood at', () => {
+  const S = world(), B = plain(S, 200, 1500)[2]; S.ents.P.cash = 60000; const spec = { kind: 'tender', by: 'P', tgt: B.id, px: B.px * 1.3, hostile: true }, p0 = B.px, a = D.previewDeal(S, spec); assert.ok(!a.warnings.some((w) => /Your own selling/.test(w)));
+  assert.ok(act(S, { type: 'eq.trade', co: B.id, q: -B.adv * 8 }).ok); assert.ok(B.px < p0 * .98, 'the shares are cheaper for it'); const b = D.previewDeal(S, spec); near(b.unaffected, p0, .004); assert.ok(b.odds <= a.odds + .01, `${b.odds} after, ${a.odds} before`); assert.ok(b.warnings.some((w) => /Your own selling has taken about [\d.]+% off the price/.test(w)), 'and the sheet says so');
+  const r = D.startDeal(S, spec); assert.ok(r.ok, r.msg); near(r.deal.p0, b.unaffected, 1e-9); S.day += 200; assert.ok(D.previewDeal({ ...S, deals: [] }, spec).unaffected < p0 * .995, 'and forgotten in time');
+});
+
+test('no sheet quotes a break fee between two companies of one controller', () => {
+  const S = world(), A = plain(S, 6000, 60000)[2], B = plain(S, 200, 1500)[3]; buy(S, 'P', A, A.shares * .55); buy(S, 'P', B, B.shares * .6); A.cash += 5000; const own = D.previewDeal(S, { kind: 'merger', by: A.id, tgt: B.id, premium: .2 }); assert.ok(own.odds != null, own.why); assert.equal(own.breakFee, 0); assert.equal(own.reverseFee, 0);
+  const C = plain(S, 200, 1500)[4], p = D.previewDeal(S, { kind: 'merger', by: A.id, tgt: C.id, premium: .2 }); assert.ok(p.breakFee > 0 && p.reverseFee > 0);
+});
+
 test('two years of deals leave the books balanced', () => {
   const S = newGame({ seed: 'arb', years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); assert.ok(P.length >= 6 && P.length <= 36, `${P.length} deals`); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
   for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
