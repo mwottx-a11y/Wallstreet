@@ -9,7 +9,7 @@ import { CEO_TRAITS, FIRST, LAST } from '../data/people.js';
 import { rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, sum, mkRng, money, pct, mult, cents, shs, px as fpx, qtrIdx, fmtDate, fmtMY, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
-import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed } from './ledger.js';
+import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
@@ -375,14 +375,17 @@ export function previewRepay(S, co, a = {}) { // {debt, face}
   const P = pro(S, co, (c, X) => { if (eq) { c.shares += D.face / D.conv.px; X.debts[D.id].face = 0; } else { X.debts[D.id].face -= face; c.cash -= cost; } }), docs = juniorTo(S, co, D) ? documents(S, co, P, { junior: cost, skip: new Set([D.id]) }) : [];
   if (eq) warn.push(`The conversion option is in the money, so holders will take ${shs(D.face / D.conv.px)} new shares instead of cash.`); else if (D.px < .97) warn.push(`It trades at ${cents(D.px)}. A tender would be cheaper than par.`); if (cc > 0 && !eq) warn.push(`Early redemption costs a ${pct(cc)} premium.`);
   const why = !eq && cost > co.cash - minCash(co) * .25 + 1e-6 ? `That takes ${money(cost)}; ${co.name} can spare ${money(Math.max(0, co.cash - minCash(co) * .25))}.` : docs.some((l) => !l.ok) ? blockMsg(docs) : null;
+  if (!eq) warn.push(...clawed(S, co, D, cost * toBoss(S, co, D.holders) / D.face));
   return { ok: !why, why, msg: why, warn, debt: D.id, face: eq ? D.face : face, cost, accr: eq ? 0 : face * accrued(S, D), call: cc, converts: eq, saving: face * effCpn(S, D), docs, take: takeOf(S, who, co, P), ...strip(P) };
 }
+const toBoss = (S, co, m) => (co.ctrl ? sum(Object.keys(m).filter((k) => k !== 'ST' && k !== co.id && root(S, k) === co.ctrl), (k) => m[k]) : 0); // the controller's part of a payment by holder
+const clawed = (S, co, D, y) => (y > .01 && co.h > .02 && debtsOf(S, co).some((d) => d !== D && d.face > 0) ? [`Section 547 looks back a year at payments to insiders, and ${co.ctrl === 'P' ? 'you are one' : 'the controller is one'}. If ${co.name} files for chapter 11 by then, its creditors can sue to have ${money(y)} of this back.`] : []);
 const stub = (ai) => (ai > 5e-4 ? ` Interest to today, ${money(ai)}, follows with the quarter\u2019s coupons.` : ''); // retired paper is owed its interest to the day, and ledger.js pays it at the next close
 function useProceeds(S, co, x) { for (const w of sweepsOn(S, co)) { const u = Math.min(w.left, x); w.left -= u; x -= u; } S.flags.sweeps = (S.flags.sweeps || []).filter((w) => w.left > .01); }
 function runRepay(S, a) {
   const { co, err } = seat(S, a); if (err) return no(err); const P = previewRepay(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name;
   if (P.converts) { const n = convertNotes(S, D); mark(S, co); return { ok: true, msg: `${co.name} calls its convertible. Holders take ${shs(n)} shares rather than par.`, shares: n }; }
-  reduceDebt(S, D, P.face, 1 + P.call); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
+  const paid = Object.fromEntries(Object.keys(D.holders).map((k) => [k, P.cost * D.holders[k] / D.face])); reduceDebt(S, D, P.face, 1 + P.call); noteInsider(S, co, D, paid); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
 }
 
 // A discounted cash tender. Each kind of holder has a price: what the paper would be worth to them if
@@ -397,6 +400,7 @@ export function previewTender(S, co, a = {}) { // {debt, px (fraction of par), m
   const resp = at(a.px), offered = sum(resp, (r) => r.face), pr = Math.min(1, want / Math.max(offered, 1e-9)), face = offered * pr, cost = face * a.px; for (const r of resp) { r.face *= pr; r.share = r.face / r.held; delete r.hv; }
   const P = pro(S, co, (c, X) => { X.debts[D.id].face -= face; c.cash -= cost + cost * .0025; }), docs = juniorTo(S, co, D) ? documents(S, co, P, { junior: cost, skip: new Set([D.id]) }) : [], warn = [], gain = face * (1 - a.px), tax = Math.max(0, gain - Math.min(co.nol, gain * .8)) * TAX;
   if (t1.px > D.px + .01) warn.push(`If it works, the bonds left behind are worth about ${cents(t1.px)}. Holders have done the same sum, which is why they want more than ${cents(D.px)}.`); if (a.px < .85 && co.h > .06) warn.push('The agencies will call this a distressed exchange and mark the rating accordingly.'); if (pr < 1) warn.push(`Oversubscribed: acceptances would be scaled back to ${pct(pr, 0)}.`);
+  warn.push(...clawed(S, co, D, a.px * toBoss(S, co, Object.fromEntries(resp.map((r) => [r.id, r.face])))));
   const lo = Math.max(.02, D.px * .94), hi = Math.max(fair * 1.12, lo + .05), curve = [...Array(9)].map((_, i) => { const px = lo + (hi - lo) * i / 8, f = Math.min(want, sum(at(px), (r) => r.face)); return { px, face: f, cost: f * px }; });
   const why = cost * 1.0025 > co.cash - minCash(co) * .25 ? `Paying for that takes ${money(cost)}; ${co.name} can spare ${money(Math.max(0, co.cash - minCash(co) * .25))}.` : docs.some((l) => !l.ok) ? blockMsg(docs) : face < .01 ? 'At that price nobody would tender.' : null;
   return { ok: !why, why, msg: why, warn, debt: D.id, px: a.px, mkt: D.px, fair, want, face, cost, accr: face * accrued(S, D), gain, tax, saving: face * effCpn(S, D), prorate: pr, resp, curve, docs, take: takeOf(S, who, co, P), ...strip(P) };
@@ -404,7 +408,7 @@ export function previewTender(S, co, a = {}) { // {debt, px (fraction of par), m
 function runTender(S, a) {
   const { co, err } = seat(S, a, { lmt: true }); if (err) return no(err); const P = previewTender(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name, rate = accrued(S, D); let got = 0;
   const offers = P.resp.map((r) => ({ k: r.id, f: Math.min(r.held, r.face * clamp(1 + rndn(S) * .12, .5, 1.5)) })).filter((x) => x.f > 1e-6), tot = sum(offers, (x) => x.f), room = Math.max(0, (co.cash - minCash(co) * .1) / (a.px * 1.0025)), k = Math.min(1, P.want / tot, room / tot);
-  for (const x of offers) if (S.debts[D.id]) got += reduceDebt(S, D, x.f * k, a.px, 'debt', x.k);
+  const paid = {}; for (const x of offers) if (S.debts[D.id]) { const f = reduceDebt(S, D, x.f * k, a.px, 'debt', x.k); got += f; paid[x.k] = f * a.px; } noteInsider(S, co, D, paid);
   cash(S, co.id, -got * a.px * .0025, 'fee'); co.qx.fee += got * a.px * .0025; if (a.px < .85 && co.h > .06) { co.rat = Math.max(co.rat, 18); news(S, 'exchange_offer', { co: co.name, amt: money(got), pct: pct(got / P.before.debt, 0) }, { cos: [co.id], imp: 1, facts: { swap: false, disc: true, strip: false, early: false, left: !!S.debts[D.id] } }); }
   mark(S, co); return { ok: true, msg: `${money(got)} of the ${nm} tendered at ${cents(a.px)}. ${co.name} pays ${money(got * a.px)} to erase it${a.px < 1 ? `, and books ${money(got * (1 - a.px))} of taxable forgiveness` : ''}.${stub(got * rate)}`, face: got, cost: got * a.px, accr: got * rate };
 }

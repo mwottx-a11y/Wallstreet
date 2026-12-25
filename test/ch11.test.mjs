@@ -6,7 +6,8 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import { newGame, step, act, audit } from '../js/engine/index.js';
 import * as K from '../js/engine/ch11.js';
 import { H } from '../js/engine/hooks.js';
-import { addDebt, moveDebt, debtsOf, totalDebt, pos, cash, moveShares, refreshControl, publicFloat } from '../js/engine/ledger.js';
+import { addDebt, moveDebt, debtsOf, totalDebt, pos, cash, moveShares, refreshControl, publicFloat, noteInsider } from '../js/engine/ledger.js';
+import { previewRepay, previewTender } from '../js/engine/manage.js';
 import { capital, marketEV, portMV, estEbitda, waterfall, coRev } from '../js/engine/valuation.js';
 import { launchLmt } from '../js/engine/lmt.js';
 import { mkRng, rnd } from '../js/engine/util.js';
@@ -292,6 +293,18 @@ function main() {
       moveShares(S, 'P', co, publicFloat(co) * .9, co.px); S.ents.P.port.eq[co.id].day = S.day - since; refreshControl(S, co); } }); toCommittee(w.S, w.c); return { ...w, ft: w.c.challenge.items.filter((i) => i.kind === 'ft') }; };
     const a = past(0); assert.ok(a.ft.length, 'the dividends were noticed'); assert.ok(a.ft.every((i) => i.def !== 'P'), 'the player bought in after they were paid'); near(sum(a.ft, (i) => i.val), 36, .01);
     const b = past(100), it = b.ft.find((i) => i.def === 'P'); assert.ok(it, 'an owner who was there does answer'); near(it.val, 18 * b.co.holders.P / b.co.shares, .5, 'for the two quarters it owned');
+  });
+
+  test('an owner who has the company repay him on the eve of a petition is sued for it, for a year back', () => {
+    const lend = (o = {}) => { const w = world({ seed: 'ip1', cover: .75, file: false, ...o }), { S, co } = w; for (const h of Object.keys(co.holders)) moveShares(S, h, co, -co.holders[h], co.px); moveShares(S, 'P', co, co.shares * .6, co.px); refreshControl(S, co); assert.equal(co.ctrl, 'P'); co.dis = null; const r = act(S, { type: 'cap.loan', from: 'P', to: co.id, amt: +(co.cash * .6).toFixed(1), rate: .1, T: 5, sub: true }); assert.ok(r.ok, r.msg); return { ...w, D: S.debts[r.debt], amt: S.debts[r.debt].face }; };
+    const claim = (S, co, days = 0) => { for (const x of co.insPref || []) x.d -= days; co.dis = { d: S.day, why: 'maturity', def: S.day }; assert.ok(act(S, { type: 'ch.file', co: co.id, kind: 'free-fall' }).ok); const c = K.caseOf(S, co.id); run(S, () => c.challenge, 40); return { c, i: c.challenge.items.find((x) => x.kind === 'ipref') }; };
+    { const { S, co, D, amt } = lend(); co.h = .2; const w = pure(S, () => previewRepay(S, co, { debt: D.id, face: amt })); assert.ok(w.warn.some((x) => /Section 547 looks back a year/.test(x)), 'the repay sheet says so'); assert.match(act(S, { type: 'cap.repay', debt: D.id }).msg, /sue to have it back/); clean(S); assert.deepEqual(co.insPref.map((x) => [x.to, x.by, x.rank]), [['P', 'P', 50]]); near(co.insPref[0].amt, amt, 1e-9);
+      const f = pure(S, () => K.previewFile(S, co.id, 'free-fall')); assert.equal(f.repaid.length, 1, 'and so does the filing sheet'); near(f.repaid[0].amt, amt, 1e-9); const J = JSON.stringify(S), { c, i } = claim(S, co); assert.ok(i, 'the committee finds it'); assert.match(i.law, /547\(b\)\(4\)\(B\)/); assert.equal(i.def, 'P'); assert.ok(i.val > .5 * amt && i.val <= amt + 1e-9, `${i.val} of ${amt}`); assert.ok(i.p >= .5); run(S, () => i.st !== 'open' || c.outcome, 60); assert.equal(i.st, 'filed'); assert.ok(S.inbox.some((m) => m.tag === 'def' + i.id), 'the player is told before anybody takes his money');
+      const Z = JSON.parse(J), old = claim(Z, Z.cos[co.id], 150); assert.ok(old.i && /within a year/.test(old.i.title), 'a year, not ninety days'); assert.ok(old.i.p < .75, 'but nobody presumes insolvency then'); const Y = JSON.parse(J); assert.equal(claim(Y, Y.cos[co.id], 270).i, undefined, 'and no further');
+      const X = JSON.parse(J), xc = X.cos[co.id]; addDebt(X, xc, { kind: 'TL', name: 'Affiliate Loan', rank: 50, face: amt / 2, docs: {}, mat: X.day + 900, issued: X.day + 1, holders: { P: amt / 2 } }); near(K.previewFile(X, co.id, 'free-fall').repaid[0].net, f.repaid[0].net / 2, .02 * amt, 'money lent again is new value'); }
+    { const { S, co, D, amt } = lend(); co.sent += 2; assert.ok(act(S, { type: 'cap.repay', debt: D.id, face: amt / 2 }).ok); near(co.insPref[0].amt, amt / 2, 1e-9); co.dis = { d: S.day, why: 'maturity', def: S.day }; assert.equal(K.previewFile(S, co.id, 'free-fall').repaid.length, 0, 'no preference where a chapter 7 would have paid it anyway'); }
+    { const { S, co } = lend(), N = debtsOf(S, co).find((d) => d.rank === 40); take(S, N, .3); cash(S, co.id, 5000); const own = () => (co.insPref || []).reduce((s, x) => s + x.amt, 0), r = act(S, { type: 'mg.repay', co: co.id, debt: N.id, face: N.face * .1 }); assert.ok(r.ok, r.msg); near(own(), .3 * r.cost, 1e-6, 'only the owner’s share of a payment to everyone'); const w = previewTender(S, co, { debt: N.id, px: 1, max: N.face * .2, tender: true }), a = own(), t = act(S, { type: 'mg.tenderdebt', co: co.id, debt: N.id, px: 1, max: N.face * .2, tender: true }); assert.ok(w.ok && t.ok, w.why || t.msg); assert.ok(own() > a, 'nor does a tender launder it'); clean(S); }
+    { const { S, co } = world({ seed: 'ip1', cover: .75, file: false }), N = debtsOf(S, co).find((d) => d.rank === 40); take(S, N, .3); noteInsider(S, co, N, { P: 10 }); assert.equal(co.insPref, undefined, 'a lender without control is not an insider'); }
   });
 
   // ---------- filing ----------

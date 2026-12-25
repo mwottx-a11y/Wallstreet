@@ -109,7 +109,12 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   constructive fraudulent transfer (548, 544(b)), whose lenders keep a lien for the value they gave (548(c)) and so come back as
   first lien; liens given to old notes in an exchange inside ninety days, as a preference (547); dividends and recaps within two
   years (548) or four (544(b)), claimed from whoever held the shares when they were paid (550), with the 546(e) safe harbour discounting
-  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547). Uptiers and double-dips are absent on
+  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547).
+  Debt repaid early to whoever controls the company (`cap.repay`, `mg.repay`, `mg.tenderdebt`) is kept in `co.insPref` for the year that
+  547(b)(4)(B) reaches back for insiders. Control is tested on the day of the payment. The claim is the payment less what the claim it
+  revives would collect (502(h)) and less money lent again since (547(c)(4)); there is none if a chapter 7 would have paid the debt anyway
+  (547(b)(5)). Insolvency is presumed for ninety days (547(f)); before that the odds fall with the cover there was on the day. Scheduled
+  payments, interest and payments to other lenders inside ninety days are left alone. Uptiers and double-dips are absent on
   purpose: they rearrange lenders among themselves, the sacred-rights claim is the excluded lender's own (*Caplin v. Marine
   Midland*, 406 U.S. 416 (1972)), and lmt.js tries it. A lien, transfer or insider claim is valued at what other unsecured creditors
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it

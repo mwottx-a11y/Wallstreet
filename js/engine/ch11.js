@@ -24,6 +24,7 @@ const COUNSEL = 'Octavia Brandreth, restructuring counsel';
 const GRACE = 22;          // trading days in thirty calendar days: the usual cure period for a coupon, and about what creditors need to organise over unpaid principal
 const LOOKBACK = 520;      // two years: section 548 reaches back this far, and section 546(a) gives the estate as long to sue
 const PREF = 65;           // ninety days, for preferences (547)
+const INSIDE = 260;        // and a year when the creditor was an insider (547(b)(4)(B))
 const SIT = 21.05e-3;      // section 303(b): $21,050 of unsecured claims in all, from three petitioners if there are twelve or more
 const RIDE = .25;          // share of trade and other liabilities assumed and paid in the ordinary course (critical vendors, cures)
 const TILL = .04;          // lowest spread at which a court will say replacement paper is worth its face
@@ -470,7 +471,7 @@ export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan:
   return {
     ok: !why, why, type, typeLabel: T.label, solicits: type === 'prepack' && !sol, solicitation: sol ? solView(S, co) : null, ev: V, debt: D, liq: liquidation(S, S.cos[coId]).gross, months: T.months, fees: feeRun(c, V) * (T.months[0] + T.months[1]) / 2 + succFee(c), dip: dipNeed(S, c), fulcrum: fulcrumOf(S, c, V), equity: d.EQ, plan: p,
     classes: cs.filter((x) => x.key !== 'DIP').map((x) => ({ key: x.key, n: x.n, name: x.name, claim: x.claim, rec: x.key === 'EQ' ? null : r[x.key], value: d[x.key], floor: x.claim ? l7[x.key] / x.claim : 0 })),
-    carry: type === 'prepack' && !sol && !why ? carryOdds(S, c, p) : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
+    repaid: insiderPrefs(S, S.cos[coId], c).map((x) => ({ to: x.to, name: nameOf(S, x.to), amt: x.amt, net: x.net, d: x.d })), carry: type === 'prepack' && !sol && !why ? carryOdds(S, c, p) : null, courts: [...new Set(JUDGES.map((j) => j.city))].map((city) => ({ city, judges: JUDGES.filter((j) => j.city === city) }))
   };
 }
 const TYPES = { prepack: { months: [1.5, 2.5], label: 'Prepackaged' }, prenegotiated: { months: [4, 6], label: 'Prenegotiated' }, 363: { months: [3, 4], label: 'Section 363 sale' }, 'free-fall': { months: [9, 18], label: 'Free-fall' } };
@@ -706,6 +707,19 @@ function priorPay(S, co, c) { // [{d, amt, to, k}] (k scales the odds) dividends
   }
   return Object.values(m).filter((x) => x.amt > Math.max(.3, .008 * c.D0)).sort((a, b) => (b.to != null) - (a.to != null) || b.amt - a.amt).slice(0, 2).map((x) => ({ ...x, k: x.w / x.amt }));
 }
+// Old debt repaid early to whoever controlled the company, from the list ledger.js keeps (co.insPref). What comes back revives as a claim (502(h)),
+// so the estate is better off by the payment less what that claim would collect at today's value; and there is no preference at all if a
+// chapter 7 would have paid it anyway (547(b)(5)). Money lent again afterwards is new value (547(c)(4)). One entry for each payee.
+function insiderPrefs(S, co, c) {
+  const m = {}, V = base(S, c), cs = classesOf(S, c), ds = debtsOf(S, co);
+  for (const x of co.insPref || []) {
+    if (c.d0 - x.d > INSIDE || !(x.amt > 0)) continue; const to = entity(S, x.to) && S.cos[x.to]?.status !== 'dead' ? x.to : entity(S, x.by) ? x.by : null; if (!to) continue;
+    const l = [...cs, { key: '_p', rank: x.rank, silo: null, debts: ['_p'], claim: x.amt, other: 0 }], o = { cs: l, debts: [...ds, { id: '_p', kind: 'NOTE', rank: x.rank, silo: null, face: x.amt }] }, r = dist(S, c, V, o)._p / x.amt, r7 = dist7(S, c, l, { debts: o.debts })._p / x.amt; if (r7 > .985) continue;
+    const y = m[to] ||= { to, by: x.by, d: x.d, amt: 0, net: 0, cov: 9 }; y.d = Math.max(y.d, x.d); y.amt += x.amt; y.net += x.amt * (1 - r); y.cov = Math.min(y.cov, x.cov ?? 1);
+  }
+  return Object.values(m).map((y) => { const again = sum(ds, (D) => (D.issued > y.d && D.kind !== 'DIP' ? sum(Object.keys(D.holders), (h) => (h === y.to || root(S, h) === y.by ? D.holders[h] : 0)) : 0)); return { ...y, net: y.net * Math.max(0, 1 - again / y.amt), recent: c.d0 - y.d <= PREF }; }).filter((y) => y.net > .05).sort((a, b) => b.net - a.net);
+}
+const agoOf = (n) => (n <= 1 ? 'on the eve of the petition' : n <= PREF ? `${n} trading days before the petition` : 'within a year of the petition');
 // Which past liability-management deals give the *estate* a claim? A drop-down or pari-plus moved assets away from
 // it, perhaps for too little (548, 544(b)). An exchange inside ninety days gave liens to old unsecured paper (547).
 // An uptier does neither: it rearranges lenders among themselves, and that grievance is the excluded lenders' own
@@ -748,6 +762,10 @@ function buildChallenge(S, c) {
       amt: f.amt, def: f.to, defName: f.to ? nameOf(S, f.to) : 'Former shareholders'
     });
   }
+  for (const f of insiderPrefs(S, co, c)) add('ipref', { // insolvency is presumed for ninety days (547(f)). Before that the committee has to prove it, and value over debt that morning is the evidence
+    title: `${money(f.amt)} of debt repaid to ${nameOf(S, f.to)} ${agoOf(c.d0 - f.d)}`, law: 'Section 547(b)(4)(B): a preference to an insider, whom the estate can pursue for a year and not ninety days. Valued net of the claim that revives when the money comes back, section 502(h)',
+    p: f.recent ? rrange(S, .6, .85) * (f.cov > 1.3 ? .7 : 1) : rrange(S, .35, .6) * clamp(1.9 - f.cov, .25, 1), val: f.net, amt: f.net, def: f.to, defName: nameOf(S, f.to)
+  });
   if (c.owner) for (const D of debtsOf(S, co)) {
     const h = heldBy(S, D, c.owner); if (D.kind === 'DIP' || D.rank >= 60 || h < D.face * .9 || h < .1) continue; const val = claimValue(S, c, { kind: 'insider', debt: D.id });
     if (val > .05) add('insider', { title: `Recharacterising ${nameOf(S, c.owner)}’s ${D.name} as equity`, law: 'Sections 105 and 510(c): recharacterisation and equitable subordination', p: rrange(S, .3, .55), val, amt: h, debt: D.id, def: c.owner, defName: nameOf(S, c.owner) });
@@ -793,7 +811,7 @@ function fileItem(S, c, it) { // the complaint; a settlement window follows, the
     });
   }
 }
-const KIND = { lien: 'lien challenge', lmt: 'liability-management challenge', ft: 'fraudulent-transfer claim', insider: 'insider claim', pref: 'preference claims' };
+const KIND = { lien: 'lien challenge', lmt: 'liability-management challenge', ft: 'fraudulent-transfer claim', ipref: 'insider preference claim', insider: 'insider claim', pref: 'preference claims' };
 function offerItem(S, c, it) { // the defendants write to the committee first, and low
   const f = fairOf(S, c, it), can = it.def && entity(S, it.def) ? avail(S, it.def) : 1e9, want = limitOf(c, it, 'committee') * rrange(S, .76, .95) * f, x = sig(Math.min(want, can), 3), all = want > can, [lo, hi] = spanOf(it); if (!(x > 0)) return; it.offer = { amt: x, d: S.day, exp: S.day + 8 };
   if (!all) it.span = [Math.max(lo, x / f / .95), Math.min(hi, x / f / .76)]; if (all || it.span[1] - it.span[0] < .005) it.span = [x / f, Math.max(hi, x / f + .005)];
@@ -867,7 +885,7 @@ const EV = {
     let n = 0; for (const i of c.challenge?.items || []) if (i.st === 'open') { if (i.kind === 'lien' || i.kind === 'lmt') i.st = 'lapsed'; else n++; } log(S, c, `Challenge period closes. The prepetition lenders’ liens and claims are now beyond argument.${n ? ' Claims over payments and insiders stay open.' : ''}`);
     if (n) at(S, c, Math.max(1, c.d0 + LOOKBACK - S.day), 'sol', 'Avoidance claims expire (section 546)');
   },
-  sol(S, c) { let n = 0; for (const i of c.challenge?.items || []) if (i.st === 'open' && (i.kind === 'ft' || i.kind === 'pref')) { i.st = 'lapsed'; n++; } if (n) log(S, c, 'Two years have passed since the petition. Avoidance claims not yet filed are lost.'); },
+  sol(S, c) { let n = 0; for (const i of c.challenge?.items || []) if (i.st === 'open' && ['ft', 'pref', 'ipref'].includes(i.kind)) { i.st = 'lapsed'; n++; } if (n) log(S, c, 'Two years have passed since the petition. Avoidance claims not yet filed are lost.'); },
   setl(S, c, id) { // the parties meet. Who answers for the committee decides who is written to
     const i = c.challenge?.items.find((x) => x.id === id); if (i?.st !== 'filed' || defends(S, c, i)) return;
     if (c.ucc?.player) { if (!i.offer) offerItem(S, c, i); } else if (chance(S, .72)) settleItem(S, c, i, sig(i.val * clamp(fairDeal(i) * rrange(S, .8, 1.15), .05, .9), 3));
@@ -1051,7 +1069,7 @@ function freshStart(S, c, lev, ride) { // section 1141, and what the consultants
   const co = S.cos[c.co], kept = new Set(debtsOf(S, co).map((D) => D.silo).filter(Boolean)), codi = Math.max(0, c.D0 - totalDebt(S, co)), e = Math.max(trueEbitda(co), 0), I = IND[co.ind];
   co.def.pill = 0; delete co.def.court; deals.newRegister?.(S, co);                      // the rights plan went with the shares it was attached to
   co.otherL = ride; co.nol = Math.max(co.nol * .2, (co.nol - .5 * codi) * .6);            // attribute reduction under 108(b), then a section 382 haircut
-  Object.assign(co, { dis: null, deal: null, liq: 3, flow: 0, sent: clamp(co.sent * .4, -.2, .15), hid: 0, div: 0, relist: S.day, unenc: rrange(S, .04, .1), lmt: [], legalFT: [], boardBy: null, ctrl: null, lmtTry: S.day, silos: Object.fromEntries(Object.entries(co.silos || {}).filter(([z]) => kept.has(z))) }); // a reinstated subsidiary loan keeps its collateral: section 1124 leaves its rights unaltered
+  Object.assign(co, { dis: null, deal: null, liq: 3, flow: 0, sent: clamp(co.sent * .4, -.2, .15), hid: 0, div: 0, relist: S.day, unenc: rrange(S, .04, .1), lmt: [], legalFT: [], insPref: [], boardBy: null, ctrl: null, lmtTry: S.day, silos: Object.fromEntries(Object.entries(co.silos || {}).filter(([z]) => kept.has(z))) }); // a reinstated subsidiary loan keeps its collateral: section 1124 leaves its rights unaltered
   if (['lbo', 'zombie', 'family', 'activist'].includes(co.tag)) co.tag = null; Object.assign(co.mg, { lev: clamp(Math.min(co.mg.lev, lev * 1.1, I.lev), .3, 5), bb: Math.min(co.mg.bb, .2), manual: false, auto: true });
   for (const s of co.segs) { if (!kept.has(s.silo)) s.silo = null; s.q = clamp(s.q + .05, .05, .95); s.g += .01; }                    // rejected leases, closed sites, one fewer headquarters
   if (chance(S, .5)) { const was = co.ceo.name; const temp = !!co.ceo.interim; co.ceo = newCeo(S); news(S, 'ceo_in', { co: co.name, ceo: co.ceo.name }, { cos: [co.id], imp: 1, facts: { interim: temp, cutter: co.ceo.cost >= .6 } }); log(S, c, `${co.ceo.name} replaces ${was} as chief executive.`); }

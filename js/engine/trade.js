@@ -2,7 +2,7 @@
 // inject or negotiate. market.js decides what a trade costs; this file decides what to say about it,
 // and what a block holder, a sponsor or a rival would take.
 import { clamp, sig, sum, hash, mkRng, rnd, money, pct, num, px as fpx, cents, shs, fmtDate, DAYS_YR } from './util.js';
-import { ent, isCo, cash, root, nameOf, transferShares, issueShares, reduceDebt, pos, publicFloat, groupStake, controls, debtsOf, accrued, groupOf } from './ledger.js';
+import { ent, isCo, cash, root, nameOf, transferShares, issueShares, reduceDebt, pos, publicFloat, groupStake, controls, debtsOf, accrued, groupOf, noteInsider } from './ledger.js';
 import { estEbitda, debtYield, RANK, rankName } from './valuation.js';
 import { tradeEq, tradeDebt, tradeGov, quoteEq, eqReq, buyingPower, account, placeOrder, moved, ownBid } from './market.js';
 import { quoteDebt, issueDebt, minCash } from './company.js';
@@ -127,8 +127,8 @@ function loan(S, a) {
 function repay(S, a) { // {debt, face?}. Early repayment of an affiliate loan, at par
   const D = has(S.debts, a.debt) ? S.debts[a.debt] : null, owner = root(S, a.as); if (!D) return no('No such loan.'); const co = S.cos[D.co], face = Math.min(a.face == null ? D.face : numOf(a.face), D.face); if (!controls(S, owner, co.id)) return no(`You do not decide what ${co.name} repays.`); if (co.status === 'ch11') return no('The automatic stay applies, particularly to you.');
   const own = Object.keys(D.holders).filter((k) => k === owner || k !== 'ST' && root(S, k) === owner); if (D.face - sum(own, (k) => D.holders[k]) > 1e-6) return no('Other lenders hold part of that. Pay everyone, or tender for the lot.'); if (!(face > 0)) return no('State an amount to repay.');
-  const free = co.cash - derivMargin(S, co); if (face > free + 1e-9) return no(`${co.name} has ${money(Math.max(0, free))} to hand.`); const left = D.face - face, nm = D.name, ai = face * accrued(S, D); let paid = 0; for (const k of own) paid += reduceDebt(S, D, k === own.at(-1) ? face - paid : face * D.holders[k] / (left + face), 1, 'debt', k);
-  return { ok: true, msg: `${co.name} repaid ${money(paid)} of the ${nm} at par${left > 1e-6 ? `, leaving ${money(left)}` : ', which closes it'}. It has ${money(co.cash)} left.${ai > 5e-4 ? ` Interest to today, ${money(ai)}, follows with the quarter's coupons.` : ''}${co.h > .15 && debtsOf(S, co).some((d) => d.face > 0) ? ' The other lenders will notice who was paid first.' : ''}`, paid, left };
+  const free = co.cash - derivMargin(S, co); if (face > free + 1e-9) return no(`${co.name} has ${money(Math.max(0, free))} to hand.`); const left = D.face - face, nm = D.name, ai = face * accrued(S, D); let paid = 0; const to = {}; for (const k of own) paid += to[k] = reduceDebt(S, D, k === own.at(-1) ? face - paid : face * D.holders[k] / (left + face), 1, 'debt', k); noteInsider(S, co, D, to);
+  return { ok: true, msg: `${co.name} repaid ${money(paid)} of the ${nm} at par${left > 1e-6 ? `, leaving ${money(left)}` : ', which closes it'}. It has ${money(co.cash)} left.${ai > 5e-4 ? ` Interest to today, ${money(ai)}, follows with the quarter's coupons.` : ''}${co.h > .15 && debtsOf(S, co).some((d) => d.face > 0) ? ' The other lenders will notice who was paid first, and if it files within a year they can sue to have it back.' : ''}`, paid, left };
 }
 
 // ---------- negotiated blocks ----------
