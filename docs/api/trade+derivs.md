@@ -89,7 +89,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,own,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
 - `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg (clean),ytm,cost (all the cash, accrued interest included),accr (the accrued part, signed like cost),avail,share0,share1,bp,rank,crosses}
 - `previewContribute(S,{as?,co,amt})` -> {ok,msg,whole,q,px,own0,own1,cash1,room}
-- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,heat,forcedSub,interest,free,lev,h}
+- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`).
 - `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,haggle (what they say to a worse price),name,avail,own0,own1,aff,crosses,room}
 - `blockHolders(S,coId)` -> [{id,name,q,pct,kind,mine}]
 - `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
@@ -119,7 +119,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `cap.contribute {co,amt}`
 - `cap.loan {from,to,amt,rate?(all-in fixed),T=5,sec?,sub?}`: a `dd` document forces it subordinated.
 - `cap.repay {debt,face?}`
-- `block.buy {co,from,q,px?}`, `block.sell {co,to,q,px?}`: omit px to take their price; a refusal returns their px. Raiders use ai.consider. FAM, SPN, funds and companies have their own logic, fixed per quarter.
+- `block.buy {co,from,q,px?}`, `block.sell {co,to,q,px?}`: omit px to take their price; a refusal returns their px. Inside a group the price is the market's, exactly, when the side that would lose has outside holders (looked through subsidiaries), and within five per cent of it otherwise. Raiders use ai.consider. FAM, SPN, funds and companies have their own logic, fixed per quarter.
 
 Buys, blocks and long TRS respect deals.standstill.
 

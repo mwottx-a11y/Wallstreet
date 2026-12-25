@@ -26,7 +26,7 @@ Every existing export still works.
   - It warns on 13D, HSR, pill, short-swing profit and insider status.
   - It handles private companies, chapter 11, acting as a company, no cash, and shorting (including worked shorts).
 - **`debtTicket`** uses `previewDebt` and shows class-share marks, recovery against price paid, and rate risk. It also handles Treasuries.
-- **New exports**: `researchSheet`, `orderList({co, none})`, `peekSheet(co, {list, name, onScreen})`, `nameCell`, `stakeTrack`, `workPath`, `pxLine`, `partsCss`. `asPicker` takes an optional third argument, a company id to leave out.
+- **New exports**: `researchSheet`, `orderList({co, none})`, `peekSheet(co, {list, name, onScreen})`, `nameCell`, `stakeTrack`, `pxLine`, `partsCss`. `asPicker` takes an optional third argument, a company id to leave out.
 
 ### What a ticket promises (`test/tickets.test.mjs` holds it to this)
 - **At once** quotes the average fill, the bill with commission, and "The screen will say": the price once the order is done, from `previewEq().moved`. Bought on margin, it
@@ -39,7 +39,7 @@ Every existing export still works.
 - **Bonds.** `previewDebt().cost` includes the accrued interest; `accrRow(p)` and `accrNote(p)` show it apart. Treasuries pay daily and carry none. The term lights up once the Codex has an entry
   called `accrued-interest`.
 - `goWhere({screen, params})` follows a link written as data (missions, advice): a string is the screen's param, `{co|id}` too, and `{tab}` goes on as the third argument. `poss(name)` is the possessive.
-- `workPath` follows the engine's worked orders: a sixth of each day's impact stays in the price (`WORKED`).
+- What a worked order should cost comes from the engine's own `workPath` (market.js). When part of the price is the group's own earlier trading the ticket says so (`ownWhy`).
 
 The phone's tile map is one tab stop: arrows move between tiles, Enter opens one. Its colours come in two bands, so that text uses `--ink` on the pale one and `--on-up` or `--on-down` on the strong one.
 
@@ -63,7 +63,7 @@ The phone's tile map is one tab stop: arrows move between tiles, Enter opens one
    - Buying 1% of a company at 20% of volume averaged 1.9 to 3.3% over a no-trade twin run, against 1.4 to 1.8% at once. At 5% it was 6.9 to 18%, against 2.8 to 4.0%.
    - Impact is concave in size, and 75% of each day's impact stays in `co.flow`. The codex says the opposite ("lower rates cost less").
    - I measured this just before commit 943d608; the ticket's estimates on current code show the same. Suggest a much smaller lasting impact in `ordersDaily`.
-   - Please also export a `previewWork`. My `workPath` copies the .75 and 1/55 constants, and the ticket states the penalty honestly.
+   - Done since: `workPath` is the engine's (market.js).
 2. **Three presets cannot match on day one.** `cheap` needs `growth`, which needs a fifth quarter; `momentum` needs `r1y`, which needs 53 weeks; `busted` needs companies floated since the start. I waive the untestable conditions and say so on screen. `busted` stays empty until enough companies have floated.
 3. **Raider quotes in `quoteBlock` sound like refusals.** Lines such as "You're wide. Tighten it up" appear before any offer is made, because `consider` gets no price.
 4. **`util.money(999.7)` prints "$1000m"** instead of $1.00bn.

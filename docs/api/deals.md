@@ -30,8 +30,8 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 
 **`previewDeal(S,spec)`** returns:
 - `{ok, why, msg, kind, by, byName, tgt, tgtName, px, cash, stock, pct, min, hostile, freeze, last}`
-- Value: `unaffected, fair, hi52, premium, premFair, premHi, eqv, ev, evEbitda, own, buy(shares, m)`
-- Money: `equity (= cashClose, the acquirer's cheque), cashNow (launch cost today), cashClose, cashNeed (total), purse, gap, su:{uses:[{k,label,amt}], sources:[same], total}, debt, maxDebt, breakFee, reverseFee`. `fin.topup` is what the bidder would pay of other bidders' break fees because the target cannot; `gap` and `cashNeed` count it, `cashClose` does not
+- Value: `unaffected, fair, hi52, premium, premFair, premHi, eqv, ev, evEbitda, own, buy(shares, m)` For the player `unaffected` also adds back what his own selling has taken off the price (`lean` in market.js).
+- Money: `equity (= cashClose, the acquirer's cheque), cashNow (launch cost today), cashClose, cashNeed (total), purse, gap, su:{uses:[{k,label,amt}], sources:[same], total}, debt, maxDebt, breakFee, reverseFee`. `fin.topup` is what the bidder would pay of other bidders' break fees because the target cannot; `gap` and `cashNeed` count it, `cashClose` does not Both fees are 0 when bidder and target answer to the same person (`inHouse(S,d)`).
 - `quotes:[{label,at,kind,rank,amt,T,fix,cpn,all,fee,rec,ok,why}]`
 - `refi:[{id,name,rank,face,px,cost,how:'put'|'repay'|'convert'|'cancel'|'amend'|'ports'|'stays'}]`
 - `pf:{who,lev0,lev1,cov0,cov1,debt0,debt1,h0,h1,ebitda1,int1,ltv1}`
