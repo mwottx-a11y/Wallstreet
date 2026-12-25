@@ -10,7 +10,7 @@ import { derivMargin, numOf } from './derivs.js';
 import * as legal from './legal.js';
 import * as AI from './ai.js';
 import * as deals from './deals.js';
-import { gift, mark, markAll, bailout } from './manage.js';
+import { gift, mark, markAll, bailout, previewRepay } from './manage.js';
 import { dealing, answer, drained, fairIn, harm, NOTICE } from './group.js';
 
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -131,7 +131,7 @@ function loan(S, a) {
 function repay(S, a) { // {debt, face?}. Early repayment of an affiliate loan, at par
   const D = has(S.debts, a.debt) ? S.debts[a.debt] : null, owner = root(S, a.as); if (!D) return no('No such loan.'); const co = S.cos[D.co], face = Math.min(a.face == null ? D.face : numOf(a.face), D.face); if (!controls(S, owner, co.id)) return no(`You do not decide what ${co.name} repays.`); if (co.status === 'ch11') return no('The automatic stay applies, particularly to you.');
   const own = Object.keys(D.holders).filter((k) => k === owner || k !== 'ST' && root(S, k) === owner); if (D.face - sum(own, (k) => D.holders[k]) > 1e-6) return no('Other lenders hold part of that. Pay everyone, or tender for the lot.'); if (!(face > 0)) return no('State an amount to repay.');
-  const free = co.cash - derivMargin(S, co); if (face > free + 1e-9) return no(`${co.name} has ${money(Math.max(0, free))} to hand.`); const left = D.face - face, nm = D.name, ai = face * accrued(S, D); let paid = 0; const to = {}, K = gift(S, owner, co, D, face, 1); if (K) answer(S, owner, K, `its ${nm} repaid above the market`); for (const k of own) paid += to[k] = reduceDebt(S, D, k === own.at(-1) ? face - paid : face * D.holders[k] / (left + face), 1, 'debt', k); noteInsider(S, co, D, to); mark(S, co); markAll(S, own);
+  const free = co.cash - derivMargin(S, co); if (face > free + 1e-9) return no(`${co.name} has ${money(Math.max(0, free))} to hand.`); const left = D.face - face, nm = D.name, ai = face * accrued(S, D); let paid = 0; const to = {}, sheet = previewRepay(S, co, { debt: D.id, face, as: a.as }), K = sheet.call ? gift(S, owner, co, D, face, 1) : sheet.kin; if (K) answer(S, owner, K, `its ${nm} repaid above the market`); for (const k of own) paid += to[k] = reduceDebt(S, D, k === own.at(-1) ? face - paid : face * D.holders[k] / (left + face), 1, 'debt', k); noteInsider(S, co, D, to); mark(S, co); markAll(S, own);
   return { ok: true, msg: `${co.name} repaid ${money(paid)} of the ${nm} at par${left > 1e-6 ? `, leaving ${money(left)}` : ', which closes it'}. It has ${money(co.cash)} left.${ai > 5e-4 ? ` Interest to today, ${money(ai)}, follows with the quarter's coupons.` : ''}${co.h > .15 && debtsOf(S, co).some((d) => d.face > 0) ? ' The other lenders will notice who was paid first, and if it files within a year they can sue to have it back.' : ''}`, paid, left };
 }
 

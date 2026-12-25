@@ -393,8 +393,9 @@ function runRecap(S, a) {
 const worth = (S, D) => Math.max(Math.min(D.px, 1 + callCost(S, D)), Math.min(1, D.px * 1.05));
 const reach = (S, who, k) => (k === who ? 1 : S.cos[k] && root(S, k) === who ? interest(S, who, S.cos[k]) : 0); // how much of what k holds is his
 export function gift(S, who, co, D, face, price, P = pro(S, co, (c, X) => { X.debts[D.id].face -= face; c.cash -= face * price; })) { // face repaid to its holders in proportion at `price`: what group.js makes of it, or null if nobody is worse off
-  const x = root(S, co.id) === who ? Math.max(0, price - worth(S, D)) : 0; if (!(x > 0) || !(face > 0)) return null; const lift = Math.max(0, (P.after.tranches.find((t) => t.id === D.id)?.px ?? D.px) - D.px) * (D.face - face), g = { [co.id]: -Math.min(x * face + lift, Math.max(0, P.before.eqv - P.after.eqv)) };
-  for (const k in D.holders) if (reach(S, who, k)) g[k] = (g[k] || 0) + (x * face + lift) * D.holders[k] / D.face; const K = dealing(S, who, g, price / worth(S, D) - 1); return K.rows.length ? K : null; // lift: what is left of the paper is safer, and worth more
+  const x = root(S, co.id) === who ? Math.max(0, price - worth(S, D)) : 0; if (!(x > 0) || !(face > 0)) return null; const lift = Math.max(0, (P.after.tranches.find((t) => t.id === D.id)?.px ?? D.px) - D.px) * (D.face - face), fell = Math.max(0, P.before.eqv - P.after.eqv);
+  // The shares lose what was paid over the odds. In a company near default they feel less of it, because the rest was never coming to them, and what is left of the paper is safer. Whichever count is worse.
+  const count = (cost, gain) => { const g = { [co.id]: -cost }; for (const k in D.holders) if (reach(S, who, k)) g[k] = (g[k] || 0) + gain * D.holders[k] / D.face; return dealing(S, who, g, price / worth(S, D) - 1); }, a = count(x * face, x * face), b = count(Math.min(x * face + lift, fell), x * face + lift), K = b.dmg > a.dmg ? b : a; return K.rows.length ? K : null;
 }
 // New equity in a company that may not pay its lenders goes partly to the lenders. If those are the controller, the other holders are paying off his loan: group.js on what they lose by it, or null.
 export function bailout(S, who, co, amt, P = pro(S, co, (c) => { c.cash += amt; })) {
