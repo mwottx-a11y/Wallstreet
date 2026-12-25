@@ -57,19 +57,21 @@ const conc = (S, co, x, buy) => { const s = assetVol(S, co) * 1.5 / Math.sqrt(DA
 // One tally of buying and one of selling per stock, and everything adds to it: shares, options at their delta, the hedge behind a swap, every leg of one ticket. What the next order pays
 // depends on what has already gone through, so cutting an order into crumbs costs what sending it whole costs. co.tf is the day's, and is gone in the morning. co.mem is the player's
 // group's, which the market does not forget overnight: {d: the day it was last written; b, s: shares bought and sold, fading by a tenth a day; pb, ps: what they left in the price (log),
-// fading as order flow does; u: shares held times what the group's own later trading has added to them; k: shares traded in blocks}.
-const KEEP = .9, LAST = 1 - 1 / TAPE.days, NONE = { b: 0, s: 0, pb: 0, ps: 0, u: 0, k: 0 }, mine = (S, eid) => eid === 'P' || root(S, eid) === 'P';
-const older = (m, n) => { const f = KEEP ** n, g = LAST ** n; return { b: m.b * f, s: m.s * f, pb: m.pb * g, ps: m.ps * g, u: m.u * g, k: m.k * f }; }, memory = (S, co) => (co.mem ? older(co.mem, S.day - co.mem.d) : NONE);
+// fading as order flow does; u: shares held times what the group's own later trading has added to them; k: shares traded in blocks;
+// c: what a company it runs has done to its own price (sway.js), up or down}.
+const KEEP = .9, LAST = 1 - 1 / TAPE.days, NONE = { b: 0, s: 0, pb: 0, ps: 0, u: 0, k: 0, c: 0 }, mine = (S, eid) => eid === 'P' || root(S, eid) === 'P';
+const older = (m, n) => { const f = KEEP ** n, g = LAST ** n; return { b: m.b * f, s: m.s * f, pb: m.pb * g, ps: m.ps * g, u: m.u * g, k: m.k * f, c: (m.c || 0) * g }; }, memory = (S, co) => (co.mem ? older(co.mem, S.day - co.mem.d) : NONE);
 export const held = (S, co) => { let q = pos(S, 'P', co.id); for (const id of groupOf(S, 'P')) q += pos(S, id, co.id); return q + (H.synthetic?.(S, co) || 0); }; // the player's group in shares: owned or short, by swap, and in options at their delta
-export const lean = (S, co) => { const m = memory(S, co); return m.pb - m.ps; }; // how far the group's own trading holds the price up or down at the moment (log)
+export const lean = (S, co) => { const m = memory(S, co); return m.pb - m.ps + m.c; }; // how far the group's own trading, and what its company did, holds the price up or down at the moment (log)
+export const stir = (S, co, push, who) => { if (push && mine(S, who)) { const m = memory(S, co); co.mem = { ...m, d: S.day, c: m.c + push }; } }; // a company the group runs has moved its own price
 // The next n shares in one direction. im: the concession they add. wait: what earlier orders have added that is not in the price on the screen, and has to be met again. own: a group
-// getting out finds that buyers look through whatever its own later trading did for the shares it already had. done: shares taken by earlier legs of the same ticket.
+// getting out finds that buyers look through whatever its own later trading did for the shares it already had, and nobody trades with it at a price its company has just moved its way. done: shares taken by earlier legs of the same ticket.
 function depth(S, co, q, m, Q, { done = 0, worked = false } = {}) {
   const b = q > 0, n = Math.abs(q), t = co.tf?.d === S.day ? (b ? co.tf.b : co.tf.s) : 0, y = b ? m.b : m.s, x = t + y + done, c = (z) => clamp(conc(S, co, z, b), 0, .65), im = clamp(conc(S, co, x + n, b) - conc(S, co, x, b), 0, .65);
-  const own = m.u > 0 && Q * q < 0 ? Math.min(m.u / Math.abs(Q), Math.max(0, Math.sign(Q) * (m.pb - m.ps))) * Math.min(1, Math.abs(Q) / n) : 0;
-  return { im, own, wait: Math.max(c(x) * .25, worked || m === NONE && !done ? 0 : c(x) - (c(t + y) - c(y)) * .75 - (b ? m.pb : m.ps)) };
+  const own = m.u > 0 && Q * q < 0 ? Math.min(m.u / Math.abs(Q), Math.max(0, Math.sign(Q) * (m.pb - m.ps))) * Math.min(1, Math.abs(Q) / n) : 0, co_ = Math.max(0, b ? -m.c : m.c);
+  return { im, own: own + co_, wait: Math.max(c(x) * .25, worked || m === NONE && !done ? 0 : c(x) - (c(t + y) - c(y)) * .75 - (b ? m.pb : m.ps)) };
 }
-const after = (m, q, push, Q, begun = 0) => ({ b: m.b + Math.max(0, q), s: m.s + Math.max(0, -q), pb: m.pb + Math.max(0, push), ps: m.ps + Math.max(0, -push), k: m.k, u: Q * q < 0 ? m.u * Math.max(0, 1 - Math.abs(q / Q)) : m.u + Math.max(0, push * Math.sign(Q) * Math.max(0, Math.abs(Q) - begun)) }); // Q: held before. begun: how much of it this same order has bought on earlier days, which is one purchase and not a lift to an earlier one
+const after = (m, q, push, Q, begun = 0) => ({ b: m.b + Math.max(0, q), s: m.s + Math.max(0, -q), pb: m.pb + Math.max(0, push), ps: m.ps + Math.max(0, -push), k: m.k, c: m.c, u: Q * q < 0 ? m.u * Math.max(0, 1 - Math.abs(q / Q)) : m.u + Math.max(0, push * Math.sign(Q) * Math.max(0, Math.abs(Q) - begun)) }); // Q: held before. begun: how much of it this same order has bought on earlier days, which is one purchase and not a lift to an earlier one
 // Books q shares bought (or sold) on the tape, and the lasting move they made. Call it once the position and the price have changed.
 export function traded(S, co, q, push, eid, { Q = null, begun = 0 } = {}) { // Q: what the group held before, if more than this has changed since
   if (!q) return; if (mine(S, eid)) { co.mem = { d: S.day, ...after(memory(S, co), q, push, Q ?? held(S, co) - q, begun) }; return; }
@@ -81,9 +83,9 @@ export function printed(S, co, q, off, eid) {
   co.flow += push; co.mem = { d: S.day, ...x, b: m.b, s: m.s, k: m.k + Math.abs(q), u: x.u + (Q * q < 0 ? Math.max(0, push * (Q + q)) : 0) };
 }
 // The price a contract that gains when the shares rise (side 1) or fall (-1) is settled against in cash: the market, less what the group's own later trading did for it. gone(): and that much of it is spent.
-export const unlifted = (S, eid, co, side) => { if (!co.mem || !mine(S, eid)) return co.px; const m = memory(S, co), Q = held(S, co), x = Q * side > 0 ? Math.min(m.u / Math.abs(Q), Math.max(0, side * (m.pb - m.ps))) : 0; return x > .0025 ? co.px * Math.exp(-side * x) : co.px; };
+export const unlifted = (S, eid, co, side) => { if (!co.mem || !mine(S, eid)) return co.px; const m = memory(S, co), Q = held(S, co), x = (Q * side > 0 ? Math.min(m.u / Math.abs(Q), Math.max(0, side * (m.pb - m.ps))) : 0) + Math.max(0, side * m.c); return x > .0025 ? co.px * Math.exp(-side * x) : co.px; };
 export const gone = (S, eid, co, Q) => { if (co.mem && mine(S, eid) && Q) { const m = memory(S, co); co.mem = { d: S.day, ...m, u: m.u * clamp(held(S, co) / Q, 0, 1) }; } };
-export const meet = (S, co, q, eid = 'P', o) => depth(S, co, q, memory(S, co), co.mem && mine(S, eid) ? held(S, co) : 0, o);
+export const meet = (S, co, q, eid = 'P', o) => { const m = memory(S, co), us = co.mem && mine(S, eid); return depth(S, co, q, us || !m.c ? m : { ...m, c: 0 }, us ? held(S, co) : 0, o); };
 export const impact = (S, co, q, worked = false) => { const b = q > 0, m = worked ? NONE : memory(S, co), x = (co.tf?.d === S.day ? (b ? co.tf.b : co.tf.s) : 0) + (b ? m.b : m.s); return clamp(conc(S, co, x + Math.abs(q), b) - conc(S, co, x, b), 0, .65); }; // extra concession for the next q shares. worked: for moved(), a day's slice of a worked order leans on the price as the day's volume alone would have it
 // Most of the concession fades. What stays on the screen after the order is done: the move a ticket or a toast should quote.
 export const moved = (im, side = 1, worked = false) => Math.exp(Math.sign(side) * im * (worked ? WORKED : .75)) - 1;
@@ -92,7 +94,7 @@ export function quoteEq(S, co, q, eid = 'P', o) { // own: how much of the gap to
   const n = Math.abs(q), x = meet(S, co, q, eid, o), avg = co.px * Math.max(.05, 1 + Math.sign(q) * toll(S, co, x));
   return { avg, impact: x.im, own: x.own, notional: n * avg, fee: n * avg * COMM, days: n / Math.max(co.adv, 1e-9), maxBuy: publicFloat(co) };
 }
-export const ownWhy = (own, side) => (own > .0025 ? `The group's own later ${side > 0 ? 'buying' : 'selling'} has moved the price ${pct(own, 1)} its way. Whoever takes the other side looks through that and does not pay for it.` : ''); // side: 1 for getting out of a long position, -1 out of a short one
+export const ownWhy = (own, side) => (own > .0025 ? `The group's own later ${side > 0 ? 'buying' : 'selling'} has moved the price ${pct(own, 1)} its way, counting what the company did on its orders. Whoever takes the other side looks through that and does not pay for it.` : ''); // side: 1 for getting out of a long position, -1 out of a short one
 // What a worked order should cost: the same pricing walked forward a day at a time, with order flow fading as it does. Pure.
 export function workPath(S, co, side, q, part = .2) {
   const day = Math.max(co.adv * part, 1e-9), n = Math.max(1, Math.ceil(q / day - 1e-9)), c = { ...co, tf: null }; let m = memory(S, co), Q = held(S, co), flow = co.flow, cost = 0;
