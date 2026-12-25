@@ -21,7 +21,7 @@ import * as L from './legal.js';
 import * as LMT from './lmt.js';
 import * as EV from './events.js';
 import { bump } from './career.js';
-import { dealing, answer, drained, selfDeal, selfDealRisk } from './group.js';
+import { fresh, dealing, answer, drained, selfDeal, selfDealRisk } from './group.js';
 export { selfDeal, selfDealRisk };
 
 // ---------- small tools ----------
@@ -384,6 +384,11 @@ const reach = (S, who, k) => (k === who ? 1 : S.cos[k] && root(S, k) === who ? i
 export function gift(S, who, co, D, face, price) { // face repaid to its holders in proportion at `price`: what group.js makes of it, or null if nobody is worse off
   const x = root(S, co.id) === who ? Math.max(0, price - worth(S, D)) : 0; if (!(x > 0) || !(face > 0)) return null; const g = { [co.id]: -x * face }; for (const k in D.holders) if (reach(S, who, k)) g[k] = (g[k] || 0) + x * face * D.holders[k] / D.face; const K = dealing(S, who, g, price / worth(S, D) - 1); return K.rows.length ? K : null;
 }
+// New equity in a company that may not pay its lenders goes partly to the lenders. If those are the controller, the other holders are paying off his loan: group.js on what they lose by it, or null.
+export function bailout(S, who, co, amt, P = pro(S, co, (c) => { c.cash += amt; })) {
+  const px = (s, id) => s.tranches.find((t) => t.id === id)?.px, g = {}; let T = 0; for (const D of debtsOf(S, co)) { const d = (px(P.after, D.id) ?? 0) - (px(P.before, D.id) ?? 0); if (d > .002) for (const k in D.holders) if (reach(S, who, k)) { g[k] = (g[k] || 0) + d * D.holders[k]; T += d * D.holders[k]; } }
+  if (!(T > 0) || root(S, co.id) !== who) return null; g[co.id] = (g[co.id] || 0) - T; const K = dealing(S, who, g, Math.min(1, T / amt)); return K.rows.length ? { ...K, warn: K.warn.length ? [`About ${money(T)} of this money would go to making your own loans to ${co.name} good. ${K.warn[0]}`] : [] } : null;
+}
 const favoured = (x, K) => `You hold more of that paper than of the shares, and the price is above the market. That is ${money(x)} from the other holders to you, and they are entitled to ask a judge about it. ${K.warn[0]}`;
 const myDebt = (S, co, id) => (has(S.debts, id) && S.debts[id].co === co.id ? S.debts[id] : null);
 const juniorTo = (S, co, D) => ((D.rank === 30 || D.rank >= 50) && debtsOf(S, co).some((x) => x.rank < D.rank && x.rank < 40 && x.face > 0)); // paying these early is a restricted payment
@@ -474,7 +479,7 @@ function treasury(S, co) {
 // a: {amt, how:'seo'|'rights', disc?, take?, backstop?, as?}
 const standby = (disc) => .03 * clamp(1.25 - disc * 5, 0, 1); // what a bank charges for buying what is left. Three per cent of what other people have the right to at a discount of 5%, and nothing at 25%, where there is no risk in it
 function issuePlan(S, co, a) {
-  const how = a.how ?? 'seo', who = root(S, a.as || 'P'), mc = co.px * co.shares, warn = []; if (!good(a.amt)) return no('Raise how much?');
+  const how = a.how ?? 'seo', who = root(S, a.as || 'P'), px0 = how === 'rights' ? fresh(S, co).px : co.px, mc = px0 * co.shares, warn = []; if (!good(a.amt)) return no('Raise how much?');
   if (!['seo', 'rights'].includes(how)) return no('Equity is sold by follow-on offering or by rights issue.'); if (how === 'seo' && co.status !== 'public') return no(`${co.name} is not listed. Float it, or put the money in yourself.`);
   if (a.amt > mc * (how === 'seo' ? .6 : 1.5)) return no(`The market will not absorb ${money(a.amt)} from a company worth ${money(mc)}.`); if (co.deal) return no(shut(S, co, { deal: true }));
   if (how === 'seo') {
@@ -482,31 +487,31 @@ function issuePlan(S, co, a) {
     return { ok: true, why: null, warn, how, px: p, disc: d, q, amt: a.amt, fees: a.amt / .955 * .045, dilution: q / (co.shares + q), rows: [], take: takeOf(S, who, co, P), ...P };
   }
   const disc = a.disc ?? .25, tk = a.take ?? 1; if (!(typeof disc === 'number' && disc >= .05 && disc <= .7)) return no('Rights are struck at a discount of 5% to 70%.'); if (!(typeof tk === 'number' && tk >= 0 && tk <= 1)) return no('Take up between none and all of your rights.');
-  const p = co.px * (1 - disc), q = a.amt / (p * .98), ratio = q / co.shares, held = sum(Object.values(co.holders)), sc = Math.min(1, co.shares / Math.max(held, 1e-9)), rows = [], purse = {};
+  const p = px0 * (1 - disc), q = a.amt / (p * .98), ratio = q / co.shares, held = sum(Object.values(co.holders)), sc = Math.min(1, co.shares / Math.max(held, 1e-9)), rows = [], purse = {};
   const can = (k) => (purse[k] ??= S.ents[k] ? (['player', 'raider'].includes(S.ents[k].kind) ? buyingPower(S, k, co) : 0) : Math.max(0, S.cos[k].cash - minCash(S.cos[k])));
   for (const k in co.holders) { const ent = co.holders[k] * sc * ratio, mine = root(S, k) === who, sub = Math.min(ent * (mine ? tk : 1), can(k) / p); purse[k] -= sub * p; rows.push({ id: k, name: nameOf(S, k), mine, ent, sub }); }
   const pe = Math.max(0, co.shares - held) * ratio, ps = co.status === 'public' ? pe * clamp(.5 + 1.3 * disc - 1.5 * co.h, .3, .95) : 0; if (pe > 1e-9) rows.push({ id: 'PUB', name: 'Public shareholders', mine: false, ent: pe, sub: ps });
   // A right to buy below the market is worth something, and it belongs to the holder whether or not he can find the price. What he leaves is paid for: by whoever takes the shares up, the
-  // backstop included, or by the company, which cancels the right. So everybody ends whole at the theoretical ex-rights price, families and the parents of subsidiaries included.
-  const terp = (co.px * co.shares + q * p) / (co.shares + q), val = Math.max(0, terp - p), open = rows.find((r) => r.id === 'PUB'), left = () => q - sum(rows, (r) => r.sub); if (!a.backstop && open) open.sub += left() * .35;
+  // backstop included, or by the company, which cancels the right. So everybody ends whole at the ex-rights price (terp, costs included), families and the parents of subsidiaries too.
+  const full = pro(S, co, (c) => { c.shares += q; c.cash += a.amt; }), terp = px0 * full.after.pps / full.before.pps, val = Math.max(0, terp - p), open = rows.find((r) => r.id === 'PUB'), left = () => q - sum(rows, (r) => r.sub); if (!a.backstop && open) open.sub += left() * .35;
   for (const r of rows) r.got = (r.ent - r.sub) * val; const rump = left(), bs = a.backstop ? rump : 0, bill = a.backstop ? sum(rows, (r) => (r.id === who ? 0 : r.got)) : 0, buyIn = a.backstop ? 0 : rump * val; if (bs * p + bill > can(who) + 1e-6) return no(`Standing behind the rump takes ${money(bs * p + bill)}. You have ${money(can(who))}.`);
   const sold = sum(rows, (r) => r.sub) + bs, bfee = a.backstop ? sum(rows, (r) => (r.mine ? 0 : r.ent)) * p * standby(disc) : 0, net = sold * p * .98 - bfee - buyIn, spent = sum(rows.filter((r) => r.mine), (r) => reach(S, who, r.id) * (r.sub * p - (a.backstop && r.id === who ? 0 : r.got))) + bs * p + bill; if (sold > 0 && net <= 0) return no('The company would pay more for the rights nobody uses than the new shares bring in. Take up your own, or stand behind the issue.');
   const K = bfee > 0 ? dealing(S, who, { [co.id]: -bfee, [who]: bfee }, 0) : null, P = pro(S, co, (c) => { c.shares += sold; c.cash += net; note(c, 'fee', bfee); for (const r of rows) if (r.id !== 'PUB') c.holders[r.id] = (c.holders[r.id] || 0) + r.sub; if (bs) c.holders[who] = (c.holders[who] || 0) + bs; });
   if (sold < q * .98) warn.push(`Only ${pct(sold / q, 0)} of the rights would be taken up, raising ${money(net)}. A backstop would close the gap.`);
-  if (K?.rows.some((x) => x.p >= .01)) warn.push(K.warn[0]);
-  return { ok: sold > 0, why: sold > 0 ? null : 'Nobody would subscribe.', warn, how, px: p, disc, q: sold, amt: net, fees: sold * p * .02 + bfee, bfee, terp, ratio, dilution: sold / (co.shares + sold), rows, rump: bs, right: val, bill, buyIn, kin: K, take: takeOf(S, who, co, P, { spent: spent - bfee * (S.ents[who]?.tax ? 1 - PTAX.ord : 1) }), ...P }; // a person pays income tax on the fee
+  if (K?.rows.some((x) => x.p >= .01)) warn.push(K.warn[0]); const loans = bailout(S, who, co, net, P); if (loans) warn.push(...loans.warn);
+  return { ok: sold > 0, why: sold > 0 ? null : 'Nobody would subscribe.', warn, how, px: p, px0, disc, q: sold, amt: net, fees: sold * p * .02 + bfee, bfee, terp, ratio, dilution: sold / (co.shares + sold), rows, rump: bs, right: val, bill, buyIn, kin: K, loans, take: takeOf(S, who, co, P, { spent: spent - bfee * (S.ents[who]?.tax ? 1 - PTAX.ord : 1) }), ...P }; // a person pays income tax on the fee
 }
 export function previewIssue(S, co, a = {}) { co = C(S, co); const err = shut(S, co); if (err) return no(err); const P = issuePlan(S, co, a); return { ...strip(P), msg: P.why }; }
 function runIssue(S, a) {
   const { co, boss, err } = seat(S, a); if (err) return no(err); const P = issuePlan(S, co, a); if (!P.ok) return no(P.why);
   if (P.how === 'seo') { const r = seo(S, co, a.amt); mark(S, co); return { ok: true, msg: `${co.name} sells ${shs(r.q)} shares at ${fpx(r.p)} and banks ${money(a.amt)}. Existing holders own ${pct(P.dilution)} less of it.`, q: r.q, px: r.p }; }
-  const px0 = co.px; for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
+  for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (P.px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
   for (const r of P.rows) if (r.sub > 1e-9) issueShares(S, co, r.sub, P.px, r.id, .02); if (P.rump > 1e-9) issueShares(S, co, P.rump, P.px, boss, .02);
   for (const r of P.rows) if (r.got > 1e-9 && r.id !== 'PUB' && !(a.backstop && r.id === boss)) { const h = ent(S, r.id), x = h.port.eq[co.id], b = Math.min(r.got, x?.cost || 0); cash(S, r.id, r.got, S.cos[r.id] ? 'inv' : 'trade'); if (x) x.cost -= b; realize(S, r.id, r.got - b, x ? S.day - x.day : 0); } // sold rights come off the cost of the shares they came with
   if (P.bill > 0) { cash(S, boss, -P.bill, S.cos[boss] ? 'inv' : 'trade'); const x = ent(S, boss).port.eq[co.id]; if (x) x.cost += P.bill; } if (P.buyIn > 0) cash(S, co.id, -P.buyIn, 'eqiss');
   if (P.bfee) { cash(S, co.id, -P.bfee, 'fee'); co.qx.fee += P.bfee; cash(S, boss, P.bfee, 'inc'); if (S.ents[boss]?.tax) S.ents[boss].tax.ord += P.bfee; }
   co.px = P.terp; mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
-  if (P.kin) answer(S, boss, P.kin, 'fees for standing behind a rights issue');
+  if (P.kin) answer(S, boss, P.kin, 'fees for standing behind a rights issue'); if (P.loans) answer(S, boss, P.loans, 'a rights issue that made his own loans good');
   return { ok: true, msg: `${co.name} raises ${money(P.amt)} by rights at ${fpx(P.px)}. Your group ends with ${pct(interest(S, boss, co))}.`, q: P.q, px: P.px };
 }
 

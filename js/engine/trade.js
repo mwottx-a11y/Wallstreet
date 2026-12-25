@@ -10,7 +10,7 @@ import { derivMargin, numOf } from './derivs.js';
 import * as legal from './legal.js';
 import * as AI from './ai.js';
 import * as deals from './deals.js';
-import { gift, mark } from './manage.js';
+import { gift, mark, bailout } from './manage.js';
 import { dealing, answer, drained, fairIn, harm, NOTICE } from './group.js';
 
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -100,10 +100,11 @@ export function previewContribute(S, a) { // {as?, co, amt}. New shares are sold
   const eid = a.as || 'P', co = has(S.cos, a.co) ? S.cos[a.co] : null, amt = numOf(a.amt), g = root(S, eid); if (!co || co.status === 'dead') return no('No such company.'); if (!(amt > 0) || !Number.isFinite(amt)) return no('State an amount.');
   if (co.id === eid) return no('A company cannot subscribe for itself.'); if (co.status === 'ch11') return no(`${co.name} belongs to the court. New money goes in as a DIP loan or a plan investment.`); if (co.ctrl !== g) return no(`Only the controlling holder can put capital into ${co.name}. Everyone else can buy shares.`);
   const whole = pos(S, eid, co.id) >= co.shares * .9999, lk = whole ? null : tenderLock(S, eid, co); if (lk) return lk; const F = fairIn(S, g, co, co.id, eid), px = F.side < 0 ? F.px : Math.max(F.px, F.mkt), q = whole ? 0 : amt / px, own0 = groupStake(S, g, co), own1 = whole ? own0 : (own0 * co.shares + q) / (co.shares + q), room = whole ? (isCo(S, eid) ? ent(S, eid).cash - derivMargin(S, ent(S, eid)) : account(S, eid).excess) - amt : stockRoom(S, eid, co, q, px), out = { co: co.id, amt, whole, q, px, mkt: co.px, own0, own1, cash1: co.cash + amt, room, kin: whole ? dealing(S, g, { [eid]: -amt, [co.id]: amt }, 1) : null };
-  return room < -1e-9 ? no(`That is ${money(-room)} more than ${eid === 'P' ? 'your account' : nameOf(S, eid)} can spare.`, out) : { ...out, warn: out.kin?.warn || [], ok: true, msg: '' };
+  out.loans = bailout(S, g, co, amt);
+  return room < -1e-9 ? no(`That is ${money(-room)} more than ${eid === 'P' ? 'your account' : nameOf(S, eid)} can spare.`, out) : { ...out, warn: [...(out.kin?.warn || []), ...(out.loans?.warn || [])], ok: true, msg: '' };
 }
 function contribute(S, a) {
-  const p = previewContribute(S, a); if (!p.ok) return no(p.msg); const co = S.cos[a.co];
+  const p = previewContribute(S, a); if (!p.ok) return no(p.msg); const co = S.cos[a.co]; if (p.loans) answer(S, root(S, a.as), p.loans, `new capital at ${co.name} that made his own loans good`);
   if (p.whole) { answer(S, root(S, a.as), p.kin, `money put into ${co.name} after its price was agreed`); cash(S, a.as, -p.amt, isCo(S, a.as) ? 'inv' : 'trade'); cash(S, co.id, p.amt, 'eqiss'); ent(S, a.as).port.eq[co.id].cost += p.amt; mark(S, co); return { ok: true, msg: `Put ${money(p.amt)} into ${co.name}. It has ${money(co.cash)} in the bank and no new shareholders.`, amt: p.amt }; }
   issueShares(S, co, p.q, p.px, a.as); mark(S, co); return { ok: true, msg: `${co.name} issued ${shs(p.q)} new shares to ${you(S, a.as)} at ${fpx(p.px)}, raising ${money(p.amt)}. The group's stake goes from ${pct(p.own0, 1)} to ${pct(groupStake(S, root(S, a.as), co), 1)}.`, amt: p.amt, q: p.q };
 }
@@ -124,7 +125,7 @@ export function previewLoan(S, a) { // {as?, from, to, amt, rate? (all-in fixed)
 function loan(S, a) {
   const p = previewLoan(S, a); if (!p.ok) return no(p.msg); const co = S.cos[p.to], yr = +S.start.slice(0, 4) + Math.floor((S.day + p.T * DAYS_YR) / DAYS_YR);
   const D = issueDebt(S, co, { kind: 'TL', amt: p.amt, force: true, holders: { [p.from]: p.amt }, name: `Affiliate Loan due ${yr}` }, { ...p.quote, cpn: p.rate, fee: 0 }); if (!D) return no('Counsel could not paper it.');
-  Object.assign(D, { amort: 0, callPrem: 0, callDay: S.day, aff: p.from }); const boss = root(S, a.as), rest = p.heat - p.kin.heat; drained(S, boss, p.gives, p.kin.dev); answer(S, boss, p.kin, `a loan from ${p.from === 'P' ? 'its controller' : nameOf(S, p.from)} to ${co.name} at ${pct(p.rate, 1)}`); if (rest > .005) legal.addHeat?.(S, boss, rest, `off-market loan from ${nameOf(S, p.from)} to ${co.name}`);
+  Object.assign(D, { amort: 0, callPrem: 0, callDay: S.day, aff: p.from }); mark(S, co); const boss = root(S, a.as), rest = p.heat - p.kin.heat; drained(S, boss, p.gives, p.kin.dev); answer(S, boss, p.kin, `a loan from ${p.from === 'P' ? 'its controller' : nameOf(S, p.from)} to ${co.name} at ${pct(p.rate, 1)}`); if (rest > .005) legal.addHeat?.(S, boss, rest, `off-market loan from ${nameOf(S, p.from)} to ${co.name}`);
   return { ok: true, msg: `${p.from === 'P' ? 'You lent' : `${nameOf(S, p.from)} lent`} ${co.name} ${money(p.amt)} at ${pct(p.rate, 2)} for ${p.T} year${p.T > 1 ? 's' : ''}, ${rankName(p.rank).toLowerCase()}${p.forcedSub && !a.sub ? ', because the existing documents insist on it' : ''}. Arm's length would be ${pct(p.arm, 2)}${p.cold ? ', if anyone at arm\'s length would lend at all' : ''}.${p.victims.length ? ` The minority holders of ${p.victims.map((v) => nameOf(S, v)).join(' and ')} have been treated worse than a stranger would treat them, and may say so.` : ''}`, debt: D.id, rate: p.rate, arm: p.arm, heat: p.heat };
 }
 function repay(S, a) { // {debt, face?}. Early repayment of an affiliate loan, at par

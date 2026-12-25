@@ -42,10 +42,10 @@ export function fairIn(S, boss, co, from, to) { // from: a holder, or co itself 
 // person. What a company loses is lost by whoever owns it, through as many layers as there are, so gains on one side of a chain cancel losses on the other.
 // Only what somebody inside gained counts against him: a premium paid to strangers is a bad bargain, and no breach. full: if he gained at all he answers for
 // the whole of the loss and not only for his part of it, which is the rule when a company buys or is bought (In re Southern Peru Copper).
-const sold = (S, boss, id) => S.deals.find((d) => d.tgt === id && d.root === boss && d.kind !== 'proxy' && d.pct === 1 && d.board === 'own' && (d.signed || d.stage === 'open')); // at a price that is already fixed, so whatever is put into it now goes to the buyer
+const sold = (S, boss, id) => S.deals.find((d) => d.tgt === id && d.root === boss && d.kind !== 'proxy' && d.pct === 1 && d.board === 'own' && (d.signed || d.stage === 'open')); // at a price that is already fixed, so whatever is put into it now goes to the buyer. What is taken out is lost by the holders all the same: he can still withdraw
 export function harm(S, boss, gains, full = false) { // [{co, name, dmg, minority (their share of that company), size (what they hold in it, $m)}]
   const net = {}, gift = {}, spread = (id, x, d) => {
-    if (id === boss) { net[boss] = (net[boss] || 0) + x; return; } if (!inside(S, boss, id) || d > 6) return; const co = S.cos[id], s = sold(S, boss, id); let own = 0; if (s && s.by !== id) { spread(s.by, x, d + 1); return; }
+    if (id === boss) { net[boss] = (net[boss] || 0) + x; return; } if (!inside(S, boss, id) || d > 6) return; const co = S.cos[id], s = sold(S, boss, id); let own = 0; if (x > 0 && s && s.by !== id) { spread(s.by, x, d + 1); return; }
     for (const k in co.holders) if (k !== id && inside(S, boss, k)) { const w = co.holders[k] / co.shares; own += w; spread(k, x * w, d + 1); } net['@' + id] = (net['@' + id] || 0) + x * Math.max(0, 1 - own);
   };
   for (const id in gains) if (id[0] === '@') gift[id] = (gift[id] || 0) + gains[id]; else spread(id, gains[id], 0);

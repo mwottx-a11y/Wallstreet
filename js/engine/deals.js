@@ -22,7 +22,7 @@ import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
 import * as LMT from './lmt.js';
-import { interest as through, selfDeal } from './manage.js';
+import { interest as through, mark, selfDeal } from './manage.js';
 import { dealing, answer, drained, fairIn } from './group.js';
 
 // ---------- the rulebook ----------
@@ -651,7 +651,7 @@ function related(S, d, v, fair) {
 // A controller on both sides must show fair dealing and fair price. Paying below value invites a suit;
 // conditioning on a vote of the minority (or a clean arm's-length auction) mostly answers it. Their vote says nothing for the holders of a parent.
 export function fairness(S, d) { // {p, merit, amt: the suit of the target's own outside holders. kin: everybody else's. over: the bidder's, when it is a company that pays too much}
-  const co = S.cos[d.tgt], v = offerVal(S, d), fair = fairPx(S, co), K = related(S, d, v, fair), worth = Math.max(fair, co.ctrl === d.root && d.fv || 0), gap = worth / v - 1, min = (1 - groupStake(S, d.root, co)) * co.shares, both = d.freeze || d.board === 'own', mom = d.mom && needsVote(S, d), o = K && !K.under && K.rows.find((x) => x.co === d.by);
+  const co = S.cos[d.tgt], v = offerVal(S, d), fair = fairPx(S, co), K = related(S, d, v, fair), worth = Math.max(fair, co.ctrl === d.root && d.fv || 0), gap = worth / v - 1, min = (1 - groupStake(S, d.root, co)) * co.shares, both = d.freeze || d.board === 'own', mom = d.mom && d.kind !== 'tender' && needsVote(S, d), o = K && !K.under && K.rows.find((x) => x.co === d.by);
   return { over: o ? { ...o, arm: K.arm } : null, kin: K, p: clamp((both ? .30 : .04) + 1.6 * gap - .5 * clamp(v / d.p0 - 1.2, 0, .5), .01, .9) * (mom ? .3 : 1), merit: clamp((both ? .30 : .15) + 1.4 * gap, .05, .85) * (mom ? .5 : 1), amt: Math.max(.04 * v, worth * 1.06 - v) * min };
 }
 
@@ -895,6 +895,7 @@ function closeFull(S, d, P) {
     }
     refreshControl(S, A);
   }
+  mark(S, left); if (A && B !== left) mark(S, B); else if (A && d.keep) mark(S, A); // the price on the screen is what it is worth now, not what it was worth to somebody bidding for it
   if (suit.kin) { drained(S, d.root, suit.kin.g, suit.kin.dev); answer(S, d.root, suit.kin, suit.kin.under ? `sold ${B.name} inside the group at ${fpx(v)} a share` : `bought ${B.name} from its own controller at ${fpx(v)} a share`, { [B.id]: left.id }); }
   if (chance(S, suit.p) && suit.amt > .25) LEGAL.fileSuit?.(S, { kind: d.freeze || d.board === 'own' ? 'fairness' : 'appraisal', plf: 'PUB', dft: by, co: left.id, amt: sig(suit.amt, 4), merit: suit.merit, days: rint(S, 180, 420), title: `In re ${B.name} Stockholders Litigation` });
 }
