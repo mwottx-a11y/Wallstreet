@@ -488,7 +488,7 @@ function crowd(S, co, d) {
 // player's count. If its own board has yet to speak, the board says no and names a price, and half the time it pays that (boardSays). And once a week it may make up
 // its mind (auctions): it goes some five per cent over the player if its reserve allows, up to four times, and leaves if not. The reserve is told to nobody, so this
 // works from how one is drawn: somewhere between the least it can be and the most. A bidder that has raised once has shown it can go at least that far; an opening bid shows nothing.
-const ANSWER = .45, HEEDS = .5; // the chance in a week that a topped bidder makes up its mind; and that a tender's bidder meets its board's price at once
+const ANSWER = .45, HEEDS = .5, LEFT = .06; // the chance in a week that a topped bidder makes up its mind; that a tender's bidder meets its board's price at once; and that a bid topped again gets there even so, because the higher one breaks (counted)
 export function comeback(S, x) { // the best standing rival the player's price is not below: {by, name, v (its offer), p (the chance it is back on top by the count), gone (the chance it has given up by then), stuck (the board has signed with it, and the player's price is no reason to change its mind), d}, or null
   const q = asDeal(S, x), d = q.ok && q.d, R = d && d.root === 'P' && d.kind !== 'proxy' && rival(S, d); if (!R || R.v > offerVal(S, d) * 1.005) return null; const r = R.d, v = offerVal(S, d);
   const [b, k] = means(S, r), hi = b * (k + SPREAD[1]), lo = r.raises ? Math.max(b * (k + SPREAD[0]), R.v) : b * (k + SPREAD[0]), can = (px) => ((r.raises || 0) >= 4 ? 0 : clamp((hi - Math.max(lo, px)) / Math.max(hi - lo, 1e-9), 0, 1));
@@ -514,7 +514,7 @@ export function dealOdds(S, x) { // the player's, with a rival standing below: i
   if (C.gone > 0 && C.stuck) { // the board answers in a few days. Unless the rival leaves first it says no, and has to be brought round
     const alone = { ...S, deals: S.deals.filter((y) => y !== C.d) }, no = oddsNow(alone, { ...d, board: 'against' }), bd = d.bd > S.day ? d.bd : S.day + 3, first = d.board === 'pending' && Math.floor((bd - 1) / 5) > Math.floor(S.day / 5) ? ANSWER : 0; free = first ? first * oddsNow(alone, d) + (1 - first) * no : no;
   }
-  return clamp((1 - C.p - C.gone) * p + C.gone * free, .003, .985);
+  return clamp((1 - C.p - C.gone) * p + C.gone * free + C.p * LEFT, .003, .985);
 }
 function oddsNow(S, d) { // as things stand, a rival's next move aside
   const co = S.cos[d.tgt]; if (d.kind === 'proxy') return voteOdds(S, d).odds;
