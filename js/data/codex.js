@@ -711,7 +711,7 @@ export const CODEX = [
     see: ["fraudulent-transfer", "preference", "security-interest", "unencumbered-assets"] },
   { id: "preference", term: "Preference", cat: "Restructuring", aka: ["preferential transfer", "section 547", "preference claim", "preference period"],
     s: "A payment on old debt shortly before bankruptcy that the estate can recover: 90 days, or one year for insiders.",
-    l: "The transfer must be to a creditor, on antecedent debt, while insolvent (presumed during the 90 days), and must give the creditor more than a chapter 7 would. Defenses include contemporaneous exchange, ordinary course payments and later new value. Fully secured creditors are generally safe because they would have been paid anyway. No wrongdoing is required, which recipients find hard to believe.",
+    l: "The transfer must be to a creditor, on antecedent debt, while insolvent (presumed during the 90 days), and must give the creditor more than a chapter 7 would. Defenses include contemporaneous exchange, ordinary course payments and new value given later, so far as no good lien secures it. Fully secured creditors are generally safe because they would have been paid anyway. No wrongdoing is required, which recipients find hard to believe.",
     see: ["fraudulent-transfer", "strong-arm-power", "affiliated-lender", "chapter-7"] },
   { id: "fraudulent-transfer", term: "Fraudulent transfer", cat: "Restructuring", aka: ["fraudulent conveyance", "voidable transaction", "constructive fraud", "section 548", "reasonably equivalent value", "badges of fraud"],
     s: "A transfer made to hinder creditors, or for too little value while insolvent, that can be undone.",

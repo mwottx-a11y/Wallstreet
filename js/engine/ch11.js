@@ -792,7 +792,8 @@ function priorPay(S, co, c) { // [{d, amt, to, k}] (k scales the odds) dividends
 }
 // Old debt repaid early to whoever controlled the company, from the list ledger.js keeps (co.insPref). What comes back revives as a claim (502(h)),
 // so the estate is better off by the payment less what that claim would collect at today's value; and there is no preference at all if a
-// chapter 7 would have paid it anyway (547(b)(5)). Money lent again afterwards is new value (547(c)(4)). One entry for each payee.
+// chapter 7 would have paid it anyway (547(b)(5)). Money lent again afterwards is new value only so far as no good lien secures it (547(c)(4)(A)):
+// a loan that came back on a first lien leaves the estate no better off than the repayment did. One entry for each payee.
 function insiderPrefs(S, co, c) {
   const m = {}, V = base(S, c), cs = classesOf(S, c), ds = debtsOf(S, co);
   for (const x of co.insPref || []) {
@@ -800,7 +801,12 @@ function insiderPrefs(S, co, c) {
     const l = [...cs, { key: '_p', rank: x.rank, silo: null, debts: ['_p'], claim: x.amt, other: 0 }], o = { cs: l, debts: [...ds, { id: '_p', kind: 'NOTE', rank: x.rank, silo: null, face: x.amt }] }, r = dist(S, c, V, o)._p / x.amt, r7 = dist7(S, c, l, { debts: o.debts })._p / x.amt; if (r7 > .985) continue;
     const y = m[to] ||= { to, by: x.by, d: x.d, amt: 0, net: 0, cov: 9 }; y.d = Math.max(y.d, x.d); y.amt += x.amt; y.net += x.amt * (1 - r); y.cov = Math.min(y.cov, x.cov ?? 1);
   }
-  return Object.values(m).map((y) => { const again = sum(ds, (D) => (D.issued > y.d && D.kind !== 'DIP' ? sum(Object.keys(D.holders), (h) => (h === y.to || root(S, h) === y.by ? D.holders[h] : 0)) : 0)); return { ...y, net: y.net * Math.max(0, 1 - again / y.amt), recent: c.d0 - y.d <= PREF }; }).filter((y) => y.net > .05).sort((a, b) => b.net - a.net);
+  return Object.values(m).map((y) => { const again = sum(ds, (D) => (D.issued > y.d && D.kind !== 'DIP' && D.rank >= 40 && !D.silo ? sum(Object.keys(D.holders), (h) => (h === y.to || root(S, h) === y.by ? D.holders[h] : 0)) : 0)); return { ...y, net: y.net * Math.max(0, 1 - again / y.amt), recent: c.d0 - y.d <= PREF }; }).filter((y) => y.net > .05).sort((a, b) => b.net - a.net);
+}
+// For whoever is about to lend to a company that repaid him within the year.
+export function relendNote(S, coId, from, rank) {
+  const co = S.cos[coId], r = root(S, from), l = (co?.insPref || []).filter((x) => S.day - x.d <= INSIDE && (x.to === from || x.by === r)); if (!l.length) return null; const amt = sum(l, (x) => x.amt), who = from === 'P' || r === 'P' ? 'your side' : nameOf(S, from);
+  return `${co.name} has repaid ${who} ${money(amt)} of older debt within the year. If it files, the estate can sue to have that back (section 547). ${rank < 40 ? 'Lending on a lien does not cure it: only new value that no good lien secures is set off, section 547(c)(4).' : 'Lending again without a lien is new value, and comes off what it could sue for.'}`;
 }
 const agoOf = (n) => (n <= 1 ? 'on the eve of the petition' : n <= PREF ? `${n} trading days before the petition` : 'within a year of the petition');
 // Which past liability-management deals give the *estate* a claim? A drop-down or pari-plus moved assets away from
@@ -812,8 +818,8 @@ function lmtClaims(S, co, c) {
   const ds = debtsOf(S, co), had = [].concat(co.lmt || []).filter((x) => fin(x?.d) && c.d0 - x.d <= LOOKBACK && (!x.lit || x.lit === 'void')), out = [], ids = (l) => new Set(l.flatMap((x) => x.ids || []));
   const S1 = ids(had.filter((x) => x.kind === 'dropdown' || x.kind === 'pariplus')), Z = new Set(ds.filter((D) => D.silo && S1.has(D.id)).map((D) => D.silo)), silo = ds.filter((D) => Z.has(D.silo));
   if (silo.length) { const nm = co.silos?.[silo[0].silo]?.name || 'unrestricted subsidiary'; out.push({ how: 'silo', ids: silo.map((D) => D.id), title: `Recovering the assets moved to ${nm}`, law: 'Sections 544(b) and 548: constructive fraudulent transfer. The company got too little for what left', p: [.15, .45], defName: `The ${nm} lenders` }); }
-  const ex = had.filter((x) => x.kind === 'exchange' && c.d0 - x.d <= PREF).pop(), X = ids(ex ? [ex] : []), nt = ds.filter((D) => X.has(D.id) && D.rank < 40), L = ex && S.lmts?.find((l) => l.id === ex.lmt), to = S.debts[[].concat(L?.spec?.target || [])[0]]?.rank ?? 40, n = ex ? c.d0 - ex.d : 0;
-  if (nt.length && to > nt[0].rank) out.push({ how: 'pref', ids: nt.map((D) => D.id), to, title: `Avoiding the liens given to exchanged notes ${n > 1 ? `${n} trading days before` : 'on the eve of'} the petition`, law: 'Section 547: a preference. Old debt was given new security inside ninety days', p: [.35, .65], defName: 'The exchanging noteholders' });
+  const his = (x) => { const l = ds.filter((D) => x.ids?.includes(D.id)), F = sum(l, (D) => D.face); return !!c.owner && F > 0 && sum(l, (D) => heldBy(S, D, c.owner)) >= .9 * F; }, ex = had.filter((x) => x.kind === 'exchange' && (c.d0 - x.d <= PREF || c.d0 - x.d <= INSIDE && his(x))).pop(), X = ids(ex ? [ex] : []), nt = ds.filter((D) => X.has(D.id) && D.rank < 40), L = ex && S.lmts?.find((l) => l.id === ex.lmt), to = S.debts[[].concat(L?.spec?.target || [])[0]]?.rank ?? 40, n = ex ? c.d0 - ex.d : 0;
+  if (nt.length && to > nt[0].rank) out.push({ how: 'pref', ids: nt.map((D) => D.id), to, title: `Avoiding the liens given to exchanged notes ${n > 1 ? `${n} trading days before` : 'on the eve of'} the petition`, ...(n > PREF ? { law: 'Section 547(b)(4)(B): a preference to an insider, whom the estate can pursue for a year. Old debt of the owner’s was given new security', p: [.25, .5], defName: nameOf(S, c.owner) } : { law: 'Section 547: a preference. Old debt was given new security inside ninety days', p: [.35, .65], defName: 'The exchanging noteholders' }) });
   return out;
 }
 // The capital structure as it would stand if a claim succeeded. Whoever lent into a drop-down gave value and keeps a
