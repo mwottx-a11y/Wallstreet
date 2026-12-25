@@ -2,7 +2,7 @@
 import { h, G, local, btn, seg, slider, number, field, kv, chip, note, empty, modal, closeModal, drawModal, confirmBox, FMT, chg, select, term, ic, check } from './kit.js';
 import { seal, portrait } from './art.js';
 import { spark, line } from './charts.js';
-import { quoteEq, workPath, ownWhy, buyingPower, account, moved, ownBid, eqReq, borrowFee, PTAX } from '../engine/market.js';
+import { quoteEq, ownWhy, buyingPower, account, moved, ownBid, eqReq, borrowFee, PTAX } from '../engine/market.js';
 import { publicFloat, pos, groupStake, groupOf, nameOf, ent, root, isCo } from '../engine/ledger.js';
 import { RATINGS, rankName, duration } from '../engine/valuation.js';
 import { previewInsider, previewSwing, heatView } from '../engine/legal.js';
@@ -112,7 +112,7 @@ export function stockTicket(coId, side = 1, o = {}) {
   const busy = () => (lid['o' + st.as] ??= onOrder(S, st.as)); // what the orders already working will still want, which a new one may not count on
   const eq = (q) => previewEq(S, { as: st.as, co: coId, q: st.side * q }), swap = (q) => quoteSwap(S, { as: st.as, kind: 'trs', side: st.side > 0 ? 'long' : 'short', co: coId, q, T: st.T });
   // Past the antitrust line only today's part is tested by the engine. The rest is bought later, with whatever buying power is there by then: count the bill for all of it.
-  const lid = {}, today = (p) => (p.hsr && p.q <= 1e-7 ? 0 : (p.notional || 0) + (p.fee || 0)) + (p.hsr?.fee || 0), funded = (p) => p.ok && today(p) + (p.hsr ? workPath(S, c, 1, p.hsr.held, .2).cost : 0) <= (held() < 0 ? p.bp : busy().of(p.bp)) + 1e-6;
+  const lid = {}, today = (p) => (p.hsr && p.q <= 1e-7 ? 0 : (p.notional || 0) + (p.fee || 0)) + (p.hsr?.fee || 0), funded = (p) => p.ok && today(p) + (p.hsr ? orderPath(S, c, 1, p.hsr.held, .2).cost : 0) <= (held() < 0 ? p.bp : busy().of(p.bp)) + 1e-6;
   const holders = blockHolders(S, coId).filter((x) => x.id !== coId), sellers = () => holders.filter((x) => x.id !== st.as && !(st.as === 'P' && x.id === 'P'));
   const seller = () => { const L = sellers(); return L.find((x) => x.id === st.from) || L.find((x) => !x.mine) || L[0] || null; };
   const callers = [...Object.values(S.ents).filter((e) => e.kind === 'raider' || e.kind === 'block').map((e) => e.id), ...S.order.filter((i) => i !== coId && S.cos[i].status === 'public' && (S.cos[i].ind === c.ind || S.cos[i].ctrl === 'P'))];
@@ -140,7 +140,7 @@ export function stockTicket(coId, side = 1, o = {}) {
     if (pi?.insider) w.push([pi.risk === 'high' ? 'down' : pi.risk === 'material' ? 'warn' : '', h('span', term('insider-trading', 'You are an insider here'), `. ${pi.msg}${pi.risk === 'low' ? ' The window is open, so an ordinary trade is ordinary.' : ''}`)]); return w; };
   const BY = { 'Cash left': 'Cash left, once it fills', 'Borrowed from the broker': 'Borrowed by then', 'Cushion before a margin call': 'Cushion by then', 'A margin call after': 'A margin call then after' };
   const R = {
-    now() { const p = eq(st.q), buy = st.side > 0, w = [], wait = p.hsr || null, one = !wait || p.q > 1e-7 ? p : null, pay = one ? (one.notional || 0) + (one.fee || 0) : 0, fee = wait?.fee || 0, rest = wait ? workPath(S, c, 1, wait.held, .2).days : 0, bill = wait ? workPath(S, c, 1, wait.held, .2).cost : 0; // wait: the part that may not be bought before an antitrust filing has been sat out. The rest of p is about the part bought today
+    now() { const p = eq(st.q), buy = st.side > 0, w = [], wait = p.hsr || null, one = !wait || p.q > 1e-7 ? p : null, pay = one ? (one.notional || 0) + (one.fee || 0) : 0, fee = wait?.fee || 0, rest = wait ? orderPath(S, c, 1, wait.held, .2).days : 0, bill = wait ? orderPath(S, c, 1, wait.held, .2).cost : 0; // wait: the part that may not be bought before an antitrust filing has been sat out. The rest of p is about the part bought today
       // later: the account once the rest has filled, or as much of it as the buying power stretches to before the order lapses
       const all = pay + fee + bill, free = busy().of(p.bp), some = bill > 0 ? clamp((free - pay - fee) / bill, 0, 1) : 1, fill = Math.min(some, 130 / Math.max(rest, 130)), later = wait && buy ? { q: (one ? p.q : 0) + wait.held * fill, cost: pay + fee + bill * fill } : null; const E = later ? edge(later.q, later.cost / later.q, { orders: true }) : p.ok && one && (buy || p.short) ? edge(p.q, p.avg, { fee: p.fee, to: c.px * (1 + p.moved) }) : null; // the account as it will stand
       if (later && some < 1) w.push(['down', `Buying power covers ${money(free)} of about ${money(all)}, which is ${shs((one ? p.q : 0) + wait.held * some)} of these ${shs(p.q + wait.held)} shares. The order for the rest ${isP() ? 'buys on margin until the money stops' : 'stops when the cash does'}.`]);
