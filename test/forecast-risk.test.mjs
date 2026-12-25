@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { newGame, step, act, audit } from '../js/engine/index.js';
 import { macroDaily, macroWeekly } from '../js/engine/macro.js';
 import { tradeEq, tradeDebt, tradeGov, account, buyingPower } from '../js/engine/market.js';
-import { yld, estEbitda, coRev } from '../js/engine/valuation.js';
-import { totalDebt } from '../js/engine/ledger.js';
+import { yld, estEbitda, coRev, duration, durAt, debtYield, annuity } from '../js/engine/valuation.js';
+import { totalDebt, moveDebt } from '../js/engine/ledger.js';
 import { IND } from '../js/data/industries.js';
 import * as DV from '../js/engine/derivs.js';
 import * as F from '../js/analytics/forecast.js';
@@ -92,6 +92,12 @@ test('projections respond the right way', () => {
   const near1 = pub().find((c) => c.debt.some((i) => S.debts[i].kind !== 'RCF' && S.debts[i].face > 0 && S.debts[i].mat - S.day < 700 && S.debts[i].mat - S.day > 320)); if (near1) { const p = F.projectCompany(S, near1.id, { years: 4 }); assert.ok(p.sched.some((r) => r.end) || p.breaks.length, 'maturities are dealt with'); assert.ok(p.wall.length); }
 });
 
+test('duration is what a basis point does to the price, cheap bonds included', () => { // it was the par formula, a quarter short on paper at 30
+  const P = (c, y, T) => c * (1 - Math.exp(-y * T)) / y + Math.exp(-y * T), num = (c, y, T) => -(P(c, y + 1e-5, T) - P(c, y - 1e-5, T)) / 2e-5 / P(c, y, T); for (const c of [0, .04, .09]) for (const y of [.01, .06, .3, .8]) for (const T of [.3, 3, 9, 28]) near(durAt(c, y, T), num(c, y, T), 1e-5, `${c} ${y} ${T}`); near(durAt(.05, 1e-9, 4), durAt(.05, 1e-5, 4), 1e-3, 'at no yield at all');
+  const X = structuredClone(S), D = Object.values(X.debts).find((d) => d.fix && d.kind === 'NOTE' && !d.conv && d.mat - X.day > 900 && X.cos[d.co].status === 'public'); D.px = .3; D.ytm = debtYield(X, D); const T = (D.mat - X.day) / 260; near(duration(X, D), num(D.cpn, D.ytm, T), 1e-3); assert.ok(duration(X, D) > annuity(D.ytm, T) * 1.15);
+  X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; const f = D.face * .1; moveDebt(X, Object.keys(D.holders).sort((a, b) => D.holders[b] - D.holders[a])[0], 'P', D, f, .3); near(R.exposures(X, 'P').duration, duration(X, D), 1e-9, 'the risk report says the same');
+});
+
 test('scenario grid and tornado', () => {
   const cy = pub().find((c) => IND[c.ind].cyc >= 1 && c.h < .02), g = F.scenarioGrid(S, cy.id, { years: 3 }), r = (i) => g.rows.find((x) => x.id === i); assert.equal(g.rows.length, Object.keys(F.SCENARIOS_F).length); near(r('consensus').vs, 0, 1e-12); assert.ok(r('hard').vs < 0 && r('meltup').vs > 0); near(r('oil').px1, F.projectCompany(S, cy.id, { years: 3, scenario: 'oil' }).sum.px1, 1e-9);
   const t = F.tornado(S, cid), k = (s) => t.rows.find((x) => x.label.startsWith(s)); assert.ok(k('Growth').dHi > 0 && k('Growth').dLo < 0 && k('Valuation').dHi > 0 && k('Equity risk').dHi > 0); for (let i = 1; i < t.rows.length; i++) assert.ok(t.rows[i].span <= t.rows[i - 1].span);
@@ -142,6 +148,12 @@ test('payoffs obey arbitrage', () => {
   const cv = F.optionPayoff(S, [{ und: u, cp: 'S', q: 1 }, { und: u, cp: 'P', k: K, exp: T, q: 10000 }, { und: u, cp: 'C', k: K, exp: T, q: -10000 }]); near(cv.maxGain, cv.maxLoss, 1e-6 * s, 'a conversion has one outcome'); near(cv.curves.at(-1).pts[0].y, cv.curves.at(-1).pts.at(-1).y, 1e-6 * s);
   const sp = F.optionPayoff(S, [{ und: u, cp: 'C', k: K, exp: T, q: 100 }, { und: u, cp: 'C', k: K2, exp: T, q: -100 }]); near(sp.maxGain - sp.maxLoss, (K2 - K) * 100 * 100 / 1e6, 1e-9); near(-sp.maxLoss, sp.cost, 1e-9); assert.equal(sp.breakevens.length, 1); near(sp.breakevens[0], K + sp.cost / .01, 1e-3 * K);
   const st = F.strategy(S, 'straddle', cid, { size: 20 }); assert.equal(st.payoff.breakevens.length, 2); assert.equal(st.payoff.maxGain, null); assert.ok(st.payoff.pop > .2 && st.payoff.pop < .7); assert.equal(F.optionPayoff(S, [{ und: u, cp: 'C', k: K, exp: T, q: -1 }]).maxLoss, null); const v0 = F.optionPayoff(S, st.legs).curves[0].pts, v1 = F.optionPayoff(S, st.legs, { vol: .1 }).curves[0].pts; assert.ok(v1[40].y > v0[40].y, 'long vol likes vol');
+});
+
+test('a collar over an odd number of shares is still a collar', () => { // 860,930 shares against 8,609 calls left thirty over, and the ticket said there was no limit
+  const u = { t: 'eq', id: cid }, T = ex[3], ks = DV.strikes(S, cid, T), px = S.cos[cid].px, near1 = (x) => ks.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)), P = near1(px * .85), C = near1(px * 1.15), on = (n, legs) => F.optionPayoff(S, [{ und: u, cp: 'S', q: n / 1e6 }, ...legs]);
+  for (const n of [860930, 1234]) { const k = Math.floor(n / 100), put = { und: u, cp: 'P', k: P, exp: T, q: k }, call = { und: u, cp: 'C', k: C, exp: T, q: -k }, r = on(n, [put, call]), even = on(k * 100, [put, call]), cov = on(n, [call]); assert.ok(r.maxGain != null && !/Unlimited/.test(r.msg), r.msg); assert.ok(r.maxGain >= even.maxGain - 1e-9 && r.maxGain < even.maxGain + (n - k * 100) / 1e6 * px * 2, `${n} shares make ${r.maxGain}, ${k * 100} make ${even.maxGain}`); assert.ok(cov.maxGain != null && cov.maxLoss < 0); }
+  const naked = on(10000, [{ und: u, cp: 'C', k: C, exp: T, q: -101 }]); assert.equal(naked.maxLoss, null, 'one call too many is a naked call'); assert.match(naked.msg, /unlimited loss/); assert.equal(on(10200, [{ und: u, cp: 'C', k: C, exp: T, q: -100 }]).maxGain, null, 'two hundred shares over are two hundred shares'); assert.equal(on(10000, []).maxGain, null);
 });
 
 test('every strategy template trades', () => {

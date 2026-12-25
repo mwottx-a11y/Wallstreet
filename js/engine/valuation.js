@@ -197,7 +197,9 @@ export function debtYield(S, D, price = D.px) { // yield to maturity, Newton on 
   return y;
 }
 export const spreadOf = (S, D) => debtYield(S, D) - yld(S, Math.max((D.mat - S.day) / DAYS_YR, .1));
-export const duration = (S, D) => { const T = Math.max((D.mat - S.day) / DAYS_YR, .02); return D.fix ? annuity(D.ytm, T) : Math.min(.25, T); };
+// How far a price moves, in proportion, for a unit of yield. At par this is the annuity; a cheap bond is mostly its principal, which comes last, so it is longer.
+export function durAt(c, y, T) { if (Math.abs(y) < 1e-6) return (c * T * T / 2 + T) / (c * T + 1); const a = annuity(y, T), e = Math.exp(-y * T); return (c * (a - T * e) / y + T * e) / (c * a + e); }
+export const duration = (S, D) => { const T = Math.max((D.mat - S.day) / DAYS_YR, .02); return D.fix ? durAt(D.cpn, D.ytm, T) : Math.min(.25, T); };
 
 // ---------- ratings ----------
 export const RATINGS = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'D'];
