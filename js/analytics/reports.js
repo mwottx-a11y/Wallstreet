@@ -18,6 +18,7 @@ import { yld, coRev, spreadOf, isIG, RATINGS, rankName } from '../engine/valuati
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
+import { vixOf } from '../engine/macro.js';
 import * as F from './forecast.js';
 import * as RISK from './risk.js';
 import * as DEALS from '../engine/deals.js';
@@ -574,7 +575,7 @@ function macro(S, { scenario }) {
       summary: `The model gives ${pct(lead.p, 0)} to ${low(lead.label)}, and puts the odds of a recession within a year at ${pct(R.p12, 0)}. Growth last printed at ${pct(lagG)}, inflation at ${pct(m.infl)}. The policy rate is ${pct(m.short, 2)} and the panel expects it ${Math.abs(cut) < .0015 ? 'to stay there' : `${bps(Math.abs(cut))} ${cut > 0 ? 'higher' : 'lower'} in a year`}. ${R.p12 > .5 ? 'Economists do not usually see these coming, which makes this one unsettling.' : 'Forecasts are to one decimal place, to show that economists have a sense of humour.'}`,
     kpis: [kpi('Growth', pct(lagG), 'last print', dir(lagG)), kpi('Inflation', pct(m.infl)), kpi('Policy rate', pct(m.short, 2), `next meeting ${fmtDate(S, m.nextFed)}`),
         kpi('Recession in a year', pct(R.p12, 0), null, R.p12 > .4 ? 'down' : null), kpi('Credit spreads', mult(m.cr, 2), 'normal is 1.00×', dir(1.05 - m.cr, .1)),
-        kpi('Volatility', num(m.vix, 1))],
+        kpi('Volatility', num(vixOf(S), 1))],
     sections: [table(`The forecast: ${low(T.scenario.name)}`, ['label|Measure', ...T.cols.map((c, i) => `c${i}|${c}`)],
           T.rows.map((r) => ({ label: r.label, ...Object.fromEntries(r.cells.map((c, i) => [`c${i}`,
               `${show(r.fmt, c.mean)}${i && c.lo != null ? ` (${show(r.fmt, c.lo)} to ${show(r.fmt, c.hi)})` : ''}`])) })),
@@ -1026,7 +1027,7 @@ function desk(S) { // the morning note: one page that says where to look
     r = S.idxR || 0, moved = Math.abs(mv[0]?.r || 0) > 5e-5, P = S.ents.P, held = [...groupOf(S, 'P').map((i) => S.cos[i])].sort(by((c) => -c.h)), sick = held.find((c) => pd1(c) > .05 || inCourt(c)), X = groupOf(S, 'P').map((i) => offerOut(S, S.cos[i]) && S.cos[i]).find(Boolean),
     mineSoon = soon.find((c) => P.port.eq[c.id] || c.ctrl === 'P'), bid = S.deals.find((d) => d.announced && d.root !== 'P' && S.cos[d.tgt]?.ctrl === 'P'), first = ideas.filter((x) => x.n > 0 && ['bait', 'cheap', 'conglom'].includes(PID[x.screen]))[0];
   return { title: 'Morning note',
-      summary: `${moved ? `The index ${Math.abs(r) < .001 ? 'was flat' : `${r > 0 ? 'rose' : 'fell'} ${pct(Math.abs(r), 1)}`}` : 'Nothing has traded yet'} and volatility stands at ${num(S.mac.vix, 1)}. ${moved ? `${mv[0].name} moved most, ${spct(mv[0].r)}.` : ''} ${soon.length ? `${s1(soon.length, 'company', 'companies')} report${soon.length === 1 ? 's' : ''} this week, ${soon[0].name} the largest.` : 'Nobody reports this week.'} ${arbs.length ? `${s1(arbs.length, 'takeover spread')} look${arbs.length === 1 ? 's' : ''} worth holding.` : 'No takeover spread pays for its risk.'}`,
+      summary: `${moved ? `The index ${Math.abs(r) < .001 ? 'was flat' : `${r > 0 ? 'rose' : 'fell'} ${pct(Math.abs(r), 1)}`}` : 'Nothing has traded yet'} and volatility stands at ${num(vixOf(S), 1)}. ${moved ? `${mv[0].name} moved most, ${spct(mv[0].r)}.` : ''} ${soon.length ? `${s1(soon.length, 'company', 'companies')} report${soon.length === 1 ? 's' : ''} this week, ${soon[0].name} the largest.` : 'Nobody reports this week.'} ${arbs.length ? `${s1(arbs.length, 'takeover spread')} look${arbs.length === 1 ? 's' : ''} worth holding.` : 'No takeover spread pays for its risk.'}`,
     kpis: [kpi('Index', num(S.idx), spct(r), dir(r)), kpi('10-year yield', pct(yld(S, 10), 2)),
         kpi('Crude oil', fpx(S.cmd.CL.px), spct(S.cmd.CL.px / (S.cmd.CL.p0 || S.cmd.CL.px) - 1), dir(S.cmd.CL.px - (S.cmd.CL.p0 || S.cmd.CL.px))),
         kpi('Credit spreads', mult(S.mac.cr, 2), 'of normal'), kpi('Your net worth', money(A.nw)), kpi('Distressed names', num(hot.length))],

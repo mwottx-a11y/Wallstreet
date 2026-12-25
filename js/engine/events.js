@@ -13,6 +13,7 @@ import { ent, cash, moveShares, addDebt, reduceDebt, debtsOf, totalDebt, publicF
 import { capital, equityValue, hazard, repriceDebt, trueEbitda, estEbitda, coRev, segEV } from './valuation.js';
 import { newCeo, newSeg, makeCompany, genDocs, assignLenders, setCoupons } from './state.js';
 import { minCash } from './company.js';
+import { vixOf } from './macro.js';
 import { buyingPower } from './market.js';
 import { newTicker, settleNew, absorb, killCompany } from './corp.js';
 import * as Legal from './legal.js';
@@ -218,7 +219,7 @@ export function geoShock(S) {
 }
 function barometers(S) { // thresholds worth a headline, once per crossing
   const s = evt(S).sig, m = S.mac, hy = { val: num(380 * m.cr, 0) + ' bps' };
-  if (!s.vix && m.vix > 32) { s.vix = true; news(S, 'vix_spike', { val: m.vix.toFixed(1) }, { imp: 2 }); } else if (s.vix && m.vix < 21) s.vix = false;
+  if (!s.vix && m.vix > 32) { s.vix = true; news(S, 'vix_spike', { val: vixOf(S).toFixed(1) }, { imp: 2 }); } else if (s.vix && m.vix < 21) s.vix = false;
   if (!s.cr && m.cr > 2.1) { s.cr = true; news(S, 'credit_crunch', hy, { imp: 2 }); } else if (s.cr && m.cr < 1.3) { s.cr = false; news(S, 'credit_thaw', hy, { imp: 2 }); }
 }
 function filler(S) { // cycle through the whole drawer before repeating

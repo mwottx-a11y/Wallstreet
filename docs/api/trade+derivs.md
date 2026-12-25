@@ -13,7 +13,10 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `ivol(S,und,K,T,day?)`, `atmVol(S,und,T)`
 - `surface(S,und,T,day?)` -> {s,r,b,amer,F,atm,skew,smile}; needs a canonical und. For a stock also {base, ordinary, jump}: the vol without the results calendar, the vol of the days
   between results, and the standard deviation of a results day over and above an ordinary one. `day`: the day the option is looked at, if not today (it decides which results are still to come)
-- `dated(S,co,T,day?)`: what the calendar multiplies the vol by. An option T years from expiry on `day` carries .135² of a year's variance for each results date it lives through, and the days between carry a little less, so a year is unchanged. 1 while a deal is pending
+- `dated(S,co,T,day?)`: what the calendar multiplies the vol by. An option T years from expiry on `day` carries the variance of one set of results (`eqParts().res`²) for each date it lives through, and the days between carry a little less, so a year is unchanged. 1 while a deal is pending
+- `eqParts(S,co)` -> {gear, lev, mkt, mood, rest, flow, res}: what moves the share a year, read off the engine's own constants. `eqStir(parts,vix,T)`: the vol they make over T years from a given `m.vix`
+- `swing(vix,T)`, `stir(vix)`, `vixOf(S | m.vix)` in macro.js: the index's expected vol over T years, its variance at today's rate, and the volatility index as quoted (a month's variance strike). **Show `vixOf`, never `S.mac.vix`**, and map `S.hist.vix` through it
+- `futAt(c,T,{x,shock,gap,infl,carry,cost,day})`, `futPx(S,c,T)`, `lasts(c,T)`, `settles(c,T)`, `season(c,day)` in macro.js: the futures price as a pure function and from a state, how much of a deviation is left, a contract's vol against the spot's, and the season
 - `volSurface(S,und)` -> [{exp,T,atm,base,put25,call25,ks,ivs}]
 
 **Options**
@@ -44,7 +47,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   - trs: px0, q, impact, stake, disclosed
   - var: strike, atm, vix, maxLoss
 - `swpMV(S,w)`, `swapIM(S,w)`, `swapLabel(S,w)`
-- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,own,label}. ok:false with the numbers while the holder's own bid is open
+- A short variance swap carries `w.im`, its margin as a multiple of notional at the strike: what it can lose. Those from before have none and keep .6
+- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,own,acts,label}. acts: what it is not paid for because the holder's own companies did it (log of the price for a total return swap, $mm for a default swap; `actWhy(acts)` is the sentence). ok:false with the numbers while the holder's own bid is open
 - `previewPhysical(S,eid,id)` -> {ok,msg,co,q,px,mv,cost,own0,own1}
 - `cdsSpread(S,coId,T=5)`: null if in ch11 or dead
 - `cdsCurve(S,coId)` -> [{T,s,pd}]
@@ -108,7 +112,9 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   leaves behind is `WORKED` of a fresh order of its size, as before
 - `lean(S,co)`: how far the group's own recent trading holds the price up (+) or down (-), log. `held(S,co)`: the group's position in shares, synthetic ones included
 - `printed(S,co,q,off,eid)`: a block's print. Up to 3% for a block of 1% of the company, less in proportion below that, once, however many blocks it comes in
-- `unlifted(S,eid,co,side)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
+- `ownPush(S,co)`, `nudge(S,co,x)`, `undone(S,eid,co,side,a0)`: the passing push on a price from what the player had a company do (`co.own` {d,x}, log, fading as `co.flow` does). `act()` reports it through `H.before` and `H.after`, trades excepted. A contract remembers the push it was opened at (`a0`)
+- `bidSays(S,eid,coId)` in derivs.js: the sentence for a ticket while the group's own bid is open, or null
+- `unlifted(S,eid,co,side,px?,ago?)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
 - `ownBid(S,eid,coId)`: the group's open, announced offer for a company, or null (also null once a rival has bid more)
 - `accrued(S,D)`: accrued interest as a fraction of face. `account().accr`: accrued interest owed to the account, included in `account().debt`
 
@@ -136,7 +142,8 @@ Buys, blocks and long TRS respect deals.standstill.
 
 - A group with its own announced offer open for a company may not sell into it: no share, block, short or worked sales, no closing of long
   total return swaps, no selling calls or buying puts. Worked sell orders wait. Calls and long swaps that come due settle no higher than
-  the price before the offer (`d.p0`). A higher rival bid lifts all of it; a broker's forced sale is exempt.
+  the price before the offer (`d.p0`), and so do they on the day it closes: deals.js passes `{deal, marks: H.bidMarks(S,d)}` to `H.onDelist`. A higher rival bid lifts all of it; a broker's forced sale is exempt.
+- `H.onRights(S,co,x)`: a rights issue took x off each share. Swaps pay it across and options are adjusted.
 - Block sellers price off the market before the group's own recent selling (`lean`). Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
   than its average cost, or 93% of that market if higher. Affiliate blocks must be within 5% of the market; more than 1% off still draws heat
   if minority holders are on the wrong side.

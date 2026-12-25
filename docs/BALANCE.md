@@ -111,6 +111,8 @@ Each is something that happens in life, and that the player can see before decid
 | **Merger spreads** | `ARB`, `hope` in deals.js; `pinned` in market.js | Holders of merger stock ask 8% a year over bills. A stock with an agreed price on it trades with a quarter of the usual impact. Companies propose to each other about twice as often. |
 | **The flood** | `scar`, `SCAR` in macro.js and state.js | People want more for owning shares for years after a crash. It starts when the recession ends and fades 15% a year. The opening is less depressed than it was, because the market now looks as if it has some way to go. |
 | **Prices look ahead** | `AHEAD`, `ahead`, `soak` in valuation.js | Commodities, slack and shocks to a trade are mostly in the price on the day, and in the accounts over the year. See "How prices answer" below. |
+| **Contracts charge for what happens** | `STIR` in macro.js; `eqParts`, `eqStir`, `VCAP` in derivs.js | The volatility the desk quotes is what the engine makes of an index, a share or a commodity, and a point or so more. Whoever sells variance posts what he can lose. See "What contracts charge" below. |
+| **Futures say where the price is going** | `futAt`, `lasts`, `RISK` in macro.js | A contract costs what the price averages by the day it settles, less about 1% a year for the risk. The Lab, the option desk and the shares of producers use the same half-life. |
 
 Everything that projects uses the same functions: `opsWeekly` in company.js, `project()` in manage.js, and the pro forma and the
 simulation in forecast.js. `test/balance.test.mjs` checks them against runs of the engine, along with the levers themselves.
@@ -186,22 +188,23 @@ A position bought in one order and sold in one costs what it did to the last cen
 
 A price used to wait for the accounts. Crude up 40% did nothing to an explorer on the day and lifted it by a third over the next half year, so anybody who read the commodity page could buy the drift. Now the market
 pays at once for `AHEAD.now` (60%) of what is on its way to margins from commodities, slack and shocks to a trade, and for the rest as the accounts take it in. It does not take a commodity's price for permanent
-either: `lasting` pays for between 52% (gas) and 76% (gold) of a move, less for the ones that come back quickly. The rules are `tide`, `push`, `soak` and `ahead` in valuation.js, and every projection runs on them.
+either. The price goes back to its cost curve, by half in eight months for gas, fifteen for crude and six years for gold, and the futures say so. `lasting` pays for what a windfall fading at that rate is worth against one that stays: 12% (gas), 21% (crude), 27% (copper), 56% (gold).
+It used to add 45% for a part of every move that was thought to be for ever and never was, so an explorer rose by 17% in a quarter and gave half of it back over four years. The rules are `tide`, `push`, `soak` and `ahead` in valuation.js, and every projection runs on them.
 
 Measured with twins: two copies of a world, one shocked on the first morning, both run for half a year on the same dice. Median change in price against the twin, companies with one division, days 1, 20, 65 and 130.
-Before is the engine as this work began, four seeds; now is twelve seeds (lk1 to lk12). Past day one the twins' dice drift apart, and the later columns are good to about 2 to 5 points, and 3 to 9 at day 130.
+Before is the engine as this work began, four seeds; now is twelve seeds (lk1 to lk12). The commodity rows were measured again after the change to `lasting`, the others were not touched by it. Past day one the twins' dice drift apart, and the later columns are good to about 2 to 5 points, and 3 to 9 at day 130.
 
 | Shock on day one | Trade | Before: 1, 20, 65, 130 | Now: 1, 20, 65, 130 | Expected path: 1, 65, 260 | Day one as a share of day 65 |
 |---|---|---|---|---|---|
-| Crude +40% | Explorers | 0, +10, +19, +32 | +19, +18, +19, +16 | +13, +16, +15 | 80% |
-| | Airlines | 0, -12, -25, -33 | -21, -25, -32, -29 | -16, -19, -17 | 83% |
-| | Chemicals | | -7, -7, -4, -8 | -5, -6, -5 | 83% |
-| | Pipelines | | -6, -5, -5, -12 | -5, -6, -7 | 84% |
-| Copper +40% | Miners | | +8, +8, +10, +8 | +8, +9, +10 | 82% |
-| | Car makers | | -4, -5, -7, -8 | -3, -4, -4 | 83% |
-| Gas +60% | Chemicals | | -10, -9, -8, -12 | -7, -7, -5 | 95% |
-| | Packaging | | -8, -7, -9, -15 | -8, -8, -6 | 91% |
-| | Utilities | | -4, -4, -4, -10 | -4, -4, -2 | 98% |
+| Crude +40% (the one-year contract +21%) | Explorers | 0, +10, +19, +32 | +6, +6, +8, +8 | +5, +6, +7 | 80% |
+| | Airlines | 0, -12, -25, -33 | -8, -9, -9, -6 | -7, -9, -11 | 90% |
+| | Chemicals | | -3, -3, -3, -6 | -2, -3, -3 | 95% |
+| | Pipelines | | -2, -2, -1, -4 | -2, -3, -3 | in the noise |
+| Copper +40% | Miners | | +4, +4, +4, +6 | +3, +4, +5 | 86% |
+| | Car makers | | -2, -2, 0, +4 | -2, -3, -3 | in the noise |
+| Gas +60% | Chemicals | | -3, -2, -3, -1 | -2, -2, -2 | 95% |
+| | Packaging | | -2, -2, -3, 0 | -2, -2, -1 | 58% |
+| | Utilities | | -1, -1, -1, 0 | -1, -1, -1 | 96% |
 | Long rates +1 point (0.86 on the ten-year) | Pipelines | | -12, -11, -8, -15 | -12, -10, -4 | all of it |
 | | Builders | | -12, -11, -9, -9 | -12, -10, -4 | all of it |
 | | Telecoms | -15 on day one | -12, -9, -7, -9 | -10, -8, -3 | all of it |
@@ -215,11 +218,64 @@ Before is the engine as this work began, four seeds; now is twelve seeds (lk1 to
 | | Drug makers | -13 on day one | -12, -11, -8, -2 | -13, -9, -2 | all of it |
 
 The expected path has no dice in it: the engine's own projection from the shocked world against the one from the calm world, four seeds, companies whose market-implied default odds are under 8%. It is the better guide to the drift.
-The twins include the indebted, which is why their airlines fall further.
+The twins include the indebted, which is why their airlines fall further at first. After four years the projection still has explorers up 5% and airlines down 10%: what the shares pay for is about what comes in, and they do not give it back.
 No trade loses more than an eighth of its price to a point on long rates, and in a scare a utility falls less than the market, which it used not to. Wider credit spreads alone (up by four fifths) move no trade's shares by more than the dice do: they reach a company when it next borrows.
 
 **Does chasing it still pay?** Every ten days, for each commodity that has moved 5% in a month, buy what it helps, sell what it hurts, and hold for a quarter. Over three years a world, before commissions and spreads, the names picked beat the median stock by
-2.0% a quarter before (plus or minus 0.3, eight seeds, 3,500 signals), and by 0.15% now (plus or minus 0.25, twelve seeds, 5,300 signals). That is nothing. What is left on the expected path, about three points on an explorer after crude has jumped by 40%, is less than an ordinary month's noise in the share.
+2.0% a quarter before (plus or minus 0.3, eight seeds, 3,500 signals), and by -0.13% now (plus or minus 0.20, six seeds of two years, 1,700 signals). That is nothing. What is left on the expected path, about two points on an explorer after crude has jumped by 40%, is less than an ordinary month's noise in the share.
+
+**The futures themselves.** `futPx` kept 45% of a deviation for ever as well. One-year contracts, settlement over price paid less one, 24 paths of the engine's own weather from each start, five years, and then 200 paths to see what is left:
+
+| Spot price against its cost curve (log) when bought | Before, Present day, 24 | Now, Present day and After the flood, 24 | Now, 200 |
+|---|---|---|---|
+| Under by more than 0.4 | +13.9% | -3.3%, -2.5% | -0.1%, +2.0% |
+| Within 0.15 of it | +3.7% | +1.6%, +1.2% | +0.5%, -0.2% |
+| Over by more than 0.4 | -3.7% | +1.6%, +5.4% | +2.2%, 0.0% |
+| All | +3.9% | +1.0%, +0.4% | +0.7%, +0.3% |
+
+A shortage in the news is in the curve too, and in the Lab, which compares the contract with the average of its paths and no longer with the middle one: a price can double and cannot fall by more than all, so the average is what a contract is worth. Of 8,400 prices a year on, the Lab's fans held 80% between the 10th and
+90th percentiles and 49% between the 25th and 75th, and 52% ended above the day's price where it had said 52%. Trading the gap between the two (`lab45`) returned a median 7 points under the index on eight fresh seeds (-20 to -2) where it had made +4.6 and +7.1. Buying what is under its cost curve and selling what is over it trails by 17. A spread between two months of one commodity is margined for the front moving alone.
+
+## What contracts charge
+
+The third review sold index variance every quarter and beat the index by 11 points a year with a quarter of its money in margin, by 19 with half. The desk charged for `m.vix`, which is the nerve of the market and drives
+everything, and the index makes less of it: over 8,300 days of eight worlds its variance was `.0049 + .553 x (m.vix)²`. Options and variance swaps on the index are now priced from that (`swing` in macro.js), brought back to normal as fast as
+`m.vix` itself comes back. The **volatility index on every screen** is a month of that price (`vixOf`), so it reads 16 where it read 17, and 34 where it read 45. `m.vix` and `S.hist.vix` are unchanged, and so is everything they drive.
+
+Points of volatility a contract, held to the end, on the daily record of twelve worlds, dealing costs included:
+
+| Quarterly variance swap | Strike | Index did | Whoever buys | Whoever sells | Worst for the seller |
+|---|---|---|---|---|---|
+| Present day, 624 windows | 16.7 | 14.6 | -2.1 | +1.4 | -19 |
+| After the flood, 132 | 20.6 | 19.1 | -1.4 | +0.6 | -25 |
+| Junk bond summer, 76, with its crash | 17.1 | 16.2 | +0.4 | -0.9 | -52 |
+
+A short swap is margined at what it can lose, which is 2.6 times the strike and not 0.6. One opened before this keeps the old terms.
+
+Shares had the same gap, the other way about for some. The old rule took a trade's volatility and geared it, which charged companies without debt 17% over what they did and indebted ones up to 13% under. The new one adds up what moves the
+share in the engine (the market, its trade, mood, news of growth, long rates, commodities and four sets of results) and gears that. Realised over implied, the median, over 12,600 quarters of listed companies in four worlds, by any cut of trade, debt or size:
+0.86 to 0.93, where it was 0.68 to 0.97. On average the premium is about one point, more on ordinary shares, and paid back by accidents. Commodity options no longer rise and fall with the fear in the stock market, which does nothing to commodities: they charge 5% over what the contract does.
+
+**Played** as Partner, Present day, five years, eight seeds nobody had used, over the index:
+
+| Player | Before | Now, median and range |
+|---|---|---|
+| Sells index variance quarterly, a quarter of net worth in margin, the rest in cash | +11.2 (2 to 20) | -7.9 (-12 to 2) |
+| The same, with the rest in the thirty largest stocks, which alone make +1.2 | not played | +2.2 (0 to 3) |
+| Sells straddles on the twenty large stocks whose options look dearest against what they have done, 40% in margin | +9.7 (1 to 12), four seeds | -17.5 (-28 to 7) |
+
+## Paid for his own doing
+
+The desk does not pay anybody for what he does himself. `test/own-acts.test.mjs` opens every contract on a company, on either side, the day before each of seventeen things its holder may do, and unwinds it at once or lets it run, in a world where
+nothing else happens. The rules, all in derivs.js:
+
+- **A bid of one's own.** While it is open nobody in the bidder's group may sell into it, and what comes due settles at the price before it. That now holds on the day it closes as well (`bidMarks`): a long swap on 3% of a company used to pay 27% of its value when its holder's own offer
+  closed, and a deep put he had written 21 to 23%. Everybody else gets the offer. A put he wrote is settled with the time it had to run, default swaps on the target end at their last mark, and a company wound up by its controller is treated the same way.
+- **What he has a company do.** An issue of shares, a convertible, a buyback, a bid paid in paper or a withdrawn offer pushes a price for a while (`co.flow`). `co.own` remembers the push, and no contract that gains from it is paid for it, whether opened before or after. Real changes in value are paid.
+- **Rights issues.** A share loses the value of the right. Swaps now pass it on and options are adjusted, as for a special dividend; whoever was short by swap used to be paid it.
+- **Default swaps on a company he runs** do not pay for what his own decisions do to its credit.
+
+What is left is the bump a stake filing gives a price, which an activist who has bought calls first does collect, in the game as in life.
 
 ## Lasting impact of worked orders
 
@@ -261,11 +317,7 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
   fixed earned 1.2% a year over the floating leg on twelve fresh five-year paths (Sharpe 1.3, worst quarter -1.0%), and 1.8% on the six worlds first looked at. The margin is 1.35% of the notional, which is about right for the
   contract, so it can be done in size. Played as Partner with fifteen times net worth, renewed every quarter for four years: a median +5.9 points a year over the index on nine seeds (-6.0 to +15.9), falling by up to 24%. On the joined engine, five seeds: -10.4 to +5.6, median -6.3. In the Present
   day it earns nothing (0.0% to 0.4% a year). Left alone, because the fix moves the ten-year yield by more than half a point, and with it every share price and the Lab's copy of the curve.
-- **Commodity futures believe too much of a move.** `futPx` keeps 45% of a deviation from the cost curve for ever, and the spot price gives all of it back. One-year contracts bought with the spot price more than 0.4 (log) under its curve
-  settled 12% (After the flood) and 20% (Present day) above what was paid, and those bought as far over it 5% and 8% below, on 24 fresh paths. The commodity page and the Lab show the model's median beside the futures price, and the median
-  is the better forecast. Played as Partner for five years on that signal: -0.7 to +8.6 points a year over the index on five seeds, median +4.6, falling by 27% to 49%. The same five
-  names on the joined engine, which are other worlds: +4.6 to +11.2, median +7.1, falling by 17% to 32%. That is as good as raiding and less work, so it is the first thing to look at when balance is next opened. Changing it means
-  changing `futPx`, the commodity branch of `surface()`, `fut()` in the Lab and `AHEAD.perm` together, or shares and futures will disagree about the same barrel.
 - **Two small discounts for the patient are left.** Selling a little of a stock just before buying a lot of it saves 0.7% of the price on a stake of twenty days' volume, and writing deep puts that settle in shares gets the same stake 1.1%
   cheaper than one market order. Both were there before, and working the order saves as much.
-- Not measured: options beyond the tricks above, commodities and rates beyond the two signals above, start-ups, and running a listed group for its own sake.
+- **Volatility has no memory of its own beyond `m.vix`.** A quarter in the Present day never looks like 2008, so whoever sells variance there is paid about a point for a risk that comes only in Junk bond summer and After the flood. The margin, not the odds, is what keeps the size down.
+- Not measured: commodities and rates beyond the two signals above, start-ups, and running a listed group for its own sake.

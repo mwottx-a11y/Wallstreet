@@ -12,7 +12,7 @@ import { ent, isCo, controls, debtsOf, totalDebt, nameOf, paidTo, owedBy, accrue
 import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, borne, mixFat, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
 import { depLife } from '../engine/state.js';
 import { account, eqReq, borrowFee, TAPE } from '../engine/market.js';
-import { PHASES, SCAR, futPx } from '../engine/macro.js';
+import { PHASES, SCAR, EASES, STIR, stir, swing, vixOf, settles, futPx, futAt, season } from '../engine/macro.js';
 import { H } from '../engine/hooks.js';
 import * as DV from '../engine/derivs.js';
 
@@ -75,7 +75,7 @@ export function recession(S) {
       { id: 'credit', label: 'Credit spread multiple', value: m.cr, fmt: 'x', signal: sig1(m.cr, .7, 2.2) },
       { id: 'growth', label: 'Growth, last print', value: S.hist.gdp.at(-7) ?? m.gdp, fmt: 'pct', signal: -sig1(S.hist.gdp.at(-7) ?? m.gdp, -.02, .035) },
       { id: 'slack', label: 'Output gap', value: m.gap, fmt: 'pct', signal: sig1(m.gap, -.01, .03) },
-      { id: 'vol', label: 'Volatility index', value: m.vix, fmt: 'num', signal: sig1(m.vix, 12, 34) },
+      { id: 'vol', label: 'Volatility index', value: vixOf(m.vix), fmt: 'num', signal: sig1(m.vix, 12, 34) },
     ] };
 }
 
@@ -139,8 +139,8 @@ function draw(s, Z) {
 export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed = 1, cmds = CMD_IDS, inds = IND_IDS, det = false } = {}) {
   const sc = resolveScenario(scenario) || SCENARIOS_F.consensus, T = Math.max(1, Math.round(years * per)), L = T + 1, N = n * L, dt = 1 / per, w = 52 / per, d = DAYS_YR / per, m0 = S.mac, R = mkRng(seed);
   const cs = cmds.includes('CL') ? cmds : ['CL', ...cmds], A = () => new Float64Array(N), v = { gdp: A(), gap: A(), infl: A(), short: A(), lvl: A(), mkt: A(), vix: A(), crL: A(), cum: A(), rec: A() };
-  const M = { n, T, L, per, dt, years: T / per, scenario: sc, v, cmd: {}, ind: {}, neutral: new Float64Array(L), tp: m0.tp, seas: {} };
-  for (const c of cs) M.cmd[c] = A(); for (const i of inds) M.ind[i] = { lvl: A(), g: A(), m: A() };
+  const M = { n, T, L, per, dt, years: T / per, scenario: sc, v, cmd: {}, ind: {}, neutral: new Float64Array(L), tp: m0.tp, sh: {} };
+  for (const c of cs) { M.cmd[c] = A(); M.sh[c] = A(); } for (const i of inds) M.ind[i] = { lvl: A(), g: A(), m: A() };
   // scenario overlays, sampled once
   const ser = (dv) => { const a = new Float64Array(L); if (okDrv(dv)) for (let t = 0; t < L; t++) a[t] = shape(dv, t * dt); return a; };
   const O = {}; for (const k of DRV) O[k] = ser(sc[k]);
@@ -150,7 +150,7 @@ export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed 
   const force = (sc.force || []).map(([t, p, y]) => ({ t0: Math.round(t / dt), t1: Math.round((t + (y || 0)) / dt), k: PH.indexOf(p) })), pinned = (t) => force.find((f) => t >= f.t0 && t < f.t1);
   // exact one-step coefficients
   const ou = (k, s) => [Math.exp(-k * dt), s * Math.sqrt((1 - Math.exp(-2 * k * dt)) / (2 * k))], ar = (a, s) => [a ** w, s * Math.sqrt((1 - a ** (2 * w)) / (1 - a * a))];
-  const [aM, sM] = ou(1.6, .115), [aV, sV] = ou(4, .85), [aC, sC] = ou(1.8, .38), [aL, sL] = ou(.9, .0085), [aG, sG] = ar(.93, .0016), [aP, sP] = ar(.97, .0007), [aI, sI] = ou(.7, .10), [aIg, sIg] = ou(.55, .022), [aIm, sIm] = ou(.5, .055), aS = Math.exp(-1.4 * dt);
+  const [aM, sM] = ou(1.6, .115), [aV, sV] = ou(4, .85), [aC, sC] = ou(1.8, .38), [aL, sL] = ou(.9, .0085), [aG, sG] = ar(.93, .0016), [aP, sP] = ar(.97, .0007), [aI, sI] = ou(.7, .10), [aIg, sIg] = ou(.55, .022), [aIm, sIm] = ou(.5, .055), aS = Math.exp(-EASES * dt);
   const cp = cs.map((c) => { const C = CMD[c], [a, s] = ou(C.k, C.vol); return { a, s, dem: C.dem * 3.2, sg: Math.sign(C.dem) * .37, pj: 1 - Math.exp(-.0011 * C.vol / .3 * d), v: C.vol, x0: S.cmd[c].x }; });
   const nz = 6 + cs.length + inds.length * 3, nu = 3 + cs.length * 2, Z = new Float64Array(T * nz), U = new Float64Array(T * nu), { b: b0, lead, age } = regimeFilter(S), x = new Float64Array(cs.length), sh = new Float64Array(cs.length), il = new Float64Array(inds.length), ig = new Float64Array(inds.length), im = new Float64Array(inds.length), idd = inds.map((i) => S.ind[i]);
   const scar = Float64Array.from({ length: L }, (_, t) => (m0.scar || 0) * Math.exp(-SCAR * (t + .5) * dt));
@@ -160,12 +160,12 @@ export function simMacro(S, { years = 3, n = 1, per = 12, scenario = null, seed 
     if (det) sg = 0;
     let u0 = det ? 0 : rnd(R), k = 0, b = det ? [...b0] : null; if (!det) while (k < 3 && (u0 -= b0[k]) > 0) k++; let ag = k === lead ? age : .6;
     let gdp = m0.gdp, gap = m0.gap, infl = m0.infl, short = m0.short, lvl = m0.lvlShock, mk = m0.mkt, lv = Math.log(m0.vix), cr = m0.crL, cum = 0;
-    for (let c = 0; c < cs.length; c++) { x[c] = cp[c].x0; sh[c] = 0; } for (let j = 0; j < inds.length; j++) { il[j] = idd[j].lvl; ig[j] = idd[j].g; im[j] = idd[j].m; }
+    for (let c = 0; c < cs.length; c++) { x[c] = cp[c].x0; sh[c] = S.cmd[cs[c]].shock || 0; } for (let j = 0; j < inds.length; j++) { il[j] = idd[j].lvl; ig[j] = idd[j].g; im[j] = idd[j].m; }
     for (let t = 0; ; t++) {
       const f = pinned(t); if (f) { if (det) b = PH.map((_, j) => +(j === f.k)); else if (k !== f.k) { k = f.k; ag = 0; } }
       const p = o + t, gO = gdp + O.gdp[t], iO = infl + O.infl[t];
       v.gdp[p] = gO; v.gap[p] = gap; v.infl[p] = iO; v.short[p] = Math.max(.0005, short + O.rates[t]); v.lvl[p] = lvl + O.curve[t]; v.mkt[p] = clamp(mk + O.mkt[t], -1.2, .6); v.vix[p] = clamp(Math.exp(lv + O.vix[t]), 9, 92); v.crL[p] = clamp(cr + O.cr[t], -.6, 2); v.cum[p] = cum; v.rec[p] = det ? b[2] : +(k === 2);
-      for (let c = 0; c < cs.length; c++) M.cmd[cs[c]][p] = clamp(x[c] + oc[c][t], -2.2, 2.2);
+      for (let c = 0; c < cs.length; c++) { M.cmd[cs[c]][p] = clamp(x[c] + oc[c][t], -2.2, 2.2); M.sh[cs[c]][p] = sh[c]; }
       for (let j = 0; j < inds.length; j++) { const D = M.ind[inds[j]]; D.lvl[p] = clamp(il[j] + oi[j][0][t], -.9, .9); D.g[p] = ig[j] + oi[j][1][t]; D.m[p] = im[j] + oi[j][2][t]; }
       if (t === T) break;
       const zi = t * nz, ui = t * nu, z = sg * Z[zi], uu = (q) => (odd ? 1 - U[ui + q] : U[ui + q]);
@@ -204,7 +204,7 @@ export function macroPath(S, scenarioId, years = 3) {
   const M = simMacro(S, { years: Y, per: 52, scenario: sc, det: true }), rows = [], b = M.v;
   for (let q = 0; q * 13 <= M.T; q++) {
     const t = q * 13, V = viewAt(S, M, t), cmd = {}, cmdPx = {}, ind = {}; for (const c of CMD_IDS) { cmd[c] = M.cmd[c][t]; cmdPx[c] = V.cmd[c].px; } for (const i of IND_IDS) ind[i] = M.ind[i].lvl[t];
-    rows.push({ q, t: q / 4, d: V.day, label: q ? fmtQtr(S, V.day) : 'Now', gdp: b.gdp[t], gap: b.gap[t], infl: b.infl[t], unemp: clamp(.043 - .45 * b.gap[t], .025, .14), short: b.short[t], y2: yld(V, 2), y10: yld(V, 10), cr: V.mac.cr, mkt: b.mkt[t], vix: b.vix[t], rec: Math.max(b.rec[t], clamp((.004 - b.gdp[t]) / .024, 0, .95)), cmd, cmdPx, ind });
+    rows.push({ q, t: q / 4, d: V.day, label: q ? fmtQtr(S, V.day) : 'Now', gdp: b.gdp[t], gap: b.gap[t], infl: b.infl[t], unemp: clamp(.043 - .45 * b.gap[t], .025, .14), short: b.short[t], y2: yld(V, 2), y10: yld(V, 10), cr: V.mac.cr, mkt: b.mkt[t], vix: vixOf(b.vix[t]), rec: Math.max(b.rec[t], clamp((.004 - b.gdp[t]) / .024, 0, .95)), cmd, cmdPx, ind });
   }
   return { ok: true, scenario: { id: sc.id, name: sc.name, blurb: sc.blurb, tone: sc.tone }, years: Y, rows };
 }
@@ -230,10 +230,10 @@ export function viewAt(S, M, t, i = 0, full = false) { // full: own keys through
   V.mac = { ...S.mac, phase: null, gdp: v.gdp[p], gap: v.gap[p], infl: v.infl[p], short: v.short[p], neutral: M.neutral[t], lvlShock: v.lvl[p], mkt: v.mkt[p], vix: v.vix[p], crL: v.crL[p], cr: Math.exp(v.crL[p]) };
   const Z = soaked(S, M, t);
   for (const k in S.ind) V.ind[k] = M.ind[k] ? { ...S.ind[k], lvl: M.ind[k].lvl[p], g: M.ind[k].g[p], m: M.ind[k].m[p], at: Z.at[k] } : S.ind[k];
-  for (const c in S.cmd) { const q = S.cmd[c], x = M.cmd[c] ? M.cmd[c][p] : q.x; V.cmd[c] = cmdAt(q, c, x, q.trend * Math.exp(v.cum[p]), V.day); if (M.cmd[c]) [V.cmd[c].ap, V.cmd[c].ac] = Z.cm[c]; }
+  for (const c in S.cmd) { const q = S.cmd[c], x = M.cmd[c] ? M.cmd[c][p] : q.x; V.cmd[c] = cmdAt(q, c, x, q.trend * Math.exp(v.cum[p]), V.day); if (M.cmd[c]) { [V.cmd[c].ap, V.cmd[c].ac] = Z.cm[c]; V.cmd[c].shock = M.sh[c][p]; } }
   markGovs(S, V); return V;
 }
-const cmdAt = (q, c, x, trend, day) => { const C = CMD[c], seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((day % DAYS_YR) - C.pk) / DAYS_YR) : 0; return { ...q, x, trend, seas, px: C.px * trend * Math.exp(x + seas) }; };
+const cmdAt = (q, c, x, trend, day) => { const seas = season(c, day); return { ...q, x, trend, seas, px: CMD[c].px * trend * Math.exp(x + seas) }; };
 function markGovs(S, V) { for (const id in S.govs) { const g = S.govs[id], T = Math.max((g.mat - V.day) / DAYS_YR, .001), y = yld(V, T); V.govs[id] = { ...g, y, px: g.cpn * (1 - Math.exp(-y * T)) / Math.max(y, 1e-6) + Math.exp(-y * T) }; } }
 // Instantaneous shock: {mkt, cr, vix, cmd:{}, ind:{}} are log moves, rates a parallel curve shift, short a policy-rate-only shift, curve a long-end one, gap/infl additive.
 export function shockView(S, x = {}) {
@@ -642,15 +642,15 @@ export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1
     const val = (p, t, i) => { const day = S.day + t * M.dt * DAYS_YR; if (X.dflt[i] >= 0 && t >= X.dflt[i]) return X.rec[id][i] >= 0 ? X.rec[id][i] : r0; const d = X.lme[i] >= 0 && t >= X.lme[i] ? late : D; if (day >= d.mat) return 1; const m = pv.mac; m.short = v.short[p]; m.neutral = M.neutral[t]; m.lvlShock = v.lvl[p]; m.cr = Math.exp(v.crL[p]); if (D.conv) pv.cos[D.co].px = X.px[p]; return debtPx(pv, d, X.h[p], clamp(r0 * clamp(X.evd[p] / Math.max(e0, 1e-6), .3, 2) ** .6, .02, 1), day); };
     const bs = D.px - val(0, 0, 0); add('debt', `${c.name} ${D.name}`, q * D.px, loop((p, t, i) => { const T = X.dflt[i] >= 0 ? Math.min(t, X.dflt[i]) : t, d = X.dflt[i] >= 0 && t >= X.dflt[i]; return q * (val(p, t, i) + (d ? 0 : bs) - D.px + (c.status === 'ch11' ? 0 : cpn(t, p) * tY(T))); }), { id, q }); }
   for (const id in P.gov) { const g = S.govs[id]; if (!g) continue; const q = P.gov[id].q; add('gov', g.name, q * g.px, loop((p, t) => { const T = (g.mat - S.day) / DAYS_YR - tY(t); if (T <= .003) return q * (1 - g.px + g.cpn * Math.max(0, (g.mat - S.day) / DAYS_YR)); const y = yAt(M, p, t, T); return q * (g.cpn * (1 - Math.exp(-y * T)) / y + Math.exp(-y * T) - g.px + g.cpn * tY(t)); }), { id }); }
-  const fut = (c, exp) => { const K = CMD[c], q = S.cmd[c], x = M.cmd[c], k = Math.floor(exp / 1), sd = K.seas ? K.seas * Math.cos(2 * Math.PI * ((k % DAYS_YR) - K.pk) / DAYS_YR) : 0; return (p, t) => { const T = Math.max(0, (exp - S.day) / DAYS_YR - tY(t)), e1 = Math.exp(-K.k * T), y = yAt(M, p, t, Math.max(T, .05)); return K.px * q.trend * Math.exp(v.cum[p] + x[p] * (e1 * .55 + .45) + K.dem * v.gap[p] * 1.6 * (1 - e1) * .55 + sd + (y - q.carry) * T * .5); }; };
+  const fut = (c, exp) => { const q = S.cmd[c], x = M.cmd[c], sh = M.sh[c], cost = CMD[c].px * q.trend; return (p, t) => futAt(c, Math.max(0, (exp - S.day) / DAYS_YR - tY(t)), { x: x[p], shock: sh[p], gap: v.gap[p], infl: v.infl[p], carry: q.carry, cost: cost * Math.exp(v.cum[p]), day: exp }); };
   const frozen = (exp, g) => { const tx = Math.max(1, Math.round((exp - S.day) / DAYS_YR / M.dt)); return (p, t, i) => (t <= tx ? g(p, t, i) : g(i * L + tx, tx, i)); }; // after expiry the result is banked
   for (const f of P.fut) { const F = frozen(f.exp, fut(f.c, f.exp)), f0 = futPx(S, f.c, Math.max(0, f.exp - S.day) / DAYS_YR), m = f.q * (f.mult || CMD[f.c].size) / 1e6; add('fut', `${CMD[f.c].name} ${fmtMY(S, f.exp)} future`, (f0 - f.last) * m, loop((p, t, i) => m * (F(p, t, i) - f0)), { id: f.id, notional: m * f0 }); }
   for (const o of P.opt) {
     const u = o.und, T0 = Math.max(0, o.exp - S.day) / DAYS_YR, m = o.q * (o.mult || 100) / 1e6, mark = fin(DV.optPx?.(S, o)), iv0 = fin(DV.ivol?.(S, u, o.k, Math.max(T0, .01)), .35), c = u.t === 'eq' ? S.cos[u.id] : null, X = c && C[u.id]; if (u.t === 'eq' && !X) continue;
-    const sp = u.t === 'eq' ? (p) => X.px[p] : u.t === 'idx' ? (p) => idx[p] : fut(u.id, o.exp), b0 = u.t === 'cmd' ? null : u.t === 'idx' ? .02 : clamp(c.div / Math.max(c.px, .01), 0, .25), vv = u.t === 'idx' ? (p) => iv0 * (v.vix[p] / S.mac.vix) ** .75 : u.t === 'eq' ? (p) => iv0 * vx(p) / vx0 : () => iv0;
+    const sp = u.t === 'eq' ? (p) => X.px[p] : u.t === 'idx' ? (p) => idx[p] : fut(u.id, o.exp), b0 = u.t === 'cmd' ? null : u.t === 'idx' ? .02 : clamp(c.div / Math.max(c.px, .01), 0, .25), sw0 = swing(S.mac.vix, T0) + STIR.over, vv = u.t === 'idx' ? (p, T) => iv0 * (swing(v.vix[p], T) + STIR.over) / sw0 : u.t === 'eq' ? ((q) => { const z = DV.eqStir(q, S.mac.vix, T0); return (p, T) => iv0 * DV.eqStir(q, v.vix[p], T) / z; })(DV.eqParts(S, c)) : (p, T) => iv0 * settles(u.id, T) / settles(u.id, T0);
     // What the option charges for a results date is gone the day after it, and grows as the next one nears (derivs.js dated)
     const due = (t) => (c && DV.dated?.(S, c, Math.max(T0 - tY(t), 1 / DAYS_YR), S.day + Math.round(tY(t) * DAYS_YR))) || 1, cal = Float64Array.from({ length: L }, (_, t) => due(t) / due(0));
-    const px = (p, t) => { const T = Math.max(0, T0 - tY(t)), r = yAt(M, p, t, Math.max(T, .05)); return bsE(o.cp, sp(p, t), o.k, T, r, b0 == null ? 0 : r - b0, vv(p) * cal[t]); }, bs = mark - px(0, 0), g = frozen(o.exp, (p, t) => m * (px(p, t) + bs * Math.sqrt(Math.max(0, 1 - tY(t) / Math.max(T0, 1e-6))) - mark));
+    const px = (p, t) => { const T = Math.max(0, T0 - tY(t)), r = yAt(M, p, t, Math.max(T, .05)); return bsE(o.cp, sp(p, t), o.k, T, r, b0 == null ? 0 : r - b0, vv(p, T) * cal[t]); }, bs = mark - px(0, 0), g = frozen(o.exp, (p, t) => m * (px(p, t) + bs * Math.sqrt(Math.max(0, 1 - tY(t) / Math.max(T0, 1e-6))) - mark));
     add('opt', DV.optLabel?.(S, o) || 'Option', m * mark, loop(g), { id: o.id });
   }
   for (const w of P.swp) {
@@ -659,7 +659,7 @@ export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1
     else if (w.kind === 'cds' && X) { const s0 = fin(DV.cdsSpread?.(S, w.co, Math.max(T0, .1)), S.cos[w.co].h * .6), h0 = Math.max(X.h[0], 1e-5), z = DV.cdsParts?.(S, w.co, Math.max(T0, .1)), R = z ? z.rec : clamp(1 - s0 / Math.max(S.cos[w.co].h, .001), .1, .7), z0 = tollAt(S.mac.cr, h0, R), kt = !z ? 0 : z0 > .001 ? z.toll / z0 : .8, sh = (h, cr) => h * (1 - R) + kt * tollAt(cr, h, R), s1 = s0 / sh(h0, S.mac.cr), val = (p, t) => { const T = Math.max(0, T0 - tY(t)); return w.dir * w.n * (s1 * sh(X.h[p], Math.exp(v.crL[p])) - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + X.h[p], T); }, b = val(0, 0); g = frozen(w.exp, (p, t, i) => (X.dflt[i] >= 0 && t >= X.dflt[i] ? w.dir * w.n * (1 - R - w.rate * tY(X.dflt[i])) - b : val(p, t) - b - w.dir * w.n * w.rate * tY(t))); }
     else if (w.kind === 'cdx') { const names = w.names || [], bs = {}, sp = (x) => DV.cdxSpread?.(remark(S, shockView(S, x), names, { base: bs }), Math.max(T0, .1), names) ?? .04, s0 = sp({}), pz = names.map((i) => DV.cdsParts?.(S, i, Math.max(T0, .1))).filter(Boolean), real = pz.length ? 1 - sum(pz, (x) => x.toll) / sum(pz, (x) => x.s) : 1, bc = Math.log(sp({ cr: .2 }) / s0) / .2, bm = Math.log(sp({ mkt: -.1 }) / s0) / -.1, val = (p, t) => { const T = Math.max(0, T0 - tY(t)), s = s0 * Math.exp(clamp(bc * (v.crL[p] - S.mac.crL) + bm * (v.mkt[p] - S.mac.mkt), -2, 2.5)); return [w.dir * w.n * (names.length / w.n0) * (s - w.rate) * annuity(yAt(M, p, t, Math.max(T, .05)) + s * real / .6, T), s]; }, b = val(0, 0)[0], ls = new Float64Array(N); for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) ls[i * L + t] = ls[i * L + t - 1] + val(i * L + t, t)[1] * real * .7 * M.dt; g = frozen(w.exp, (p, t) => val(p, t)[0] - b + w.dir * w.n * (names.length / w.n0) * (ls[p] - w.rate * tY(t))); } // realised losses run at about 70% of what spreads imply. real: the part of the premium that is for losses and not the toll on doubtful names (cdsParts in derivs.js)
     else if (w.kind === 'trs' && X) g = frozen(w.exp, (p, t) => w.dir * w.q * (X.px[p] - S.cos[w.co].px + S.cos[w.co].div * tY(t) - w.px0 * (S.mac.short + (w.spr || 0)) * tY(t)));
-    else if (w.kind === 'var') { const rv = new Float64Array(N), B = indexBeta(S), dv = (p) => (B.mkt * .115 * v.vix[p] / 17) ** 2 * 1.12 + .0006, done = (w.d0 != null ? S.day - w.d0 : 0) / DAYS_YR, all = done + T0; for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) rv[i * L + t] = rv[i * L + t - 1] + dv(i * L + t) * M.dt; const val = (p, t) => { const left = Math.max(0, T0 - tY(t)); return w.dir * w.n * 100 * (Math.min(((w.rv || 0) + rv[p] + left * ((v.vix[p] / 100) ** 2 * .5 + .5 * .04)) / all, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k); }, b = val(0, 0); g = frozen(w.exp, (p, t) => val(p, t) - b); }
+    else if (w.kind === 'var') { const rv = new Float64Array(N), done = (w.d0 != null ? S.day - w.d0 : 0) / DAYS_YR, all = done + T0, fair = (vix, T) => (swing(vix, T) + STIR.over) ** 2, skew = T0 > 0 ? DV.fairVar(S, T0) / fair(S.mac.vix, T0) : 1; for (let i = 0; i < n; i++) for (let t = 1; t < L; t++) rv[i * L + t] = rv[i * L + t - 1] + stir(v.vix[i * L + t]) * M.dt; const val = (p, t) => { const left = Math.max(0, T0 - tY(t)); return w.dir * w.n * 100 * (Math.min(((w.rv || 0) + rv[p] + left * fair(v.vix[p], left) * skew) / all, 6.25 * w.k * w.k) - w.k * w.k) / (2 * w.k); }, b = val(0, 0); g = frozen(w.exp, (p, t) => val(p, t) - b); }
     add('swp', DV.swapLabel?.(S, w) || w.kind.toUpperCase(), mv0, loop(g), { id: w.id });
   }
   add('cash', e.cash < 0 ? 'Margin loan' : 'Cash', e.cash, (a) => { for (let i = 0; i < n; i++) for (let t = 1, o = i * L; t < L; t++) a[o + t] = a[o + t - 1] + e.cash * (e.cash > 0 ? Math.max(0, v.short[o + t] - .003) : v.short[o + t] + (e.cash < -500 ? .0125 : .02)) * M.dt; });
@@ -685,9 +685,9 @@ export function monteCarloPortfolio(S, eid = 'P', opts = {}) {
 export function cmdFan(S, c, opts = {}) {
   if (!Object.hasOwn(S.cmd, c ?? '')) return bad('No such commodity.'); const Y = numIn(opts?.years, 2, .25, 10), sc = resolveScenario(opts?.scenario); if (Y == null || !sc) return bad('No such scenario.');
   const n = 1000, C = CMD[c], M = simMacro(S, { years: Y, n, per: 12, scenario: sc, seed: hash(`${S.seed}${c}${S.day}`), cmds: [c], inds: [] }), px = fanOf(), curve = [], q = S.cmd[c]; let ab = 0;
-  for (let t = 0; t < M.L; t++) { const day = S.day + Math.round(t * DAYS_YR / 12), a = new Float64Array(n), T = t / 12, sd = C.seas ? C.seas * Math.cos(2 * Math.PI * ((day % DAYS_YR) - C.pk) / DAYS_YR) : 0; for (let i = 0; i < n; i++) a[i] = C.px * q.trend * Math.exp(M.v.cum[i * M.L + t] + M.cmd[c][i * M.L + t] + sd); if (t === M.T) for (const x of a) ab += x > q.px; const lab = t ? fmtMY(S, day) : 'Now'; fanPush(px, T, lab, a); curve.push({ x: T, label: lab, y: futPx(S, c, T) }); }
-  const T = M.T / 12, f = curve.at(-1).y, m = px.p50.at(-1);
-  return { ok: true, id: c, name: C.name, unit: C.unit, scenario: { id: sc.id, name: sc.name }, px, curve, spot: q.px, pUp: ab / n, vs: f / m - 1, msg: `${C.name}: futures say ${fpx(f)} in ${num(T, T % 1 ? 1 : 0)} years, the model's median is ${fpx(m)}. ${Math.abs(f / m - 1) < .04 ? 'They agree, which is not reassuring.' : f > m ? 'The curve is the more optimistic of the two.' : 'The curve is the more cautious of the two.'}` };
+  for (let t = 0; t < M.L; t++) { const day = S.day + Math.round(t * DAYS_YR / 12), a = new Float64Array(n), T = t / 12, sd = season(c, day); for (let i = 0; i < n; i++) a[i] = C.px * q.trend * Math.exp(M.v.cum[i * M.L + t] + M.cmd[c][i * M.L + t] + sd); if (t === M.T) for (const x of a) ab += x > q.px; const lab = t ? fmtMY(S, day) : 'Now'; fanPush(px, T, lab, a); curve.push({ x: T, label: lab, y: futPx(S, c, T) }); }
+  const T = M.T / 12, f = curve.at(-1).y, m = px.mean.at(-1); // a contract is worth the average, not the middle: prices can double and cannot fall by more than all
+  return { ok: true, id: c, name: C.name, unit: C.unit, scenario: { id: sc.id, name: sc.name }, px, curve, spot: q.px, pUp: ab / n, vs: f / m - 1, msg: `${C.name}: futures say ${fpx(f)} in ${num(T, T % 1 ? 1 : 0)} years, the model's average is ${fpx(m)}. ${Math.abs(f / m - 1) < .04 ? 'They agree, which is not reassuring.' : f > m ? 'The curve is the more optimistic of the two.' : 'The curve is the more cautious of the two.'}` };
 }
 export function rateFan(S, opts = {}) {
   const Y = numIn(opts?.years, 3, .25, 10), sc = resolveScenario(opts?.scenario); if (Y == null || !sc) return bad('No such scenario.');
@@ -698,7 +698,7 @@ export function rateFan(S, opts = {}) {
 // The economists' panel: mean and an 80% interval for each number, plus recession odds.
 export function econTable(S, scenario = null) {
   const sc = resolveScenario(scenario); if (!sc) return bad('No such scenario.'); const n = 800, M = simMacro(S, { years: 3, n, per: 12, scenario: sc, seed: hash(`${S.seed}econ${S.day}`), cmds: ['CL', 'GC', 'HG'], inds: [] }), H0 = [0, 3, 6, 12, 24, 36], v = M.v, cl = (c) => (p) => CMD[c].px * S.cmd[c].trend * Math.exp(v.cum[p] + M.cmd[c][p]);
-  const R = [['gdp', 'Real growth', 'pct', (p) => v.gdp[p]], ['infl', 'Inflation', 'pct', (p) => v.infl[p]], ['unemp', 'Unemployment', 'pct', (p) => clamp(.043 - .45 * v.gap[p], .025, .14)], ['short', 'Policy rate', 'pct', (p) => v.short[p]], ['y10', '10-year yield', 'pct', (p, t) => yAt(M, p, t, 10)], ['cr', 'Credit spreads, x normal', 'x', (p) => Math.exp(v.crL[p])], ['vix', 'Volatility index', 'num', (p) => v.vix[p]], ['CL', 'Crude oil', 'px', cl('CL')], ['GC', 'Gold', 'px', cl('GC')], ['HG', 'Copper', 'px', cl('HG')]];
+  const R = [['gdp', 'Real growth', 'pct', (p) => v.gdp[p]], ['infl', 'Inflation', 'pct', (p) => v.infl[p]], ['unemp', 'Unemployment', 'pct', (p) => clamp(.043 - .45 * v.gap[p], .025, .14)], ['short', 'Policy rate', 'pct', (p) => v.short[p]], ['y10', '10-year yield', 'pct', (p, t) => yAt(M, p, t, 10)], ['cr', 'Credit spreads, x normal', 'x', (p) => Math.exp(v.crL[p])], ['vix', 'Volatility index', 'num', (p) => vixOf(v.vix[p])], ['CL', 'Crude oil', 'px', cl('CL')], ['GC', 'Gold', 'px', cl('GC')], ['HG', 'Copper', 'px', cl('HG')]];
   const rows = R.map(([id, label, fmt, f]) => ({ id, label, fmt, cells: H0.map((t) => { const a = new Float64Array(n); for (let i = 0; i < n; i++) a[i] = f(i * M.L + t, t); a.sort(); return { t: t / 12, mean: sum(a) / n, lo: quant(a, .1), hi: quant(a, .9) }; }) }));
   rows.push({ id: 'rec', label: 'Odds of being in recession', fmt: 'pct', cells: H0.map((t) => { let a = 0; for (let i = 0; i < n; i++) a += v.rec[i * M.L + t]; return { t: t / 12, mean: a / n, lo: null, hi: null }; }) });
   return { ok: true, scenario: { id: sc.id, name: sc.name }, cols: ['Now', '+3 months', '+6 months', '+1 year', '+2 years', '+3 years'], rows, recession: recession(S) };

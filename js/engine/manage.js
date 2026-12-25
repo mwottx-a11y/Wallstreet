@@ -493,7 +493,7 @@ function runIssue(S, a) {
   const px0 = co.px; for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
   for (const r of P.rows) if (r.sub > 1e-9) issueShares(S, co, r.sub, P.px, r.id, .02); if (P.rump > 1e-9) issueShares(S, co, P.rump, P.px, boss, .02);
   if (P.bfee) { cash(S, co.id, -P.bfee, 'fee'); co.qx.fee += P.bfee; cash(S, boss, P.bfee, 'inc'); if (S.ents[boss]?.tax) S.ents[boss].tax.ord += P.bfee; }
-  co.px = P.terp; mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
+  H.onRights?.(S, co, px0 - P.terp); co.px = P.terp; mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
   if (a.backstop && P.disc > .35 && P.lost > .5) selfDeal(S, boss, co, P.lost, P.disc, 'a backstopped rights issue');
   return { ok: true, msg: `${co.name} raises ${money(P.amt)} by rights at ${fpx(P.px)}. Your group ends with ${pct(interest(S, boss, co))}.`, q: P.q, px: P.px };
 }

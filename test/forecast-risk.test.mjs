@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { newGame, step, act, audit } from '../js/engine/index.js';
-import { macroDaily, macroWeekly } from '../js/engine/macro.js';
+import { macroDaily, macroWeekly, futPx } from '../js/engine/macro.js';
 import { tradeEq, tradeDebt, tradeGov, account, buyingPower } from '../js/engine/market.js';
 import { yld, estEbitda, coRev, duration, durAt, debtYield, annuity } from '../js/engine/valuation.js';
 import { totalDebt, moveDebt } from '../js/engine/ledger.js';
@@ -44,10 +44,11 @@ test('hostile input is refused, politely', () => {
 });
 
 test('analytics never read the hidden phase, scripts or earnings gap', () => {
-  const X = structuredClone(S), id = big[3].id; X.mac.phase = 'rec'; X.script = { crash: true, inflShock: .05 }; for (const c in X.cmd) X.cmd[c].shock = .7;
+  const X = structuredClone(S), id = big[3].id; X.mac.phase = 'rec'; X.script = { crash: true, inflShock: .05 };
   const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.ac.ebitda *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
   assert.deepEqual(F.nowcast(X), F.nowcast(S)); assert.deepEqual(F.macroPath(X, 'consensus', 2).rows, F.macroPath(S, 'consensus', 2).rows);
   const a = F.projectCompany(S, id, { years: 2 }), b = F.projectCompany(X, id, { years: 2 }); near(a.sum.px1 / b.sum.px1, 1, 1e-6, 'projected price'); near(F.monteCarlo(S, id, { n: 200, seed: 3 }).median / F.monteCarlo(X, id, { n: 200, seed: 3 }).median, 1, 1e-6, 'median');
+  const Z = structuredClone(S); Z.cmd.NG.shock = (Z.cmd.NG.shock || 0) + .4; const up = (f) => f(Z) / f(S); assert.ok(up((x) => futPx(x, 'NG', .5)) > 1.05, 'a shortage in the news is no secret: the futures say so'); near(up((x) => F.cmdFan(x, 'NG', { years: .5 }).px.mean.at(-1)) / up((x) => futPx(x, 'NG', .5)), 1, .02, 'and the Lab says what they say');
 });
 
 // ---------- macro ----------

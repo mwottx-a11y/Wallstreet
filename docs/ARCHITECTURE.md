@@ -10,7 +10,7 @@ engine/hooks      H: late-bound callbacks so core never imports feature modules
 engine/ledger     cash, shares, debt registries, control, audit  (the ONLY place ownership changes)
 engine/valuation  curve, EV, equity-as-option, hazard, waterfall, debt pricing, ratings
 engine/state      worldgen, documents (genDocs), lenders, newGame
-engine/macro      cycle, central bank, curve, commodities (futPx)
+engine/macro      cycle, central bank, curve, commodities (futPx), what volatility comes to (swing, vixOf)
 engine/company    weekly ops, closeQuarter, quoteDebt/issueDebt, routine financing, distress
 engine/market     daily marks, order execution, worked orders, margin, account(), tax
 engine/corp       sell/absorb/spin/list/kill: balance-sheet-correct surgery
