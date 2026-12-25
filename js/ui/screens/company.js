@@ -7,7 +7,7 @@ import { segEV, segMult, segsSeen, unfiled, congDisc, waterfall, fulcrum, rankNa
 import { liquidity } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
-import { hsrView } from '../../engine/deals.js';
+import { hsrView, pastDeals } from '../../engine/deals.js';
 import { pd1, facts } from '../../analytics/dealmath.js';
 import { crowd } from '../../analytics/screener.js';
 import { money, pct, spct, px, num, mult, shs, cents, bps, fmtDate, fmtMY, fmtQtr, sum, DAYS_YR } from '../../engine/util.js';
@@ -73,14 +73,18 @@ const T = {
 };
 function ownTable(c, n) { const S = G.S, r = Object.entries(c.holders).filter(([k]) => !unfiled(S, c.id, k)).map(([k, q]) => ({ k, q, p: q / c.shares })).sort((a, b) => b.q - a.q), q = crowd(S, c); r.push({ k: 'PUB', q, p: q / c.shares }); return table([{ k: 'k', label: 'Holder', cell: (x) => who(x.k) }, { k: 'q', label: 'Shares', fmt: 'shs' }, { k: 'p', label: 'Stake', fmt: 'pct' }], r.slice(0, n), { id: 'own' + n, nosort: true }); }
 
+function gone(S, c) { // what became of it
+  const d = pastDeals(S).filter((x) => x.tgt === c.id).at(-1), k = S.cases.filter((x) => x.co === c.id).at(-1), N = S.news.filter((n) => n.cos.includes(c.id)).slice(-14).reverse(), how = d?.out === 'done' ? h('span', 'Bought by ', who(d.by), c.diedDay ? `, ${fmtDate(S, c.diedDay)}.` : '.') : k ? 'It went into chapter 11 and did not come out.' : 'Merged, wound up or otherwise absorbed.';
+  return h('div', h('div.head', Seal(c.id, 76), h('div', { style: { flex: '1 1 260px' } }, h('span.mut', `${c.id} · ${IND[c.ind].name}`), h('h1', c.name))), h('div.grid', panel('No longer trading', h('div.col', h('p.serif', { style: { fontSize: '16px' } }, how), h('p.sm.mut', c.desc), h('div.row', d && btn('How the bid went', () => G.go('deals', d.id)), k && btn('The case', () => G.go('court', k.id)), btn('Others in the trade', () => G.go('stocks', 'ind-' + c.ind)))), { w: 5 }), panel('In the papers', wire(N, { bodies: true }), { w: 7 })));
+}
 export default {
   id: 'company', nav: 'Company', icon: 'chart',
   render(id) {
     const S = G.S, c = S.cos[id]; if (!c) return empty('No such company', 'It may have been merged, renamed, or imagined.', btn('Browse stocks', () => G.go('stocks')));
     const st = local('co', { tab: 'overview', rng: '9m' }), mine = controls(S, 'P', id), have = pos(S, G.as(), id), live = c.status === 'public' || c.status === 'ch11', w = S.watch.includes(id);
-    if (c.status === 'dead') return empty(`${c.name} is no more`, 'Merged, liquidated or otherwise absorbed. Its filings remain in the archive.', btn('Back', () => history.back()));
+    if (c.status === 'dead') return gone(S, c);
     return h('div', h('div.head', Seal(id, 76), h('div', { style: { flex: '1 1 260px' } }, h('div.row.gap6', h('span.mut', `${id} · ${IND[c.ind].name}`), rating(c), statusChip(c), mine && chip('Yours', 'up')), h('h1', c.name)),
-      h('div.row.acts', live && btn('Buy', () => stockTicket(id, 1), { c: 'buy' }), live && btn(have > 0 ? 'Sell' : 'Short', () => stockTicket(id, -1), { c: have > 0 ? 'sell' : '' }), live && btn('Options', () => G.go('options', id)), mine ? btn('Run it', () => G.go('empire', id), { c: 'pri', ic: 'crown' }) : c.status === 'ch11' ? btn('Go to court', () => G.go('court', id), { c: 'pri', ic: 'gavel' }) : btn('Bid for it', () => G.go('deals', id), { c: 'pri', ic: 'castle' }), btn('Project', () => G.go('lab', id), { ic: 'flask' }), btn(w ? 'Watching' : 'Watch', () => G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }), { ic: w ? 'starfill' : 'star' }))),
+      h('div.row.acts', live && btn('Buy', () => stockTicket(id, 1), { c: 'buy' }), live && btn(have > 0 ? 'Sell' : 'Short', () => stockTicket(id, -1), { c: have > 0 ? 'sell' : '' }), live && btn('Options', () => G.go('options', id)), mine ? btn('Run it', () => G.go('empire', id), { c: 'pri', ic: 'crown' }) : c.status === 'ch11' ? btn('Go to court', () => G.go('court', id), { c: 'pri', ic: 'gavel' }) : btn('Bid for it', () => G.go('deals', id), { c: 'pri', ic: 'castle' }), btn('Project', () => G.go('lab', id), { ic: 'flask' }), debtsOf(S, c).some((d) => d.face > .01) && btn('Loans', () => G.go('credit', id), { ic: 'bond' }), btn('Report', () => G.go('reports', 'research', { co: id }), { ic: 'book' }), btn(w ? 'Watching' : 'Watch', () => G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }), { ic: w ? 'starfill' : 'star' }))),
       tabs([['overview', 'Overview'], ['financials', 'Financials'], ['divisions', 'Divisions'], ['debt', 'Debt and documents'], ['holders', 'Holders']], st.tab, (v) => { st.tab = v; G.rerender(); }), T[st.tab](c, st));
   },
 };

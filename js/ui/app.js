@@ -5,13 +5,14 @@ import { groupOf } from '../engine/ledger.js';
 import { yld } from '../engine/valuation.js';
 import { fmtDate, fmtQtr, money, spct, px, pct, DAYS_QTR } from '../engine/util.js';
 import { CODEX, codexLookup } from '../data/codex.js';
-import { CMD } from '../data/industries.js';
+import { CMD, IND } from '../data/industries.js';
 import * as career from '../engine/career.js';
-import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, select, empty, touch, confirmBox, sheetBack, backPending, seg } from './kit.js';
+import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, select, empty, touch, confirmBox, setPolish, sheetBack, backPending, seg } from './kit.js';
 import * as store from './store.js';
 import { snd, play } from './sound.js';
 import { sealHtml } from './parts.js';
 import { SCREENS, NAV } from './screens/index.js';
+import { linkify, related, selfKey } from './links.js';
 
 if (navigator.standalone) document.documentElement.classList.add('homeapp'); // opened from an iPhone's home screen, see css/app.css
 const $ = (id) => document.getElementById(id), app = $('app'), live = () => G.S && V.id !== 'title' && V.id !== 'loading'; // live: a game is on screen
@@ -20,13 +21,22 @@ G.time = T; G.play = play; G.snd = snd;
 
 // ---------- navigation ----------
 // The address bar follows the screen. If a closing sheet is still unwinding its history entry, wait for it.
-function address() { if (backPending()) return void setTimeout(address, 30); const hs = hashOf(V.id, V.p); if (location.hash !== hs) try { history.state?.sheet ? history.replaceState(null, '', hs) : history.pushState(null, '', hs); } catch { location.hash = hs; } }
+function address() { if (backPending()) return void setTimeout(address, 30); const hs = hashOf(V.id, V.p); if (location.hash !== hs) try { if (at < 1) history.replaceState({ n: at, k: deep }, '', hs); else { deep++; history.state?.sheet ? history.replaceState({ n: at, k: deep }, '', hs) : history.pushState({ n: at, k: deep }, '', hs); } } catch { location.hash = hs; } }
 const hashOf = (id, p) => '#' + id + (p && typeof p !== 'object' ? '-' + String(p).replace(/[^\w]/g, '-') : '');
-G.go = (id, p = null, x = null, push = true) => { if (!SCREENS[id]) id = 'desk'; if (modalOpen()) closeModal(true); V.id = id; V.p = p; V.x = x; hideTip(); const g = GROUP[id]; if (g != null) lastIn[g] = [id, p, x]; if (push) address(); render(true); $('main')?.scrollTo(0, 0); };
+// The trail is every page looked at, in order, with how far down it was; each has a history entry that carries its number, so the button at the top, the browser's own
+// and a swipe from the edge of a phone all walk the same way. A page opened again with another view of it (same address) is one stop.
+let trail = [], at = -1; const spot = () => { const m = $('main'); if (m && trail[at] && V.id === trail[at].id) trail[at].y = m.scrollTop; };
+function land(id, p, x, y = 0) { if (modalOpen()) closeModal(true); V.id = id; V.p = p; V.x = x; hideTip(); const g = GROUP[id]; if (g != null) lastIn[g] = [id, p, x]; if (y == null) return; render(true); const m = $('main'), to = () => { if (V.id === id && V.p === p) m?.scrollTo(0, y); }; to(); if (y) requestAnimationFrame(() => requestAnimationFrame(to)); } // charts are drawn a frame later and push the page down
+G.go = (id, p = null, x = null, push = true) => { if (!SCREENS[id]) id = 'desk'; spot(); const t = { id, p, x, y: 0 }; if (!push || (at >= 0 && hashOf(id, p) === hashOf(trail[at].id, trail[at].p))) trail[at = Math.max(at, 0)] = t; else { trail.length = ++at; trail.push(t); } land(id, p, x, null); if (push) address(); land(id, p, x); };
+const revisit = (n) => { spot(); at = n; const t = trail[n]; if (t.id === 'deals' && G.S.cos[t.p]) t.x = { back: true }; land(t.id, t.p, t.x, t.y || 0); }; // a bid room opens its sheet on arrival, but not on the way back
+// The browser moves first and says when it has; where it cannot, or has nothing of ours behind it, the trail moves alone. The trail decides which page it is: two quick changes of page may share one entry.
+let want = null, deep = 0; const arrive = () => { const n = want; want = null; if (V.id === 'title' || !trail[n]) return; revisit(n); try { if (!history.state?.sheet) history.replaceState({ n, k: deep }, '', hashOf(V.id, V.p)); } catch { /* sandboxed frame */ } };
+G.back = () => { if (at < 1) return G.go('desk'); if (want != null) return; want = at - 1; if (!(history.state?.k > 0)) return arrive(); try { history.back(); } catch { /* sandboxed frame */ } setTimeout(() => { if (want != null) arrive(); }, 220); };
+const nameOfPage = (t) => { if (/^ind-/.test(t.p || '')) return IND[t.p.slice(4)]?.name || 'Stocks'; if (t.id === 'codex' && t.p) return codexLookup(t.p)?.term || 'Codex'; const S = G.S, k = typeof t.p === 'string' ? t.p : null, c = S.cos[k] || S.cos[S.debts[k]?.co] || S.cos[S.deals.find((d) => d.id === k)?.tgt]; return c ? (t.id === 'company' ? c.name : `${SCREENS[t.id].nav}, ${c.name}`) : S.ents[k]?.name && k !== 'P' ? S.ents[k].name : SCREENS[t.id].nav || 'the last page'; };
 let lastIn = {}; const GROUP = {}; NAV.forEach(([, ids], i) => ids.forEach((x) => { GROUP[x] = i; })); GROUP.company = 1; // lastIn: the page last open in each section, with what it was showing
 function resume(i) { const [id, p, x] = lastIn[i] || [], c = G.S.cos[p], home = NAV[i][1][0]; if (!id || c?.status === 'dead' || (id === 'company' && !c)) return G.go(home); G.go(id, id === 'deals' && c ? null : p, x); } // a bid room opens its sheet on arrival, so go back to the list instead
 function fromHash() { if (location.hash === hashOf(V.id, V.p)) return; const m = /^#([a-z]+)(?:-([\w-]+))?$/.exec(location.hash); if (G.S && V.id !== 'loading' && m && SCREENS[m[1]]) G.go(m[1], m[2] || null, null, false); }
-addEventListener('popstate', () => { if (!sheetBack()) fromHash(); }); addEventListener('hashchange', fromHash);
+addEventListener('popstate', () => { if (sheetBack()) return; const n = history.state?.n, t = trail[n]; deep = history.state?.k || 0; if (want != null) return arrive(); if (t && live() && hashOf(t.id, t.p) === location.hash) { if (n !== at) revisit(n); } else fromHash(); }); addEventListener('hashchange', fromHash);
 
 // ---------- actions ----------
 G.as = () => (G.S.flags.as && (G.S.flags.as === 'P' || G.S.cos[G.S.flags.as]?.ctrl === 'P') ? G.S.flags.as : 'P');
@@ -67,7 +77,7 @@ function refused(x) { if (!x && !T.persist) { T.persist = true; navigator.storag
 addEventListener('visibilitychange', () => { if (document.hidden) autosave(); }); addEventListener('pagehide', () => autosave());
 
 // ---------- starting ----------
-G.start = (S, fresh) => { if (fresh) (S.flags ||= {}).cid ||= Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36); G.S = S; T.speed = 0; T.skip = null; T.overSeen = !!S.over; T.dirtySave = true; T.subAt = null; T.asq = Math.floor(S.day / DAYS_QTR); lastIn = {}; missions(true); shell(); G.go(S.over ? 'over' : 'desk'); setTimeout(autosave, 1500); if (S.over) return; play('bell'); if (fresh) setTimeout(() => SCREENS.desk.welcome?.(), 250); };
+G.start = (S, fresh) => { if (fresh) (S.flags ||= {}).cid ||= Date.now().toString(36) + Math.floor(Math.random() * 1e9).toString(36); G.S = S; T.speed = 0; T.skip = null; T.overSeen = !!S.over; T.dirtySave = true; T.subAt = null; T.asq = Math.floor(S.day / DAYS_QTR); lastIn = {}; trail = []; at = -1; want = null; missions(true); shell(); G.go(S.over ? 'over' : 'desk'); setTimeout(autosave, 1500); if (S.over) return; play('bell'); if (fresh) setTimeout(() => SCREENS.desk.welcome?.(), 250); };
 const interval = (title, ...kids) => { V.id = 'loading'; T.speed = 0; T.skip = null; app.className = ''; app.style.display = 'block'; app.replaceChildren(h('div', { style: { padding: '22vh 24px', maxWidth: '520px', margin: '0 auto', textAlign: 'center' }, role: 'status' }, h('h1', title), ...kids)); document.title = 'Covenant Lite'; }; // nothing else draws or starts while V.id is 'loading'
 G.newGame = (o) => { // simulate the year before day one in slices, with an honest progress bar
   if (V.id === 'loading') return; const g = prologue(o), bar = h('i', { style: { width: '0%' } }), q = h('span.mut', '');
@@ -85,7 +95,7 @@ function paint1() {
   if (V.id === 'loading') return;
   if (V.id === 'title') { const n = h('div.titlepage', SCREENS.title.render()); if (app.firstChild?.className === 'titlepage') morph(app.firstChild, n); else { app.style.display = 'block'; app.style.overflow = 'auto'; app.replaceChildren(n); } paintAll(app); return; }
   if (!$('main')) shell(); drawTop(); if (phoneShell()) { drawDock(); drawSub(); } else { drawRail(); $('sub').hidden = true; } drawTape(); document.body.classList.toggle('running', !!(T.speed || T.skip));
-  const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }
+  const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); const more = related(V.id, V.p, V.x); if (more) n.append(more); linkify(n, selfKey(V.id, V.p)); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }
   const m = $('main'); if (m.firstChild) morph(m.firstChild, n); else m.append(n); paintAll(m);
 }
 function shell() {
@@ -99,12 +109,13 @@ const waiting = (id) => (id === 'inbox' ? letters() : id === 'career' ? T.due : 
 function drawTop() {
   const S = G.S, a = account(S, G.as()), P = account(S, 'P'), nwd = S.ents.P.nwd || [], prev = nwd[nwd.length - 2] || P.nw, own = groupOf(S, 'P'), n = letters(), as = G.as(), run = T.speed || T.skip;
   const el = h('header', { id: 'top' },
+    at > 0 && h('button.ib.back', { type: 'button', key: 'back', title: `Back to ${nameOfPage(trail[at - 1])}`, 'aria-label': `Back to ${nameOfPage(trail[at - 1])}`, onclick: G.back }, ic('back', 22)),
     h('button.mast', { type: 'button', onclick: () => G.go('desk') }, 'Covenant Lite'),
-    h('div.date', h('b', fmtDate(S)), h('span', fmtQtr(S))),
+    h('button.date', { type: 'button', 'aria-label': `${fmtDate(S)}, today’s paper`, onclick: () => G.go('news') }, h('b', fmtDate(S)), h('span', fmtQtr(S))),
     h('div.clock.hide-s', { role: 'group', 'aria-label': 'Clock' }, [['pause', 0, 'Pause (space)'], ['play', 1, 'One day at a time'], ['fast', 2, 'Four days a second'], ['faster', 3, 'A quarter in four seconds']].map(([i, s, t]) => h('button', { type: 'button', title: t, 'aria-label': t, 'aria-pressed': String(!T.skip && T.speed === s), onclick: () => G.setSpeed(s) }, ic(i, 16))),
       h('button.hide-s', { type: 'button', title: 'Run to Friday', onclick: () => G.skip('week') }, 'Week'), h('button', { type: 'button', title: 'Run to quarter end, stopping for letters', onclick: () => G.skip('qtr') }, 'Quarter')),
     h('div.sp'),
-    h('div.fig', h('small', 'Net worth'), h('b', money(P.nw)), ' ', h('span.sm', { class: P.nw >= prev ? 'up' : 'down' }, spct(prev ? P.nw / prev - 1 : 0, 2))),
+    h('button.fig', { type: 'button', title: 'Your book, projected', onclick: () => G.go('lab', 'P') }, h('small', 'Net worth'), h('b', money(P.nw)), ' ', h('span.sm', { class: P.nw >= prev ? 'up' : 'down' }, spct(prev ? P.nw / prev - 1 : 0, 2))),
     h('div.fig.hide-s.cash', h('small', as === 'P' ? (a.cash < 0 ? 'Margin loan' : 'Cash') : S.cos[as].id + ' cash'), h('b', money(a.cash))),
     own.length > 0 && h('div.hide-s', select([['P', `Acting as yourself`], ...own.map((c) => [c, `Acting as ${S.cos[c].name}`])], as, (v) => { S.flags.as = v; render(); }, { id: 'act-as', label: 'Acting as' })),
     h('button.ib', { type: 'button', title: 'Find anything (/)', 'aria-label': 'Search', onclick: palette }, ic('search', 20)),
@@ -176,14 +187,15 @@ function menu() { // in a game: everything. On the front page: only what can be 
 }
 
 // ---------- keys, hover terms ----------
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && modalOpen()) { closeModal(); return; } if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.metaKey && e.key !== 'k' || e.altKey || !live()) return; if (e.key === 'Enter' && document.activeElement?.dataset?.term) { hideTip(); G.showTerm(document.activeElement.dataset.term); return; } if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) { e.preventDefault(); if (!modalOpen()) palette(); return; } if (modalOpen() || e.ctrlKey) return; if (e.key === ' ' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); G.setSpeed(T.speed || T.skip ? 0 : 1); } else if ('123'.includes(e.key)) G.setSpeed(+e.key); else if (e.key === '0') G.setSpeed(0); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && modalOpen()) { closeModal(); return; } if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName) || e.metaKey && e.key !== 'k' || e.altKey || !live()) return; if (e.key === 'Enter' && document.activeElement?.dataset?.term) { hideTip(); G.showTerm(document.activeElement.dataset.term); return; } if (e.key === '/' || ((e.metaKey || e.ctrlKey) && e.key === 'k')) { e.preventDefault(); if (!modalOpen()) palette(); return; } if (modalOpen() || e.ctrlKey) return; if (e.key === 'Backspace') { e.preventDefault(); G.back(); return; } if (e.key === ' ' && document.activeElement?.tagName !== 'BUTTON') { e.preventDefault(); G.setSpeed(T.speed || T.skip ? 0 : 1); } else if ('123'.includes(e.key)) G.setSpeed(+e.key); else if (e.key === '0') G.setSpeed(0); });
 const tipFor = (t, x, y) => { if (t.dataset.term) { const c = codexLookup(t.dataset.term); if (c) showTip(h('div', h('b', c.term), h('div', c.s), h('div.dim', 'Click for the full entry')), x, y); } else if (t.dataset.tip) showTip(h('div', t.dataset.tip), x, y); };
 document.addEventListener('pointerover', (e) => { const t = e.target.closest?.('[data-term],[data-tip]'); if (t && e.pointerType !== 'touch') tipFor(t, e.clientX, e.clientY); }); document.addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-term],[data-tip]')) hideTip(); });
 document.addEventListener('focusin', (e) => { const t = e.target.closest?.('[data-term]'); if (t && t.matches(':focus-visible')) { const r = t.getBoundingClientRect(); tipFor(t, r.left, r.bottom); } }); document.addEventListener('focusout', hideTip);
 document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-term]'); if (t && G.S) { e.preventDefault(); e.stopPropagation(); hideTip(); G.showTerm(t.dataset.term); } }, true);
-G.showTerm = (id) => { const c = codexLookup(id); if (!c) return; modal({ title: c.term, size: 'slim', body: () => h('div', h('p.serif', { style: { fontSize: '16px' } }, c.l), c.see?.length > 0 && h('div.row.gap6.mt', c.see.map((s) => { const k = codexLookup(s); return k && btn(k.term, () => { closeModal(); G.showTerm(s); }, { c: 'xs' }); }))) }); };
+G.showTerm = (id) => { const c = codexLookup(id); if (!c) return; modal({ title: c.term, size: 'slim', body: () => h('div', h('p.serif', { style: { fontSize: '16px' } }, c.l), c.see?.length > 0 && h('div.row.gap6.mt', c.see.map((s) => { const k = codexLookup(s); return k && btn(k.term, () => { closeModal(); G.showTerm(s); }, { c: 'xs' }); }))), foot: (close) => [btn('Close', close), btn('Open in the codex', () => G.go('codex', c.id), { c: 'pri' })] }); };
 
 // ---------- boot ----------
+setPolish((d) => linkify(d));
 try { snd.on = localStorage.getItem('cl-snd') !== '0'; } catch { /* no storage */ }
 globalThis.CL = G; // console access for the curious
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => { // offline play when self-hosted: tell the worker which files this page is made of, so one visit is enough

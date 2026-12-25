@@ -1300,6 +1300,7 @@ const ICONS = {
   'arrow-up': 'M12 19.5v-15M6 10.5l6-6 6 6',
   'arrow-down': 'M12 4.5v15M6 13.5l6 6 6-6',
   'chevron-right': 'M9 5l7 7-7 7',
+  back: 'M15 4.5L7.5 12l7.5 7.5',
   'chevron-down': 'M5 9l7 7 7-7',
   external: 'M14 4h6v6M20 4l-9 9M17.5 13.5V20H4V6.5h6.5',
   copy: 'M8.5 8.5H20V20H8.5zM15.5 8.5V4H4v11.5h4.5',

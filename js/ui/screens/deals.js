@@ -529,7 +529,7 @@ export default {
   id: 'deals', nav: 'Deals', icon: 'handshake', count: (S) => S.deals.reduce((n, d) => n + (ask(S, d) ? 1 : 0), 0),
   render(p, extra) {
     const S = G.S, st = local('deals', { tab: 'play', arb: 'cards' });
-    if (p && S.cos[p]) { if (fresh(p) && !controls(S, 'P', p) && ['public', 'private'].includes(S.cos[p].status)) queueMicrotask(() => openRoom(p, { fresh: true, ...(typeof extra === 'object' ? extra : null) })); return h('div', Css(), filePage(S, p)); }
+    if (p && S.cos[p]) { if (fresh(p) && !extra?.back && !controls(S, 'P', p) && ['public', 'private'].includes(S.cos[p].status)) queueMicrotask(() => openRoom(p, { fresh: true, ...(typeof extra === 'object' ? extra : null) })); return h('div', Css(), filePage(S, p)); }
     if (p) { const d = find(p); if (d && S.cos[d.tgt]) return h('div', Css(), dealPage(S, d)); const old = D.pastDeals(S).find((x) => x.id === p); return h('div', Css(), old ? pastPage(old) : empty('That deal is over', 'Finished, withdrawn or never announced.', btn('All deals', () => G.go('deals')))); }
     if (extra?.tab && st.x !== extra) { st.x = extra; if (TAB[extra.tab]) st.tab = extra.tab; } // {tab: 'play' | 'hunt' | 'mine' | 'done'}
     const L = S.deals.filter((d) => seen(S, d)), n = L.filter((d) => mineOf(S, d)).length, A = L.filter((d) => d.announced && d.kind !== 'proxy'), tot = sum(A, (d) => D.offerVal(S, d) * S.cos[d.tgt].shares), need = L.filter((d) => ask(S, d)).length;

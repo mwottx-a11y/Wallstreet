@@ -72,6 +72,10 @@ The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir
 `const {step}=await import('/js/engine/index.js'); for(let i=0;i<130;i++) step(CL.S); CL.rerender()`.
 
 ## The shell (`app.js`, `kit.js`, `store.js`, `app.css`, `sw.js`)
+- **Everything named is a link** (`links.js`). After a screen or sheet is built, `linkify()` finds companies (dead ones too), chief executives, rivals, funds, industries and commodities in its text, and the first mention of a codex term in prose.
+  Screens write plain names and do nothing. It leaves alone buttons, `h1`, table heads, charts, art, and the first cell or heading of a row or card that itself opens something. `related()` ends every page with ways to the others about the same thing;
+  a new screen needs a line in `NEXT` or a case in `subject()`. `kpi(..., {go})` makes a figure a link. `test/links.test.mjs` walks them.
+- **The trail**: `G.go` records each page with how far down it was, `G.back()` returns to it. History entries carry `{n, k}`: which stop, and how many of ours lie behind it. Same address, same stop.
 - **Colours** are tokens in `:root`, written twice: plain light values for browsers without `light-dark()` (before Safari 17.5 and Chrome 123), then the pairs inside
   `@supports`. Rules and screens use `var(--…)` only, never `light-dark()` directly. Text tokens keep 4.5:1 on every background; `test/shell.test.mjs` checks both.
 - **The phone shell** applies at `(max-width:820px),(max-height:480px) and (pointer:coarse)`. The same string is `mqDock` in `app.js` and the media query in `app.css`.

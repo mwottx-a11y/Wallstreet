@@ -46,6 +46,7 @@ export function morph(a, b) { // make a look like b; returns the live node
   if (a.nodeName === 'SELECT' && !act && b.__val != null) a.value = b.__val;
   return a;
 }
+let polish = null; export const setPolish = (f) => { polish = f; }; // what is done to a sheet between building it and showing it (links.js)
 let painter = null; export const setPainter = (f) => { painter = f; };
 const q = new Set(); let raf = 0;
 export function requestPaint(el) { q.add(el); if (!raf) raf = requestAnimationFrame(() => { raf = 0; for (const e of q) if (e.isConnected) painter?.(e); q.clear(); }); }
@@ -71,7 +72,7 @@ export const term = (id, text) => h('span.term', { 'data-term': id, tabindex: 0 
 // ---------- components ----------
 export const btn = (label, onclick, o = {}) => h('button.btn', { type: 'button', onclick, class: o.c, disabled: o.off, title: o.tip, 'aria-label': o.aria }, o.ic && ic(o.ic, 16), label);
 export const panel = (title, body, o = {}) => h('section.panel', { class: [o.c, o.w && 'w' + o.w].filter(Boolean).join(' '), key: o.key }, title && h('header', h('h3', title), o.sub && h('span.sm', o.sub), o.right), body);
-export const kpi = (label, value, sub, o = {}) => h('div.kpi', { class: o.big && 'big' }, h('small', o.term ? term(o.term, label) : label), h('b', { class: o.tone }, value), sub != null && h('i', { class: o.subTone || 'mut' }, sub));
+export const kpi = (label, value, sub, o = {}) => h('div.kpi', { class: [o.big && 'big', o.go && 'go'].filter(Boolean).join(' '), onclick: o.go, onkeydown: o.go && enter, role: o.go && 'link', tabindex: o.go ? 0 : null }, h('small', o.term ? term(o.term, label) : label), h('b', { class: o.tone }, value), sub != null && h('i', { class: o.subTone || 'mut' }, sub));
 export const kpis = (...k) => h('div.kpis', ...k);
 export const chip = (t, c = '') => h('span.chip', { class: c }, t);
 export const note = (t, c = '') => h('div.note', { class: c }, t);
@@ -133,7 +134,7 @@ export function drawModal(fresh = false) {
   const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); $('app').inert = !!m; if (!m) { el.replaceChildren(); fit(); return; }
   const made = (f, or) => { try { return f(); } catch (e) { console.error(e); return or(); } };
   const d = h('div.dlg', { class: m.size, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', made(() => m.body(() => closeModal()), () => empty('This sheet failed to print', 'Close it and open it again. Whatever you last confirmed stands.'))), m.foot && h('footer', made(() => m.foot(() => closeModal()), () => btn('Close', () => closeModal()))));
-  if (fresh || !el.firstChild) { el.replaceChildren(d); fit(); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
+  polish?.(d); if (fresh || !el.firstChild) { el.replaceChildren(d); fit(); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
 }
 // A phone's keyboard lies over the page and leaves its size alone; only the visual viewport knows what is left. While a sheet is open the box it stands in is
 // cut to that: --kb is how much of the foot is covered, --pan how far the browser has pushed the head out of sight to show the field. Less than 100 px is no
