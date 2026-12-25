@@ -139,7 +139,7 @@ function repay(S, a) { // {debt, face?}. Early repayment of an affiliate loan, a
 // save, so asking twice gets the same answer and asking never changes the future.
 // Inside a group shares change hands at the market, less what the group's own recent trading has put into it (or plus what that took off). Otherwise he
 // lifts the price with a little buying and hands the lot to a company he half owns.
-const inGroup = (S, co) => { const x = lean(S, co); return Math.abs(x) < .0025 ? { px: co.px, line: 'An affiliate transfer. Fair value, please, and a file note.', aff: true } : { px: co.px * Math.exp(-x), line: `An affiliate transfer, at the market without the ${pct(Math.abs(Math.expm1(-x)), 1)} the group's own recent ${x > 0 ? 'buying put into' : 'selling took off'} it.`, aff: true }; };
+const inGroup = (S, co) => { const x = lean(S, co); return Math.abs(x) < .0025 ? { px: co.px, line: 'An affiliate transfer. Fair value, please, and a file note.', aff: true } : { px: co.px * Math.exp(-x), line: `An affiliate transfer, at the market without the ${pct(Math.abs(Math.expm1(-x)), 1)} the group's own recent ${x > 0 ? 'buying put into' : 'selling took off'} it${Math.abs(co.mem?.c || 0) > .0025 ? ', the company\'s own doings included' : ''}.`, aff: true }; };
 const mood = (S, k) => { const r = mkRng(hash(`${S.seed}|${k}|${Math.floor(S.day / 65)}`)); return [rnd(r), rnd(r)]; };
 function sellerAsk(S, co, id, q, eid) { // least this holder would take: {px, line} or {no}
   const e = ent(S, id), have = pos(S, id, co.id), [u, v] = mood(S, co.id + id), ctl = have > co.shares * .5 && have - q <= co.shares * .5, sick = co.h > .06, g = root(S, eid), wins = groupStake(S, g, co) <= .5 && groupStake(S, g, co) + q / co.shares > .5;

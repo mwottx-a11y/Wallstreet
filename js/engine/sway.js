@@ -26,7 +26,7 @@ export function pile(S, co, kind, dn, f, who = co.id) { const r = done(S, co, ki
 // n counts the company's net sales of its own stock, as the log of what they add to it: sales above zero, purchases below. New shares are sold at a discount that grows with the size of the issue,
 // and a good half of it stays in the price of the old ones; a buyback works the other way, up to a point. A sale and a purchase of the same size cancel.
 //   floor, slope, cap  the discount, for an issue of v times the market value     full  the size from which the floor is felt in full      felt  the part that stays in the price
-export const OFFER = { floor: .03, slope: .35, cap: .28, full: .05, felt: .55, most: .6 }, BACK = { slope: .35, cap: .03, most: .12 };
+export const OFFER = { floor: .03, slope: .35, cap: .28, full: .05, felt: .55, most: .6 }, BACK = { slope: .35, cap: .03, most: .12, rest: 10 }; // most: of the float, in the open market, before it counts as a tender offer. rest: trading days out of the market after an auction (Rule 13e-4(f)(6))
 const asked = (v) => clamp(OFFER.floor + OFFER.slope * v, OFFER.floor, OFFER.cap);
 export const supply = (n) => { const v = Math.expm1(Math.abs(n)); return n > 0 ? -OFFER.felt * Math.min(OFFER.cap, OFFER.floor * Math.min(1, v / OFFER.full) + OFFER.slope * v) : Math.min(BACK.cap, BACK.slope * v); };
 export const dealt = (S, co, dn, who) => pile(S, co, 'eq', dn, supply, who);

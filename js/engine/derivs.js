@@ -39,7 +39,7 @@ const barred = (S, eid, coId, what) => (ownBid(S, eid, coId) ? no(`Your own offe
 const bidMark = (S, eid, co) => { const d = ownBid(S, eid, co.id); return d ? Math.min(co.px, d.p0 || co.px) : co.px; };
 // Nor does a contract settle in cash at a price the group has traded up (or down, for a bet on a fall) since it was opened. side: 1 if it gains when the shares rise.
 const cashMark = (S, eid, co, side) => (side > 0 ? Math.min(bidMark(S, eid, co), unlifted(S, eid, co, 1)) : unlifted(S, eid, co, -1));
-const markWhy = (S, eid, co, side) => (side > 0 && bidMark(S, eid, co) <= unlifted(S, eid, co, 1) ? `the price before your own offer for ${co.name}` : `the price without the group's own recent ${side > 0 ? 'buying' : 'selling'}`);
+const markWhy = (S, eid, co, side) => (side > 0 && bidMark(S, eid, co) <= unlifted(S, eid, co, 1) ? `the price before your own offer for ${co.name}` : `the price without the group's own recent ${side > 0 ? 'buying' : 'selling'}${Math.abs(co.mem?.c || 0) > .0025 ? ' and what the company did on its orders' : ''}`);
 // Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
 // the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
 const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`Your tender offer for ${S.cos[coId].name} is open. Until it expires you may buy the shares only through it, and ${why} (Rule 14e-5).`) : null);

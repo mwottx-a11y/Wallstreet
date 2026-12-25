@@ -13,6 +13,7 @@ engine/state      worldgen, documents (genDocs), lenders, newGame
 engine/macro      cycle, central bank, curve, commodities (futPx)
 engine/company    weekly ops, closeQuarter, quoteDebt/issueDebt, routine financing, distress
 engine/market     daily marks, order execution, worked orders, margin, account(), tax
+engine/sway       what a company's own acts do to its price: by size, counted once, and on the group's tally
 engine/corp       sell/absorb/spin/list/kill: balance-sheet-correct surgery
 engine/news       news(), inbox()
 engine/sim        step(S), act(S, action), register(module)
@@ -82,7 +83,7 @@ Ent = { id:'P'|'R01'..|'F01'..|'FAM'|'SPN', kind:'player'|'raider'|'credit'|'blo
       raiders: style,risk,ruth,pat,likes,mood   credit funds: fk('clo'|'distressed'|'private'|'mutual'|'insurer'|'bankdesk'),aggr,coop,lit,par,size,rel
 port = { eq:{TICK:{q,cost,day}}, debt:{debtId:{q:face,cost,day}}, gov:{id:{q,cost,day}}, fut:[], opt:[], swp:[] }
 Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'dead', shares,short,holders{},
-  px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k}(the player's group's trading, remembered overnight: see market.js), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
+  px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k,c}(the player's group's trading, remembered overnight, and in c what a company it runs did to its own price: see market.js), did?:{kind:{d,x,n?..}}(what the company has done to its own price lately, by kind of act: see sway.js; did.div is the dividend shareholders were last told of), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
   cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
   def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,cx(capital spending),wk,ci(cash interest)}, taxDue(tax on divisions sold this quarter, in otherL until the close), fc(growth news this week, for companies the player follows),
@@ -90,7 +91,8 @@ Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'de
   paid(has ever paid a dividend), sol(a prepackaged plan out for votes), ch(number of chapter 11 filings) }
 Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
 Debt = { id, co, kind:'RCF'|'TL'|'NOTE'|'CONV'|'DIP', name, rank, silo, face, commit, fix, cpn(rate or spread), issued, ad(interest paid to), mat,
-  amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[] }
+  amort, callDay, callPrem, pik, claimX, guar, conv:{px}, docs, holders:{eid:face,ST:face}, px, rec, h, ytm, hist[],
+  tnd?:{d,f}(the last tender for it, and the share of the class that has sold into tenders lately) }
 Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cfo,cfx,acq,inv,div,bb,eqi,dbt,oth,
   cash,nwc,ppe,intang,invst,debt,otherL,eq,px,rat,segs[] }
 ```
@@ -100,6 +102,14 @@ worth on average what was expected.
 Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
 `co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
 fundamentals (`seg.*`), or the capital structure.
+
+**What a company does to its own price goes through `sway.js`**, never straight to `co.sent` or `co.flow`. `pile(S, co, kind, dn, f)` is for
+amounts (shares sold less shares bought back, stock sold short against a convertible): f(n) is what n in all does, so slices add up to the
+whole, a sale and a purchase cancel, and a tiny act has a tiny effect. `sway(S, co, kind, x)` is for news (dividend, chief executive, a failed
+auction, a slate, a pulled bid): the last word replaces the one before. Both put the move on the group's tally (`stir` in market.js), so
+contributions, blocks, bid premiums, tickets and contracts look through it. `test/doors.test.mjs` tries every such act in slices, there and
+back and repeatedly, and its last test fails when a new write to `co.sent`, `co.flow`, `co.rat` or a division's margin, quality or growth
+appears that is not on its list.
 
 ## Documents (`Debt.docs`, from `genDocs`)
 | field | meaning |
