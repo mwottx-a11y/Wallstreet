@@ -34,7 +34,7 @@ function books(S) { const out = []; for (const m of [S.ents, S.cos]) for (const 
 const clan = (S, eid) => { const r = root(S, eid); return [r, ...groupOf(S, r).filter((k) => k !== r)].map((k) => ent(S, k)).filter(Boolean); };
 const heat = (S, eid, amt, why) => { if (amt > 0) legal.addHeat?.(S, root(S, eid), amt, why); };
 // A bidder may not cash in the jump its own offer caused. barred() is the refusal; bidMark() is the price used when a
-// contract comes due in the meantime: the market before the offer, if that is lower.
+// contract that gains from the jump comes due in the meantime (a call or a swap it owns, a put it wrote): the market before the offer, if that is lower.
 const barred = (S, eid, coId, what) => (ownBid(S, eid, coId) ? no(`Your own offer for ${S.cos[coId].name} is open, and ${what} would be selling into the price it made. Withdraw it first, or wait for somebody to bid more.`) : null);
 const bidMark = (S, eid, co) => { const d = ownBid(S, eid, co.id); return d ? Math.min(co.px, d.p0 || co.px) : co.px; };
 // Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
@@ -385,7 +385,7 @@ function deliver(S, eid, o, n) { // assumes previewExercise said yes
 }
 function expireOptions(S, notes) {
   for (const [eid, e] of books(S)) for (const o of [...e.port.opt]) {
-    if (S.day < o.exp) continue; const s = o.und.t === 'eq' && o.cp === 'C' && o.q > 0 && !o.phys ? bidMark(S, eid, S.cos[o.und.id]) : spotOf(S, o.und), v = intrinsic(o.cp, s, o.und.t === 'cmd' ? terms(S, o).k : o.k), lab = optLabel(S, o), n = o.q;
+    if (S.day < o.exp) continue; const s = o.und.t === 'eq' && (o.cp === 'C' ? o.q > 0 && !o.phys : o.q < 0) ? bidMark(S, eid, S.cos[o.und.id]) : spotOf(S, o.und), v = intrinsic(o.cp, s, o.und.t === 'cmd' ? terms(S, o).k : o.k), lab = optLabel(S, o), n = o.q;
     if (v > 0 && o.phys && o.und.t === 'eq') { const x = previewExercise(S, eid, o); if (x.ok) { deliver(S, eid, o, x.n); notes(eid, `${lab}: ${cnt(n)} settled in ${sig(x.sh, 4)}m shares at ${fpx(o.k)}, against a price of ${fpx(s)}.`); inside(S, eid, o.und.id, x.sh * s, x.dir); continue; } notes(eid, `${lab}: could not settle in shares. ${x.msg} Settled in cash instead.`); }
     const amt = settleCash(S, eid, o, v); notes(eid, v > 0 ? `${lab}: ${cnt(n)} cash-settled for ${amt >= 0 ? '' : 'a payment of '}${money(Math.abs(amt))}.` : `${lab}: ${cnt(n)} expired worthless${n < 0 ? ', as you had hoped' : ''}.`); if (o.und.t === 'eq' && s < spotOf(S, o.und)) notes(eid, `${lab}: settled against ${fpx(s)}, the price before your own offer for ${undName(S, o.und)}.`);
   }

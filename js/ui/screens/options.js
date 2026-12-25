@@ -68,7 +68,7 @@ function events(S, u, exp) { // things on the calendar that an option holder sho
     const c = S.cos[u.id], n = resultsIn(S, c), d = openDeal(S, c), sp = c.q.slice(-8).filter((q) => q.est).map((q) => Math.abs(q.ebitda - q.est) / Math.abs(q.est));
     if (S.day + n <= exp) out.push(['', `Results are due in ${dayF(n)}, before this expiry.${sp.length > 2 ? ` The last ${sp.length} landed ${pct(sum(sp) / sp.length, 0)} away from estimates on average. The desk charges nothing extra for the date.` : ''}`]);
     else out.push(['', `Results are due in ${dayF(n)}, after this expiry. A later one would include them.`]);
-    if (d && ownBid(S, 'P', c.id)) out.push(['warn', 'Your own offer is open. While it is, calls here settle at no more than the price before it was announced.']);
+    if (d && ownBid(S, 'P', c.id)) out.push(['warn', 'Your own offer is open. Calls you own and puts you have written that expire before it closes settle at no more than the price before it was announced.']);
     if (d) out.push(['warn', h('span', `A deal is pending${d.px ? ` at about ${px(d.px)}` : ''}. Volatility is low because the shares now trade on whether it closes. `, h('a', { onclick: () => G.go('deals', d.id) }, 'See the deal'))]);
     if (c.div > 0 && c.div / c.px > .02) out.push(['', `Pays a ${pct(c.div / c.px)} dividend, which makes calls cheaper and puts dearer than they look.`]);
     if (failing(S, c)) out.push(['warn', `${failing(S, c)[1]} Expect the shares to move in steps rather than strides.`]);

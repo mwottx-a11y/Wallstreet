@@ -231,6 +231,13 @@ test('a bidder cannot cash in its own bid through swaps or options', () => {
   const cash = S.ents.P.cash; S.day = exp - 1; w.acc = 0; w.d0 = exp - 7; tick(S); assert.equal(S.ents.P.port.opt.length, 0); assert.ok(S.ents.P.cash - cash <= 100 * 100 / 1e6 * Math.max(0, d.p0 - o.k) + 1e-9, 'an expiring call settles against the price before the offer'); clean(S);
 });
 
+test('a put written before the holder\'s own bid settles at the price before the bid', () => {
+  const S = game('bidput', 4), c = pub(S).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 150 && x.px * x.shares < 600 && !D.listed(S, { t: 'eq', id: x.id })), exp = D.expiries(S)[0]; while (S.day < exp - 8) tick(S); const k = strike(S, c.id, exp, 1.1);
+  ok(act(S, { type: 'opt.trade', und: c.id, cp: 'P', k, exp, q: -400 })); const p0 = c.px; S.deals.push({ id: 'dz', kind: 'tender', tgt: c.id, by: 'P', root: 'P', announced: true, stage: 'open', p0, px: p0 * 1.45, cash: p0 * 1.45, stock: null, odds: .5, d0: S.day }); c.deal = 'dz'; c.px = p0 * 1.4; assert.ok(c.px > k);
+  const cash0 = S.ents.P.cash; S.day = exp; D.default.daily(S); assert.equal(S.ents.P.port.opt.length, 0); near(cash0 - S.ents.P.cash, 400 * 100 * (k - p0) / 1e6, 1e-9, 'pays what it would have without the bid'); assert.ok(S.log.some((l) => /the price before your own offer/.test(l.t)));
+  const T1 = game('bidput', 4), d = T1.cos[c.id]; while (T1.day < exp - 8) tick(T1); ok(act(T1, { type: 'opt.trade', und: d.id, cp: 'P', k, exp, q: -400 })); d.px *= 1.4; const c1 = T1.ents.P.cash; T1.day = exp; D.default.daily(T1); near(T1.ents.P.cash, c1, 1e-9, 'somebody else\'s bid, or none, leaves the writer his gain');
+});
+
 test('during its own tender a bidder buys only through the offer, options it already had apart', () => {
   const S = game('jump', 12), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.px * x.shares > 400 && x.px * x.shares < 900 && L.publicFloat(x) > x.shares * .8 && !D.listed(S, { t: 'eq', id: x.id })), exp = D.expiries(S)[2], k = strike(S, c.id, exp, .9); ok(act(S, { type: 'swp.open', kind: 'trs', side: 'long', co: c.id, q: c.shares * .01, T: 1 })); ok(act(S, { type: 'opt.trade', und: c.id, cp: 'C', k, exp, q: 100 })); const [o] = S.ents.P.port.opt, [w] = S.ents.P.port.swp; assert.ok(D.previewPhysical(S, 'P', w.id).ok);
   S.day++; const bid = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === bid.id); d.announced = true; assert.equal(d.stage, 'open'); const J = JSON.stringify(S), no = (a) => { const r = act(S, a); assert.equal(r.ok, false, JSON.stringify(a)); assert.match(r.msg, /14e-5/); };
