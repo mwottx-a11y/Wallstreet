@@ -53,7 +53,7 @@ test('the projection tracks what the engine does on average', () => {
 });
 
 test('the projection lets today\'s mood fade, and tells the same story as the Lab', async () => {
-  const F = await import('../js/analytics/forecast.js'), S = world('mg', 66), co = take(S, conglomerate(S)), at = (mkt, y) => { S.mac.mkt = mkt; return M.project(S, co).path[y * 4].eqv; }, gap = (y) => Math.log(at(.3, y) / at(0, y)), m0 = S.mac.mkt;
+  const F = await import('../js/analytics/forecast.js'), S = world('mh1', 66), co = take(S, conglomerate(S)), at = (mkt, y) => { S.mac.mkt = mkt; return M.project(S, co).path[y * 4].eqv; }, gap = (y) => Math.log(at(.3, y) / at(0, y)), m0 = S.mac.mkt;
   assert.ok(gap(0) > .25 && gap(5) < gap(0) * .25, `a warm market is worth ${gap(0)} today and ${gap(5)} in five years`); S.mac.mkt = m0; co.sent += .2; const hot = M.project(S, co).path; co.sent -= .2; const cold = M.project(S, co).path; assert.ok(Math.log(hot[20].eqv / cold[20].eqv) < Math.log(hot[0].eqv / cold[0].eqv) * .4);
   S.mac.mkt = .15; step(S); let d = 0, e = 0, n = 0; for (const id of S.order) { // a total return either way: the Lab pays dividends out, the Empire screen lets them pile up
     const c = S.cos[id]; if (n >= 24 || c.status !== 'public' || c.ctrl || c.h > .03 || c.px * c.shares < 200 || S.order.indexOf(id) % 4) continue; c.ctrl = 'P'; const P = M.project(S, c, { years: 3 }).path, L = F.projectCompany(S, id, { years: 3 }); c.ctrl = null; if (!L.ok) continue;

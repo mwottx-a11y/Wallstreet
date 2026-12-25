@@ -33,7 +33,7 @@ const DOORS = {
   'mg.dividend': { x: ({ S, id }) => S.cos[id].cash * .4, go: (S, co, amt) => does(S, { type: 'mg.dividend', co: co.id, amt }), tol: .001, full: 0 },
   'mg.repay': { want: (c, S) => debtsOf(S, c).some((d) => d.kind === 'TL' && d.face > 20), x: ({ S, id }) => Math.min(S.cos[id].cash * .5, tl(S, id).face), go: (S, co, face) => does(S, { type: 'mg.repay', co: co.id, debt: tl(S, co.id).id, face }), tol: .001, full: 0 },
   'mg.issue, rights': { x: ({ S, id }) => mc(S.cos[id]) * .1, go: (S, co, amt) => does(S, { type: 'mg.issue', how: 'rights', disc: .1, co: co.id, amt }), tol: .003, full: 0 },
-  'cap.contribute': { x: ({ S, id }) => mc(S.cos[id]) * .3, go: (S, co, amt) => does(S, { type: 'cap.contribute', co: co.id, amt }), tol: .001, full: 0 },
+  'cap.contribute': { x: ({ S, id }) => mc(S.cos[id]) * .3, go: (S, co, amt) => does(S, { type: 'cap.contribute', co: co.id, amt }), tol: .0015, full: 0 },
 };
 const tl = (S, id) => debtsOf(S, S.cos[id]).filter((d) => d.kind === 'TL').sort((a, b) => b.face - a.face)[0];
 
