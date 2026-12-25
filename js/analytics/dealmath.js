@@ -9,7 +9,7 @@ import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fp
 import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, trueEbitda, estEbitda, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS } from '../engine/valuation.js';
 import { debtsOf, totalDebt, nameOf, controls, root, pos, groupStake, accrued } from '../engine/ledger.js';
 import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield } from '../engine/company.js';
-import { segBook } from '../engine/corp.js';
+import { segBook, pooled } from '../engine/corp.js';
 import { depLife } from '../engine/state.js';
 import { futPx } from '../engine/macro.js';
 import { H } from '../engine/hooks.js';
@@ -249,7 +249,7 @@ export function merger(S, acqId, tgtId, o = {}) {
         fix: ig }] : [{ name: 'Term loan', kind: 'TL', rank: RANK.L1, amt: amt * .6, T: 7, fix: false },
       { name: 'Senior notes', kind: 'NOTE', rank: RANK.UN, amt: amt * .4, T: 8, fix: true }];
   const segs = joined(A, B), keepB = B.debt.filter((i) => !due.some((r) => r.id === i)), spend = Math.max(0, eqv * (1 - sP) + called + fee - amt);
-  const Q = quoteStack(S, A, list, [...A.debt, ...keepB], { segs, cash: Math.max(0, A.cash + B.cash - spend), otherL: (A.otherL || 0) + (B.otherL || 0), ebitda: fa.ebitda + fb.ebitda }),
+  const Q = quoteStack(S, A, list, [...A.debt, ...keepB], { ...pooled(A, B), segs, cash: Math.max(0, A.cash + B.cash - spend), otherL: (A.otherL || 0) + (B.otherL || 0), ebitda: fa.ebitda + fb.ebitda }),
     finFee = sum(Q.list, (t) => t.amt * t.fee), newInt = sum(Q.list, (t) => t.amt * (t.cpn + (t.fix ? 0 : S.mac.short))), cashUse = spend + finFee, lost = cashUse * cashYield(S);
   // the books write intangibles down 0.4% a quarter
   const last = B.q.at(-1), bookB = last ? last.eq : B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL, tangible = bookB - (last ? last.intang : B.intang),

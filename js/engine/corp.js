@@ -3,7 +3,7 @@
 import { IND } from '../data/industries.js';
 import { rnd, rndn, rrange, chance, clamp, sig, sum, hash } from './util.js';
 import { H } from './hooks.js';
-import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed } from './ledger.js';
+import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed, accrued } from './ledger.js';
 import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
 import { makeCompany, depLife, newSeg } from './state.js';
 import { fatOf, mixFat } from './company.js';
@@ -41,18 +41,27 @@ export function killCompany(S, co, info = {}) {
   for (const id of S.order) { const c = S.cos[id], x = c.owed?.[co.id]; if (x) { const { [co.id]: _, ...o } = c.owed; c.owed = { ...o, ST: (o.ST || 0) + x }; } } // interest still due to it goes to whoever bought the claim
   co.status = 'dead'; co.diedDay = S.day; co.ctrl = null; co.cash = 0; S.orders = S.orders.filter((o) => o.co !== co.id && o.eid !== co.id);
 }
+// ---------- the quarter's books, for those who try things out on a copy ----------
+// The market allows at once for the tax on whatever a company does in the quarter, and for the interest owed on paper it retires
+// (valuation.js unbooked). A preview has to leave the same marks on its copy as the action leaves on the company.
+export const note = (c, k, amt) => { c.qx = { ...c.qx, [k]: (c.qx[k] || 0) + amt }; };
+export const owes = (S, c, D, face) => { const x = Math.min(face, D.face - (D.holders[D.co] || 0)) * accrued(S, D); if (x > 0) c.owed = { ...c.owed, ST: (c.owed?.ST || 0) + x }; };
+export function pooled(A, B) { // what A's books say when B has been folded into them, as absorb() leaves them
+  const add = (x, y) => { const o = { ...x }; for (const k in y) if (k !== 'wk' && !(k === 'cx' && o.cx == null)) o[k] = (o[k] || 0) + (y[k] || 0); return o; }; // the quarter B was part-way through closes with A's
+  return { ppe: A.ppe + B.ppe, nwc: A.nwc + B.nwc, intang: A.intang + B.intang, nol: A.nol + B.nol * .6, taxDue: (A.taxDue || 0) + (B.taxDue || 0), qx: add(A.qx, B.qx), ac: add(A.ac, B.ac), owed: A.owed || B.owed ? add(A.owed, B.owed) : null }; // tax losses: section 382 haircut
+}
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
 export function absorb(S, A, B, paid) {
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
   A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
   A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
-  A.nwc += B.nwc; A.ppe += B.ppe; A.intang += Math.max(0, B.intang + paid - bookB); A.otherL += B.otherL; A.nol += B.nol * .6; // section 382 haircut
+  const { owed, ...books } = pooled(A, B); Object.assign(A, books, { intang: A.intang + Math.max(0, B.intang + paid - bookB), otherL: A.otherL + B.otherL }); B.taxDue = 0; B.qx = { int: 0, div: 0, inv: 0, one: 0, fee: 0 }; // owed is dealt with below
   for (const d of debtsOf(S, B)) { d.co = A.id; d.silo = null; A.debt.push(d.id); if (d.conv) d.conv = null; } B.debt = [];
   for (const k of Object.keys(B.port.eq)) { const t = S.cos[k], p = B.port.eq[k]; if (!t) continue; const q = p.q, c = t === A ? 0 : t.px; moveShares(S, B.id, t, -q, c, { noTax: true }); if (t === A) A.shares -= q; else moveShares(S, A.id, t, q, t.px); }
   for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true, flat: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true, flat: true }); }
   for (const k in B.port.gov) { const p = B.port.gov[k], t = A.port.gov[k]; if (t) { t.q += p.q; t.cost += p.cost; } else A.port.gov[k] = p; }
   for (const k of ['fut', 'opt', 'swp']) A.port[k].push(...B.port[k]); B.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
-  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda; if (A.ac.cx != null && B.ac.cx != null) A.ac.cx += B.ac.cx; A.ac.ci = (A.ac.ci || 0) + (B.ac.ci || 0); if (B.taxDue) { A.taxDue = (A.taxDue || 0) + B.taxDue; B.taxDue = 0; } // the quarter B was part-way through closes with A's
+  B.cf = {};
   for (const id of S.order) { const c = S.cos[id], x = c.owed?.[B.id]; if (x) { const { [B.id]: _, ...o } = c.owed; c.owed = { ...o, [A.id]: (o[A.id] || 0) + x }; } } // interest due to B is now due to A, and what B owed A owes
   if (B.owed) { const o = { ...A.owed }; for (const k in B.owed) o[k] = (o[k] || 0) + B.owed[k]; A.owed = o; delete B.owed; } if (A.owed?.[A.id]) { const { [A.id]: _, ...o } = A.owed; A.owed = o; }
 }

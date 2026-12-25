@@ -17,7 +17,7 @@ import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, reti
 import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV, unbooked } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
 import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, TAX } from './company.js';
-import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment } from './corp.js';
+import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment, note as jot, owes, pooled } from './corp.js';
 import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
@@ -381,7 +381,7 @@ function mirror(refi, need) { // replace what must be repaid with the same sort 
 // struck at) which binds the lenders through ordinary weather, though not through a hurricane.
 function quotePack(S, co, stack, keep, post, soft = null) {
   const debts = Object.create(S.debts), W = { ...S, debts }, c = { ...co, ...post }, id = (i) => '_t' + i;
-  stack.forEach((t, i) => { debts[id(i)] = { id: id(i), name: t.label, co: co.id, kind: t.kind, rank: t.rank, face: t.amt, fix: t.fix, cpn: .09, mat: S.day + t.T * DAYS_YR, claimX: 1, silo: null, guar: null }; });
+  stack.forEach((t, i) => { debts[id(i)] = { id: id(i), name: t.label, co: co.id, kind: t.kind, rank: t.rank, face: t.amt, fix: t.fix, cpn: .09, issued: S.day, mat: S.day + t.T * DAYS_YR, claimX: 1, silo: null, guar: null }; });
   const L = stack.map((t, i) => {
     c.debt = [...keep, ...stack.map((_, j) => id(j)).filter((_, j) => j !== i)]; let u = t, q = quoteDebt(W, c, { ...t, use: 'out' });
     if (!q.ok) { const alt = { ...t, kind: 'TL', fix: false, priv: true, T: 5, rank: Math.min(t.rank, RANK.L2) }, qa = quoteDebt(W, c, { ...alt, use: 'out' }); if (qa.ok) { u = { ...alt, label: 'Private credit loan' }; q = qa; } }
@@ -403,9 +403,9 @@ const sameTrade = (A, B) => B.segs.filter((s) => A.segs.some((t) => t.ind === s.
 const scale = (A, both) => { for (const [ind, rev] of both) { const s = A.segs.find((x) => x.ind === ind); if (s) s.q = clamp(s.q + .05 * rev / s.rev, .03, .98); } }; // scale is worth something: about a twentieth of what was bought
 function together(S, X, A, B, keepB, tranches, out) { // both companies as one borrower, with the new debt in place and the money gone
   const debts = Object.create(X.debts), eq = { ...A.port.eq }; delete eq[B.id];
-  const ids = tranches.map((t, i) => { const id = '_f' + i; debts[id] = { id, co: A.id, kind: t.kind, rank: t.rank, face: t.amt, fix: t.fix, cpn: t.q.cpn, claimX: 1, silo: null, guar: null, mat: S.day + t.T * DAYS_YR }; return id; });
+  const ids = tranches.map((t, i) => { const id = '_f' + i; debts[id] = { id, co: A.id, kind: t.kind, rank: t.rank, face: t.amt, fix: t.fix, cpn: t.q.cpn, issued: S.day, claimX: 1, silo: null, guar: null, mat: S.day + t.T * DAYS_YR }; return id; });
   const J = { segs: [...A.segs.map((s) => ({ ...s })), ...B.segs.map((s) => ({ ...s, silo: null }))] }; mergeSame(J); scale(J, sameTrade(A, B)); // overlapping divisions become one, as they will at the closing
-  return [{ ...S, debts }, { ...A, segs: J.segs, port: { ...A.port, eq }, otherL: A.otherL + B.otherL, cash: Math.max(0, A.cash + B.cash - out), debt: [...A.debt, ...keepB, ...ids] }];
+  return [{ ...S, debts }, { ...A, ...pooled(A, B), segs: J.segs, port: { ...A.port, eq }, otherL: A.otherL + B.otherL, cash: Math.max(0, A.cash + B.cash - out), debt: [...A.debt, ...keepB, ...ids] }];
 }
 
 // Sources and uses. Previews, launches and closings all read this one plan, so the money that moves is
@@ -439,7 +439,7 @@ export function finPlan(S, x, o = {}) {
     } else { pack = { ok: true, list: [] }; debt = 0; cheque = eqCash + adv + bridge; }
   } else { // absorbed: the acquirer becomes both companies, and the lenders look at the sum
     at = A.id; tcash = spareB; const need = eqCash + called + adv + chute, free = Math.max(0, A.cash - minCash(A) * 2), eq = { ...A.port.eq }; delete eq[B.id]; const port = { ...A.port, eq };
-    const run = (x2) => quotePack(X, A, corpStack(x2, A), [...A.debt, ...keepB], { segs: [...A.segs, ...B.segs], port, otherL: A.otherL + B.otherL, cash: A.cash + B.cash - Math.max(0, need - x2) }, soft);
+    const run = (x2) => quotePack(X, A, corpStack(x2, A), [...A.debt, ...keepB], { ...pooled(A, B), segs: [...A.segs, ...B.segs], port, otherL: A.otherL + B.otherL, cash: A.cash + B.cash - Math.max(0, need - x2) }, soft);
     if (debt == null) debt = Math.max(0, need - free - tcash) * 1.03; if (o.max) maxDebt = best((m) => run(m).ok, need * 1.25); debt = clamp(debt, 0, need * 1.1); if (debt < 1) debt = 0; pack = run(debt); why = pack.why; cheque = need + fees(pack.list) - debt - tcash;
     if (cheque < 0) { tcash = Math.max(0, tcash + cheque); cheque = Math.max(0, need + fees(pack.list) - debt - tcash); }
   }
@@ -590,9 +590,13 @@ function revised(S, L, d) {
 // what comes back is marked at what the market pays for it with nobody bidding. Mostly this is the premium, leaving.
 function dayAfter(S, d, P) {
   if (d.root !== 'P' || !P.ok || d.kind === 'proxy') return null; const co = S.cos[d.tgt], A = S.cos[d.by], b = P.bench, full = d.pct === 1, nw0 = netWorth(S, 'P'), q0 = pos(S, 'P', co.id), calm = Math.exp(co.flow - specFlow(S, co));
-  const val = (X, c) => { const k = capital(X, c); return Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015); };
+  const val = (X, c0) => { // with the marks the closing leaves on that company's books (corp.js note): fees, and what the debt it repays costs over par and is still owed
+    const c = { ...c0 }, tgt = c.id === co.id, here = tgt || !P.sep; jot(c, 'fee', sum(P.tranches.filter((t) => t.at === c.id), (t) => t.amt * t.q.fee) + (here ? P.chute + sum(P.refi, (r) => r.fee || 0) : 0) + (tgt ? (!A && full ? P.adv : 0) : P.adv + P.launch));
+    if (here) for (const r of P.refi) if (!['ports', 'stays'].includes(r.how) && r.face > 0) { const D = S.debts[r.id]; owes(S, c, D, D.face); jot(c, 'one', D.face * (1 - r.px)); }
+    const k = capital(X, c); return Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015);
+  };
   const alone = () => { // the target as a company of its own, with its called debt replaced
-    const W = b.packB?.W || b.X, X = { ...W, debts: Object.create(W.debts) }, debt = b.packB ? [...b.packB.c.debt] : [...b.keepB]; if (P.bridge > 1e-6) { X.debts._br = { id: '_br', face: P.bridge }; debt.push('_br'); } return val(X, { ...co, cash: co.cash - P.tcash + b.over, debt }) / co.shares * (full ? 1 : calm);
+    const W = b.packB?.W || b.X, X = { ...W, debts: Object.create(W.debts) }, debt = b.packB ? [...b.packB.c.debt] : [...b.keepB]; if (P.bridge > 1e-6) { X.debts._br = { id: '_br', face: P.bridge, fix: true, cpn: 0, issued: S.day }; debt.push('_br'); } return val(X, { ...co, cash: co.cash - P.tcash + b.over, debt }) / co.shares * (full ? 1 : calm);
   };
   let nw1 = nw0, clash = false, margin = null;
   if (!A) {

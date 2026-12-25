@@ -14,7 +14,7 @@ import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repric
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
-import { segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
+import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
 import * as L from './legal.js';
 import * as LMT from './lmt.js';
@@ -82,10 +82,6 @@ function measure({ X, c }) {
 // Pro forma: EBITDA, cash flow, leverage, coverage, default risk, rating and value per share, today and
 // after the edit. lev and cov are capped at 99, which means "not meaningful" rather than "excellent".
 export const snapshot = (S, co) => measure(overlay(S, C(S, co)));
-// What an edit leaves on this quarter's books. The market takes the tax on it, and the interest owed on paper retired, into the price
-// at once (valuation.js unbooked), so a preview does too.
-const note = (c, k, amt) => { c.qx = { ...c.qx, [k]: (c.qx[k] || 0) + amt }; };
-const owes = (S, c, D, face) => { const x = Math.min(face, D.face - (D.holders[c.id] || 0)) * accrued(S, D); if (x > 0) c.owed = { ...c.owed, ST: (c.owed?.ST || 0) + x }; };
 function pro(S, co, edit) { const before = measure(overlay(S, co)), B = overlay(S, co); edit(B.c, B.X); return { before, after: measure(B), ...B }; }
 // What it means for one person: change in the value of the stake, plus cash after personal tax, plus
 // their look-through share of cash that stops at companies in between.
@@ -823,7 +819,7 @@ function runLiquidate(S, a) {
 // ---------- folding a subsidiary into its parent ----------
 export function previewFold(S, co, a = {}) {
   co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const ks = Object.keys(co.holders), A = ks.length === 1 ? S.cos[ks[0]] : null; if (!A || co.holders[A.id] < co.shares * (1 - 1e-6)) return no(`Only a wholly owned subsidiary can be folded in. Somebody else owns part of ${co.name}, or you own it personally.`); const e2 = shut(S, A, { deal: true, lmt: true }); if (e2) return no(e2);
-  const who = root(S, a.as || 'P'), P = pro(S, A, (c, X) => { for (const s of co.segs) { c.segs.push({ ...s, silo: null }); tuckIn(c); } for (const D of debtsOf(S, co)) { X.debts[D.id] = { ...D, co: A.id, silo: null }; c.debt.push(D.id); } c.cash += co.cash; c.otherL += co.otherL; c.ppe += co.ppe; c.nwc += co.nwc; c.intang += co.intang; c.nol += co.nol * .6; c.taxDue = (c.taxDue || 0) + (co.taxDue || 0); c.owed = { ...c.owed, ...co.owed && { ST: owedBy(co) + (c.owed?.ST || 0) } }; for (const k in co.qx) note(c, k, co.qx[k]); c.ac = { ...c.ac }; for (const k of ['rev', 'ebitda', 'cx', 'ci']) c.ac[k] = (c.ac[k] || 0) + (co.ac[k] || 0); const pt = { ...c.port, eq: { ...c.port.eq } }; delete pt.eq[co.id]; for (const k in co.port.eq) pt.eq[k] = { q: (pt.eq[k]?.q || 0) + co.port.eq[k].q }; c.port = pt; });
+  const who = root(S, a.as || 'P'), P = pro(S, A, (c, X) => { for (const s of co.segs) { c.segs.push({ ...s, silo: null }); tuckIn(c); } for (const D of debtsOf(S, co)) { X.debts[D.id] = { ...D, co: A.id, silo: null }; c.debt.push(D.id); } c.cash += co.cash; c.otherL += co.otherL; Object.assign(c, pooled(A, co)); const pt = { ...c.port, eq: { ...c.port.eq } }; delete pt.eq[co.id]; for (const k in co.port.eq) pt.eq[k] = { q: (pt.eq[k]?.q || 0) + co.port.eq[k].q }; c.port = pt; });
   const sec = sum(debtsOf(S, co).filter((d) => d.rank < 40), (d) => d.face), docs = sec > 0 ? documents(S, A, P, { rank: RANK.L1, amt: sec }) : [], cs = consentsFor(S, P, docs), warn = []; if (totalDebt(S, co) > 0) warn.push(`${A.name} takes on ${money(totalDebt(S, co))} of ${co.name}\u2019s debt. Until now that was the subsidiary\u2019s problem alone.`); if (debtsOf(S, co).some((d) => d.conv)) warn.push('The conversion right on its convertible lapses.');
   const why = cs.needed && !cs.ok ? `${blockMsg(docs)} Its holders would lose too much to waive that.` : cs.needed && !a.consent ? `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.` : cs.needed && cs.cost > A.cash + co.cash ? 'There is no cash to pay for the consents.' : null; return { ok: !why, why, msg: why, warn, parent: A.id, docs, consent: cs, take: takeOf(S, who, A, P), ...strip(P) };
 }
