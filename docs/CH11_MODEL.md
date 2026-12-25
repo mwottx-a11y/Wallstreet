@@ -117,6 +117,26 @@ and claims, which is all the challenge period protects. Preferences and fraudule
 from the petition (546(a)), while the case is open. At 560 days the court orders
 a sale; at 760 it converts. No case waits for ever.
 
+## How cases end
+Chapter 7 needs a ground, and the docket prints the one there was (`spent`): the business loses money before interest; or another three months of
+fees, exit costs and losses would leave it worth no more than its pieces; or a plan has been refused and an auction has drawn no bid. That is about what
+section 1112(b) calls cause, and a creditor who moves to convert is held to it. The debtor may convert whenever it likes (1112(a)). Besides those, a case
+converts when the estate cannot pay its own bills, nobody will lend it more and no bid is on the table, or when an auction fails with no money or time
+left for a plan. A loss-maker still tries a sale about half the time. A business that makes money and gets no bid goes back to its creditors with a plan.
+Whether it makes money is read off the books as they are, on the footing that a debtor in court files operating reports every month.
+
+Natural play in the same twenty worlds before and after (After the flood, Junk bond summer and the Present day, 700 or 900 trading days each):
+
+| | Cases | Reorganised | Sold for cash | Credit bid | Chapter 7 |
+|---|---|---|---|---|---|
+| Before | 66 | 32% | 39% | 5% | 24% |
+| Now | 62 | 52% | 35% | 10% | 3% |
+
+Of the sixteen liquidations before, fifteen were of businesses that made money and were worth 1.4 to 4.4 times their pieces, converted before any auction and mostly
+before any plan. Among large American cases, as generally reported and not looked up case by case, most confirm a plan, something like a third set out to
+sell all or nearly all of the business, and conversion to chapter 7 is the exception. So the game still sells more readily than life, by perhaps ten points.
+Two thirds of these worlds begin in a credit crunch, which is part of it; a fifth of debtors choose a sale at the outset, and half of those twice refused a plan.
+
 ## Prepackaged cases
 Section 1126(b) lets a debtor solicit before it files. `ch.file {kind:'prepack'}` therefore sends ballots, not a
 petition: `co.sol` holds the plan for five trading days, funds and dispersed holders vote at the count, and the player's
