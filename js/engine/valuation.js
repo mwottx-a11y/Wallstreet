@@ -35,15 +35,15 @@ export function segMult(S, seg) { // EV / EBITDA the market should pay for this 
 // Commodities, slack in the economy and shocks to a trade reach a company's accounts slowly: opsWeekly closes EASE of the gap a
 // week, so half of it takes a quarter. Buyers of shares read the same newspapers and do not wait for the accounts. They pay at
 // once for AHEAD.now of what has not arrived, and for the rest as it does. Nor do they take a commodity's price for permanent:
-// `lasting` is the share of a move they pay for, on the reasoning the futures curve uses (futPx in macro.js), and it applies as
-// much to a windfall already in the accounts as to one on its way.
+// it goes back to the cost curve at C.k a year, which the futures say too (futPx in macro.js), so `lasting` is what a windfall
+// fading at that rate is worth against one that stays. It applies as much to what is in the accounts already as to what is on its way.
 //   S.ind[i].at           how much of tide() margins in the trade have taken in so far
 //   S.cmd[c].ap, .ac      the same for a commodity's price, for those who sell it and those who buy it (the limits differ)
 // Saves from before these existed are read as having nothing on the way.
 export const EASE = .055;
-export const AHEAD = { now: .6, perm: .45, rate: .15 };
+export const AHEAD = { now: .6, rate: .15 };
 export const cap = (b, x) => (b > 0 ? clamp(x, -1.1, 1.3) : clamp(x, -.9, 1.4)); // producers' and consumers' margins stretch only so far
-const LASTS = {}; export const lasting = (c) => LASTS[c] ??= AHEAD.perm + (1 - AHEAD.perm) * AHEAD.rate / (AHEAD.rate + CMD[c].k);
+export const lasting = (c) => AHEAD.rate / (AHEAD.rate + CMD[c].k);
 export const tide = (S, i) => IND[i].cyc * S.mac.gap * 5.5 + S.ind[i].m * .6; // the economy's part of the margin a trade is heading for, as a share of the normal one
 export function push(S, i) { const b = IND[i].cmd; let v = 0; for (const c in b) v += b[c] * cap(b[c], S.cmd[c].x); return v; } // and the part commodities play, in points of revenue
 export function soak(S, k = EASE) { // margins take in another week of it. Runs with opsWeekly, on the same figures

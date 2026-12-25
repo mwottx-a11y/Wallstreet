@@ -4,6 +4,7 @@ import { line, bars, scatter, treemap } from '../charts.js';
 import { coCell, Seal, sparkCell, stockTicket, peekSheet, orderList, nameCell } from '../parts.js';
 import { groupOf, publicFloat, root, nameOf } from '../../engine/ledger.js';
 import { yld, BASE10Y, RATINGS } from '../../engine/valuation.js';
+import { vixOf } from '../../engine/macro.js';
 import { catalysts } from '../../engine/events.js';
 import { FIELDS, PRESETS, UNIVERSES, field, fmtField, metric, preset, screen, industryStats } from '../../analytics/screener.js';
 import { IND, IND_IDS, SECTORS, CMD } from '../../data/industries.js';
@@ -102,7 +103,7 @@ function indexSheet() {
   modal({ title: 'The index', body: () => { const a = st.rng === 'y' ? S.idxd : S.hist.idx, n = a.length, x = st.rng === 'y' ? a.map((_, i) => S.day - n + 1 + i) : S.hist.d, L = listed(), ev = L.map((c) => metric(S, c, 'evx')).filter((v) => v > 0 && v < 60), T = tape('d');
     return h('div.stk.col', css(), h('div.row', kpi('Every listed company, by value', num(S.idx, 1), h('span', chg(idxMove('d'), (v) => spct(v, 2)), ' today'), { big: true }), h('div.sp'), seg([['y', 'Year'], ['all', 'Since records began']], st.rng, (v) => { st.rng = v; drawModal(); })),
       line({ series: [{ name: 'Index', y: a, area: true }], x, xf: 'date', yf: 'int', h: 230, hm: 190, label: 'The index' }), breadth(T.up, T.L.length - T.up - T.dn, T.dn, 'today'),
-      kv([['One month', chg(idxMove('m'))], ['Three months', chg(idxMove('q'))], ['One year', chg(idxMove('y'))], ['Typical EV / EBITDA', mult(median(ev)), 'ev-to-ebitda'], ['Expected volatility', num(S.mac.vix, 1), 'implied-volatility'], ['Ten-year Treasury', pct(yld(S, 10), 2), 'yield-curve'], ['Listed companies', `${L.length}, worth ${money(sum(L, mc))}`]])); },
+      kv([['One month', chg(idxMove('m'))], ['Three months', chg(idxMove('q'))], ['One year', chg(idxMove('y'))], ['Typical EV / EBITDA', mult(median(ev)), 'ev-to-ebitda'], ['Expected volatility', num(vixOf(S), 1), 'implied-volatility'], ['Ten-year Treasury', pct(yld(S, 10), 2), 'yield-curve'], ['Listed companies', `${L.length}, worth ${money(sum(L, mc))}`]])); },
     foot: (close) => [btn('Close', close), btn('Trade options on it', () => { closeModal(true); G.go('options'); })] });
 }
 

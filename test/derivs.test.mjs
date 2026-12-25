@@ -11,6 +11,10 @@ import { account, netWorth, tradeEq, quoteEq, held as group } from '../js/engine
 import { spreadOf, swapRate, yld, annuity } from '../js/engine/valuation.js';
 import { killCompany, goPrivate, absorb, spinOff, distributeSpin } from '../js/engine/corp.js';
 import { payDividend } from '../js/engine/company.js';
+import { vixOf, stir, swing, futPx, macroDaily, macroWeekly } from '../js/engine/macro.js';
+import { CMD, CMD_IDS } from '../js/data/industries.js';
+import { hash } from '../js/engine/util.js';
+import { cmdFan } from '../js/analytics/forecast.js';
 import { H } from '../js/engine/hooks.js';
 
 const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
@@ -58,9 +62,29 @@ test('the surface: skew, leverage, Samuelson, term structure, deal crush', () =>
   const S = game('surf', 5), P = pub(S), hi = P.filter((c) => L.totalDebt(S, c) > .6 * (c.v || 1)), lo = P.filter((c) => L.totalDebt(S, c) < .1 * (c.v || 1));
   const v = (c, m = 1) => D.ivol(S, c.id, c.px * m, .25), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
   assert.ok(mean(hi.map((c) => v(c))) > 1.35 * mean(lo.map((c) => v(c))), 'leverage raises vol'); const skew = (c) => v(c, .85) / v(c, 1.15); assert.ok(P.every((c) => skew(c) > 1)); assert.ok(mean(hi.map(skew)) > mean(lo.map(skew)), 'steeper when levered');
-  assert.ok(D.atmVol(S, 'CL', .1) > D.atmVol(S, 'CL', 1.5) * 1.1, 'Samuelson'); near(D.atmVol(S, 'idx', .08), S.mac.vix / 100, .02);
+  assert.ok(D.atmVol(S, 'CL', .1) > D.atmVol(S, 'CL', 1.5) * 1.1, 'Samuelson'); for (const v of [9, 12, 17, 24, 40, 70]) { S.mac.vix = v; near(vixOf(S), 100 * Math.sqrt(D.fairVar(S, 21 / 260)), .3, 'the volatility index on the screens is a month of the variance the desk quotes'); assert.equal(vixOf(v), vixOf(S)); near(D.quoteSwap(S, { kind: 'var', side: 'long', n: .01, T: .25 }).vix, vixOf(S) / 100, 1e-12); } S.mac.vix = 17;
   S.mac.vix = 45; assert.ok(D.atmVol(S, 'idx', .08) > D.atmVol(S, 'idx', 1.5) + .08, 'inverted when frightened'); S.mac.vix = 17;
   const c = P[30], v0 = D.atmVol(S, c.id, .5); c.deal = 'dx'; S.deals.push({ id: 'dx', kind: 'merger', tgt: c.id, by: P[1].id, px: c.px * 1.01, cash: c.px * 1.01, stock: null, odds: .95 }); assert.ok(D.atmVol(S, c.id, .5) < v0 * .5, 'agreed deal crushes vol'); S.deals.at(-1).px = c.px * 1.35; assert.ok(D.atmVol(S, c.id, .5) > v0 * .5, 'a wide spread does not');
+});
+
+test('index options and variance charge for what the index does, and a little over', () => { // they charged for a third more than it did, and selling it every quarter beat everything
+  const S = game('pace', 3); let real = 0, said = 0; for (let i = 0; i < 260; i++) { said += stir(S.mac.vix) / 260; step(S); real += Math.log(1 + S.idxR) ** 2; } near(Math.sqrt(real / said), 1, .16, 'what it did in a year against what m.vix said it would');
+  for (const v of [10, 14, 17, 22, 30, 50]) { S.mac.vix = v; for (const T of [.25, .5, 1]) { const over = Math.sqrt(D.fairVar(S, T)) - swing(v, T), atm = D.atmVol(S, 'idx', T) - swing(v, T); assert.ok(over > .008 && over < .012 + .06 * swing(v, T) && atm > .002 && atm < .01, `${v}, ${T}: ${over} ${atm}`); assert.ok(D.ivol(S, 'idx', S.idx * .9, T) > D.ivol(S, 'idx', S.idx * 1.1, T) * 1.05, 'the skew is where it was'); } }
+  S.mac.vix = 17; const Q = D.quoteSwap(S, { kind: 'var', side: 'short', n: .1, T: .25 }), B = D.quoteSwap(S, { kind: 'var', side: 'long', n: .1, T: .25 }); assert.ok(Q.ok && B.ok); near(Q.margin, Q.maxLoss, 1e-9, 'whoever sells posts what he can lose, at two and a half times the strike'); assert.ok(Q.strike > swing(17, .25) + .004 && B.strike > Q.strike); assert.ok(B.margin < B.maxLoss);
+  ok(act(S, { type: 'swp.open', kind: 'var', side: 'short', n: .1, T: .25 })); const w = S.ents.P.port.swp[0], m = D.swapIM(S, w); delete w.im; near(D.swapIM(S, w) / m, .6 / 2.625, 1e-9, 'one sold before keeps the terms it was sold on');
+});
+
+test('commodity options charge for what a contract will do, whatever shares are doing', () => {
+  const S = game('cvol', 3); for (const c of CMD_IDS) { const k = CMD[c].k; for (const T of [.25, 1]) { const f = CMD[c].vol * Math.sqrt((1 - Math.exp(-2 * k * T)) / (2 * k * T)), a = D.atmVol(S, c, T); assert.ok(a > f * 1.02 && a < f * 1.08, `${c} ${a / f}`); } }
+  const a = D.atmVol(S, 'CL', .5); S.mac.vix = 60; assert.equal(D.atmVol(S, 'CL', .5), a);
+});
+
+test('a commodity contract costs what the price averages by the day, however far the price has strayed', () => { // the curve believed in 45% of a move for ever, and the price gives back all of it
+  const src = game('curve', 0); src.cos = {}; src.order = []; src.debts = {}; src.ents = { P: src.ents.P }; const J = JSON.stringify(src), far = { low: [], high: [], all: [] };
+  for (let p = 0; p < 90; p++) { const S = JSON.parse(J), book = []; S.rng = hash(`curve${p}`) >>> 0; for (let d = 0; d < 780; d++) { if (d % 65 === 0 && d < 521) for (const c of CMD_IDS) book.push({ c, due: d + 260, f: futPx(S, c, 1), x: S.cmd[c].x }); S.day++; macroDaily(S); if (S.day % 5 === 0) macroWeekly(S); S.news = []; for (const b of book) if (b.due === d + 1) { const r = S.cmd[b.c].px / b.f - 1; far.all.push(r); if (b.x < -.4) far.low.push(r); if (b.x > .4) far.high.push(r); } } }
+  const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length; assert.ok(far.low.length > 200 && far.high.length > 200, `${far.low.length} ${far.high.length}`); for (const k in far) near(mean(far[k]), .005, k === 'all' ? .02 : .035, k);
+  const S = game('curve2', 3); for (const c of CMD_IDS) { near(futPx(S, c, 0), S.cmd[c].px, 1e-9 * S.cmd[c].px); for (const x of [-.6, .6]) { S.cmd[c].x = x; S.cmd[c].shock = x > 0 ? .15 : 0; const F = cmdFan(S, c, { years: 1 }); near(F.curve.at(-1).y / F.px.mean.at(-1), 1, .09, `${c}: the Lab and the curve expect the same`); } } // a thousand paths of a volatile thing average within a few per cent
+  ok(act(S, { type: 'fut.trade', c: 'CL', exp: D.futExps(S).at(-1), q: 40 })); const one = D.derivMargin(S, S.ents.P); ok(act(S, { type: 'fut.trade', c: 'CL', exp: D.futExps(S)[1], q: -40 })); const two = D.derivMargin(S, S.ents.P); assert.ok(two > one * .3 && two < one * 1.2, `a spread between two months is margined for what the front can do alone: ${two} against ${one}`);
 });
 
 test('an option pays for the results date it lives through, once, and for no other', () => {
@@ -289,7 +313,7 @@ test('during its own tender a bidder buys only through the offer, options it alr
 });
 
 test('owning a doubtful bond and the protection on it earns no more than the liquidity premium', () => {
-  const rows = []; for (const [seed, days, scenario] of [['v5', 30, 'bust'], ['bs6', 60, 'modern'], ['bs7', 60, 'modern']]) { const S = game(seed, days, { scenario }); for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'public' || c.dis || c.h < .09 || c.h > .6) continue; const b = L.debtsOf(S, c).filter((x) => x.rank >= 40 && x.rank < 50 && x.fix && !x.conv && !x.tc && x.mat - S.day > 500).sort((x, y) => y.face - x.face)[0]; if (!b) continue;
+  const rows = []; for (const [seed, days, scenario] of [['v6', 30, 'bust'], ['bs6', 60, 'modern'], ['bs7', 60, 'modern']]) { const S = game(seed, days, { scenario }); for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'public' || c.dis || c.h < .09 || c.h > .6) continue; const b = L.debtsOf(S, c).filter((x) => x.rank >= 40 && x.rank < 50 && x.fix && !x.conv && !x.tc && x.mat - S.day > 500).sort((x, y) => y.face - x.face)[0]; if (!b) continue;
     const T1 = (b.mat - S.day) / 260, P = D.cdsParts(S, id, T1), y = yld(S, T1), at = (h) => annuity(y + h, T1), hold = P.h, cover = P.s * at(hold), flat = b.cpn * at(hold) + Math.exp(-(y + hold) * T1) + hold * at(hold) - cover; rows.push({ id, c, P, edge: (flat - b.px) / at(hold), liq: .006 * S.mac.cr + (c.small ? .006 : 0) }); } } // insured, the bond pays its coupon until default and par after it, whatever happens
   assert.ok(rows.length > 12, `${rows.length} doubtful bonds`); assert.ok(rows.some((r) => r.P.toll > .02)); const m = rows.reduce((a, r) => a + r.edge - r.liq, 0) / rows.length; assert.ok(Math.abs(m) < .015, `mean edge a year beyond liquidity ${m.toFixed(4)}`); assert.ok(rows.every((r) => r.edge - r.liq < .025), 'no name pays for nothing');
 });

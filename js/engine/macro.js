@@ -39,23 +39,44 @@ export function macroDaily(S) {
   priceGovs(S); maturingGovs(S);
 }
 
+// ---------- how far shares move ----------
+// m.vix is the nerve of the market and drives everything above. The index itself makes rather less of it: the figures are what 8,000 days of eight worlds delivered (docs/BALANCE.md).
+// Contracts on the index are priced from swing(), plus a premium for whoever has to pay when it is exceeded, and the volatility index on every screen is read off those contracts.
+export const STIR = { base: .0049, nerve: .553, usual: .19, k: 4, over: .004 }; // usual: what m.vix comes back to, at k a year. over: the premium at the money. A variance swap pays about as much again for the skew
+export const stir = (v) => STIR.base + STIR.nerve * (v / 100) ** 2; // the index's variance, at a yearly rate, on a day when m.vix is v
+export const swing = (v, T) => { const x = STIR.k * Math.max(T, 1e-6), u = STIR.usual ** 2, n = (v / 100) ** 2; return Math.sqrt(STIR.base + STIR.nerve * (u + (n - u) * (1 - Math.exp(-x)) / x)); }; // its volatility over T years, to be expected from here
+export const vixOf = (x) => { const a = swing(typeof x === 'number' ? x : x.mac.vix, 21 / DAYS_YR) + STIR.over; return 100 * a * (1.05 + .022 * a); }; // the volatility index as quoted: a month's variance strike, which is that of fairVar() in derivs.js to a tenth of a point. From a state, or from m.vix as S.hist.vix keeps it
+
 function cmdDaily(S, c, zm) {
   const C = CMD[c], q = S.cmd[c], gap = S.mac.gap;
-  const seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((S.day % DAYS_YR) - C.pk) / DAYS_YR) : 0;
+  const seas = season(c, S.day);
   const tgt = C.dem * gap * 3.2 + (q.shock || 0);
   q.x += C.k * (tgt - q.x) * DT + C.vol * SD * (.93 * rndn(S) + .37 * Math.sign(C.dem) * zm);
-  if (q.shock) q.shock *= 1 - 1.4 * DT;
+  if (q.shock) q.shock *= 1 - EASES * DT;
   if (q.press) { q.x += q.press; q.press *= .8; if (Math.abs(q.press) < 1e-5) q.press = 0; } // order-flow pressure
   if (chance(S, .0011 * C.vol / .3)) { const up = chance(S, .62), j = (up ? 1 : -1) * C.vol * (.25 + .5 * rnd(S)); q.x += j * .5; q.shock = (q.shock || 0) + j; news(S, C.grp === 'Grains' || C.grp === 'Softs' ? (up ? 'cmd_weather' : 'cmd_crash') : up ? 'cmd_spike' : 'cmd_crash', { cmd: C.name, pct: pct(Math.abs(Math.exp(j * .5) - 1), 0), px: fpx(C.px * q.trend * Math.exp(q.x + seas)) }, { imp: 2, tone: 0 }); }
   q.trend *= 1 + (S.mac.infl * .7) * DT; q.x = clamp(q.x, -2.2, 2.2);
   q.p0 = q.px; q.seas = seas; q.px = C.px * q.trend * Math.exp(q.x + seas);
 }
-// Futures: one-factor mean-reverting curve plus carry. T in years.
-export function futPx(S, c, T) {
-  const C = CMD[c], q = S.cmd[c], y = yld(S, Math.max(T, .05)); T = Math.max(0, T);
-  const e = Math.exp(-C.k * T), sd = S.day + T * DAYS_YR, seas = C.seas ? C.seas * Math.cos(2 * Math.PI * ((sd % DAYS_YR) - C.pk) / DAYS_YR) : 0;
-  const lr = C.dem * S.mac.gap * 1.6 * (1 - e), x = q.x * e * .55 + q.x * .45 + lr * .55; // half the move is seen as permanent
-  return C.px * q.trend * Math.exp(x + seas + (y - q.carry) * T * .5);
+// ---------- futures ----------
+// The spot price strays from a drifting cost curve and gives all of it back at C.k a year, so that is what a contract says: the price this process leads to on average, less a little
+// for whoever carries the risk. The option desk, the Lab and the shares of those who sell the stuff read the same functions, or they would disagree about the same barrel.
+//   lasts(c, T)   how much of today's deviation is left in T years
+//   follow()      how much of a target that itself fades at b a year the price has gone after by then
+export const EASES = 1.4; // a shortage that makes the news is half in the price on the day, and made good at this rate a year
+export const RISK = { base: .01, carry: .25 }; // what a buyer of futures is paid a year for the risk: more in things that are wanted in a hurry
+const TIGHT = .0011 * DAYS_YR / .3 * .24 * .5; // surprises come oftener than gluts: their yearly sum, for a volatility of one
+export const lasts = (c, T) => Math.exp(-CMD[c].k * T);
+export const settles = (c, T) => { const x = 2 * CMD[c].k * Math.max(T, 1 / DAYS_YR); return Math.sqrt((1 - Math.exp(-x)) / x); }; // a contract's volatility from now to delivery against the spot price's (Samuelson): most of what moves the spot today is gone by then
+const follow = (k, b, T) => (Math.abs(k - b) < 1e-6 ? k * T * Math.exp(-k * T) : k / (k - b) * (Math.exp(-b * T) - Math.exp(-k * T)));
+export const season = (c, day) => { const C = CMD[c]; return C.seas ? C.seas * Math.cos(2 * Math.PI * ((day % DAYS_YR) - C.pk) / DAYS_YR) : 0; };
+export function futAt(c, T, { x, shock = 0, gap, infl, carry, cost, day }) { // cost: the cost curve today, in dollars. day: when it settles
+  const C = CMD[c], k = C.k, e = Math.exp(-k * T), J = TIGHT * C.vol * C.vol, eased = follow(k, EASES, T);
+  const mid = x * e + shock * eased + 3.2 * C.dem * gap * follow(k, .35, T) + J * ((1 - e) * (.5 / k + 1 / EASES) - eased / EASES), trend = .7 * (.021 * T + (infl - .021) * (1 - Math.exp(-1.6 * T)) / 1.6);
+  return cost * Math.exp(mid + trend + C.vol * C.vol * (1 - e * e) / (4 * k) - Math.max(0, RISK.base + RISK.carry * carry) * T + season(c, day));
+}
+export function futPx(S, c, T) { // T in years
+  const q = S.cmd[c]; T = Math.max(0, T); return futAt(c, T, { x: q.x, shock: q.shock, gap: S.mac.gap, infl: S.mac.infl, carry: q.carry, cost: CMD[c].px * q.trend, day: S.day + T * DAYS_YR });
 }
 
 function fed(S) {

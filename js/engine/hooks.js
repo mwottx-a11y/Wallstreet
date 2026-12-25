@@ -5,7 +5,9 @@ export const H = {
   // onControl(S, co, from, to)  ultimate controller changed
   // onReport(S, co, q)          quarter closed for co (q = the stored quarter record)
   // onCreditEvent(S, co, kind)  'bankruptcy' | 'failure-to-pay' | 'restructuring'
-  // onDelist(S, co, info)       company stops trading: settle derivatives. info {kind, px, conv:{co, ratio}}
+  // onDelist(S, co, info)       company stops trading: settle derivatives. info {kind, px, conv:{co, ratio}, deal: the bid that closed}
+  // onRights(S, co, x)          shares are sold to holders below the market: what each share loses by it
+  // before(S), after(S, was)    around every decision of the player's: what it did to prices his contracts depend on
   // onStake(S, co, eid)         a holding in co changed by trade
   // derivMV(S, e)               market value of options + swaps for an entity
   // derivMargin(S, e)           margin requirement for options + futures + swaps

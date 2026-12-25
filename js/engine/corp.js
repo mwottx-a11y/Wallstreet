@@ -99,7 +99,7 @@ export function listNew(S, spec, { raise = 0, owner = null, keep = 0 } = {}) {
   const px = clamp(sig(rrange(S, 9, 32), 3), 1, 90); co.shares = sig(E / px, 4); co.px = co.p0 = px; co.cash += raise; co.cf.eqiss = raise; co.adv = co.shares * .012;
   if (owner && keep) moveShares(S, owner, co, co.shares * keep, px); settleNew(S, co); refreshControl(S, co); return co;
 }
-export function goPrivate(S, co) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { kind: 'private', px: co.px }); }
+export function goPrivate(S, co, info = {}) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { ...info, kind: 'private', px: co.px }); } // info.deal: the bid that did it
 // What a share of a private company is worth to people who know that it will have to pay for being listed.
 export function asListed(S, co) { const c = { ...co, segs: co.segs.map((s) => ({ ...s })) }; relist(c); const k = capital(S, c); return Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares; }
 export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company

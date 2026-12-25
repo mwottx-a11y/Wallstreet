@@ -872,23 +872,23 @@ function heirs(S, B, A) { // whatever B owned, ran, sued or was sued by now belo
   for (const s of S.suits) if (s.status === 'open') { if (s.dft === B.id) s.dft = A.id; if (s.plf === B.id) s.plf = A.id; if (s.co === B.id) s.co = A.id; } A.legal = (A.legal || 0) + (B.legal || 0);
 }
 function closeFull(S, d, P) {
-  const B = S.cos[d.tgt], A = isCo(S, d.by) ? S.cos[d.by] : null, by = d.by, v = P.v, own0 = pos(S, by, B.id), suit = fairness(S, d); let left = B;
+  const B = S.cos[d.tgt], A = isCo(S, d.by) ? S.cos[d.by] : null, by = d.by, v = P.v, own0 = pos(S, by, B.id), suit = fairness(S, d), ours = { deal: d, marks: H.bidMarks?.(S, d) }; let left = B; // what the bidder's own swaps and options settle at, worked out before the shares change hands
   for (const x of S.deals.filter((y) => y.by === B.id)) drop(S, x, 'the bidder was itself acquired', { mute: true });
   S.orders = S.orders.filter((o) => o.co !== B.id); B.flow = 0; B.px = v;
   for (const t of P.tranches) raise(S, t);
   if (!A) {
     settleCalled(S, P); spent(S, B.id, P.chute + P.adv); const net = P.eqCash - P.cheque; // what the target contributes to its own purchase
     if (net < 0) { cash(S, by, net, 'deal'); cash(S, B.id, -net, 'eqiss'); } sweepOut(S, B, by, v, Math.max(0, net)); if (net < 0) S.ents[by].port.eq[B.id].cost -= net; // capital paid in is part of the cost
-    goPrivate(S, B); B.par = null; B.boardBy = null; B.def.pill = 0; if (P.debt > 0) { B.mg.lev = Math.max(B.mg.lev, sig((P.pf.lev1 || 0) * .85, 3)); if (isAI(S, d)) B.tag = 'lbo'; } refreshControl(S, B);
+    goPrivate(S, B, ours); B.par = null; B.boardBy = null; B.def.pill = 0; if (P.debt > 0) { B.mg.lev = Math.max(B.mg.lev, sig((P.pf.lev1 || 0) * .85, 3)); if (isAI(S, d)) B.tag = 'lbo'; } refreshControl(S, B);
   } else {
     if (d.stock) exchangeShares(S, B, A, d.stock.ratio, d.cash, A.id); else cashOutEquity(S, B, v, A.id); cash(S, A.id, -P.Q * d.cash, 'ma');
     if (d.keep) {
       moveShares(S, A.id, B, B.shares - own0, v); if (P.bridge > 1e-6) affiliateLoan(S, A.id, B, P.bridge); settleCalled(S, P); spent(S, B.id, P.chute); spent(S, A.id, P.adv);
-      goPrivate(S, B); B.par = A.id; B.boardBy = null; B.def.pill = 0; refreshControl(S, B);
+      goPrivate(S, B, ours); B.par = A.id; B.boardBy = null; B.def.pill = 0; refreshControl(S, B);
     } else {
       const p = A.port.eq[B.id], basis = p ? p.cost : 0; if (p) moveShares(S, A.id, B, -p.q, p.cost / p.q, { noTax: true }); // the toehold is cancelled and becomes goodwill
       const both = sameTrade(A, B);
-      absorb(S, A, B, P.eqv + basis); settleCalled(S, P); spent(S, A.id, P.chute + P.adv); killCompany(S, B, { kind: !d.stock ? 'cash' : d.cash > 0 ? 'mixed' : 'stock', px: v, cash: d.cash, conv: d.stock ? { co: A.id, ratio: d.stock.ratio, cash: d.cash } : null }); heirs(S, B, A);
+      absorb(S, A, B, P.eqv + basis); settleCalled(S, P); spent(S, A.id, P.chute + P.adv); killCompany(S, B, { ...ours, kind: !d.stock ? 'cash' : d.cash > 0 ? 'mixed' : 'stock', px: v, cash: d.cash, conv: d.stock ? { co: A.id, ratio: d.stock.ratio, cash: d.cash } : null }); heirs(S, B, A);
       scale(A, both); left = A;
     }
     refreshControl(S, A);
