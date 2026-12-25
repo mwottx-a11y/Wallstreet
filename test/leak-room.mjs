@@ -1,6 +1,6 @@
 // The reading room for leak.test.mjs, a worker thread: it is handed one world and sends back everything the game says about it, as [where, words] in the order read.
 import { parentPort, workerData } from 'node:worker_threads'; import { install, fakeIDB } from './fake-dom.mjs';
-const DOM = install({ phone: true }), oops = [], real = globalThis.setTimeout; globalThis.indexedDB = fakeIDB().indexedDB; Math.random = () => .5; Date.now = () => 1.7e12; performance.now = () => 0; console.error = (...a) => oops.push(a.map((x) => x?.stack?.split('\n').slice(0, 3).join(' ') || String(x)).join(' '));
+const DOM = install({ phone: true }), oops = [], real = globalThis.setTimeout; globalThis.indexedDB = fakeIDB().indexedDB; globalThis.setTimeout = (f, ms, ...a) => (ms >= 1000 ? 0 : real(f, ms, ...a)) /* nothing is saved behind the reader's back */; Math.random = () => .5; Date.now = () => 1.7e12; performance.now = () => 0; console.error = (...a) => oops.push(a.map((x) => x?.stack?.split('\n').slice(0, 3).join(' ') || String(x)).join(' '));
 const kit = await import('../js/ui/kit.js'), { G, closeModal, modalOpen, local } = kit; await import('../js/ui/app.js'); const { SCREENS } = await import('../js/ui/screens/index.js');
 const E = Object.fromEntries(await Promise.all(['ledger', 'market', 'trade', 'derivs', 'deals', 'manage', 'lmt', 'ch11', 'legal', 'events', 'ai', 'career', 'company', 'valuation'].map(async (k) => [k, await import(`../js/engine/${k}.js`)]))), A = Object.fromEntries(await Promise.all(['dealmath', 'forecast', 'risk', 'reports', 'screener'].map(async (k) => [k, await import(`../js/analytics/${k}.js`)])));
 const { stockTicket, debtTicket, researchSheet } = await import('../js/ui/parts.js'), { openRoom } = await import('../js/ui/screens/deals.js');
@@ -14,7 +14,7 @@ function says(n) { // words, field values, bar widths, small pictures, and the n
   if (n.value != null && n.value !== '') a.push('value=' + tidy(n.value)); for (const k of ['width', 'left', 'height', 'top']) if (n.style?.[k] != null) a.push(`${k}=${tidy(n.style[k])}`); if (n.__chart) a.push('chart=' + spec(n.__chart)); if (n.__html != null && !/class="art-/.test(n.__html)) a.push('art=' + tidy(n.__html)); return `<${n.nodeName.toLowerCase()}${a.length ? ' ' + a.join(' ') : ''}>${n.childNodes.map(says).join('')}</>`;
 }
 let went = null, dirty = false; G.start(S); DOM.crank(); await nap(5); DOM.crank(); put('the shell', says($('#app')));
-G.act = (a) => { went = 'does ' + spec(a); return { ok: false, msg: '' }; }; G.go = (s, p, x) => { went = `goes to ${s} ${spec(p)} ${spec(x)}`; }; G.rerender = () => { dirty = true; }; G.openLetter = (id) => { went = 'opens letter ' + id; }; G.setSpeed = G.skip = () => {}; // reading changes nothing
+G.act = (a) => { went = 'does ' + spec(a); return { ok: false, msg: '' }; }; G.go = (s, p, x) => { went = `goes to ${s} ${spec(p)} ${spec(x)}`; }; G.rerender = () => { dirty = true; }; G.openLetter = (id) => { went = 'opens letter ' + id; }; for (const k of ['setSpeed', 'skip', 'newGame', 'front', 'quit', 'start', 'load', 'saveTo', 'resume', 'loadFile']) if (k in G) G[k] = async () => { went = k; return true; }; // reading changes nothing
 
 // ---------- pressing the buttons ----------
 const label = (b) => (b.getAttribute('aria-label') || b.textContent || b.nodeName).trim().slice(0, 48), kind = (b) => [b.nodeName, (b.getAttribute('class') || '').split(' ')[0], label(b).replace(/[\d$][\s\S]*$/, '#').slice(0, 22), b.parentNode?.getAttribute?.('class') || ''].join('|'), range = (b) => b.nodeName === 'INPUT' && b.getAttribute('type') === 'range';
@@ -34,4 +34,4 @@ const ask = (k, f) => { let v; try { v = f(); } catch (e) { v = 'throws ' + e.me
 
 // ---------- the round ----------
 try { await (await import('./leak-round.mjs')).default({ S, W, E, A, G, put, ask, page, sheet, shut, local, nap, top, says, SCREENS, stockTicket, debtTicket, researchSheet, openRoom, forget: () => known.clear() }); } catch (e) { put('the round broke down', String(e.stack)); }
-put('the console', oops.join('\n')); parentPort.postMessage(out);
+if (G.S !== S) oops.push('somebody opened another game'); put('the console', oops.join('\n')); parentPort.postMessage(out);

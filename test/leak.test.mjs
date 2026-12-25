@@ -12,7 +12,8 @@ const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; 
 let made; const both = () => (made ||= (() => { const { S, where } = world(); return { S, where, T: twist(S) }; })());
 for (const part of (process.env.PART || 'pages,desks,deals,lab,sums').split(',')) test(`${part}: nothing hidden can be read off them`, async () => {
   const { S, T, where } = both(), t0 = Date.now(), [a, b] = await Promise.all([read(S, { ...where, part }), read(T, { ...where, part })]), bad = [];
-  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || ['', ''], y = b[i] || ['', '']; if (x[0] !== y[0]) { bad.push(`the round parts at ${x[0]} and ${y[0]}`); break; } if (!same(x[1], y[1])) bad.push(x[0] + apart(x[1], y[1])); }
+  const by = (l) => { const m = new Map(); for (const [k, v] of l) (m.get(k) || m.set(k, []).get(k)).push(v); return m; }, A = by(a), B = by(b);
+  for (const [k, l] of A) { const m = B.get(k); if (!m || m.length !== l.length) bad.push(`${k} is to be had in one world and not in the other`); else l.forEach((x, i) => { if (!same(x, m[i])) bad.push(k + apart(x, m[i])); }); } for (const k of B.keys()) if (!A.has(k)) bad.push(`${k} is to be had in one world and not in the other`);
   if (process.env.LEAK) console.log(`${part}: ${a.length} readings, ${bad.length} differ, ${((Date.now() - t0) / 1000).toFixed(0)}s, ${a.reduce((s, x) => s + x[1].length, 0)} characters`);
   const broke = a.find((x) => x[0] === 'the round broke down'); assert.ok(!broke, broke?.[1]); assert.ok(a.length > 100, 'something was read'); const last = a.at(-1); assert.equal(last[0], 'the console'); assert.equal(last[1], '', 'and nothing broke while reading'); assert.deepEqual(bad.slice(0, +process.env.LEAK || 12), []);
 });

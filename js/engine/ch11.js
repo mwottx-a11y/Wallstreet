@@ -11,7 +11,7 @@ import { rnd, rndn, rrange, rint, chance, pick, clamp, lerp, sig, sum, money, pc
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent as entity, isCo, nameOf, cash, income, uid, root, debtsOf, totalDebt, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, moveShares, wipeEquity, cashOutEquity, refreshControl, publicFloat, groupStake, pos, owedBy } from './ledger.js';
-import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue, bsCall0, rankName, segEV, segWorth, asSeen, fundEV, portMV } from './valuation.js';
+import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue, bsCall0, rankName, segEV, segWorth, asSeen, street, fundEV, portMV } from './valuation.js';
 import { genDocs, assignLenders, newCeo } from './state.js';
 import { TAX, minCash, effCpn, quoteDebt, issueDebt } from './company.js';
 import { account, priceCompany, tradeEq, tradeDebt, tradeGov } from './market.js';
@@ -520,7 +520,7 @@ function dipNeed(S, c) { // new money for thirteen weeks and change: vendors on 
   return n < .012 * ev ? 0 : sig(Math.min(n, .14 * ev), 3);
 }
 export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan: a draft of the player's own to ballot, for a prepack
-  const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
+  S = street(S, coId); const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
   if (co.status === 'ch11') return { ok: false, why: `${co.name} is already in chapter 11. Once is usually enough.` };
   const D = totalDebt(S, co), k = capital(S, co), sol = type === 'prepack' ? co.sol : null; if (type !== 'prepack') { const x = vendorPull(co), o = owedBy(co), more = o > .01; S = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - x, nwc: co.nwc + x, owed: null, ...(more ? { debt: [...co.debt, '_stub'] } : {}) } }, ...(more ? { debts: { ...S.debts, _stub: { ...STUB, id: '_stub', co: co.id, face: o, commit: o, issued: S.day, mat: S.day + 1300, holders: { ST: o }, claimX: 1, h: 1, rec: .4 } } } : {}) }; } // the estate as it will stand on the evening of the petition
   const c = blankCase(S, S.cos[coId], type), cs = classesOf(S, c), V = base(S, c), d = dist(S, c, V, { cs }), l7 = dist7(S, c, cs), r = recs(cs, d);

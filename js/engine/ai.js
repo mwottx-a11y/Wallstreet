@@ -324,7 +324,7 @@ const zeal = (e, co) => (.6 + .7 * e.risk) * (e.likes.includes(co.ind) ? 1.6 : 1
 // Those who have looked at this price and passed do not look twice.
 export function gatecrash(S, co, v, base, d = null) {
   let q = 1; if (co.status !== 'public') return 0; const mc = v * 1.08 * co.shares, r = before(S, co, base);
-  for (const e of active(S)) { if (!TOPPERS.includes(e.style) || truced(S, e) || dealBy(S, e.id) || d?.id && S.flags.ai?.topped?.[`${d.id}:${e.id}:${sig(d.px, 5)}`] || v * 1.08 > walkaway(e, base, r)) continue; const a = account(S, e.id); if (mc < a.nw * .012 || mc - debtRoom(r) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) continue; q *= 1 - clamp(nerve(S, e, co, e.ai?.tgt?.co === co.id), 0, 1); }
+  for (const e of active(S)) { if (!TOPPERS.includes(e.style) || truced(S, e) || dealBy(S, e.id) || d?.id && S.flags.ai?.topped?.[`${d.id}:${e.id}:${sig(d.px, 5)}`] || v * 1.08 > walkaway(e, base, r)) continue; const a = account(S, e.id); if (mc < a.nw * .012 || mc - debtRoom(r) * (e.style === 'lbo' ? 1 : .6) > firepower(S, e, a)) continue; q *= 1 - clamp(nerve(S, e, co, after(S, e, co)), 0, 1); }
   return 1 - q;
 }
 const TOPPERS = ['raider', 'lbo', 'empire', 'heir', 'value'];
@@ -576,9 +576,9 @@ export function leaderboard(S) { // pure. chg1: change in net worth over a year 
 }
 // What the street believes a raider is up to: visible stakes, live bids and mood. No secrets. Pure.
 export function dossier(S, rid) {
-  const e = S.ents[rid], c = CAST[rid]; if (!e || !c) return null; const a = account(S, rid);
+  const e = S.ents[rid], c = CAST[rid]; if (!e || !c) return null; const a = account(S, rid), veiled = sum(Object.keys(e.port.eq).filter((k) => unfiled(S, k, rid)), (k) => e.port.eq[k].q * S.cos[k].px); // a stake he has yet to file is still money, as far as anybody knows
   const stakes = Object.keys(e.port.eq).filter((k) => !unfiled(S, k, rid)).map((k) => ({ co: k, name: S.cos[k].name, q: e.port.eq[k].q, v: e.port.eq[k].q * S.cos[k].px, stake: e.port.eq[k].q / S.cos[k].shares })).filter((x) => x.stake >= .05 || x.v > a.nw * .04).sort((x, y) => y.v - x.v);
-  return { id: rid, name: e.name, firm: e.firm, bio: c.bio, style: e.style, likes: e.likes, risk: e.risk, ruth: e.ruth, pat: e.pat, mood: e.mood || 0, bust: !!e.bust, truce: truced(S, e) ? e.truce.until : null, rel: e.rel || [], nw: e.bust ? 0 : a.nw, loan: a.loan, cash: Math.max(0, e.cash), stakes, ctrl: groupOf(S, rid), debts: Object.keys(e.port.debt).map((k) => ({ id: k, co: S.debts[k].co, name: S.debts[k].name, q: e.port.debt[k].q, share: e.port.debt[k].q / S.debts[k].face })).filter((x) => x.share > .1), deal: S.deals.find((d) => (d.root === rid || d.by === rid) && (d.announced || S.cos[d.tgt]?.ctrl === 'P'))?.id || null, line: raiderQuip(S, rid, (e.mood || 0) > .35 ? 'respect' : 'taunt') };
+  return { id: rid, name: e.name, firm: e.firm, bio: c.bio, style: e.style, likes: e.likes, risk: e.risk, ruth: e.ruth, pat: e.pat, mood: e.mood || 0, bust: !!e.bust, truce: truced(S, e) ? e.truce.until : null, rel: e.rel || [], nw: e.bust ? 0 : a.nw, loan: Math.max(0, -e.cash - veiled), cash: Math.max(0, e.cash + veiled), stakes, ctrl: groupOf(S, rid), debts: Object.keys(e.port.debt).map((k) => ({ id: k, co: S.debts[k].co, name: S.debts[k].name, q: e.port.debt[k].q, share: e.port.debt[k].q / S.debts[k].face })).filter((x) => x.share > .1), deal: S.deals.find((d) => (d.root === rid || d.by === rid) && (d.announced || S.cos[d.tgt]?.ctrl === 'P'))?.id || null, line: raiderQuip(S, rid, (e.mood || 0) > .35 ? 'respect' : 'taunt') };
 }
 
 // ---------- decisions the player makes about them ----------
