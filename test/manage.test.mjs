@@ -9,6 +9,7 @@ import { trueEbitda, isIG, coRev, fundEV } from '../js/engine/valuation.js';
 import { minCash, opsWeekly } from '../js/engine/company.js';
 import { netWorth } from '../js/engine/market.js';
 import { projectCompany } from '../js/analytics/forecast.js';
+import { previewDrop } from '../js/engine/deals.js';
 
 const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
 const clean = (S, m = '') => assert.deepEqual(audit(S), [], m);
@@ -77,7 +78,7 @@ test('a leveraged recap that thins the equity is recorded for the trustee; an in
   for (const seed of ['mg', 'r1', 'r2', 'r3', 'r4', 'r5', 'r6']) {
     const S = world(seed); for (const id of S.order.slice(0, 120)) {
       const co = S.cos[id]; if (co.status !== 'public' || co.ctrl || co.deal || co.h > .05 || co.h < .008 || co.px * co.shares < 100) continue; take(S, co, .6); const e = trueEbitda(co);
-      for (const f of [.4, .6, .8, 1, 1.2, 1.4, 1.6, 2]) { const a = { co: co.id, kind: 'TL', amt: e * f, priv: true, consent: true }, P = M.previewRecap(S, co, a); if (P.ok && P.solvency.grade !== 'sound') { assert.ok(P.warn.length); const r = go(S, { type: 'mg.recap', ...a }); assert.ok(r.ok); const mine = co.legalFT.filter((x) => x.to === 'P'); assert.ok(mine.length && co.legalFT.reduce((s, x) => s + x.amt, 0) > P.pay * .999); assert.equal(mine[0].kind, 'recap'); hit++; break; } if (P.solvency?.grade === 'insolvent') { assert.equal(P.ok, false); refused++; } } if (hit > 3) break;
+      for (let f = .3; f < 2.3; f += .08) { const a = { co: co.id, kind: 'TL', amt: e * f, priv: true, consent: true }, P = M.previewRecap(S, co, a); if (P.ok && P.solvency.grade !== 'sound') { assert.ok(P.warn.length); const r = go(S, { type: 'mg.recap', ...a }); assert.ok(r.ok); const mine = co.legalFT.filter((x) => x.to === 'P'); assert.ok(mine.length && co.legalFT.reduce((s, x) => s + x.amt, 0) > P.pay * .999); assert.equal(mine[0].kind, 'recap'); hit++; break; } if (P.solvency?.grade === 'insolvent') { assert.equal(P.ok, false); refused++; } } if (hit > 3) break;
     } if (hit > 3 && refused) break;
   }
   assert.ok(hit > 0, 'no thin recap found'); assert.ok(refused > 0, 'no insolvent recap refused');
@@ -155,9 +156,9 @@ test('spin-off: holders receive the child pro rata, books balance, sum of parts 
 });
 
 test('buying a division: refused when low, accepted when high, personal purchases become companies', () => {
-  const S = world(), t = find(S, (c) => c.segs.length >= 2 && c.px * c.shares > 300 && c.px * c.shares < 5000 && c.segs[1].mgn > .05), seg = t.segs[1], nm = seg.name, P = pure(S, () => M.previewBuySeg(S, { co: t.id, seg: seg.id, as: 'P' })); assert.ok(P.hint > 0); const T0 = total(S);
+  const S = world(), t = find(S, (c) => c.segs.length >= 2 && c.px * c.shares > 300 && c.px * c.shares < 5000 && c.segs[1].mgn > .05), seg = t.segs[1], P = pure(S, () => M.previewBuySeg(S, { co: t.id, seg: seg.id, as: 'P' })); assert.ok(P.hint > 0); const T0 = total(S);
   const no = go(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * .5 }); assert.ok(no.ok && no.accepted === false); near(total(S), T0); assert.equal(act(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * 3 }).ok, false, 'asked again too soon'); for (let i = 0; i < 21; i++) step(S);
-  if (!t.segs.includes(seg)) return; const yes = go(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: P.mv * 2 }); assert.ok(yes.accepted, yes.msg); const N = S.cos[yes.newco]; assert.equal(N.status, 'private'); assert.equal(pos(S, 'P', N.id), N.shares); assert.equal(N.ctrl, 'P'); assert.ok(N.segs[0].name === nm && N.cash > 0);
+  if (!t.segs.includes(seg)) return; const nm = seg.name, yes = go(S, { type: 'mg.buyseg', co: t.id, seg: seg.id, px: Math.max(P.mv * 2, M.previewBuySeg(S, { co: t.id, seg: seg.id, as: 'P' }).hint * 1.2) }); assert.ok(yes.accepted, yes.msg); const N = S.cos[yes.newco]; assert.equal(N.status, 'private'); assert.equal(pos(S, 'P', N.id), N.shares); assert.equal(N.ctrl, 'P'); assert.ok(N.segs[0].name === nm && N.cash > 0);
 });
 
 test('self-dealing across minority holders is called what it is', () => {
@@ -196,3 +197,34 @@ test('Empire and the Lab expect the same of a company on the same day', () => {
   assert.ok(mid(0) < .06 && mid(1) < .10, `half of them differ by more than ${mid(0).toFixed(3)} on the shares, ${mid(1).toFixed(3)} on EBITDA`); assert.ok(gap.every((g) => Math.abs(g[0]) < .30), gap.map((g) => g[0].toFixed(2)).join()); // return on the shares with dividends kept, three years out. Very indebted ones differ most
   const c = T[0], pps = (h) => { c.hid = h; return M.project(S, c, { years: 1 }).path; }, a = pps(.15), b = pps(0); assert.ok(a[0].pps < b[0].pps * .97, 'the market does not know yet'); near(a[1].pps, b[1].pps, 1e-9, 'it will after the next report');
 });
+
+// ---------- whoever runs the company, on both sides of the counter ----------
+const lend = (S, co, amt) => { const r = act(S, { type: 'cap.loan', from: 'P', to: co.id, amt }); assert.ok(r.ok, r.msg); return S.debts[r.debt]; };
+test('a company does not tender for its controller\'s own loan above what it could repay it at', () => { // it did, at 150, and $250m became $326m in an afternoon
+  const S = world(), co = take(S, find(S, (c) => c.px * c.shares > 300 && c.px * c.shares < 2500 && c.cash > minCash(c) * 3 && c.h < .02 && !debtsOf(S, c).some((d) => d.docs.dd)), .505), D = lend(S, co, co.cash * .8), w0 = netWorth(S, 'P'); D.docs.buy = 'open'; const e0 = co.px * co.shares;
+  for (const px of [1.5, 1.1, 1.06]) { const a = { type: 'mg.tenderdebt', co: co.id, debt: D.id, px, max: co.cash * .5, tender: true }, P = pure(S, () => M.previewTender(S, co, a)); assert.equal(P.ok, false); assert.match(P.why, /more of that paper than of the shares/); assert.equal(go(S, a).ok, false); }
+  D.px = 1.3; assert.equal(M.previewTender(S, co, { debt: D.id, px: 1.25, max: co.cash * .5, tender: true }).ok, false, 'a rate no stranger would pay does not make the loan worth more than par to a borrower who may repay it at par'); D.px = 1;
+  assert.ok(M.previewTender(S, co, { debt: D.id, px: 1, max: co.cash * .5, tender: true }).ok, 'at par it is a repayment'); assert.equal(M.previewTender(S, co, { debt: D.id, px: 1.1, max: co.cash * .5 }).take.cash, 0, 'left out of it, he is paid nothing');
+  const X = JSON.parse(JSON.stringify(S)), y = X.cos[co.id]; moveShares(X, 'P', y, y.shares - pos(X, 'P', y.id), y.px); refreshControl(X, y); assert.ok(M.previewTender(X, y, { debt: D.id, px: 1.1, max: y.cash * .5, tender: true }).ok, 'nobody is robbed in a company he owns outright');
+  const Z = JSON.parse(JSON.stringify(S)), sh = act(Z, { type: 'mg.startup', ind: 'SOFT', amt: 5, as: 'P' }).newco; moveDebt(Z, 'P', sh, Z.debts[D.id], D.face, 1); assert.equal(M.previewTender(Z, Z.cos[co.id], { debt: D.id, px: 1.1, max: co.cash * .5, tender: true }).ok, false, 'nor may a company of his stand in for him');
+  assert.ok(Math.abs(netWorth(S, 'P') - w0) < .02 * w0 && co.px * co.shares > e0 * .97);
+});
+test('an ordinary discounted tender stays open to a controller who owns less of the paper than of the shares', () => {
+  let n = 0; const S0 = world(); for (const id of S0.order) { if (n > 5) break; const S = world(), co = S.cos[id], D = co.status === 'public' && !co.ctrl && !co.deal ? debtsOf(S, co).find((d) => d.kind !== 'RCF' && d.face > 10 && d.px < .93 && d.docs.buy !== 'none' && d.holders.ST > d.face * .1) : null; if (!D || publicFloat(co) < co.shares * .6) continue;
+    take(S, co, .55); cash(S, id, D.face, 'other'); moveDebt(S, 'ST', 'P', D, D.face * .1, D.px); const px = Math.min(1, D.px * 1.12), P = M.previewTender(S, co, { debt: D.id, px, max: D.face * .5, tender: true }); if (/spare|allows|tender\.$/.test(P.why || '')) continue; n++; assert.ok(P.ok, `${id}: ${P.why}`); assert.ok(P.resp.find((r) => r.id === 'P').face > 0); } assert.ok(n > 2, `${n} of them`);
+});
+test('nobody is paid for consenting to his own idea', () => { // a penny of dividend beyond the basket used to earn the controller a quarter of a point on his own loan, as often as he liked
+  const S = world(), co = take(S, find(S, (c) => trueEbitda(c) > 30 && c.cash > minCash(c) * 3 && c.h < .03 && !isIG(c.rat) && !debtsOf(S, c).some((d) => d.docs.dd)), .505), D = lend(S, co, trueEbitda(co) * 4), O = debtsOf(S, co).filter((d) => d !== D && d.face > 0); D.docs.rp = 0; for (const d of O) d.docs.rp = 50; D.issued = S.day;
+  const a = { amt: .5, consent: true }, P = pure(S, () => M.previewDividend(S, co, a)); assert.ok(P.ok, P.why); assert.ok(P.consent.needed, 'the basket is spent'); assert.equal(P.consent.cost, 0); const c0 = S.ents.P.cash, k0 = co.cash; assert.ok(go(S, { type: 'mg.dividend', co: co.id, ...a }).ok); near(k0 - co.cash, .5, 1e-9); near(S.ents.P.cash - c0, .5 * pos(S, 'P', co.id) / co.shares, 1e-9);
+  moveDebt(S, 'P', 'ST', D, D.face * .4, 1); const Q = M.previewDividend(S, co, a), f0 = S.ents.P.cash, k1 = co.cash; near(Q.consent.cost, Q.consent.list[0].fee * D.face * .4, 1e-9); assert.ok(go(S, { type: 'mg.dividend', co: co.id, ...a }).ok); near(k1 - co.cash, .5 + Q.consent.cost, 1e-9, 'strangers are'); near(S.ents.P.cash - f0, .5 * pos(S, 'P', co.id) / co.shares, 1e-9);
+});
+test('cheap paper the controller bought and then has repaid at par is his right, and a lawsuit', () => {
+  let suits = 0, n = 0; for (let k = 0; k < 4; k++) { const S = world(), co = find(S, (c) => c.cash > minCash(c) * 4 && publicFloat(c) > c.shares * .6 && debtsOf(S, c).some((d) => d.rank === 40 && d.kind !== 'CONV' && d.face > 15 && !juniorish(S, c, d))); S.rng = (S.rng + k * 7919) >>> 0; take(S, co, .52); const D = debtsOf(S, co).find((d) => d.rank === 40 && d.kind !== 'CONV' && d.face > 15); D.px = .6; for (const h of Object.keys(D.holders)) if (h !== 'P') moveDebt(S, h, 'P', D, D.holders[h] * .9, .6);
+    const face = Math.min(D.face, co.cash * .4), P = pure(S, () => M.previewRepay(S, co, { debt: D.id, face })); assert.ok(P.ok, P.why); assert.ok(P.gift > .25 && P.warn.some((w) => /ask a judge/.test(w))); const h0 = S.ents.P.heat || 0; assert.ok(go(S, { type: 'mg.repay', co: co.id, debt: D.id, face }).ok); assert.ok(S.ents.P.heat > h0); n++; const s = S.suits.find((x) => x.kind === 'fiduciary' && x.dft === 'P' && x.co === co.id); if (s) { suits++; near(s.amt, P.gift * 1.5, .02); }
+    const T = world(), c = take(T, T.cos[co.id], .52), d = debtsOf(T, c).find((x) => x.id === D.id); d.px = .6; assert.ok(!(M.previewRepay(T, c, { debt: d.id, face }).gift > 0), 'other people\'s cheap paper is no concern of the court'); } assert.ok(n === 4 && suits > 0, `${suits} suits`);
+});
+test('a company that walks away from buying its controller\'s own shell owes the shell nothing', () => { // four per cent of any price he cared to name, as often as he liked
+  const S = world(), co = take(S, find(S, (c) => c.px * c.shares > 500 && c.cash > 60 && c.h < .01), .505), sh = S.cos[act(S, { type: 'mg.startup', ind: 'SOFT', amt: 5, as: 'P' }).newco]; assert.ok(act(S, { type: 'cap.contribute', co: sh.id, amt: 40 }).ok); step(S); let px = sh.px * 12, r; for (let k = 0; k < 40 && !(r = act(S, { type: 'deal.merge', as: co.id, co: sh.id, px })).ok; k++) px *= .85; assert.ok(r.ok, r.msg);
+  let d; for (let i = 0; i < 8; i++) { step(S); d = S.deals.find((x) => x.tgt === sh.id); if (!d || d.signed) break; } assert.ok(d?.signed); const q = pure(S, () => previewDrop(S, d.id)), a = sh.cash, b = co.cash; assert.equal(q.fee, 0); assert.ok(go(S, { type: 'deal.drop', deal: d.id, as: co.id }).ok); near(sh.cash, a, 1e-9); near(co.cash, b, 1e-9);
+});
+function juniorish(S, c, d) { return debtsOf(S, c).some((x) => x.rank < d.rank && x.rank < 40 && x.face > 0); }

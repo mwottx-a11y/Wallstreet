@@ -3,8 +3,8 @@
 // so shares, loans, bonds, swaps and options all move together and by the engine's own theory.
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, money, pct, spct, bps, num, px as fpx, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, duration, RATINGS, AHEAD } from '../engine/valuation.js';
-import { ent, isCo, nameOf, groupOf, debtsOf, totalDebt } from '../engine/ledger.js';
+import { yld, annuity, duration, durAt, RATINGS, AHEAD } from '../engine/valuation.js';
+import { ent, isCo, nameOf, groupOf, debtsOf, totalDebt, cpnOf } from '../engine/ledger.js';
 import { account, quoteEq } from '../engine/market.js';
 import { futPx } from '../engine/macro.js';
 import * as DV from '../engine/derivs.js';
@@ -51,14 +51,14 @@ export function exposures(S, eid = 'P') {
   // composition
   const cls = { eq: 'Shares', debt: 'Loans and bonds', gov: 'Treasuries', opt: 'Options', fut: 'Futures', swp: 'Swaps', cash: 'Cash' }, group = (key, lab, xs = P) => { const m = {}; for (const p of xs) { const k = key(p); if (k == null) continue; const r = (m[k] ||= { id: k, label: lab(k), long: 0, short: 0, net: 0 }), v = p.notional ?? p.mv; if (v >= 0) r.long += v; else r.short += v; r.net += v; } return Object.values(m).map((r) => ({ ...r, pct: r.net / N })).sort(by((r) => -Math.abs(r.net))); };
   const cr = P.filter((p) => p.kind === 'debt'), long = sum(P, (p) => (p.kind === 'cash' ? 0 : Math.max(0, p.notional ?? p.mv))), short = sum(P, (p) => (p.kind === 'cash' ? 0 : Math.min(0, p.notional ?? p.mv))), fi = sum(P, (p) => (p.kind === 'debt' || p.kind === 'gov' ? p.mv : 0));
-  const cs = sum(cr, (p) => -p.mv * annuity(Math.max(S.debts[p.id].ytm, .001), Math.max((S.debts[p.id].mat - S.day) / DAYS_YR, .02)) * 1e-4) + sum(e.port.swp, (w) => { const T = Math.max(0, w.exp - S.day) / DAYS_YR; return w.kind === 'cds' && alive(S, w.co) ? w.dir * w.n * annuity(yld(S, T) + S.cos[w.co].h, T) * 1e-4 : w.kind === 'cdx' ? w.dir * w.n * (w.names.length / w.n0) * annuity(yld(S, T) + .05, T) * 1e-4 : 0; });
+  const cs = sum(cr, (p) => { const D = S.debts[p.id]; return -p.mv * durAt(cpnOf(S, D), D.ytm, Math.max((D.mat - S.day) / DAYS_YR, .02)) * 1e-4; }) + sum(e.port.swp, (w) => { const T = Math.max(0, w.exp - S.day) / DAYS_YR; return w.kind === 'cds' && alive(S, w.co) ? w.dir * w.n * annuity(yld(S, T) + S.cos[w.co].h, T) * 1e-4 : w.kind === 'cdx' ? w.dir * w.n * (w.names.length / w.n0) * annuity(yld(S, T) + .05, T) * 1e-4 : 0; });
   const bg = DV.bookGreeks?.(S, eid) || [], names = {}; for (const p of P) { const k = p.co || (p.kind === 'cash' ? null : p.key); if (k) { const r = (names[k] ||= { id: p.co || p.id, label: p.co ? S.cos[p.co].name : p.label, mv: 0, abs: 0 }); r.mv += p.mv; r.abs += Math.abs(p.mv); } }
   const top = Object.values(names).sort(by((r) => -r.abs)), G = sum(top, (r) => r.abs) || 1;
   return { ok: true, eid, name: nameOf(S, eid), nw, long, short, gross: long - short, net: long + short, leverage: (long - short) / N, margin: { req: A.req, excess: A.excess, used: A.equity > 0 ? A.req / A.equity : 1 }, factors: f, dv01: dv, cs01: cs, duration: fi > 1e-6 ? durOf(S, e, fi) : 0,
     greeks: { delta1: sum(bg, (x) => x.delta1), gamma1: sum(bg, (x) => x.gamma1), vega: sum(bg, (x) => x.vega), theta: sum(bg, (x) => x.theta), rows: bg }, byClass: group((p) => p.kind, (k) => cls[k]), byInd: group((p) => p.ind || (p.und?.t === 'eq' ? S.cos[p.und.id].ind : p.co ? S.cos[p.co].ind : null), (k) => IND[k].name), bySector: group((p) => (p.ind || p.co ? IND[p.ind || S.cos[p.co].ind].sec : null), (k) => k), byRating: group((p) => p.rat ?? null, (k) => RATINGS[k], cr).sort(by((r) => +r.id)),
     concentration: { top: top.slice(0, 10).map((r) => ({ ...r, pct: r.abs / N })), hhi: sum(top, (r) => (r.abs / G) ** 2), effective: top.length ? 1 / sum(top, (r) => (r.abs / G) ** 2) : 0 }, liquidity: liquidity(S, eid), positions: P };
 }
-const durOf = (S, e, fi) => (sum(Object.keys(e.port.debt), (k) => (S.debts[k] ? e.port.debt[k].q * S.debts[k].px * duration(S, S.debts[k]) : 0)) + sum(Object.keys(e.port.gov), (k) => { const g = S.govs[k]; return g ? e.port.gov[k].q * g.px * annuity(Math.max(g.y, .001), Math.max((g.mat - S.day) / DAYS_YR, .01)) : 0; })) / fi;
+const durOf = (S, e, fi) => (sum(Object.keys(e.port.debt), (k) => (S.debts[k] ? e.port.debt[k].q * S.debts[k].px * duration(S, S.debts[k]) : 0)) + sum(Object.keys(e.port.gov), (k) => { const g = S.govs[k]; return g ? e.port.gov[k].q * g.px * durAt(g.cpn, g.y, Math.max((g.mat - S.day) / DAYS_YR, .01)) : 0; })) / fi;
 // Trading days to leave each position at `part` of daily volume, and what a one-day exit would cost instead.
 export function liquidity(S, eid = 'P', part = .2) {
   const e = ent(S, eid); if (!e?.port) return bad('Nobody by that name.'); const pr = clamp(+part || .2, .01, 1), rows = [], P = e.port;
@@ -117,6 +117,12 @@ export function stress(S, eid = 'P', scenario = 'hard', B = null) {
 }
 export function stressAll(S, eid = 'P') { // one bar per scenario, worst first
   if (!ent(S, eid)?.port) return bad('Nobody by that name.'); const B = bench(S, eid), rows = Object.keys(SCENARIOS_F).filter((k) => k !== 'consensus').map((k) => { const r = stress(S, eid, k, B); return { id: k, label: r.scenario.name, pnl: r.pnl, pct: r.pct, nw1: r.nw1, excess1: r.excess1, breaks: r.breaks.length, call: r.breaks.some((b) => b.what === 'margin'), worst: r.pos[0]?.pnl < 0 ? r.pos[0].label : null }; }).sort(by((r) => r.pnl)); return { ok: true, eid, rows, worst: rows[0] };
+}
+// Whoever sells variance is ruined inside a month or not at all, and the simulation looks at a book once a month. So wherever its odds are
+// printed for a book that is short variance, this is printed beside them: the air pocket, marked today. null when it does not apply.
+export function gapRisk(S, eid = 'P') {
+  if (!(sum((ent(S, eid)?.port?.swp || []).filter((w) => w.kind === 'var'), (w) => w.dir * w.n) < 0)) return null; const r = stress(S, eid, 'airpocket'); if (!r.ok || !(r.pnl < 0)) return null;
+  const call = r.breaks.some((b) => b.what === 'margin'), you = eid === 'P'; return { pnl: r.pnl, pct: r.pct, nw1: r.nw1, call, msg: `${you ? 'You are' : 'This book is'} short variance, and these odds are taken once a month. The damage is done between the readings: an air pocket, down a fifth in a day, would cost ${money(-r.pnl)} at once, ${pct(-r.pct, 0)} of net worth${r.nw1 <= 0 ? ', and that is all of it' : call ? ', and bring a margin call' : ''}.` };
 }
 // Reverse stress: how far must each factor move, alone, before the margin desk telephones?
 export function marginBreak(S, eid = 'P') {

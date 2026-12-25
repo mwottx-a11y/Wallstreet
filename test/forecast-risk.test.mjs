@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { newGame, step, act, audit } from '../js/engine/index.js';
 import { macroDaily, macroWeekly } from '../js/engine/macro.js';
 import { tradeEq, tradeDebt, tradeGov, account, buyingPower } from '../js/engine/market.js';
-import { yld, estEbitda, coRev } from '../js/engine/valuation.js';
-import { totalDebt } from '../js/engine/ledger.js';
+import { yld, estEbitda, coRev, duration, durAt, debtYield, annuity } from '../js/engine/valuation.js';
+import { totalDebt, moveDebt } from '../js/engine/ledger.js';
 import { IND } from '../js/data/industries.js';
 import * as DV from '../js/engine/derivs.js';
 import * as F from '../js/analytics/forecast.js';
@@ -45,7 +45,7 @@ test('hostile input is refused, politely', () => {
 
 test('analytics never read the hidden phase, scripts or earnings gap', () => {
   const X = structuredClone(S), id = big[3].id; X.mac.phase = 'rec'; X.script = { crash: true, inflShock: .05 }; for (const c in X.cmd) X.cmd[c].shock = .7;
-  const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
+  const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.ac.ebitda *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
   assert.deepEqual(F.nowcast(X), F.nowcast(S)); assert.deepEqual(F.macroPath(X, 'consensus', 2).rows, F.macroPath(S, 'consensus', 2).rows);
   const a = F.projectCompany(S, id, { years: 2 }), b = F.projectCompany(X, id, { years: 2 }); near(a.sum.px1 / b.sum.px1, 1, 1e-6, 'projected price'); near(F.monteCarlo(S, id, { n: 200, seed: 3 }).median / F.monteCarlo(X, id, { n: 200, seed: 3 }).median, 1, 1e-6, 'median');
 });
@@ -92,6 +92,25 @@ test('projections respond the right way', () => {
   const near1 = pub().find((c) => c.debt.some((i) => S.debts[i].kind !== 'RCF' && S.debts[i].face > 0 && S.debts[i].mat - S.day < 700 && S.debts[i].mat - S.day > 320)); if (near1) { const p = F.projectCompany(S, near1.id, { years: 4 }); assert.ok(p.sched.some((r) => r.end) || p.breaks.length, 'maturities are dealt with'); assert.ok(p.wall.length); }
 });
 
+test('an option held through a results date loses in the simulation what it paid for the date', () => { // the desk charges for the date (derivs.js dated); the Lab used to keep the charge to expiry
+  const X = structuredClone(S); X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; let n = 0; for (const c of big) { const u = { t: 'eq', id: c.id }, wait = ((c.rd - X.day) % 65 + 65) % 65 || 65; if (DV.listed(X, u) || c.div / c.px > .03) continue; const exp = DV.expiries(X).find((e) => e - X.day > 30 && e - X.day < 64); if (!exp || wait > 20 || wait < 2 || wait + 65 <= exp - X.day) continue; if (n++ > 2) break;
+    const k = DV.strikes(X, u, exp).reduce((a, b) => (Math.abs(b - c.px) < Math.abs(a - c.px) ? b : a)); X.ents.P.port.opt = ['C', 'P'].map((cp, i) => ({ id: 'z' + i, und: u, cp, k, exp, q: 100, avg: 1, mult: 100, day: X.day })); const B = F.simBook(X, 'P', { years: .25, n: 400, seed: 2 }), T0 = (exp - X.day) / 260, T = T0 - 1 / 12, L = B.L; // one month on, the date is behind it
+    let v = 0, w = 0; const Y = { ...X, day: X.day + 22 }, f = DV.surface(Y, u, T), iv = DV.ivol(Y, u, k, T); for (let i = 0; i < 400; i++) { const s = B.C[c.id].px[i * L + 1], vol = iv * (.75 + .25 * B.M.v.vix[i * L + 1] / 17) / (.75 + .25 * X.mac.vix / 17); for (const [j, cp] of ['C', 'P'].entries()) { v += .01 * DV.optPx(X, X.ents.P.port.opt[j]) + B.pos.find((p) => p.id === 'z' + j).pnl[i * L + 1]; w += .01 * DV.optVal(cp, s, k, T, f.r, f.b, vol, true); } }
+    near(v / w, 1, .015, `${c.id}: the straddle a month on, against what the desk would quote then`); } assert.ok(n > 0);
+});
+
+test('duration is what a basis point does to the price, cheap bonds included', () => { // it was the par formula, a quarter short on paper at 30
+  const P = (c, y, T) => c * (1 - Math.exp(-y * T)) / y + Math.exp(-y * T), num = (c, y, T) => -(P(c, y + 1e-5, T) - P(c, y - 1e-5, T)) / 2e-5 / P(c, y, T); for (const c of [0, .04, .09]) for (const y of [.01, .06, .3, .8]) for (const T of [.3, 3, 9, 28]) near(durAt(c, y, T), num(c, y, T), 1e-5, `${c} ${y} ${T}`); near(durAt(.05, 1e-9, 4), durAt(.05, 1e-5, 4), 1e-3, 'at no yield at all');
+  const X = structuredClone(S), D = Object.values(X.debts).find((d) => d.fix && d.kind === 'NOTE' && !d.conv && d.mat - X.day > 900 && X.cos[d.co].status === 'public'); D.px = .3; D.ytm = debtYield(X, D); const T = (D.mat - X.day) / 260; near(duration(X, D), num(D.cpn, D.ytm, T), 1e-3); assert.ok(duration(X, D) > annuity(D.ytm, T) * 1.15);
+  X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; const f = D.face * .1; moveDebt(X, Object.keys(D.holders).sort((a, b) => D.holders[b] - D.holders[a])[0], 'P', D, f, .3); near(R.exposures(X, 'P').duration, duration(X, D), 1e-9, 'the risk report says the same');
+});
+
+test('a seller of variance is told what an air pocket costs beside the odds of ruin, and nobody else is', async () => {
+  const X = structuredClone(S); X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; X.ents.P.cash = 400; assert.equal(R.gapRisk(X, 'P'), null); const o = act(X, { type: 'swp.open', kind: 'var', side: 'sell', n: 6, T: .25 }); assert.ok(o.ok, o.msg);
+  const j = JSON.stringify(X), g = R.gapRisk(X, 'P'), s = R.stress(X, 'P', 'airpocket'); assert.equal(JSON.stringify(X), j); assert.ok(g && g.pnl < -.1 * 400); near(g.pnl, s.pnl, 1e-9); assert.match(g.msg, /short variance.*air pocket/); assert.ok(F.monteCarloPortfolio(X, 'P', { years: .25, n: 400, seed: 4 }).pRuin < .05, 'the odds alone sound safe');
+  const { runReport } = await import('../js/analytics/reports.js'), r = runReport(X, 'outlook', { eid: 'P', years: 1 }); assert.ok(r.ok, r.msg); assert.match(r.summary, /air pocket/); assert.ok(r.kpis.some((k) => /air pocket/i.test(k.label ?? k.k ?? JSON.stringify(k)))); act(X, { type: 'swp.close', id: X.ents.P.port.swp[0].id }); act(X, { type: 'swp.open', kind: 'var', side: 'buy', n: 1, T: .25 }); assert.equal(R.gapRisk(X, 'P'), null, 'a buyer has nothing to hear');
+});
+
 test('scenario grid and tornado', () => {
   const cy = pub().find((c) => IND[c.ind].cyc >= 1 && c.h < .02), g = F.scenarioGrid(S, cy.id, { years: 3 }), r = (i) => g.rows.find((x) => x.id === i); assert.equal(g.rows.length, Object.keys(F.SCENARIOS_F).length); near(r('consensus').vs, 0, 1e-12); assert.ok(r('hard').vs < 0 && r('meltup').vs > 0); near(r('oil').px1, F.projectCompany(S, cy.id, { years: 3, scenario: 'oil' }).sum.px1, 1e-9);
   const t = F.tornado(S, cid), k = (s) => t.rows.find((x) => x.label.startsWith(s)); assert.ok(k('Growth').dHi > 0 && k('Growth').dLo < 0 && k('Valuation').dHi > 0 && k('Equity risk').dHi > 0); for (let i = 1; i < t.rows.length; i++) assert.ok(t.rows[i].span <= t.rows[i - 1].span);
@@ -111,7 +130,9 @@ test('the central case and the median future let the same mood fade', () => { //
 });
 
 test('doubtful names restructure in the simulation about as often as they do in the engine', () => { // measured: 18% a year between 6% and 12% market-implied, 33% between 12% and 25%. It used to say 29% and 58%
-  const w = pub().filter((c) => c.h > .06 && c.h < .25 && !c.dis), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8); const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
+  const doubt = (X) => X.order.map((i) => X.cos[i]).filter((c) => c.status === 'public' && !c.deal && c.h > .06 && c.h < .25 && !c.dis), w = doubt(S), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8);
+  for (const seed of ['fr1', 'fr2']) { const X = newGame({ seed, scenario: 'modern', years: 0 }); for (let i = 0; i < 90; i++) step(X); for (const c of doubt(X)) x.push(F.monteCarlo(X, c.id, { years: 1, n: 200, seed: 5 })); } // a dozen names from one world say more about the world than about the odds
+  const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
   assert.ok(any > .09 && any < .225, `any ${any}`); assert.ok(court < any * .6, 'most of it out of court'); const deep = structuredClone(S), c = w.sort((a, b) => a.h - b.h).at(-1), D = deep.cos[c.id]; for (const s of D.segs) s.mgn *= .5; const r = F.monteCarlo(deep, c.id, { years: 1, n: 300, seed: 5 }), r0 = F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 }); assert.ok(r.pDefault > r0.pDefault, 'a worse business reaches court more often');
 });
 
@@ -140,6 +161,12 @@ test('payoffs obey arbitrage', () => {
   const cv = F.optionPayoff(S, [{ und: u, cp: 'S', q: 1 }, { und: u, cp: 'P', k: K, exp: T, q: 10000 }, { und: u, cp: 'C', k: K, exp: T, q: -10000 }]); near(cv.maxGain, cv.maxLoss, 1e-6 * s, 'a conversion has one outcome'); near(cv.curves.at(-1).pts[0].y, cv.curves.at(-1).pts.at(-1).y, 1e-6 * s);
   const sp = F.optionPayoff(S, [{ und: u, cp: 'C', k: K, exp: T, q: 100 }, { und: u, cp: 'C', k: K2, exp: T, q: -100 }]); near(sp.maxGain - sp.maxLoss, (K2 - K) * 100 * 100 / 1e6, 1e-9); near(-sp.maxLoss, sp.cost, 1e-9); assert.equal(sp.breakevens.length, 1); near(sp.breakevens[0], K + sp.cost / .01, 1e-3 * K);
   const st = F.strategy(S, 'straddle', cid, { size: 20 }); assert.equal(st.payoff.breakevens.length, 2); assert.equal(st.payoff.maxGain, null); assert.ok(st.payoff.pop > .2 && st.payoff.pop < .7); assert.equal(F.optionPayoff(S, [{ und: u, cp: 'C', k: K, exp: T, q: -1 }]).maxLoss, null); const v0 = F.optionPayoff(S, st.legs).curves[0].pts, v1 = F.optionPayoff(S, st.legs, { vol: .1 }).curves[0].pts; assert.ok(v1[40].y > v0[40].y, 'long vol likes vol');
+});
+
+test('a collar over an odd number of shares is still a collar', () => { // 860,930 shares against 8,609 calls left thirty over, and the ticket said there was no limit
+  const u = { t: 'eq', id: cid }, T = ex[3], ks = DV.strikes(S, cid, T), px = S.cos[cid].px, near1 = (x) => ks.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a)), P = near1(px * .85), C = near1(px * 1.15), on = (n, legs) => F.optionPayoff(S, [{ und: u, cp: 'S', q: n / 1e6 }, ...legs]);
+  for (const n of [860930, 1234]) { const k = Math.floor(n / 100), put = { und: u, cp: 'P', k: P, exp: T, q: k }, call = { und: u, cp: 'C', k: C, exp: T, q: -k }, r = on(n, [put, call]), even = on(k * 100, [put, call]), cov = on(n, [call]); assert.ok(r.maxGain != null && !/Unlimited/.test(r.msg), r.msg); assert.ok(r.maxGain >= even.maxGain - 1e-9 && r.maxGain < even.maxGain + (n - k * 100) / 1e6 * px * 2, `${n} shares make ${r.maxGain}, ${k * 100} make ${even.maxGain}`); assert.ok(cov.maxGain != null && cov.maxLoss < 0); }
+  const naked = on(10000, [{ und: u, cp: 'C', k: C, exp: T, q: -101 }]); assert.equal(naked.maxLoss, null, 'one call too many is a naked call'); assert.match(naked.msg, /unlimited loss/); assert.equal(on(10200, [{ und: u, cp: 'C', k: C, exp: T, q: -100 }]).maxGain, null, 'two hundred shares over are two hundred shares'); assert.equal(on(10000, []).maxGain, null);
 });
 
 test('every strategy template trades', () => {

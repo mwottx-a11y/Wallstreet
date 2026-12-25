@@ -110,6 +110,7 @@ Each is something that happens in life, and that the player can see before decid
 | **Rival bidders** | `nerve`, `gatecrash` in ai.js | Each financier who could afford to top the player's bid does so with a chance of about 8%, not 15%. A higher premium puts it beyond more of them. |
 | **Odds on a bid** | `dealOdds`, `crowd`, `resist`, `counts`, `refused` in deals.js | The odds count what a refusing board does next (a rights plan, a white knight), who might top the bid, by the bidders' own test, and the three extensions a tender gets, at each of which a board that refuses a majority is likelier to give way. Before any of it, tenders quoted at 72% succeeded 35% of the time; before the extensions were counted, tenders quoted at 49% succeeded 80%. |
 | **News about growth** | `OUTLOOK`, `outlookDaily` in company.js; `growX` in valuation.js | Most of a stock's own movement is now news about expected growth. The price moves the same day and the revenue follows over the next few years, so a low multiple is mostly deserved. |
+| **Results** | `unbooked` in valuation.js | A quarter's cash is in the price as it is earned. It used to arrive on the day of the report, worth 2% to whoever had bought the night before. See "Results day" below. |
 | **Mispricing** | `TAPE` in market.js | What is left over, sentiment and order flow, is about a third of what it was and fades more slowly. The value screen lived on it. |
 | **The toll on doubtful paper** | `TOLL`, `toll` in valuation.js | Most funds may not hold paper once default looks likely, so the few who can are paid up to 14% a year on top of the risk, in proportion to what could be lost. New senior money that would be paid in full pays almost none of it, which is what makes leading a rescue worth more than watching one. Default swaps carry the same toll (`premium` in derivs.js), converted from what a bond costs to the hundred a swap insures. |
 | **Merger spreads** | `ARB`, `hope` in deals.js; `pinned` in market.js | Holders of merger stock ask 8% a year over bills. A stock with an agreed price on it trades with a quarter of the usual impact. Companies propose to each other about twice as often. |
@@ -119,6 +120,22 @@ Each is something that happens in life, and that the player can see before decid
 Everything that projects uses the same functions: `opsWeekly` in company.js, `project()` in manage.js, and the pro forma and the
 simulation in forecast.js. `test/balance.test.mjs` checks them against runs of the engine, along with the levers themselves.
 Saves from before this change load: a company without an overhead figure is given the ordinary one.
+
+## Results day
+
+Return on the day a company reports, dividend included, less the index, over every listed company without a deal on it:
+
+| Start, seeds, years | Before | Now |
+|---|---|---|
+| Present day, t1 and t2, two years | +1.99% | +0.06% (4,147 reports) |
+| Present day, five fresh seeds, two years | | -0.02% (10,459) |
+| After the flood, f56 and f57, two years | | -0.29% (4,105) |
+
+Beats of more than 2% still add 7.8% and misses take 6.7%. Heavily indebted companies lose a little on the day on average, because spare
+cash goes to lenders at par and the shares are an option on what is left. The player who buys the night before and sells the night after, shares only,
+made 97% to 163% a year as an Intern. Now he loses 26% and 53% (Present day, k1 and k2), 53% (After the flood, f3), and as a Partner with
+half as much again on margin 35% and nothing (f1, f2). Capital spending is charged by the week in which it was ordered, so a policy changed on the eve of the close
+no longer sets the bill for the quarter. A company's routine buyback is worked through the quarter and does not lift the shares the day it reports.
 
 ## Trying to break it
 

@@ -48,6 +48,13 @@ analytics/*       forecasts, deal maths, risk, reports, screener
   buyer pays the seller, on top of the clean price the caller moves. When an issuer redeems or exchanges paper, interest to
   that day goes to `co.owed[eid]` and is paid with the next coupons, so a repayment costs its preview today and the stub at
   the close. `account()` and `portMV()` count both. Pass `{flat: true}` only for paper cancelled for nothing or passing in a merger.
+- **A quarter is priced as it is earned.** The cash is banked at the close, but `capital()` adds `unbooked(S, co)`: what the company has
+  earned since the last one, as the market believes it, less interest, tax, spending, working capital and arrears run up, by `closeQuarter`'s
+  own arithmetic. It is zero on the day the books close, so results move the shares by the surprise and nothing else. Anything that builds
+  a company's value from `co.cash` by hand has to add it. A preview has to leave on its copy the marks the action leaves on the company:
+  `note(c, 'fee' | 'one' | ..., amt)` for the tax on fees, gains and charges, `owes(S, c, D, face)` for interest owed on paper retired,
+  `pooled(A, B)` when two sets of books become one (all in corp.js, which `absorb` uses itself). New paper on a copy needs `issued: S.day`,
+  or it owes interest from the last close.
   A petition turns whatever is left in `co.owed` into an unsecured claim (`D.stub`, `D.tc`) held by the same people.
 - **Decisions go through `act(S, {type, as, ...})`.** Every action returns `{ok:boolean, msg:string, ...}`; `msg` is
   a complete, human, slightly dry sentence suitable for a toast. Invalid input returns ok:false with a useful reason
@@ -78,7 +85,7 @@ Company = { id,name,ind,hq,founded,desc,tag,status:'public'|'private'|'ch11'|'de
   px,p0,adv,vol,pd[],pw[], tf:{d,b,s}(shares others bought and sold today), mem?:{d,b,s,pb,ps,u,k}(the player's group's trading, remembered overnight: see market.js), ev,v,h(hazard),liq,rat(notch), sent,flow,hid, segs:[Seg], silos:{}, ip:{name,share},
   cash,nwc,ppe,intang,otherL,nol, debt:[ids], owed:{eid:interest on retired paper}, unenc, div(annual $/sh), mg:{capex,cost,rnd,pay,bb,lev,auto,manual},
   ceo:{name,trait,skill,cost,grow,loyal}, ctrl(ultimate controller id|null), boardBy, par(parent company id),
-  def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,wk,ci(cash interest)},
+  def:{pill,stag,chute,court(day a court redeemed the pill)}, dis:null|{d,why}, deal:null|dealId, rd(report day), q:[quarter records], port, cf, qx, ac:{rev,ebitda,cx(capital spending),wk,ci(cash interest)}, taxDue(tax on divisions sold this quarter, in otherL until the close), fc(growth news this week, for companies the player follows),
   was:{who,d}(last controller), rc:{who,d,px}(what a group really paid for shares it moved internally),
   paid(has ever paid a dividend), sol(a prepackaged plan out for votes), ch(number of chapter 11 filings) }
 Seg = { id, ind, name, rev(annual run-rate), mgn, q(quality 0-1), g, silo:null|siloId }
@@ -88,7 +95,8 @@ Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cf
   cash,nwc,ppe,intang,invst,debt,otherL,eq,px,rat,segs[] }
 ```
 `co.hid` is the hidden log gap between true and market-perceived EBITDA: it is revealed at the next report
-(`closeQuarter`). That is what inside information *is* in this game. `trueEbitda` vs `estEbitda`.
+(`closeQuarter`). That is what inside information *is* in this game. `trueEbitda` vs `estEbitda`. It is centred so that a print is
+worth on average what was expected.
 Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
 `co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
 fundamentals (`seg.*`), or the capital structure.

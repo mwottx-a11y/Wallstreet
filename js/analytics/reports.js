@@ -931,12 +931,12 @@ function portfolio(S, { eid, window: win }) {
 }
 function outlook(S, { eid, years, scenario }) {
   const P = need(F.monteCarloPortfolio?.(S, eid, { years, n: 800, scenario }), 'The portfolio projection'), f = P.fan || P.nw || null, A = account(S, eid), K = f ? f.p50.length - 1 : 0,
-    g = CAREER.benchmark?.(S), yrs1 = g?.years >= 1, call = P.mcall?.at(-1).y || 0, bad = (P.contrib || []).filter((x) => x.tail < 0), hurt = -sum(bad, (x) => x.tail) || 1; const you = eid === 'P', what = you ? 'Net worth' : 'Cash and investments';
+    g = CAREER.benchmark?.(S), yrs1 = g?.years >= 1, call = P.mcall?.at(-1).y || 0, bad = (P.contrib || []).filter((x) => x.tail < 0), hurt = -sum(bad, (x) => x.tail) || 1; const you = eid === 'P', what = you ? 'Net worth' : 'Cash and investments', gap = RISK.gapRisk(S, eid);
   return { title: `${you ? '' : `${nameOf(S, eid)}: `}${what}, projected`,
-      summary: `${P.msg} Assumes the book is held as it stands and nobody does anything clever. Scenario: ${low(P.scenario?.name || 'consensus')}.`,
+      summary: `${P.msg} Assumes the book is held as it stands and nobody does anything clever. Scenario: ${low(P.scenario?.name || 'consensus')}.${gap ? ` ${gap.msg}` : ''}`,
     kpis: [kpi(`${what} today`, money(A.nw)), f && kpi('Median', money(f.p50[K]), A.nw > 0 ? spct(f.p50[K] / A.nw - 1, 0) : null, dir(f.p50[K] - A.nw)),
         f && kpi('One in twenty, worse', money(f.p5[K]), null, 'down'), f && kpi('One in twenty, better', money(f.p95[K]), null, 'up'),
-        you && P.mcall && (A.excess < 0 ? kpi('Margin call', 'Now', money(-A.excess), 'down') : kpi('Chance of a margin call', pct(call, 0))), g && eid === 'P' && kpi('Growth so far', yrs1 ? `${pct(g.you.cagr)} a year` : spct(g.you.mult - 1),
+        you && P.mcall && (A.excess < 0 ? kpi('Margin call', 'Now', money(-A.excess), 'down') : kpi('Chance of a margin call', pct(call, 0))), gap && kpi('An air pocket, today', money(gap.pnl), 'not in the odds', 'down'), g && eid === 'P' && kpi('Growth so far', yrs1 ? `${pct(g.you.cagr)} a year` : spct(g.you.mult - 1),
           `index ${yrs1 ? pct(g.index.cagr) : spct(g.index.mult - 1)}`)].filter(Boolean),
     sections: [f && fan(what, f, { yf: 'money', refs: [{ y: A.nw, label: 'Today' }] }),
         you && P.mcall && line('Chance of having had a margin call', P.mcall.map((x) => f.labels[Math.round(x.x * 12)] ?? ''), [{ name: 'Chance', y: P.mcall.map((x) => x.y) }],

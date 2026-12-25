@@ -62,7 +62,7 @@ const yoy = (co, k) => { const q = co.q, a = q.at(-1), b = q.length >= 5 ? q.at(
 const hi = (co) => Math.max(co.px, ...co.pw.slice(-52)), bool = (v) => (v ? 1 : 0);
 export const FIELDS = [
   F('px', 'Size', 'Share price', 'px', (S, co) => co.px), F('mcap', 'Size', 'Market value', 'money', (S, co) => co.px * co.shares),
-    F('ev', 'Size', 'Enterprise value', 'money', (S, co, x) => x.f.ev, 'Shares and debt at market, plus other claims, less cash and investments'),
+    F('ev', 'Size', 'Enterprise value', 'money', (S, co, x) => x.f.ev, 'Shares and debt at market, plus other claims, less cash, investments and what has been earned since the last close'),
   F('rev', 'Size', 'Revenue', 'money', (S, co, x) => x.f.rev, 'Annual run rate'), F('ebitda', 'Size', 'EBITDA, consensus', 'money', (S, co, x) => x.f.ebitda),
     F('advd', 'Size', 'Daily volume', 'money', (S, co) => co.adv * co.px, 'Average dollar value traded'), F('nseg', 'Size', 'Divisions', 'num', (S, co) => co.segs.length),
   F('evx', 'Valuation', 'EV / EBITDA', 'mult', (S, co, x) => x.f.evx), F('evs', 'Valuation', 'EV / revenue', 'mult', (S, co, x) => x.f.evs),

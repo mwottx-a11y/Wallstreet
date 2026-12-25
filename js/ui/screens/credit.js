@@ -4,7 +4,7 @@ import { line, fan, bars, scatter, capStack } from '../charts.js';
 import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
-import { yld, fwdShort, rankName, RATINGS, estEbitda, annuity, capital, defaultEV } from '../../engine/valuation.js';
+import { yld, fwdShort, rankName, RATINGS, estEbitda, duration, capital, defaultEV } from '../../engine/valuation.js';
 import { effCpn, liquidity, fcfRun, callCost } from '../../engine/company.js';
 import { buyingPower, account } from '../../engine/market.js';
 import { previewDebt } from '../../engine/trade.js';
@@ -192,7 +192,7 @@ function projection(S, st) { // a thousand simulated paths; only when asked
 // ---------- what you own ----------
 function positions(S) {
   const out = []; for (const e of ['P', ...groupOf(S, 'P')]) { const P = ent(S, e).port;
-    for (const id in P.debt) { const D = S.debts[id], p = P.debt[id]; if (!D) continue; const c = S.cos[D.co], v = p.q * D.px; out.push({ id, e, D, c, q: p.q, v, cost: p.cost, inc: D.pik || c.status === 'ch11' ? 0 : p.q * effCpn(S, D), dur: D.fix ? annuity(D.ytm, T(S, D)) : Math.min(.25, T(S, D)), y: D.ytm, name: c.name + D.name }); }
+    for (const id in P.debt) { const D = S.debts[id], p = P.debt[id]; if (!D) continue; const c = S.cos[D.co], v = p.q * D.px; out.push({ id, e, D, c, q: p.q, v, cost: p.cost, inc: D.pik || c.status === 'ch11' ? 0 : p.q * effCpn(S, D), dur: duration(S, D), y: D.ytm, name: c.name + D.name }); }
     for (const id in P.gov) { const g = S.govs[id], p = P.gov[id]; if (!g) continue; const v = p.q * g.px; out.push({ id, e, g, q: p.q, v, cost: p.cost, inc: p.q * (g.cpn || g.y), dur: -(govPx(g, S, .0001) / g.px - 1) * 1e4, y: g.y, name: g.name }); } }
   for (const r of out) r.g1 = r.v - r.cost; return out;
 }

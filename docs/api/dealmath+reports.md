@@ -75,7 +75,7 @@ Run reports on demand and memoise by day and params, never per tick.
 **Company facts**
 - `pd1(co | h)` → market-implied odds of default within a year, `1 - exp(-h)`, and 1 for a company in chapter 11. The only way to print `co.h`.
 - `eyes(S, co)` → `{ebitda, src, kSeg, err}`. This is the only place that decides estimate or truth: true for player-controlled companies, fresh bought research if held, otherwise `estEbitda`.
-- `facts(S, co)` → id, name, ind, sec, src, px, shares, mcap, debt, debtMkt, cash, inv, other, net, ev, rev, ebitda, margin, da, capex, int, ni, eps, fcf, growth, ttm, evx, evs, pe, lev, netLev, cov, fcfy, divy, h, pd, rat. Never print `h`; `pd` is `pd1`. `ev` is shares and debt at market plus other claims, less cash and investments. `lev` 99 means no EBITDA.
+- `facts(S, co)` → id, name, ind, sec, src, px, shares, mcap, debt, debtMkt (with accrued interest), owe (without), soon (earned since the last close and not in the bank yet, interest taken off), cash, inv, other, net, ev (at `owe`, less `soon`), rev, ebitda, margin, da, capex, int, ni, eps, fcf, growth, ttm, evx, evs, pe, lev, netLev, cov, fcfy, divy, h, pd, rat. Never print `h`; `pd` is `pd1`. `ev` is shares and debt at market plus other claims, less cash and investments. `lev` 99 means no EBITDA.
 - `ttm(co)` → last four quarters, or null.
 
 **`lbo(S, coId, o, fast=false)`**

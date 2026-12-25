@@ -8,6 +8,7 @@ import * as M from '../js/engine/manage.js';
 import * as V from '../js/engine/valuation.js';
 import * as F from '../js/analytics/forecast.js';
 import { quoteEq, TAPE } from '../js/engine/market.js';
+import { absorb, spinOff } from '../js/engine/corp.js';
 import { moveShares, refreshControl, publicFloat, debtsOf } from '../js/engine/ledger.js';
 
 const BASE = JSON.stringify(startGame({ seed: 'balance', difficulty: 'heir', years: 0 })), world = () => JSON.parse(BASE);
@@ -105,4 +106,36 @@ test('a rate shock hurts the most sensitive trades and leaves the defensive ones
   const S = world(), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
   for (const i of ['UTIL', 'REIT', 'BLDG', 'TELE']) { const r = Math.exp(at(up, i)) - 1; assert.ok(r < -.06 && r > -.17, `${i} ${r}`); } assert.ok(at(up, 'BANK') > 0 && at(up, 'BANK') < .10);
   const u = at({ mkt: -.2 }, 'UTIL'), all = mid(mark(S, { mkt: -.2 }, listed(S).map((c) => c.id))); assert.ok(u > all * .75, `utilities ${u} against ${all}`); assert.ok(at({ mkt: -.2 }, 'LEIS') < all);
+});
+
+// ---------- the quarter in progress ----------
+const eve = (S, c) => (S.day + 1 - c.rd) % 65 === 0, clone = (S) => JSON.parse(JSON.stringify(S));
+test('what a company has earned since its last close is in the price before the books are, and is what the close then banks', () => {
+  const S = startGame({ seed: 'accrue', difficulty: 'heir', years: 0 }); let n = 0, big = 0; for (let d = 0; d < 65; d++) {
+    if (d % 3 === 0) for (const c of listed(S)) { if (!eve(S, c)) continue; const Y = clone(S), x = Y.cos[c.id], k = V.capital(S, c), f = { ...x.cf }, c0 = x.cash, due = x.taxDue || 0; assert.ok(Number.isFinite(k.ub), 'nothing accrues'); Y.day++; assert.ok(Math.abs(V.capital(Y, x).ub) < 1e-12, 'on the day itself it is in the bank');
+      const q = CO.closeQuarter(Y, x); if (Math.abs(q.dbt - (f.debt || 0)) > .02 * k.D + 1e-6 || x.qx.fee > 0) continue; // a refinancing costs fees nobody foresaw
+      const got = x.cash - c0 - V.capital(Y, x).D + k.D + due - (q.div - (f.div || 0)) - (q.bb - (f.bb || 0)) - (q.eqi - (f.eqiss || 0)), news = q.ebitda * (Math.exp(c.hid) - 1) * (q.tax > 0 ? 1 - CO.TAX : 1); n++; big += Math.abs(k.ub) > .005 * c.px * c.shares;
+      assert.ok(Math.abs(got - k.ub - news) < .05 * Math.abs(q.ebitda) + .001 * q.rev, `${c.id}: ${k.ub} expected, ${got} banked, of which news ${news}`); } // what is left is a day's trading
+    step(S); }
+  assert.ok(n > 60 && big > n / 2, `${n} closes, ${big} of them worth waiting for`);
+});
+
+test('two sets of books become one without losing a quarter or counting it twice, and new books open empty', () => {
+  const S = world(); for (let i = 0; i < 33; i++) step(S); const far = (c) => (S.day - c.rd + 650) % 65 > 20 && (S.day - c.rd + 650) % 65 < 60, L = plain(S, (c) => far(c) && !c.nol && V.trueEbitda(c) > 20).slice(0, 8); let a = 0, b = 0;
+  for (let i = 0; i < 8; i += 2) { const X = clone(S), A = X.cos[L[i].id], B = X.cos[L[i + 1].id], u = V.unbooked(X, A) + V.unbooked(X, B), e = A.ac.ebitda + B.ac.ebitda; absorb(X, A, B, 0); near(A.ac.ebitda, e, 1e-9); near(V.unbooked(X, A), u, .12 * e, `${A.id} and ${B.id}`); a += u; b += V.unbooked(X, A); while ((X.day + 1 - A.rd) % 65) X.day++; const k = V.capital(X, A), c0 = A.cash, f = { ...A.cf }; X.day++; A.ac.wk = 13; const q = CO.closeQuarter(X, A); assert.ok(A.cash - c0 - (q.div - (f.div || 0)) - (q.bb - (f.bb || 0)) - V.capital(X, A).D + k.D < e * 1.6, 'the target\'s quarter is banked once'); }
+  assert.ok(a > 1 && Math.abs(b / a - 1) < .08); const X = clone(S), co = listed(X).find((c) => c.segs.length > 1 && far(c) && !c.ctrl), was = V.unbooked(X, co), N = spinOff(X, co, [co.segs[1].id]); assert.equal(N.rd, X.day % 65); assert.equal(V.unbooked(X, N), 0, 'it has earned nothing by itself yet'); near(V.unbooked(X, co), was, .3 * Math.abs(was) + .01 * V.coRev(co) * .25, 'what the parent earned with it stays with the parent');
+});
+
+test('nobody is paid for knowing when a company reports, and the news still moves the shares', { timeout: 120000 }, () => { // it was 2% a time
+  const r = [], up = [], dn = []; for (const seed of ['rd1', 'rd2']) { const S = startGame({ seed, difficulty: 'heir', years: 0 }); for (let d = 0; d < 130; d++) { const w = listed(S).filter((c) => eve(S, c)).map((c) => [c, c.px, c.shares, c.hid]); step(S); for (const [c, p, n, h] of w) if (c.status === 'public' && !c.deal && Math.abs(c.shares / n - 1) < .2) { const q = c.q.at(-1), x = (c.px - q.div / q.sh) / p - 1 - S.idxR; r.push(x); if (h > .02) up.push(x); if (h < -.02) dn.push(x); } } }
+  const avg = (a) => a.reduce((s, x) => s + x, 0) / a.length; assert.ok(r.length > 900); near(avg(r), 0, .009, 'results day, dividend included, less the index'); assert.ok(avg(up) > .04 && avg(dn) < -.04, `beats ${avg(up)}, misses ${avg(dn)}`);
+});
+
+test('a large week of growth news is on the wire for a company the player holds or watches, with the right sign, and for no other', () => {
+  const S = world(), [own, eyed, other] = plain(S, (c) => IND[c.ind].vol > .28), id0 = S.news.length; moveShares(S, 'P', own, own.shares * .02, own.px); S.watch = [eyed.id]; S.day += 5 - S.day % 5; let ups = 0, downs = 0, quiet = 0;
+  for (let w = 0; w < 400; w++) for (const c of [own, eyed, other]) { const g0 = c.segs.map((s) => s.g), n0 = S.news.length, rng = S.rng; for (let d = 0; d < 5; d++) { S.day = w * 5 + d + 1000 * 5; CO.outlookDaily(S, c); }
+      const v = (g) => c.segs.reduce((a, s, i) => a + s.rev * Math.max(s.mgn, .01) * V.growX(g[i]), 0), x = Math.log(v(c.segs.map((s) => s.g)) / v(g0)), n = S.news.slice(n0).filter((y) => /^outlook/.test(y.key)); assert.equal(c.fc, undefined, 'the week is closed'); assert.notEqual(S.rng, rng);
+      if (c === other) { assert.equal(n.length, 0); } else if (n.length) { assert.equal(n.length, 1); assert.deepEqual(n[0].cos, [c.id]); assert.equal(n[0].tone, Math.sign(x)); assert.ok(Math.abs(x) >= .034); assert.match(n[0].hl, x > 0 ? /raise|warm|faster/ : /trim|cool|slowly/); assert.match(n[0].body, x > 0 ? /adds about/ : /takes about/); assert.ok(!/undefined|NaN|\{/.test(n[0].hl + n[0].body)); x > 0 ? ups++ : downs++; } else { quiet++; assert.ok(Math.abs(x) < .12, 'nothing large goes unsaid'); } for (const [i, s] of c.segs.entries()) s.g = g0[i]; }
+  assert.ok(ups > 3 && downs > 3, `${ups} up, ${downs} down`); assert.ok(ups + downs < 800 * .15, 'not every week'); assert.ok(S.news.length >= id0);
+  const run = (watch) => { const X = world(), L = listed(X), n0 = X.news.length; X.watch = watch ? L.map((c) => c.id) : []; for (let d = 0; d < 40; d++) { X.day++; for (const c of L) CO.outlookDaily(X, c); } return [X.rng, L.map((c) => c.segs[0].g).join(), X.news.length - n0]; }, [ra, ga, na] = run(false), [rb, gb, nb] = run(true); assert.equal(na, 0); assert.ok(nb > 20); assert.equal(ra, rb, 'the market does not care who is looking'); assert.equal(ga, gb);
 });

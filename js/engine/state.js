@@ -6,7 +6,7 @@ import { hash, rnd, rndn, rrange, rint, chance, pick, pickW, shuffle, clamp, sig
 import { OVERHEAD, OUTLOOK, fatNorm } from './company.js';
 import { TAPE } from './market.js';
 import { newPort, addDebt, moveShares, refreshControl, ent, uid, publicFloat } from './ledger.js';
-import { taken, segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx } from './valuation.js';
+import { taken, segMult, fundEV, marketEV, trueEbitda, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, yld, RANK, assetVol, debtPx, depLife } from './valuation.js';
 
 export const VERSION = 1;
 
@@ -28,8 +28,7 @@ export const DIFFICULTY = {
 export function newEnt(id, kind, name, cash = 0, extra = {}) {
   return { id, kind, name, cash, port: newPort(), cf: {}, tax: { st: 0, lt: 0, ord: 0, div: 0, carry: 0, paid: 0 }, stats: { realized: 0 }, nw: [], ...extra };
 }
-const LIFE = { REIT: 24, UTIL: 20, PIPE: 14, LEIS: 14, TELE: 11, OILG: 8, HOSP: 10 }; // PP&E carried / annual D&A
-export const depLife = (ind) => LIFE[ind] || 8;
+export { depLife };
 export const personName = (S) => pick(S, FIRST) + ' ' + pick(S, LAST);
 export const newCeo = (S) => { const t = pick(S, CEO_TRAITS); return { name: personName(S), trait: t.id, skill: clamp(t.skill * .7 + rndn(S) * .3, -1, 1), cost: t.cost, grow: t.grow, loyal: t.loyal, since: S.day }; };
 export function newSeg(S, ind, name, rev, q) {
@@ -37,7 +36,7 @@ export function newSeg(S, ind, name, rev, q) {
   return { id: uid(S, 's'), ind, name, rev, q, g: rndn(S) * I.vol * OUTLOOK.sd / Math.sqrt(2 * OUTLOOK.k) + (q - .5) * OUTLOOK.pull, mgn: Math.max(.01, I.mgn * (.72 + .56 * q) * (1 + rndn(S) * .08) + taken(S, ind, q)), silo: null };
 }
 const CO_DEFAULTS = () => ({
-  status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, wk: 0, ci: 0 },
+  status: 'public', short: 0, holders: {}, port: newPort(), cf: {}, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, ac: { rev: 0, ebitda: 0, cx: 0, wk: 0, ci: 0 },
   flow: 0, sent: 0, hid: 0, h: .01, liq: 3, silos: {}, debt: [], otherL: 0, nol: 0, unenc: .08, div: 0,
   ctrl: null, ctrlDay: 0, boardBy: null, par: null, def: { pill: 0, stag: false, chute: 0 }, dis: null, deal: null,
   mg: { capex: 1, cost: 0, rnd: 1, pay: .3, bb: .3, lev: 2, auto: true }, q: [], pd: [], pw: [], legal: 0, small: false,
@@ -48,6 +47,7 @@ const CO_DEFAULTS = () => ({
 export function makeCompany(S, spec) {
   const co = { ...CO_DEFAULTS(), id: spec.id, name: spec.name, ind: spec.ind, hq: spec.hq || 'Wilmington, DE', founded: spec.founded || +S.start.slice(0, 4), desc: spec.desc || '', tag: spec.tag || null,
     ip: { name: spec.ip || 'brand portfolio', share: rrange(S, .12, .34) }, segs: spec.segs, ceo: spec.ceo || newCeo(S), rd: spec.rd ?? rint(S, 0, 12) * 5 + rint(S, 0, 4), born: S.day };
+  if (S.day > 0 && spec.rd == null) co.rd = S.day % DAYS_QTR; // books opened today close a quarter from today. Any sooner and the first close would bank months the business spent as part of somebody else
   const rev = coRev(co), I = IND[co.ind], e = Math.max(trueEbitda(co), rev * .01);
   co.small = rev < 700;
   co.ppe = sum(co.segs, (s) => s.rev * IND[s.ind].da * depLife(s.ind));

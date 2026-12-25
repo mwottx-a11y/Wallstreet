@@ -11,7 +11,7 @@ import { clamp, sig, sum, hash, chance, ncdf, npdf, money, pct, num, px as fpx, 
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, realize, uid, root, nameOf, moveShares, pos, publicFloat, refreshControl, debtsOf, totalDebt, groupOf, groupStake } from './ledger.js';
-import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll } from './valuation.js';
+import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll, unbooked } from './valuation.js';
 import { futPx } from './macro.js';
 import { account, meet, traded, held as inHand, unlifted, gone, quoteEq, impact, eqReq, COMM, ownBid } from './market.js';
 import * as legal from './legal.js';
@@ -87,7 +87,7 @@ export const optLabel = (S, o) => `${o.und.t === 'idx' ? 'Index' : undName(S, o.
 const vixScale = (S) => clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7); // the factor already inside assetVol
 const pull = (cur, lr, T, k = 4) => { const w = T > 1e-6 ? (1 - Math.exp(-k * T)) / (k * T) : 1; return Math.sqrt(lr * lr + (cur * cur - lr * lr) * w); };
 function eqVol(S, co) { // asset vol levered through the equity option's delta, plus order-flow noise in the shares
-  const av = assetVol(S, co), D = totalDebt(S, co), EV = marketEV(S, co), V = Math.max(EV + co.cash + portMV(S, co) - (co.otherL || 0), .02 * EV);
+  const av = assetVol(S, co), D = totalDebt(S, co), EV = marketEV(S, co), V = Math.max(EV + co.cash + unbooked(S, co) + portMV(S, co) - (co.otherL || 0), .02 * EV);
   const E = Math.max(equityValue(V, D, av), V * .0015), sT = av * Math.sqrt(3), d1 = D > 0 ? Math.log(V / D) / sT + sT / 2 : 9;
   const gear = clamp(ncdf(d1) * V / E, 1, 7), f = (a) => 1.1 * Math.hypot(a * gear, .155);
   return { cur: f(av), lr: f(av / vixScale(S) * 1.03), lev: clamp(D / V, 0, 1.2) };
