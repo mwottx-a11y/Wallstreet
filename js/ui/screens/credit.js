@@ -56,7 +56,7 @@ function signals(S, c) {
 // What a holder ends up with, per 1.00 of face bought at p. Coupons are counted, not reinvested.
 function outcomes(S, D, p = D.px) {
   const c = S.cos[D.co], t = T(S, D), cp = D.pik ? 0 : 1;
-  if (c.status === 'ch11') { const k = court.caseOf(S, c.id), V = capital(S, c).EV, at = (x) => clamp(k ? court.recovery(S, k, D.id, V * x) : D.rec, 0, 1.2);
+  if (c.status === 'ch11') { const k = court.caseOf(S, c.id), V = capital(S, c).EV, at = (x) => clamp(k ? court.payout(S, k, D.id, V * x) : D.rec, 0, 1.2);
     return [['Worth 25% less', .75], ['Worth today’s value', 1], ['Worth 25% more', 1.25]].map(([label, x]) => ({ label, get: at(x), ret: at(x) / p - 1, note: k?.stage === 'sale' ? `A sale of the business at ${money(V * x)}` : `A plan that pays out on ${money(V * x)} of enterprise value, after management’s shares` })); }
   const b = bondMath(S, D.id, { px: p }), hz = Math.min(1, t), red = 1 + (D.kind === 'RCF' ? 0 : callCost(S, D)), par = b.parity || 0;
   return [{ label: 'Paid at maturity', get: b.cpn * t + 1, ret: (b.cpn * t + 1) / p - 1, ann: b.y, note: `${cp ? 'Coupons' : 'Accrued paper'} and par by ${fmtMY(S, D.mat)}, ${yp(b.y)} a year` },
