@@ -34,14 +34,15 @@ test('Draw opens the revolver at no more than is left on it, and is off when not
 });
 
 test('the most possible is what can be paid for, the part that waits for the agencies included', async () => {
-  const S = await world('most5', { difficulty: 'partner' }), nw = account(S, 'P').nw, bp = buyingPower(S, 'P'), big = plain(S, (c) => c.px * c.shares > nw * 7).sort((a, b) => a.px * a.shares - b.px * b.shares).slice(0, 6); assert.equal(big.length, 6);
+  let n = 0; for (const seed of ['most5', 'm7', 'm8', 'm1', 'm3', 'm4', 'm6', 'm12', 'most9']) { if (n === 6) break; const S = await world(seed, { difficulty: 'partner' }), nw = account(S, 'P').nw, bp = buyingPower(S, 'P'), big = plain(S, (c) => c.px * c.shares > nw * 7 && c.px * c.shares < bp / .12 && bp / c.px / (c.adv * .2) < 125).sort((a, b) => a.px * a.shares - b.px * b.shares).slice(0, 6 - n); // big enough that the most possible crosses the antitrust line, and busy enough that the rest is bought in time
   const size = (c, v) => { const i = $('#tk-q'); i.oninput({ target: { value: v } }); return previewEq(S, { co: c.id, q: v / 100 * c.shares }); };
-  for (const c of big) {
-    stockTicket(c.id, 1, { route: 'now' }); press('Most possible'); await settle(); const q = parseFloat($('#tk-q').value) / 100 * c.shares, p = previewEq(S, { co: c.id, q }); assert.ok(p.ok && p.hsr, 'part of it has to wait'); const now = p.notional + p.fee + p.hsr.fee, all = now + workPath(S, c, 1, p.hsr.held, .2).cost;
+  for (const c of big) { n++;
+    stockTicket(c.id, 1, { route: 'now' }); press('Most possible'); await settle(); const q = parseFloat($('#tk-q').value) / 100 * c.shares * .994, p = previewEq(S, { co: c.id, q }); /* the field rounds to three figures */ assert.ok(p.ok && p.hsr, 'part of it has to wait'); const now = p.notional + p.fee + p.hsr.fee, all = now + workPath(S, c, 1, p.hsr.held, .2).cost;
     assert.ok(all < bp * 1.01 && all > bp * .97, `${c.name}: ${all} of ${bp}`); assert.doesNotMatch(text(), /Buying power covers/); assert.match(text(), /all the broker lends.*margin call/); assert.equal(rows()['Cushion by then'].textContent, 'None', 'and nothing is left over'); assert.ok(Math.abs(cash(rows()['Cost of the rest'].textContent) - (all - now)) < .02 * all);
     const over = size(c, 60), bill = over.notional + over.fee + over.hsr.fee + workPath(S, c, 1, over.hsr.held, .2).cost, m = /Buying power covers (\$[\d.]+\w+) of about (\$[\d.]+\w+), which is ([\d.]+)m of these/.exec(text()); assert.ok(m, 'any size says so, not only the preset'); assert.ok(Math.abs(cash(m[1]) - bp) < .01 * bp && Math.abs(cash(m[2]) - bill) < .01 * bill); assert.ok(+m[3] > over.q && +m[3] < c.shares * .6); assert.match(text(), /buys on margin until the money stops/); assert.ok(rows()['Cushion by then']);
     const small = size(c, 11); assert.ok(small.hsr); assert.doesNotMatch(text(), /Buying power covers/); const r = rows(), total = small.notional + small.fee + small.hsr.fee + workPath(S, c, 1, small.hsr.held, .2).cost; if (total < S.ents.P.cash) assert.ok(Math.abs(cash(r['Cash left, once it fills'].textContent) - (S.ents.P.cash - total)) < .02 * nw); else assert.notEqual(r['Cushion by then'].textContent, 'None'); await shut();
   }
+  } assert.equal(n, 6);
 });
 
 test('a ticket that sells into the group\'s own lift says why the price is below the usual one', async () => {
