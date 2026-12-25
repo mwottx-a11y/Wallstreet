@@ -11,6 +11,7 @@ import { newGov, priceGovs } from '../js/engine/state.js';
 import { absorb } from '../js/engine/corp.js';
 import { companyEvent } from '../js/engine/events.js';
 import { surprise } from '../js/analytics/screener.js';
+import { repriceDebt, debtYield } from '../js/engine/valuation.js';
 import { H } from '../js/engine/hooks.js';
 import { spct, pct, num, bps } from '../js/engine/util.js';
 
@@ -88,6 +89,13 @@ test('new bills are priced off the curve on the day they are issued', () => {
 });
 
 // ---------- price impact ----------
+test('a sound company\'s bond follows the curve every day, not once a week', () => {
+  const S = game('stale', 8), px = {}, all = () => pub(S).filter((c) => c.h < .05).flatMap((c) => term(S, c).filter((d) => d.fix)); for (const d of all()) px[d.id] = d.px; S.mac.lvlShock += .008; step(S); // rates rise by most of a point overnight
+  const rows = all().filter((d) => px[d.id] && d.mat - S.day > 520); assert.ok(rows.length > 100); let same = 0, off = 0, ytm = 0;
+  for (const d of rows) { const c = S.cos[d.co], x = structuredClone({ debts: Object.fromEntries(c.debt.map((i) => [i, S.debts[i]])) }); if (d.px === px[d.id]) same++; repriceDebt({ ...S, debts: x.debts }, c); off = Math.max(off, Math.abs(x.debts[d.id].px / d.px - 1)); ytm = Math.max(ytm, Math.abs(d.ytm - debtYield(S, d))); }
+  assert.equal(same, 0, `${same} of ${rows.length} prices did not move`); assert.ok(off < .006, `${off}: the price is within what a week does to the recovery`); near(ytm, 0, 1e-6, 'and the yield is the yield at that price');
+});
+
 test('the toast and the ticket quote the move that stays on the screen', () => {
   const S = game('mv', 4), c = pub(S).filter((x) => !x.ctrl && x.px * x.shares < 900)[3], p = T.previewEq(S, { co: c.id, q: c.shares * .04 }), px = c.px, r = ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .04 })); near(c.px / px - 1, p.moved, 1e-12); near(r.moved, p.moved, 1e-12); assert.ok(r.msg.includes(`moving the price ${(p.moved * 100).toFixed(1)}%`), r.msg); near(moved(.1, -1), Math.exp(-.075) - 1, 1e-12); assert.ok(p.moved < p.impact);
 });

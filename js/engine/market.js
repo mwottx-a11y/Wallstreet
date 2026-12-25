@@ -4,7 +4,7 @@ import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, shs, DAYS_YR
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupStake, controls, accrued, accruedTo } from './ledger.js';
-import { capital, equityValue, hazard, repriceDebt, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
+import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
 import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
@@ -26,7 +26,9 @@ export function priceCompany(S, co) {
   co.flow = co.flow * (1 - 1 / TAPE.days) + (co.status === 'public' ? rndn(S) * TAPE.flow * (co.small ? TAPE.thin : 1) : 0);
   let p = E / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
   co.p0 = co.px; co.px = Math.max(.01, p);
-  if (wk || root(S, co.id) === 'P' || co.h > .12) repriceDebt(S, co, k);
+  // Who recovers what is worked out weekly, unless default is close or the player runs the place. The price moves every day, with the curve, with spreads and with the odds of default.
+  if (wk || root(S, co.id) === 'P' || co.h > .12 || co.liq < 1 && co.debt.some((i) => S.debts[i]?.mat - S.day < DAYS_YR)) repriceDebt(S, co, k);
+  else for (const i of co.debt) { const D = S.debts[i]; if (!D) continue; D.h = D.mat - S.day < DAYS_YR && co.liq > 1.3 ? co.h * .5 : co.h; D.px = debtPx(S, D, D.h, D.rec ?? .9); D.ytm = debtYield(S, D); }
 }
 export function sentDaily(S, co) { const v = IND[co.ind].vol, vf = Math.sqrt(S.mac.vix / 17), d = 1 / DAYS_YR; co.sent = clamp(co.sent * (1 - TAPE.k * d) + TAPE.sent * v * vf * Math.sqrt(d) * rndn(S), -1.3, 1.1); }
 
