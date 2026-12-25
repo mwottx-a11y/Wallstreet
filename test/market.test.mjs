@@ -173,6 +173,12 @@ test('with outside holders on the wrong side a transfer inside a group is done a
   }
 });
 
+test('nor does a company he half owns pay him for the price he has just made', () => { // a little buying, and then the whole holding across the desk at the price on the screen
+  const S = game('lift', 6), [a, x, y] = pub(S).filter((c) => !c.ctrl && !c.def.pill && c.px * c.shares > 200 && c.px * c.shares < 900 && L.publicFloat(c) > c.shares * .7); own(S, a, .51); own(S, x, .1); a.cash += 400; const p0 = x.px, q0 = T.quoteBlock(S, { co: x.id, to: a.id, q: x.shares * .1 }); near(q0.px, p0, 1e-3);
+  ok(act(S, { type: 'eq.trade', co: x.id, q: x.adv * 3 })); assert.ok(x.px > p0 * 1.01); const q = L.pos(S, 'P', x.id), r = ok(act(S, { type: 'block.sell', co: x.id, to: a.id, q })); near(r.px, p0, .002, 'what it was worth before'); near(T.quoteBlock(S, { co: x.id, from: a.id, q }).px, p0, .002, 'and that is what it costs him to have them back');
+  own(S, y, .6); const n0 = T.previewContribute(S, { co: y.id, amt: 50 }), y0 = y.px; ok(act(S, { type: 'eq.trade', co: y.id, q: -y.adv * 3 })); assert.ok(y.px < y0 * .99); near(T.previewContribute(S, { co: y.id, amt: 50 }).px, n0.px, .002, 'nor are new shares cheaper for his having sold a few old ones'); ok(act(S, { type: 'cap.contribute', co: y.id, amt: 50 })); clean(S);
+});
+
 test('a bidder may not sell into its own bid, unless somebody has topped it', () => {
   const S = game('bid', 12, { difficulty: 'heir' }), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.px * x.shares > 150 && x.px * x.shares < 500 && L.publicFloat(x) > x.shares * .8 && x.h < .02); ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * .04 })); const o = ok(act(S, { type: 'eq.order', co: c.id, side: 'sell', q: c.shares * .01, part: .5 })), have = L.pos(S, 'P', c.id);
   const r = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === r.id); d.announced = true; assert.equal(ownBid(S, 'P', c.id), d); const J = JSON.stringify(S), no = (a) => { const x = act(S, a); assert.equal(x.ok, false, a.type); assert.match(x.msg, /own offer/); };

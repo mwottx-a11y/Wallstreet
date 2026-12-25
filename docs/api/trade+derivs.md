@@ -119,7 +119,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `cap.contribute {co,amt}`
 - `cap.loan {from,to,amt,rate?(all-in fixed),T=5,sec?,sub?}`: a `dd` document forces it subordinated.
 - `cap.repay {debt,face?}`
-- `block.buy {co,from,q,px?}`, `block.sell {co,to,q,px?}`: omit px to take their price; a refusal returns their px. Inside a group the price is the market's, exactly, when the side that would lose has outside holders (looked through subsidiaries), and within five per cent of it otherwise. Raiders use ai.consider. FAM, SPN, funds and companies have their own logic, fixed per quarter.
+- `block.buy {co,from,q,px?}`, `block.sell {co,to,q,px?}`: omit px to take their price; a refusal returns their px. Inside a group the price is the market's, less what the group's own recent trading put into it (`lean`), exactly, when the side that would lose has outside holders (looked through subsidiaries), and within five per cent of it otherwise. Raiders use ai.consider. FAM, SPN, funds and companies have their own logic, fixed per quarter.
 
 Buys, blocks and long TRS respect deals.standstill.
 
