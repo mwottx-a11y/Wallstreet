@@ -351,3 +351,24 @@ test('two years of deals leave the books balanced', () => {
   const S = newGame({ seed: 'arb', years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); assert.ok(P.length >= 6 && P.length <= 36, `${P.length} deals`); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
   for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
 });
+
+// ---------- being topped ----------
+const duel = (S, B, mine, theirs, by, cash) => { // the player has an agreement; somebody else bids more
+  const a = D.startDeal(S, { kind: 'tender', by: 'P', tgt: B.id, premium: mine }); assert.ok(a.ok, a.msg); const d = a.deal; d.board = 'for'; d.signed = S.day; d.bd = null; d.hsr = { status: 'cleared', day: S.day }; d.exp = S.day + 200; B.cash = cash * .03 * D.offerVal(S, d) * B.shares;
+  if (S.ents[by]) S.ents[by].cash += 40000; else S.cos[by].cash += 40000; const b = D.startDeal(S, { kind: 'tender', by, tgt: B.id, premium: theirs, hostile: false }); assert.ok(b.ok, b.msg); return [d, b.deal]; };
+test('the bidder a board leaves for pays what the target cannot of the break fee, and the letters say who paid', () => {
+  for (const [cash, by, how] of [[0, 'R07', 'sign'], [.4, 'R07', 'sign'], [9, 'R07', 'sign'], [.4, null, 'sign'], [.4, 'R07', 'close']]) {
+    const S = world(), B = plain(S, 200, 1500, (c) => c.debt.length < 3)[3], A = by || plain(S, 6000, 60000)[2].id; noFees(B); const [d, r] = duel(S, B, .4, .8, A, cash), due = .03 * D.offerVal(S, d) * B.shares, has = B.cash, rich = () => (S.ents[A] || S.cos[A]).cash;
+    const topped = S.inbox.filter((m) => /topped/.test(m.subj)).at(-1); r.hsr = { status: 'cleared', day: S.day }; if (how === 'sign') { r.board = 'pending'; r.bd = S.day; r.press = 60; r.exp = S.day + 100; } else { r.board = 'against'; r.bd = null; r.exp = S.day; r.min = .01; B.def.pill = 0; }
+    const p0 = S.ents.P.cash, a0 = rich(); S.day--; tick(S); const m = S.inbox.filter((x) => (how === 'sign' ? /terminated your agreement/ : / is gone$/).test(x.subj)).at(-1); assert.ok(m, `${how} ${cash}`); clean(S);
+    near(S.ents.P.cash - p0, due, 1e-6, `${how} ${cash}: the whole of what was promised`); if (how === 'sign') { near(a0 - rich(), Math.max(0, due - has), 1e-6, 'the winner pays the rest and no more'); near(B.cash, Math.max(0, has - due), 1e-6); }
+    assert.ok(cash === 9 ? !/did not have it/.test(m.body) : new RegExp(`of it by .*, because .* did not have it`).test(m.body), m.body); assert.doesNotMatch(m.body, /Nobody had the rest/); assert.equal(/It has \$.* would owe you the rest/.test(topped.body), cash < 1, 'and the letter that announced the rival had said so');
+  }
+});
+test('leaving an agreement for the player costs the player what the target cannot pay, and the preview says so to the dollar', () => {
+  const S = world(), B = plain(S, 200, 1500, (c) => c.debt.length < 3)[3], A = plain(S, 6000, 60000)[2]; noFees(B); A.cash += 40000; const x = D.startDeal(S, { kind: 'tender', by: A.id, tgt: B.id, premium: .3, hostile: false }); assert.ok(x.ok, x.msg); Object.assign(x.deal, { board: 'for', signed: S.day, bd: null, exp: S.day + 200, hsr: { status: 'cleared', day: S.day } }); const due = .03 * D.offerVal(S, x.deal) * B.shares; B.cash = due * .25;
+  const spec = { kind: 'tender', by: 'P', tgt: B.id, premium: .8, hostile: false }, plenty = D.previewDeal(S, spec); near(plenty.fin.topup, due * .75, 1e-9); assert.ok(plenty.warnings.some((w) => /has signed with .* You would pay the other \$/.test(w)), plenty.warnings.join(' | ')); near(plenty.cashNeed, plenty.cashNow + plenty.cashClose + due * .75, 1e-9);
+  const r = D.startDeal(S, spec); assert.ok(r.ok, r.msg); r.deal.board = 'pending'; r.deal.bd = S.day; r.deal.press = 60; r.deal.hsr = { status: 'cleared', day: S.day }; r.deal.exp = S.day + 100; const p0 = S.ents.P.cash, a0 = A.cash; S.day--; tick(S); assert.ok(r.deal.signed != null); near(p0 - S.ents.P.cash, due * .75, 1e-6); near(A.cash - a0, due, 1e-6); clean(S);
+  // and a purse that covers the cheque alone does not cover the deal
+  const T = world(), C = T.cos[B.id], Z = T.cos[A.id]; noFees(C); Z.cash += 40000; const y = D.startDeal(T, { kind: 'tender', by: Z.id, tgt: C.id, premium: .3, hostile: false }).deal; Object.assign(y, { board: 'for', signed: T.day }); C.cash = 0; const p = D.previewDeal(T, { ...spec, debt: 0 }); T.ents.P.cash -= (p.purse - p.cashClose - p.fin.topup * .5) / .98; const q = D.previewDeal(T, { ...spec, debt: 0 }); assert.ok(!q.ok && q.gap > 0 && q.gap < p.fin.topup * 1.2, `${q.gap}`); assert.equal(D.startDeal(T, { ...spec, debt: 0 }).ok, false);
+});
