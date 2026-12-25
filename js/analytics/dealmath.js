@@ -6,8 +6,8 @@
 // runs, and bought research only while it is fresh. eyes() is the one place that decides.
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, trueEbitda, estEbitda, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE } from '../engine/valuation.js';
-import { debtsOf, totalDebt, nameOf, controls, root, pos, groupStake, accrued } from '../engine/ledger.js';
+import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes } from '../engine/valuation.js';
+import { debtsOf, totalDebt, nameOf, root, pos, groupStake, accrued } from '../engine/ledger.js';
 import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield, listingBill } from '../engine/company.js';
 import { segBook, pooled } from '../engine/corp.js';
 import { depLife } from '../engine/state.js';
@@ -42,12 +42,7 @@ export const irr = (flows, per = 1) => { const r = bisect((x) => flows.reduce((s
 // debt, a price and not a prophecy, so call the result market-implied wherever it is printed and never print h.
 // Takes a company, or a bare intensity.
 export const pd1 = (x) => (typeof x === 'number' ? 1 - Math.exp(-Math.max(0, x)) : x.status === 'ch11' ? 1 : 1 - Math.exp(-x.h));
-export function eyes(S, co) { // {ebitda, src, kSeg, err}: kSeg rescales divisional margins so that they add up to the estimate
-  const raw = sum(co.segs, (s) => s.rev * s.mgn), hq = coRev(co) * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
-  if (controls(S, 'P', co.id)) { e = trueEbitda(co); src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est;
-    src = 'your own research'; err = r.err ?? null; }
-  return { ebitda: e, src, err, kSeg: Math.abs(raw) > 1e-6 ? (e + hq) / raw : 1 };
-}
+export { eyes }; // {ebitda, src, kSeg, err}. It lives with the valuation code, because the engine's previews need it as much as the reports do
 export function ttm(co) { // the last four reported quarters; annualised when there are fewer. null before the first report
   const L = co.q.slice(-4), n = L.length; if (!n) return null; const t = { n, d: L[n - 1].d }, k = 4 / n;
   for (const f of ['rev', 'ebitda', 'est', 'da', 'int', 'inc', 'gain', 'one', 'tax', 'ni', 'capex', 'dnwc', 'cfo', 'div', 'bb', 'eqi']) t[f] = sum(L, (q) => q[f] || 0) * k;

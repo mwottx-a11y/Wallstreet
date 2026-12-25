@@ -74,3 +74,11 @@ test('a margin call leads to the trade that answers it', async () => {
   G.openLetter(m.id); await settle(); const b = button('What to sell', '#main'); assert.ok(b.classList.contains('pri')); assert.equal(all('#main article.lt .btn').filter((x) => x.classList.contains('pri')).length, 1); assert.ok(!all('#main article.lt button').some((x) => x.textContent === 'Your holdings'), 'one way there is enough'); assert.ok(button('Noted', '#main').classList.contains('ghost'));
   b.click(); await settle(); assert.equal(G.view.id, 'desk'); assert.match($('#main').textContent, /Margin call: \$.* short/); assert.ok(all('#main .note button').some((x) => /^Sell /.test(x.textContent)));
 });
+
+test('the Divisions tab, the shelf of divisions and an auction show what the market believes, and the accounts only to whoever runs the company', async () => {
+  const M = await import('../js/engine/manage.js'), { estEbitda, trueEbitda, coRev, segsSeen } = await import('../js/engine/valuation.js'), { pct } = await import('../js/engine/util.js'), S = await world('divs', { difficulty: 'heir' }), page = () => $('#main').textContent, tab = async (t, id) => { local('co', { tab: 'overview', rng: '9m' }).tab = t; G.go('company', id); await settle(); return page(); };
+  const one = plain(S, (c) => c.segs.length === 1 && Math.abs(c.hid) > .03 && pct(trueEbitda(c) / coRev(c)) !== pct(estEbitda(c) / coRev(c))).slice(0, 8); assert.ok(one.length > 4);
+  const said = (t) => /Margin, market estimate[^%]*?([\d.]+)%/.exec(t)?.[1]; for (const c of one) { const want = pct(estEbitda(c) / coRev(c)); assert.ok((await tab('overview', c.id)).includes(`(${want})`)); assert.equal(said(await tab('divisions', c.id)) + '%', want, `${c.name}: truth ${pct(trueEbitda(c) / coRev(c))}`); }
+  const c = one[0]; L.moveShares(S, 'P', c, L.publicFloat(c) * .8, c.px); L.refreshControl(S, c); if (c.ctrl === 'P') { const t = await tab('divisions', c.id); assert.doesNotMatch(t, /market estimate/); assert.ok(t.includes(pct(c.segs[0].mgn))); }
+  const two = plain(S, (c) => c.segs.length > 1 && Math.abs(c.hid) > .03)[0], s = two.segs[1], sn = segsSeen(S, two)[1], p = M.previewBuySeg(S, { co: two.id, seg: s.id, as: 'P' }); assert.equal(p.seg.mgn, sn.mgn); assert.notEqual(p.seg.mgn, s.mgn); assert.equal(p.mv, M.segMV(S, sn)); assert.equal(M.segBids(S, two, s.id).mv, p.mv);
+});

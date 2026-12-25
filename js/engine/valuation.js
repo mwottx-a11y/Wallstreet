@@ -5,7 +5,7 @@
 //   recoveries come from waterfall(): the same function the bankruptcy court and the LMT lab use.
 import { IND, CMD } from '../data/industries.js';
 import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
-import { accrued, cpnOf, paidTo, owedBy } from './ledger.js';
+import { accrued, cpnOf, paidTo, owedBy, controls } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -69,6 +69,14 @@ export const congDisc = (co) => { const n = new Set(co.segs.map((s) => IND[s.ind
 export const coRev = (co) => { let r = 0; for (const s of co.segs) r += s.rev; return r; };
 export const trueEbitda = (co) => { let e = 0, r = 0; for (const s of co.segs) { e += s.rev * s.mgn; r += s.rev; } return e - r * hqCost(co); };
 export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs(t) * (Math.exp(co.hid) - 1); }; // what the market believes (co.hid = hidden log surprise)
+// What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market
+// believes. kSeg rescales divisional margins so that they add up to it. Anything shown or quoted to him about earnings goes through here.
+export function eyes(S, co) {
+  const raw = co.segs.reduce((a, s) => a + s.rev * s.mgn, 0), hq = coRev(co) * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
+  if (controls(S, 'P', co.id)) { e = trueEbitda(co); src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
+  return { ebitda: e, src, err, kSeg: Math.abs(raw) > 1e-6 ? (e + hq) / raw : 1 };
+}
+export const segsSeen = (S, co) => { const k = eyes(S, co).kSeg; return co.segs.map((s) => ({ ...s, mgn: s.mgn * k })); }; // its divisions on the same view
 export function sotp(S, co, useTrue = false) { // sum of the parts, before any discount
   const k = useTrue ? 1 : 1 - (Math.exp(co.hid) - 1); let v = 0;
   for (const s of co.segs) v += segEV(S, s, s.mgn * k);

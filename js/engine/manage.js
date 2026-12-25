@@ -11,7 +11,7 @@ import { H } from './hooks.js';
 import { income, paidTo } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
@@ -573,6 +573,7 @@ function runHire(S, a) {
 export const segMV = (S, seg) => segEV(S, seg) * Math.exp(IND[seg.ind].beta * S.mac.mkt); // to a buyer who does not care who owns it now
 // Private assets carry a full margin requirement, so a person can spend only their excess on one.
 const purseOf = (S, id) => buyingPower(S, id, { shares: 1, status: 'private', px: 10, segs: [] });
+export const seenSeg = (S, co, seg) => segsSeen(S, co).find((s) => s.id === seg.id); // a division as the player knows it: from the accounts if the company is his, otherwise from the market's estimate
 const PE = ['Halyard Crest Partners', 'Tern & Dunlin Capital', 'Marrowstone Equity', 'Ninth Acre Partners', 'Copperlock Group', 'Sable Quay Capital'];
 function affords(S, B, price, seg) { // could this company pay, borrowing if it must?
   const need = price - Math.max(0, B.cash - minCash(B) * 2 - restrictedCash(S, B)); if (need <= 0) return { ok: true, need: 0 };
@@ -611,8 +612,8 @@ function sellable(S, co, seg) {
   return null;
 }
 export function segBids(S, co, segId) {
-  co = C(S, co); const err = shut(S, co); if (err) return no(err); const seg = findSeg(co, segId), e2 = sellable(S, co, seg); if (e2) return no(e2);
-  const mv = segMV(S, seg), bk = segBook(co, seg).book, pool = bidders(S, co, seg), ex = pool.map((b) => mv * (1 + b.syn)).sort((a, b) => b - a), mid = ex[0] * .97, qb = pool.filter((b) => b.kind !== 'raider').sort((a, b) => b.syn - a.syn)[0], quick = mv * (1 + qb.syn) * .87;
+  co = C(S, co); const err = shut(S, co); if (err) return no(err); const own = findSeg(co, segId), e2 = sellable(S, co, own); if (e2) return no(e2);
+  const seg = seenSeg(S, co, own), mv = segMV(S, seg), bk = segBook(co, seg).book, pool = bidders(S, co, seg), ex = pool.map((b) => mv * (1 + b.syn)).sort((a, b) => b - a), mid = ex[0] * .97, qb = pool.filter((b) => b.kind !== 'raider').sort((a, b) => b.syn - a.syn)[0], quick = mv * (1 + qb.syn) * .87;
   const P = pro(S, co, (c) => { c.segs = c.segs.filter((s) => s.id !== segId); }), net = (px) => px * .988 - saleTax(co, px - bk);
   return { ok: true, why: null, warn: [], seg: { id: seg.id, name: seg.name, ind: seg.ind, rev: seg.rev, mgn: seg.mgn, ebitda: seg.rev * seg.mgn, q: seg.q, mult: segMult(S, seg) }, mv, book: bk, contribution: P.before.ev - P.after.ev, guide: { lo: mid * .88, mid, hi: mid * 1.12 }, quick: { to: qb.id, name: qb.name, px: quick, net: net(quick) }, tax: saleTax(co, mid - bk), net: net(mid),
     sweep: sweepTest(S, co, net(mid)), sale: salesOf(S, co.id).find((x) => x.seg === seg.id) || null, bidders: pool.map((b) => ({ id: b.id, name: b.name, kind: b.kind, note: b.note, appetite: b.syn > .09 ? 'keen' : b.syn > -.02 ? 'interested' : 'browsing' })) };
@@ -671,8 +672,8 @@ export function closeSale(S, co, segId, buyer, price, { lever = 0, name = null, 
 
 // ---------- auctions ----------
 const book = (S, coId = null) => (S.flags.sales || []).filter((x) => !coId || x.co === coId);
-// What may be shown: parties are named, but nobody's reservation price is.
-export const salesOf = (S, coId = null) => book(S, coId).map(({ pool, bids, ...x }) => ({ ...x, parties: pool.map(({ syn, ...b }) => b), bids: bids.map(({ lever, ...b }) => b) }));
+// What may be shown: parties are named, but nobody's reservation price is, and a seller's reserve is his own business.
+export const salesOf = (S, coId = null) => book(S, coId).map(({ pool, bids, reserve, ...x }) => ({ ...x, ...(root(S, x.co) === 'P' ? { reserve } : {}), parties: pool.map(({ syn, ...b }) => b), bids: bids.map(({ lever, ...b }) => b) }));
 function openSale(S, co, seg, boss, weeks, reserve) {
   const x = { id: uid(S, 'sale'), co: co.id, seg: seg.id, name: seg.name, ind: seg.ind, by: boss, d0: S.day, weeks, exp: S.day + weeks * 5, reserve, stage: 'marketing', pool: bidders(S, co, seg).map(({ note, ...b }) => b), bids: [], mine: null, until: null }; list(S, 'sales').push(x); return x;
 }
@@ -723,18 +724,18 @@ function runBid(S, a) {
 
 // ---------- buying a division from someone else ----------
 function askFor(S, co, seg) { // what the board would need to hear before it called a meeting
-  const r = mkRng(`${S.seed}|ask|${co.id}|${seg.id}|${qtrIdx(S.day)}`), P = pro(S, co, (c) => { c.segs = c.segs.filter((s) => s.id !== seg.id); }), core = seg === lead(co), odd = IND[seg.ind].sec !== IND[lead(co).ind].sec;
+  const r = mkRng(`${S.seed}|ask|${co.id}|${seg.id}|${qtrIdx(S.day)}`), P = pro(S, co, (c) => { c.segs = c.segs.filter((s) => s.id !== seg.id); }), core = seg.id === lead(co).id, odd = IND[seg.ind].sec !== IND[lead(co).ind].sec;
   return Math.max(segMV(S, seg), P.before.ev - P.after.ev) * (1.07 + .20 * rnd(r) + (core ? .45 : odd ? -.05 : .03) - (co.h > .06 ? .14 : 0) + (co.tag === 'family' ? .08 : 0) + (S.ents[root(S, co.id)]?.kind === 'raider' ? .06 : 0));
 }
 export function previewBuySeg(S, a = {}) { // {co: seller, seg, px, as: buyer company or person, lever? (people only)}
   const co = C(S, a.co), err = shut(S, co, { deal: true }); if (err) return no(err); const seg = findSeg(co, a.seg), e2 = sellable(S, co, seg); if (e2) return no(e2); const by = a.as || 'P', T = C(S, by), who = root(S, by); if (!T && !S.ents[by]) return no('Who is buying?'); if (T === co) return no('It already owns that.');
-  const ask = askFor(S, co, seg), r = mkRng(`${S.seed}|hint|${co.id}|${seg.id}|${qtrIdx(S.day)}`), hint = sig(ask * (1 + .14 * (rnd(r) - .5)), 2), mv = segMV(S, seg), px = a.px ?? hint, lever = T ? 0 : a.lever ?? 0; if (!good(px)) return no('Offer a price.'); if (!(typeof lever === 'number' && lever >= 0 && lever <= .65)) return no('Lenders will advance up to 65% against a single division.');
+  const sn = seenSeg(S, co, seg), r = mkRng(`${S.seed}|hint|${co.id}|${seg.id}|${qtrIdx(S.day)}`), hint = sig(askFor(S, co, sn) * (1 + .14 * (rnd(r) - .5)), 2), mv = segMV(S, sn), px = a.px ?? hint, lever = T ? 0 : a.lever ?? 0; if (!good(px)) return no('Offer a price.'); if (!(typeof lever === 'number' && lever >= 0 && lever <= .65)) return no('Lenders will advance up to 65% against a single division.');
   const have = T ? T.cash - minCash(T) * .5 : purseOf(S, by), need = px * (1 - lever) + (T ? 0 : floatOf(seg)), key = `${co.id}|${seg.id}`, last = S.flags.asked?.[key], mine = root(S, co.id) === who, bk = segBook(co, seg), warn = []; let why = null, before = null, after = null, take = null;
-  const loan = lever > 0 ? canLever(S, co, seg, px, lever) : null; if (loan) warn.push(`The division would carry ${money(px * lever)} of its own debt at about ${pct(loan.all)}.`);
+  const loan = lever > 0 ? canLever(S, co, sn, px, lever) : null; if (loan) warn.push(`The division would carry ${money(px * lever)} of its own debt at about ${pct(loan.all)}.`);
   if (T && shut(S, T)) why = shut(S, T); else if (loan && !loan.ok) why = loan.why; else if (!mine && last != null && S.day - last < 20) why = `${co.name} said no recently. Let twenty days pass before asking again.`; else if (need > have + 1e-6) why = `${T ? T.name : 'You'} would need ${money(need)} and can find ${money(Math.max(0, have))}.`; else if (T && marketShare(S, T, seg) > .35) why = `The agencies would not let ${T.name} own that much of ${IND[seg.ind].name.toLowerCase()}.`;
-  if (T) { const P = pro(S, T, (c, X) => { c.segs.push({ ...seg, silo: null }); tuckIn(c); c.cash -= px; c.ppe += bk.ppe; c.nwc += bk.nwc; c.intang += Math.max(0, px - bk.ppe - bk.nwc); }); before = P.before; after = P.after; take = takeOf(S, who, T, P); }
+  if (T) { const P = pro(S, T, (c, X) => { c.segs.push({ ...sn, silo: null }); tuckIn(c); c.cash -= px; c.ppe += bk.ppe; c.nwc += bk.nwc; c.intang += Math.max(0, px - bk.ppe - bk.nwc); }); before = P.before; after = P.after; take = takeOf(S, who, T, P); }
   if (px > mv * 1.15) warn.push(`${pct(px / mv - 1, 0)} over market value. The gap has a name, and it is goodwill.`); const rel = mine ? related(S, who, co, by, px, mv) : null; if (rel?.exposed) warn.push(`Outside holders of ${rel.name} lose ${money(rel.dmg)} at this price, and can find a lawyer faster than you think.`);
-  return { ok: !why, why, msg: why, warn, seller: co.id, seg: { id: seg.id, name: seg.name, ind: seg.ind, rev: seg.rev, mgn: seg.mgn, ebitda: seg.rev * seg.mgn }, px, mv, multiple: px / Math.max(seg.rev * seg.mgn, 1e-6), hint, view: hint > px * 1.05 ? `They would pick up the phone nearer ${money(hint)}.` : 'That is about where they would pick up the phone.', odds: mine ? 1 : clamp(.5 + (px / hint - 1) * 7, .02, .98), need, have, share: marketShare(S, T || { id: by }, seg), related: rel, before, after, take };
+  return { ok: !why, why, msg: why, warn, seller: co.id, seg: { id: seg.id, name: seg.name, ind: seg.ind, rev: seg.rev, mgn: sn.mgn, ebitda: seg.rev * sn.mgn }, px, mv, multiple: px / Math.max(seg.rev * sn.mgn, 1e-6), hint, view: hint > px * 1.05 ? `They would pick up the phone nearer ${money(hint)}.` : 'That is about where they would pick up the phone.', odds: mine ? 1 : clamp(.5 + (px / hint - 1) * 7, .02, .98), need, have, share: marketShare(S, T || { id: by }, seg), related: rel, before, after, take };
 }
 function runBuySeg(S, a) {
   const co = C(S, a.co); const P = previewBuySeg(S, a); if (!P.ok) return no(P.why); if (a.px === undefined) return no('Offer a price.'); const seg = findSeg(co, a.seg), nm = seg.name, mine = root(S, co.id) === root(S, a.as);
@@ -854,9 +855,9 @@ function aiDivest(S) {
   const odd = (c) => c.segs.filter((s) => s !== lead(c) && !s.silo).sort((a, b) => (IND[b.ind].sec !== IND[lead(c).ind].sec) - (IND[a.ind].sec !== IND[lead(c).ind].sec) || a.rev - b.rev)[0];
   const co = pickW(S, C_, (c) => (odd(c) ? .4 + c.segs.length * .5 + (IND[odd(c).ind].sec !== IND[lead(c).ind].sec ? 1 : 0) + Math.min(3, c.h * 30) + (c.tag === 'activist' ? 1 : 0) : 0)), seg = co && odd(co); if (!seg) return; co.trim = S.day; const v = segMV(S, seg);
   if (co.h < .02 && v > 120 && v > co.ev * .12 && chance(S, .55)) { const a = { segs: [seg.id], debt: chance(S, .5) ? Math.min(totalDebt(S, co) * .3, Math.max(0, seg.rev * seg.mgn) * IND[seg.ind].lev * .7) : 0, as: co.id }, P = spinPlan(S, co, a); if (P.ok) { doSpin(S, co, P, co.id); return; } }
-  const x = openSale(S, co, seg, root(S, co.id), rint(S, 5, 10), v * .84); if (v > 80) wire(S, 'asset_sale', `${co.name} looks for a buyer for ${seg.name}`, pick(S, [`The unit, valued at about ${money(v)}, was described as a good business in the wrong place. Bankers have been retained.`, `A review concluded that ${seg.name} would do better under other ownership. The review was conducted by the bankers selling it.`]), [co.id], v > 1500 ? 1 : 0);
+  const sn = seenSeg(S, co, seg), told = segMV(S, sn), x = openSale(S, co, seg, root(S, co.id), rint(S, 5, 10), v * .84); if (v > 80) wire(S, 'asset_sale', `${co.name} looks for a buyer for ${seg.name}`, pick(S, [`The unit, valued at about ${money(told)}, was described as a good business in the wrong place. Bankers have been retained.`, `A review concluded that ${seg.name} would do better under other ownership. The review was conducted by the bankers selling it.`]), [co.id], v > 1500 ? 1 : 0);
   // You are only asked if you already run something in the business.
-  const mine = S.order.map((i) => S.cos[i]).find((c) => ['public', 'private'].includes(c.status) && root(S, c.id) === 'P' && c.segs.some((s) => s.ind === seg.ind)); if (mine) inbox(S, { from: 'Harcastle Morrow & Co.', subj: `For sale: ${seg.name}`, body: `${co.name} is selling ${seg.name}: ${money(seg.rev)} of revenue, ${pct(seg.mgn)} margins, and by our reckoning worth ${money(v)}. Sealed bids are due ${fmtDate(S, x.exp)}. We thought of ${mine.name}, and also of our fee.`, exp: x.exp, cos: [co.id, mine.id], kind: 'teaser', pause: false, ref: x.id });
+  const mine = S.order.map((i) => S.cos[i]).find((c) => ['public', 'private'].includes(c.status) && root(S, c.id) === 'P' && c.segs.some((s) => s.ind === seg.ind)); if (mine) inbox(S, { from: 'Harcastle Morrow & Co.', subj: `For sale: ${seg.name}`, body: `${co.name} is selling ${seg.name}: ${money(seg.rev)} of revenue, margins put at ${pct(sn.mgn)}, and by our reckoning worth ${money(told)}. Sealed bids are due ${fmtDate(S, x.exp)}. We thought of ${mine.name}, and also of our fee.`, exp: x.exp, cos: [co.id, mine.id], kind: 'teaser', pause: false, ref: x.id });
 }
 function aiHousekeeping(S, co) { // once a quarter per company, in its reporting week
   const mg = co.mg, run = fcfRun(S, co), bad = co.h > .06 || run < -coRev(co) * .02;
