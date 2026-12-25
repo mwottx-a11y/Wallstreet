@@ -7,7 +7,8 @@
   "evidence": "Three gaps in js/engine/derivs.js combine:\n- The limit in quoteSwap (kind 'cds': lim = max(25, debt x .75)) is tested against each ticket, not against what the group already has.\n- Only the buyer of protection is asked whether he runs the company (ranBy). The seller never is.\n- Debt includes loans the player made himself.\n\nThe ticket says 'The desk stops at $25.0m on Veraphase Biosciences, which owes $7.5m', and then fills $24.9m again and again at 3,247 bp. The company's only lender is the player.\n\nOne shell, one year, Partner, Present day. Start a $2.5m company, lend it $7.5m, sell $650m to $670m of one-year cover at about 36%, then put in $20m:\n- $250m became $410m, $410m and $408m on three seeds.\n- The same shell without swaps ended at $255m (one seed).\n- 27 tickets, heat 0.\n\nRepeated every 15 trading days for a year:\n- Associate, After the flood: $50m became $801m, $725m and $1,403m with 66 to 148 taps.\n- Partner: $250m became about $17bn on three seeds, with over 2,000 tickets.\n\nThe same with a real shaky company bought in the market, over 18 months:\n- With swaps: +31% to +43% a year on 7 seeds of 7.\n- Same company and similar support, no swaps: -16% to +2%.\n- With one ticket only, so the limit holds: 0% to +4%.\n\ntest/own-acts.test.mjs does not see it because H.after withholds the jump in the swap's value, and the profit is the premium that accrues every day.",
   "fix": "js/engine/derivs.js, quoteSwap, kind 'cds':\n1. Refuse dir < 0 when root(S, co.id) is the seller's root, as the desk already does for a company on itself.\n2. Test n plus everything the clan has open on that name and side against lim, as the trs branch does with `used`.\n3. Count only debt held outside the group in lim and in the $5m floor, and drop the flat minimum of 25.\n4. When a group gains control of a name it has sold protection on, close the swap at its last mark, as delist() does for a bidder. Otherwise he sells first and buys control afterwards.\n\nAdd to own-acts.test.mjs: protection sold on a company then recapitalised by its owner, with accrued premium counted.",
   "inRelease": "yes. The shaky-company version made +33% to +43% a year on three seeds of 65df364. The shell version was quoted at 0.0% there on the one seed tried, so that form is new on this branch",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. The desk refuses a seller who runs the company, counts what the whole group has open, lends itself only to what strangers have lent, and ends a seller's contract at its last mark when he takes control. Both scripts now sell nothing; tested in derivs."
  },
  {
   "id": "money-2",
@@ -17,7 +18,8 @@
   "evidence": "research.buy gives true EBITDA to within 1.4%, against a hidden surprise of about 3%. The shares do not react to it, and the price is a flat fee of at most $2.5m whatever the position. The research panel even prints what the gap is worth per share.\n\nOver 4,885 sets of results in four worlds, I simulated research at its stated error one evening before. Where it pointed more than 3% away from consensus, the shares moved 4.9% to 8.3% that way overnight against the index, and the direction was right in 93% to 96% of cases. That held for every size of company and both scenarios.\n\nPlayed with real tickets, fees and tax. Each day: research on up to three names reporting tomorrow, a position if the gap exceeds 2.4%, closed the next evening. One year:\n- Partner, Present day: $250m became $1,318m, $757m, $524m (index +21%, -1%, -2%).\n- Partner, After the flood: $733m, $813m, $522m.\n- Heir: $1,000m became $3,134m, $1,881m, $2,110m.\n- Associate: $50m became $82m, $61m, $63m.\n- An Intern cannot afford names worth trading.\n- Control, same rule and fees with the side drawn by coin: $28m, $50m, $32m left of $250m.\n\nAbout 85% of trades won, the worst fall for the Partner was 4% to 12%, heat 0. Research fees of $137m to $236m a year were paid and still dwarfed. My first attempt, with positions capped at half a day's volume, lost money, so the fee was evidently set for small positions.\n\nThe third review closed this edge on the Divisions tab. The same knowledge is still for sale.",
   "fix": "js/engine/events.js. The estimate is too good for something that costs a flat fee. Two changes, best together:\n- Raise RES_ERR well above the size of the surprise it is meant to reveal (.045 or so against 3%), so it tilts the odds and does not call the result.\n- Let the finding leak: after a purchase, move part of co.hid into the consensus over the following days, so a position has to be taken early and carried.\n\nThen rerun res3.mjs until research and coin sit within a few points of each other after fees, at Heir and Partner size. I have not tested these figures.",
   "inRelease": "yes. On 65df364: $250m became $1,112m, $619m and $985m on the same three seeds",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. Research is out by 3.5% where it was 1.4%, and cannot be bought in the 15 trading days before results, so what it finds has to be carried. Bought 16 days ahead and held: -57 to +13 points a year against the index in six games, and well ahead of the same trades on a coin. Tested in legal-events."
  },
  {
   "id": "money-3",
@@ -27,7 +29,8 @@
   "evidence": "trialDesk in js/engine/events.js puts the date of a pivotal result on the wire and in the reports 30 to 90 days ahead. The result moves the shares by about 23% in a day. surface() in js/engine/derivs.js knows about results days but never looks at trials, so the volatility is the same as for a neighbour with no trial (31% to 35% against 34%). One of the headlines tells the player 'Options expiring after that date have become dearer.' They have not.\n\nBought the day before the result (first expiry after it, at the money, call and put at the ask, sold at the bid the next evening), 15% of net worth each, two years:\n- Intern, Present day: $5.0m became $18.4m, $16.1m and $10.5m. 29 of 29 tickets won, worst fall 2%.\n- Control, the same tickets on a similar drug company with no trial: $4.4m, $4.5m, $4.5m, with 2 of 46 won.\n- Associate at 10%, After the flood: +13%, +21%, +25% a year while the index lost 1% to 10%. 29 of 31 won.\n- Partner at 5%: +5% to +10% a year on money that is otherwise idle. Open interest is the limit.\n\nBought on the day of the announcement instead, 53 trials: +48% on premium on average, against -10% for the neighbours.\n\nIt happens four to six times a year and needs no view on the outcome.",
   "fix": "Treat a pending trial as results are treated. In dated() or surface() of derivs.js, when S.flags.evt.trials[co.id].due falls between the day and the expiry, add the variance of one jump: atm^2 x T plus J^2, with J the usual move (about .2, scaled by the drug division's share of revenue, size factor and gearing). Use only the date, never `win` or `sev`, so the leak check still passes. Apply it in payoff(), the margin scan and the Lab's option forecasts through the same function. Add a test that a straddle over a trial neither pays nor costs more than about 15% on average, as was done for results.",
   "inRelease": "yes. On 65df364 the Intern turned $5.0m into $16.4m, $43.0m and $15.0m, 32 of 32 tickets won",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed with truth-1."
  },
  {
   "id": "money-4",
@@ -37,7 +40,8 @@
   "evidence": "setPhase in js/engine/macro.js prints 'recession_start' and 'recession_end' on the day the hidden cycle turns. The comments in forecast.js and docs/BALANCE.md say the phase is told to nobody, and the Lab goes on quoting odds. Afterwards the index drifts toward the new phase for months, and the central bank cuts for a year while the two-year rate still assumes a return to neutral.\n\nTwelve worlds, next 130 trading days:\n\n| | Receive two-year fixed, % of notional | Index |\n|---|---|---|\n| After 'recession' (8 cases) | +1.7, from 0.0 to +2.6, never negative | -15.5% |\n| After 'recession over' (7 cases) | +1.5 | +19.4% |\n| Any other day (1,120) | 0.0, sd 1.0 | +7.4% |\n\nThe margin is 1.35% of notional.\n\nPlayed as Partner in Junk bond summer for three years, against holding the index at the same gearing, points a year better:\n- Swap only, 15 times net worth: +5.7, +9.4, +6.0, +7.2, +20.1 on five seeds.\n- Swap only, 30 times: +9.9, +25.3, +19.1 on three.\n- Swap plus trading the index: +10.6, +7.1, +17.7, +17.5, +30.7, and nothing in the sixth world, which had no recession.\n- Acting 60 days late worked as well: +15.3 and +18.6.\n\nTrading the index on 'recession over' in After the flood did not help (0, -11, +7).\n\nThe docs know that two-year lending pays after the flood and say it earns nothing in the Present day. This is the same fault in any scenario, switched on by a headline.",
   "fix": "Print these headlines when a statistician could know: when nowcast(S) passes about 80%, or three to six months after the turn, as the real dating committee does. Then the news tells the player nothing the Lab does not. For rates, let yld() lean on the bank's own published rule (target from inflation and the output gap) over the first two years, in place of a fixed return to neutral at 45% a year. That second change also deals with the known item under 'Still off', but it moves share prices, so do the headline first.",
   "inRelease": "yes by code (the headline is printed the same way in 65df364). Not run there",
-  "status": "open"
+  "status": "half fixed",
+  "done": "Half fixed. The papers date a recession, its end and the expansion 110 to 154 trading days late, and the index no longer falls after the headline (-3% over the next 130 days in three cases, from -15.5% in eight). Receiving the two-year rate on that day still makes 1.8% of notional in 130 days (three of three cases, two worlds), because the curve goes on assuming a return to neutral while the bank cuts. That needs the curve to lean on the bank's own rule, which moves every share price: next round."
  },
  {
   "id": "money-5",
@@ -47,7 +51,8 @@
   "evidence": "finish() in js/engine/lmt.js (line 807) recomputes the company's value and default risk and reprices its debt, but leaves co.px alone. The headline is on the wire that evening and the ticket still sells at the old price.\n\nBuying half a day's volume at the ticket price on the evening of the 'exchange_offer' headline and selling the next day, in six worlds: +21.9% on average after costs, median +17.5%, 22 of 23 cases up. Examples: Colossus Entertainment, a $13.8bn company, +12.2% on a $64m ticket. Coaxial Communications +17.5%.\n\nMost of these companies are tiny (median ticket $0.16m, about two cases a year in each world), so it is not a living. But a restructuring player reads exactly this headline. The company's bonds are marked properly and offered nothing.",
   "fix": "js/engine/lmt.js: after the line that reprices the debt in finish(), mark the shares as well, with Events.reprice(S, [co.id]) or manage.js mark(). Do the same at line 959, where a court unwinds a deal.",
   "inRelease": "yes by code (line 806 of 65df364 is the same). Not run there",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. Shares are marked the evening an exchange closes or is undone."
  },
  {
   "id": "truth-1",
@@ -57,7 +62,8 @@
   "evidence": "The date is on the wire ('Trial readout at Vantigen Biologics due 19 Feb 2026'), on the company page and in the results calendar under Other dates. surface() in js/engine/derivs.js knows results dates and pending deals but not S.flags.evt.trials.\n\nOver 131 trial days in six worlds, four years each, the shares moved 23.5% on average, against 1.9% priced for the day. The front at-the-money straddle, mid to mid overnight, made 411% on average and gained 128 times in 131.\n\nReal trades with spread, impact, limits and tax, 15% of net worth each, three years:\n- Intern, $5m: $47m, $70m, $54m (110% to 142% a year; index about 14%).\n- Associate, $50m: $177m, $171m, $127m (52%, 51%, 36%; index 18%, 13%, 6%).\n- Partner, $250m: $680m, $528m, $433m on r1, truth1 and th1 (40%, 28%, 20%; index 16%, 8%, 10%), and 16%, 43% and 11% on f7, cc1 and cc2 (index 10%, 24%, 1%). Position limits hold the partner back.\n- Control, the same trade in another drug company on the same evening: 0 wins in 36, losing 21% to 27% a year.\n\nThe option page never mentions the trial. On the eve at Vantigen it says 'Dear. Options cost more than recent movement would justify. That favours selling them' and 'The market expects tomorrow to resemble today'. The next day it moved 10.3%. Of 128 eves, 34 were called Dear, 87 Fair and 7 Cheap. The range the front options give for two times in three was broken by the next evening on 121. Picture: attack2/shots/s3.png.",
   "fix": "In surface(), when S.flags.evt.trials[co.id].due falls after today and by the expiry, add the jump to the variance: atm^2*T + J^2, scaled by the share of sales in the drug division, and drop it the day after. In a scratch copy a flat J of .25 turned the three partner runs into losses of 24%, 15% and 5% a year, so about .20 is nearer. Say so in events() in js/ui/screens/options.js ('Trial result due on 19 Feb, before this expiry'), leave the Dear or Cheap verdict off while one is pending, and give the Lab the same jump.",
   "inRelease": "yes",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. An option that lives through a trial carries a jump sized by the study's weight, the company's size and its debt, priced as one way or the other. Straddles bought the evening before came back at 84 to 106% of mid price in six worlds; the verdict is left off while a trial is pending and the page names the date. The Lab's book forecast has the jump. Tested in derivs."
  },
  {
   "id": "truth-2",
@@ -67,7 +73,8 @@
   "evidence": "hqCost charges 1.2% of all revenue for each extra division and congDisc takes 0, 7% or 13% by the number of sectors, whatever their size.\n- Brightwater Polymers (market value $2.4bn) paid $140m for a business with two side lines of $20m and $8m of sales. It closed at $76.15 on the day and at $49.67 the next, down 34.8%, with nothing on the wire.\n- BGHB (EV $71bn) paid $390m and took on a $43m side line. Its estimated EBITDA fell from $9.85bn to $8.60bn and the shares fell 11%.\n- After two years, giving away a division under 3% of sales would add 12% to 15% to market value at the median company in each of four worlds.\n\nThe buyer's price is not marked again until the day after closing, when the purchase and the new division are already public. Over 61 closings in four worlds the buyer trailed the index by 6.5% the next day and fell in 48. Shorting it with one times net worth on closing evening, only when a division was added, and covering the next evening, three years, partner: 11 wins of 11, 2 of 3 and 11 of 12, for +$278m, +$36m and +$131m on $250m (31%, 7% and 17% a year; index 6%, 5% and 7%). Associate: 8 of 10, 4 of 4 and 5 of 5 (29%, 11%, 29%; index 18%, 5%, 9%). Control, shorting another company of like size the same evening: 0 of 26.",
   "fix": "Let both charges grow with size: use the effective number of divisions, 1 / sum(share of revenue squared), in place of the count in hqCost and congDisc (and in dealmath.js, which has its own copy). In a scratch copy that cut the next-day fall from 6.5% to 2.3%. The rest needs the buyer marked again on closing day, after absorb() in deals.js and events.js, and preferably the expected effect in its price from the announcement.",
   "inRelease": "yes",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. Head-office cost and the conglomerate discount follow the effective number of businesses (one over the sum of squared shares), and a buyer is marked on closing day. Next day against the index: +0.4 and +0.5% over 43 closings, from -6.5%."
  },
  {
   "id": "truth-3",
@@ -77,7 +84,8 @@
   "evidence": "issueDebt() names every term loan of rank 30 or worse 'Second Lien Term Loan', and companies refinance into unsecured term loans of rank 40. True against unsecured tranches with that name:\n- r1: 37 and 8 near the start, 34 and 34 after one year, 12 and 95 after four ($1.5bn of face).\n- truth1: 36 and 17, then 34 and 36, then 21 and 130 ($2.5bn).\n- th1: 31 and 14, then 31 and 39, then 20 and 95.\n- cc1 (after the flood): 30 and 10, then 21 and 100 after four years. cc2 has few throughout.\n\nThe page contradicts itself. Magnolia Thrift & Loan Second Lien Term Loan due 2032 has 'Ranking: Senior unsecured' on its ticket. Sandhill Gathering has two, due 2031 (second lien) and due 2035 (unsecured), and on a phone the capital structure picture cuts both to 'Second Lien Term Loan due...'. In court it votes and recovers with the senior notes. The price is right for its rank, so this is a wrong name and not a money machine. A distressed buyer would still take it for a secured claim. Picture: attack2/shots/s4.png.",
   "fix": "js/engine/company.js:114: TL: q.rank < 30 ? 'Term Loan B' : q.rank < 40 ? 'Second Lien Term Loan' : 'Unsecured Term Loan'. Rename existing ones on load where D.rank >= 40 and the name starts with 'Second Lien Term'. Let the capital structure labels keep the year.",
   "inRelease": "yes",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed, old saves included: 'Unsecured Term Loan'. The capital structure labels are still cut on a phone."
  },
  {
   "id": "truth-4",
@@ -87,7 +95,8 @@
   "evidence": "In 101 of 223 'N% tendered' letters over six worlds, the one-tap raise was below a rival tender already on the table. Example, th1, Silver Bow Smelting, 2 Mar 2026: the player is at $64.53 and a rival at $69.89. The letter says 'The odds at this price for next time are 0%' and offers 'Raise to $68.40. $47.1m more. The odds go from 0% to 0%.' The deal page has it right: 'Top it, or leave.' The engine accepts the useless raise. A second letter, 'You have been topped', can be open at the same time with a different figure.",
   "fix": "js/engine/deals.js:978: when a rival's offer is higher, name it in the letter and set the button to the figure the 'topped' letter uses, or leave the raise out.",
   "inRelease": "yes",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. The letter names the higher bid and offers to top it."
  },
  {
   "id": "truth-5",
@@ -97,7 +106,8 @@
   "evidence": "Llano Verde Exploration (world leak7): 83% likely, court expected to find $754m, plan value $627m, 'The plan passes if it finds between $727m and $727m.' Both of the page's own figures lie outside the band. The band holds only values at which the first ballots pass, while the odds also count counsel's one amendment. In my games 59 of 476 plan pages with a band had one narrower than 2%. Most were hopeless plans, but PVAN (cc2) showed 61%, CNTG (cc3) 41% and GLMN (cc3) 33%. The band is otherwise reliable: of 39 rulings inside it, 38 were confirmed.",
   "fix": "In passesAt() and bandLine() in js/ui/screens/court.js: when the band is a point, or the odds rest mostly on the amendment, write 'As drafted it passes only near $727m; counsel would amend it once to the court's number, and that is where most of the 83% comes from.'",
   "inRelease": "not checked",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. A band narrower than 2% is said to be one value, and the page says the odds rest on counsel's amendment."
  },
  {
   "id": "truth-6",
@@ -107,7 +117,8 @@
   "evidence": "Selling a division to himself at 20% under value: the sheet says a court would find for them about 50% of the time. Where the suit came, counsel's letter the same day said 56% (truth1), 48% (th1) or 57% (r3). It differed by three points or more in 16 of 26 suits, by up to 7. legal.js says a figure quoted before the complaint stands, and other suits pass `quoted`; selfDeal() in group.js does not.",
   "fix": "js/engine/group.js:81: add quoted: R.merit to the fileSuit call.",
   "inRelease": "not checked",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. The figure on the sheet is the one counsel repeats."
  },
  {
   "id": "truth-7",
@@ -117,7 +128,8 @@
   "evidence": "The verdict compares implied volatility with the last quarter's. A quarter with one jump makes options look cheap, and the next quarter does not repeat it. Over 7,453 stock-quarters in six worlds, trials included:\n- Called Cheap (638): last quarter 54%, implied 32%, next quarter 31%. A three-month straddle paid back 99% of its mid price, before the spread.\n- Called Fair (5,193): paid back 95%.\n- Called Dear (1,622): paid back 91%, so that half has a little truth in it.\nBuying what is called Cheap does not pay after costs, and the implied figure is the better guide to the next quarter.",
   "fix": "js/ui/screens/options.js, volWord(): say what is so. 'Options charge less than the last three months would suggest. One bad day can do that, and options are usually nearer the mark.' Drop 'favours buying'.",
   "inRelease": "yes",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. 'Cheap' no longer says buy."
  },
  {
   "id": "truth-8",
@@ -127,6 +139,7 @@
   "evidence": "Skyrelay Satellite (cc1): the closing letter says 71.1 cents. His shares opened at $15.39, which is 60.7 cents. Over 69 emergences the opening value was 0.71 to 1.61 times the value used in the letter, and more than 15% away in 28. There is no bias (median 1.04). The case page mentions the plan value; the letter does not, and it does not match his account.",
   "fix": "In finish() in js/engine/ch11.js add 'at the plan's value; at today's opening price that is 60.7' wherever a class took shares.",
   "inRelease": "not checked",
-  "status": "open"
+  "status": "fixed",
+  "done": "Fixed. The closing letter gives the plan's value and what it comes to at the opening price."
  }
 ]
