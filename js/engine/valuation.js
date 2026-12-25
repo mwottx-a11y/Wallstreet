@@ -68,9 +68,9 @@ export function segEV(S, seg, mgn = seg.mgn) { // mgn: what it earns today, or i
 // How many businesses a company is really in, by the entropy of its revenue: two equal ones make two, one with a tenth on the side makes 1.38, a giant with a fiftieth 1.10. So neither charge below jumps when something tiny
 // is bought or sold, and on average over the companies there are the two together take what a flat charge for each division and each sector used to: an eighth of the value of a company in more than one business.
 export const spread = (co, by = (s, i) => i) => { const m = {}; let R = 0; co.segs.forEach((s, i) => { const r = Math.max(s.rev, 0), k = by(s, i); m[k] = (m[k] || 0) + r; R += r; }); let h = 0; if (R > 0) for (const k in m) if (m[k] > 0) h -= m[k] / R * Math.log(m[k] / R); return Math.exp(h); };
-const HQ = .0205, WIDE = .125;
-export const hqCost = (co) => (co.segs.length > 1 ? HQ * (spread(co) - 1) : 0); // conglomerate overhead, share of revenue
-export const congDisc = (co) => { const n = co.segs.length > 1 ? spread(co, (s) => IND[s.ind].sec) - 1 : 0; return n <= 1 ? WIDE * n : Math.min(.2, WIDE + .075 * (n - 1)); };
+const HQ = .0205, WIDE = .125; let flat = false; // flat: as it was charged until December 2026, by the head
+export const hqCost = (co) => (flat ? .012 * (co.segs.length - 1) : co.segs.length > 1 ? HQ * (spread(co) - 1) : 0); // conglomerate overhead, share of revenue
+export const congDisc = (co) => { if (flat) return [0, .07, .13][Math.min(3, new Set(co.segs.map((s) => IND[s.ind].sec)).size) - 1] || 0; const n = co.segs.length > 1 ? spread(co, (s) => IND[s.ind].sec) - 1 : 0; return n <= 1 ? WIDE * n : Math.min(.2, WIDE + .075 * (n - 1)); };
 export const coRev = (co) => { let r = 0; for (const s of co.segs) r += s.rev; return r; };
 export const trueEbitda = (co) => { let e = 0, r = 0; for (const s of co.segs) { e += s.rev * s.mgn; r += s.rev; } return e - r * hqCost(co); };
 export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs(t) * (Math.exp(co.hid) - 1); }; // what the market believes (co.hid = hidden log surprise)
@@ -118,6 +118,8 @@ export function fundEV(S, co, useTrue = false) { // fundamental EV as a going co
   for (const s of co.segs) { v += segEV(S, s, s.mgn + d); hq += s.rev * h * segMult(S, s); }
   return Math.max((v - hq * .8) * (1 - congDisc(co)), v * .35);
 }
+// For a game begun under the flat charge: what the market has to feel about a company for its price to stay where it was. That wears off, by half in two years, so nobody is called for margin by a change in the rules.
+export function carryOver(S, co) { if (co.segs.length < 2) return 0; const now = fundEV(S, co); flat = true; try { return Math.log(fundEV(S, co) / now) || 0; } finally { flat = false; } }
 export function assetBeta(co) { let b = 0, r = 0; for (const s of co.segs) { b += IND[s.ind].beta * s.rev; r += s.rev; } return r ? b / r : 1; }
 export function assetVol(S, co) { let v = 0, r = 0; for (const s of co.segs) { v += IND[s.ind].vol * s.rev; r += s.rev; } v = r ? v / r : .25; return v * (co.segs.length > 1 ? .9 : 1) * clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7); }
 export function marketEV(S, co) { return fundEV(S, co) * Math.exp(assetBeta(co) * S.mac.mkt + co.sent); }

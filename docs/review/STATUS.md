@@ -1,11 +1,11 @@
 # Review: where it stands
 
-Three adversarial reviews have been answered and released. A fourth is open.
+Four adversarial reviews have been answered. The engine as it now stands has not been attacked again.
 
 - **First review:** 80 findings, 79 confirmed (`findings.json`), then a round of playing every flow by touch (`needs-2.md`). All done.
 - **Second review:** 30 findings, 28 confirmed (`findings-2.json`). 26 are fixed, two left alone on purpose with their figures in `docs/BALANCE.md`.
 - **Third review, 25 December:** 14 findings by two reviewers (`findings-3.json`, each with what was done and its commit). All 14 reproduced and fixed. Each also has a standing check that would have caught it, and the checks turned up more of the same kind.
-- **Fourth attack, 25 December:** 13 findings on the joined engine (`findings-4.json`), all older than this release and all open. The ones that matter: default protection sold without limit on a company the seller runs, research the night before results, drug-trial dates the option desk does not price, a buyer's shares falling for a tiny side line, a recession headline the prices have not heard of, and unsecured loans called second lien.
+- **Fourth attack, 25 December:** 13 findings (`findings-4.json`, each with what was done), all older than the third release. Twelve are fixed. The recession headline is half fixed: see Still off.
 
 ## The standing checks
 
@@ -56,7 +56,17 @@ No lever was moved. Arbitrage is the one miss: less than the noise of a batch, b
 - **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, four random players over 3,600 steps, two of them in a world with companies, courts and bids. No console error, no overflow, no accounting break.
 - **Build:** `npm run build` works and the file opens from disk and plays.
 
+## Changed by the fourth attack, and what it moved
+
+- **Default protection** cannot be sold on a company the seller's group runs, and the limit counts the whole group and only strangers' loans.
+- **Research** is out by 3.5% where it was 1.4%, and is not sold in the 15 trading days before results.
+- **Options** over a drug trial carry its jump. **Recessions** are dated five to seven months late.
+- **Being in several businesses** costs by how much of each there is (`spread` in valuation.js), an eighth of value on average as before. It moved every price, so buyers and raiders were replayed: Present day raider +3.9 (mean 5.0, -4 to 21), buyouts +4.3 (-2 to 17), twelve games each; after the flood raider +6.0 (-4 to 8), buyouts +4.3 (-6 to 15), six each. The table above is from before. Distressed debt, value and arbitrage were not replayed.
+- **Tests:** 502 pass. About a dozen moved to another world. Loosened: deals in two years (36 to 40), other people's hostile tenders (now asks that the quote exceeds .66), the bond with its protection (may cost up to 3 points), contributions in slices (.10% to .15%). `npm run doors` now counts a present to a company already sold as coming back at the closing.
+
 ## Still off
+
+- **Falling rates after a recession is dated:** receiving two-year fixed that day made 1.8% of notional in 130 days (three cases of three). The curve assumes a return to neutral while the bank cuts.
 
 - **Brazen self-dealing still pays a little.** He answers on average for about three quarters of what he takes: the claim is one and a half times the loss, but not every suit is brought, won or paid in full. The Commission takes notice as well.
 - **Raises over a rival whose board has signed** closed 47% of the time against 50% quoted, over 1,156. At 60% and above they are quoted about six points too high.

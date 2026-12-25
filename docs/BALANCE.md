@@ -3,6 +3,9 @@
 What each way of making money pays, how that was measured, which levers set it, and what is still off. Every figure comes from
 scripted players. A person who reads the previews should do better than a script, and one who does not should do worse.
 
+
+> After these games the charge for being in several businesses was changed (docs/review/STATUS.md, "Changed by the fourth attack"). Raiders and buyouts were replayed there; the other rows are from before.
+
 ## The table
 
 The engine as it is, on seeds nothing was tuned on. Partner. Yearly return, then the same less the index in the same run: the median over seeds, with the lowest and highest in brackets.

@@ -154,7 +154,7 @@ export function newGame(opts = {}) {
     mac: { phase: sc.phase, phaseDay: 0, gap: sc.gap, gdp: .022, infl: sc.infl, unemp: .043 - .45 * sc.gap, short: sc.short, neutral: sc.neutral, tp: sc.tp, lvlShock: 0, cr: Math.exp(sc.cr), crL: sc.cr, mkt: sc.mkt, vix: sc.phase === 'rec' ? 38 : 17, nextFed: 18, fedPath: 0 },
     script: { inflShock: sc.inflShock || 0, crash: !!sc.crash },
     idx: 1000, ind: {}, cmd: {}, govs: {}, cos: {}, order: [], debts: {}, ents: {}, orders: [], deals: [], lmts: [], cases: [], suits: [], news: [], inbox: [], log: [],
-    hist: { d: [], idx: [], y3m: [], y2: [], y10: [], y30: [], vix: [], cr: [], infl: [], gdp: [], short: [], nw: [] }, flags: {}, goals: {}, watch: [], heat: 0,
+    hist: { d: [], idx: [], y3m: [], y2: [], y10: [], y30: [], vix: [], cr: [], infl: [], gdp: [], short: [], nw: [] }, flags: { named: 1 }, goals: {}, watch: [], heat: 0,
   };
   for (const i of IND_IDS) S.ind[i] = { lvl: rndn(S) * .06, g: 0, m: 0, at: 0, h: [] };
   for (const c of CMD_IDS) { const C = CMD[c], x = rndn(S) * C.vol * .4; S.cmd[c] = { x, ap: 0, ac: 0, trend: 1, px: C.px * Math.exp(x), carry: C.cy + rndn(S) * .01, pd: [], pw: [], pos: {} }; }

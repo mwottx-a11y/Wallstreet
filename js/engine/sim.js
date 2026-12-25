@@ -3,7 +3,7 @@ import { DAYS_QTR, DAYS_YR, sig } from './util.js';
 import { macroDaily, macroWeekly } from './macro.js';
 import { opsWeekly, closeQuarter, distress, balloting, minCash, raiseEmergency, cashYield } from './company.js';
 import { marketDaily, ordersDaily, carryDaily, marginDaily, settleTax, netWorth } from './market.js';
-import { yld } from './valuation.js';
+import { yld, carryOver } from './valuation.js';
 import { H } from './hooks.js';
 import { ent, controls, reduceDebt, drawDebt, debtsOf } from './ledger.js';
 
@@ -16,7 +16,7 @@ export const actionNames = () => Object.keys(ACTS);
 export function step(S) {
   if (S.over) return S;
   S.day++;
-  if (!S.flags.named) { S.flags.named = 1; for (const id in S.debts) { const D = S.debts[id]; if (D.kind === 'TL' && D.rank >= 40) D.name = D.name.replace(/^Second Lien Term Loan/, 'Unsecured Term Loan'); } } // games begun when any loan below the first lien was called a second lien
+  if (!S.flags.named) { S.flags.named = 1; for (const id in S.debts) { const D = S.debts[id]; if (D.kind === 'TL' && D.rank >= 40) D.name = D.name.replace(/^Second Lien Term Loan/, 'Unsecured Term Loan'); } for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'dead') c.sent += carryOver(S, c); } } // games begun when any loan below the first lien was called a second lien, and every side line cost the same
   const wk = S.day % 5 === 0;
   macroDaily(S);
   if (wk) { macroWeekly(S); for (const id of S.order) if (S.cos[id].status !== 'dead') opsWeekly(S, S.cos[id]); }
