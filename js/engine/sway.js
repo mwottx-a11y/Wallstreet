@@ -3,7 +3,7 @@
 // moves the price from where the first left it to where the two together would have, a thing done and undone leaves the price where it was, and cutting an act into slices changes nothing.
 //   co.did[kind] = { d: day last written, x: what it still has in the price (log for order flow, points of sentiment for news), n: how much of it has been done, and what each kind adds }
 // Whatever a company does on the orders of the player's group also goes on the group's tally (market.js stir), so nobody buys at a price he knocked down or sells at one he put up.
-import { TAPE, stir } from './market.js';
+import { TAPE, stir, stirred } from './market.js';
 import { capital, equityValue } from './valuation.js';
 import { root } from './ledger.js';
 import { DAYS_YR, clamp } from './util.js';
@@ -36,6 +36,7 @@ export function placing(S, co, amt, disc = null) {
   const r = done(S, co, 'eq'), v0 = Math.max(0, Math.expm1(r.n)), px = co.px * Math.exp(-r.x), y = amt / (px * co.shares), v = v0 + y * (1 + v0), k = disc ?? (v * asked(v) - v0 * asked(v0)) / (v - v0), p = px * (1 - k);
   return { d: 1 - p / co.px, p, q: amt / (p * (1 - .045)), dn: Math.log1p(y), v, late: v0 > .002 };
 }
+export const unknocked = (S, co) => co.px * Math.exp(Math.max(0, -stirred(S, co))); // what holders want from the company that has just talked its own shares down: the price before
 // Holders who sell to a company sell once: s counts the float it has taken in lately (minus the log of what was left), whatever the price, and the next purchase starts from there.
 export const soldBack = (S, co) => 1 - Math.exp(-done(S, co, 'in').n);
 export const takeBack = (S, co, part) => { const r = done(S, co, 'in'); co.did = { ...co.did, in: { d: S.day, n: r.n - Math.log(Math.max(1e-6, 1 - part)), x: 0 } }; };

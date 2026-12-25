@@ -8,7 +8,7 @@ import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
 import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
-import { done, sway, dealt, placing, soldBack, takeBack, BACK } from './sway.js';
+import { done, sway, dealt, placing, soldBack, takeBack, unknocked, BACK } from './sway.js';
 
 export const TAX = .25;
 // Shared with the forecasting code so that projections and the engine cannot drift apart.
@@ -266,7 +266,7 @@ export function declare(S, co, div, { pay = co.mg.pay, quiet = false, x = null }
 // routine: what management does with the surplus every quarter. It is worked through the quarter and expected, so it does not push the
 // shares on the day the books close: a price that rose whenever a company reported would only pay whoever knew the date.
 export function buyback(S, co, amt, routine = false) {
-  if (S.day - (co.did?.auction?.d ?? -999) < BACK.rest) return 0; const p = co.px * 1.006, fl = publicFloat(co), n0 = co.shares, q = Math.min(amt / p, fl * (routine ? BACK.most : onOffer(S, co))); if (q <= 0) return 0;
+  if (S.day - (co.did?.auction?.d ?? -999) < BACK.rest) return 0; const p = unknocked(S, co) * 1.006, fl = publicFloat(co), n0 = co.shares, q = Math.min(amt / p, fl * (routine ? BACK.most : onOffer(S, co))); if (q <= 0) return 0;
   retireShares(S, co, q, p); if (!routine) { dealt(S, co, Math.log(co.shares / n0)); takeBack(S, co, q / fl); } if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
 }
 export const onOffer = (S, co) => Math.max(0, 1 - (1 - BACK.most) / (1 - soldBack(S, co))); // the part of the float the open market will still supply. Holders who have sold to the company lately have sold

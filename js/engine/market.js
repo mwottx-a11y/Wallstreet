@@ -63,6 +63,7 @@ const KEEP = .9, LAST = 1 - 1 / TAPE.days, NONE = { b: 0, s: 0, pb: 0, ps: 0, u:
 const older = (m, n) => { const f = KEEP ** n, g = LAST ** n; return { b: m.b * f, s: m.s * f, pb: m.pb * g, ps: m.ps * g, u: m.u * g, k: m.k * f, c: (m.c || 0) * g }; }, memory = (S, co) => (co.mem ? older(co.mem, S.day - co.mem.d) : NONE);
 export const held = (S, co) => { let q = pos(S, 'P', co.id); for (const id of groupOf(S, 'P')) q += pos(S, id, co.id); return q + (H.synthetic?.(S, co) || 0); }; // the player's group in shares: owned or short, by swap, and in options at their delta
 export const lean = (S, co) => { const m = memory(S, co); return m.pb - m.ps + m.c; }; // how far the group's own trading, and what its company did, holds the price up or down at the moment (log)
+export const stirred = (S, co) => memory(S, co).c; // the company's part of that
 export const stir = (S, co, push, who) => { if (push && mine(S, who)) { const m = memory(S, co); co.mem = { ...m, d: S.day, c: m.c + push }; } }; // a company the group runs has moved its own price
 // The next n shares in one direction. im: the concession they add. wait: what earlier orders have added that is not in the price on the screen, and has to be met again. own: a group
 // getting out finds that buyers look through whatever its own later trading did for the shares it already had, and nobody trades with it at a price its company has just moved its way. done: shares taken by earlier legs of the same ticket.
