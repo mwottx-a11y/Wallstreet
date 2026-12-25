@@ -25,7 +25,7 @@ export const outs = (S, boss, id) => (id === boss ? 0 : S.cos[id] ? clamp(1 - in
 // ---------- what a share is worth today ----------
 export function fresh(S, co, boss = null, depth = 0) { // {bare: without the order flow of the last weeks or an open offer of the boss's own, px: what the tape would print}
   if (co.status === 'dead' || co.status === 'ch11') return { bare: co.px, px: co.px }; const c0 = { ...co }; refreshLiquidity(S, c0); const k = capital(S, c0); let V = k.V;
-  if (depth < 4) for (const id in co.port.eq) { const c = S.cos[id], q = co.port.eq[id].q; if (c && q > 0 && c !== co && (c.status === 'private' || c.ctrl && c.ctrl === co.ctrl)) V += q * (fresh(S, c, boss, depth + 1).px - c.px); }
+  if (depth < 4) for (const id in co.port.eq) { const c = S.cos[id], q = co.port.eq[id].q; if (c && q > 0 && c !== co && (c.status === 'private' || c.ctrl && c.ctrl === co.ctrl)) { const f = fresh(S, c, boss, depth + 1); V += q * ((boss && ownBid(S, boss, id) ? f.bare : f.px) - c.px); } } // a bid of the group's own does not make its holdings worth more
   const e = Math.max(equityValue(V, k.D, k.vol), V * .0015, 0) / co.shares, at = (p) => Math.max(.01, H.dealPx ? H.dealPx(S, co, p) : p); return { bare: boss && ownBid(S, boss, co.id) ? Math.max(.01, e) : at(e), px: at(e * Math.exp(co.flow)) };
 }
 // The market moves with whoever has been buying and selling lately, and a controller picks his day, files his 13D, launches his offer or has the company

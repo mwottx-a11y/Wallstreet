@@ -711,10 +711,10 @@ export function startDeal(S, spec) {
   spent(S, d.by, P.launch); S.deals.push(d);
   if (d.kind === 'tender') {
     d.bd = S.day + (d.hostile ? RULES.replyDays : 5); note(S, d, `Tender offer launched at ${fpx(d.px)}.`); if (co.ctrl === d.root) d.board = 'own';
-    announce(S, d); startReview(S, d); askOwner(S, d); if (mine(d)) markAll(S, Object.keys(co.holders));
+    announce(S, d); startReview(S, d); askOwner(S, d); if (d.by === 'P') markAll(S, Object.keys(co.holders));
     return { ok: true, id: d.id, deal: d, msg: `Offer launched for ${co.name} at ${fpx(d.px)}. It stays open until at least day ${RULES.tenderDays}; the board has ten days to say something regrettable.` };
   }
-  if (d.board === 'own') { sign(S, d); return { ok: true, id: d.id, deal: d, msg: d.short ? `Short-form merger filed. The minority of ${co.name} will be paid ${fpx(offerVal(S, d))} and thanked.` : `${co.name}'s special committee has been told the price is ${fpx(offerVal(S, d))}, and that it is special.` }; }
+  if (d.board === 'own') { sign(S, d); if (d.by === 'P') markAll(S, Object.keys(co.holders)); return { ok: true, id: d.id, deal: d, msg: d.short ? `Short-form merger filed. The minority of ${co.name} will be paid ${fpx(offerVal(S, d))} and thanked.` : `${co.name}'s special committee has been told the price is ${fpx(offerVal(S, d))}, and that it is special.` }; }
   d.stage = 'board'; d.bd = S.day + (co.ctrl === 'P' ? 10 : 5); d.odds = dealOdds(S, d); if (co.ctrl === 'P' && !mine(d)) learn(S, co); note(S, d, `Private proposal at ${fpx(d.px)}.`); askOwner(S, d);
   return { ok: true, id: d.id, deal: d, msg: `Your letter to ${co.ctrl ? nameOf(S, co.ctrl) : `the board of ${co.name}`} proposes ${fpx(d.px)} a share. Expect an answer within a week.` };
 }
