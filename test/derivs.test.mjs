@@ -7,7 +7,7 @@ import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import * as D from '../js/engine/derivs.js';
 import * as T from '../js/engine/trade.js';
 import * as L from '../js/engine/ledger.js';
-import { account, netWorth } from '../js/engine/market.js';
+import { account, netWorth, tradeEq, quoteEq, held as group } from '../js/engine/market.js';
 import { spreadOf, swapRate, yld, annuity } from '../js/engine/valuation.js';
 import { killCompany, goPrivate, absorb, spinOff, distributeSpin } from '../js/engine/corp.js';
 import { payDividend } from '../js/engine/company.js';
@@ -246,6 +246,23 @@ test('a bidder cannot cash in its own bid through swaps or options', () => {
   const bid = ok(act(S, { type: 'deal.tender', co: c.id, premium: .5, pct: .51, hostile: true })), d = S.deals.find((x) => x.id === bid.id); d.announced = true; c.px = p0 * 1.4; const P = S.ents.P.port, o = P.opt[0], w = P.swp[0], J = JSON.stringify(S), no = (a) => { const r = act(S, a); assert.equal(r.ok, false, JSON.stringify(a)); assert.match(r.msg, /own offer/); };
   no({ type: 'swp.close', id: w.id }); const v = D.previewClose(S, 'P', w.id); assert.ok(!v.ok && v.pays > 0); no({ type: 'opt.close', id: o.id }); no({ type: 'opt.trade', und: c.id, cp: 'P', k: strike(S, c.id, exp), exp, q: 10 }); no({ type: 'opt.trade', und: c.id, cp: 'C', k: strike(S, c.id, exp, 1.1), exp, q: -10 }); assert.equal(JSON.stringify(S), J);
   const cash = S.ents.P.cash; S.day = exp - 1; w.acc = 0; w.d0 = exp - 7; tick(S); assert.equal(S.ents.P.port.opt.length, 0); assert.ok(S.ents.P.cash - cash <= 100 * 100 / 1e6 * Math.max(0, d.p0 - o.k) + 1e-9, 'an expiring call settles against the price before the offer'); clean(S);
+});
+
+test('a contract does not settle in cash at a price its holder has just made', () => {
+  const S0 = game('close', 4), c0 = pub(S0).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 800 && x.px * x.shares < 3000 && !D.listed(S0, { t: 'eq', id: x.id })), exp = D.expiries(S0)[0]; S0.ents.P.cash = 1e5; c0.div = 0; const J = JSON.stringify(S0), n = 10 * c0.adv;
+  for (const [cp, m, side] of [['C', .95, 1], ['P', 1.05, -1]]) {
+    const run = (x) => { const S = JSON.parse(J), c = S.cos[c0.id], k = strike(S, c.id, exp, m); ok(act(S, { type: 'opt.trade', und: c.id, cp, k, exp, q: Math.floor(n * 1e4) })); while (S.day < exp - 1) tick(S); const p = c.px; if (x) assert.ok(tradeEq(S, 'P', c.id, side * x * c.adv, { force: true }).ok); const cash = S.ents.P.cash, spot = c.px; tick(S); assert.equal(S.ents.P.port.opt.length, 0); const got = S.ents.P.cash - cash; if (x) tradeEq(S, 'P', c.id, -L.pos(S, 'P', c.id), { force: true }); return { got, all: S.ents.P.cash, pushed: side * (spot / p - 1) * p * n, S, p }; };
+    const a = run(0), b = run(4); assert.ok(b.pushed > .007 * n * b.p, 'the price was pushed'); assert.ok(b.got - a.got < .4 * b.pushed, `${cp}: the push was worth ${(b.got - a.got).toFixed(2)} of ${b.pushed.toFixed(2)}`); assert.ok(b.all < a.all, 'and less than nothing once the shares that made it are gone'); assert.ok(b.S.log.some((l) => /without the group's own recent (buying|selling)/.test(l.t))); assert.ok(!a.S.log.some((l) => /without the group/.test(l.t)));
+  }
+  const S = JSON.parse(J), c = S.cos[c0.id]; ok(act(S, { type: 'swp.open', kind: 'trs', side: 'long', co: c.id, q: n, T: .25 })); const w = S.ents.P.port.swp[0], p0 = c.px; tradeEq(S, 'P', c.id, 4 * c.adv, { force: true }); const p1 = c.px, cash = S.ents.P.cash; S.day = w.exp - 1; w.d0 = S.day - 64; c.mem.d = S.day; tick(S); assert.equal(S.ents.P.port.swp.length, 0); assert.ok(S.ents.P.cash - cash < n * ((p0 + p1) / 2 - w.px0) + w.acc + .3 * n * (p1 - p0), 'nor does a swap mature at one'); clean(S);
+});
+
+test('exercise is no side door: an option that can be used at once costs what the shares would, and the dealer finds the rest of them in the market', () => {
+  const S0 = game('door', 4), c0 = pub(S0).find((x) => !x.ctrl && x.px > 8 && x.px * x.shares > 800 && x.px * x.shares < 3000 && !D.listed(S0, { t: 'eq', id: x.id })), exp = D.expiries(S0)[0]; S0.ents.P.cash = 1e5; cleared(S0, c0); while (S0.day < exp - 1) tick(S0); const q = 8 * c0.adv, J = JSON.stringify(S0);
+  for (const [cp, side, ms] of [['P', -1, [1, 1.1]], ['C', 1, [1, .9]]]) for (const m of ms) {
+    const S = JSON.parse(J), c = S.cos[c0.id]; if (side < 0) L.transferShares(S, 'PUB', 'P', c, q, c.px); const straight = quoteEq(S, c, side * q).avg * q, k = D.strikes(S, c.id, exp).filter((x) => side * (c.px - x) >= 0).sort((a, b) => Math.abs(a - c.px * m) - Math.abs(b - c.px * m))[0], cash = S.ents.P.cash, r = ok(act(S, { type: 'opt.trade', und: c.id, cp, k, exp, q: Math.floor(q * 1e4) })), b0 = c.mem?.[side > 0 ? 'b' : 's'] || 0, x = D.previewExercise(S, 'P', S.ents.P.port.opt[0]), p1 = c.px * (1 + x.moved);
+    ok(act(S, { type: 'opt.exercise', id: r.ids[0] })); near(group(S, c), side > 0 ? q : 0, 2e-4); assert.ok(cash - S.ents.P.cash >= side * straight * (1 - side * 1e-3), `${cp} ${m}: ${(S.ents.P.cash - cash).toFixed(3)} through the option, ${straight.toFixed(3)} straight`); near(c.px, p1, 1e-9 * p1, 'the preview says where the price goes'); const b1 = c.mem[side > 0 ? 'b' : 's']; assert.ok(b0 > 0 && b1 > .7 * q && b1 < 1.01 * q, `${b1} of ${q} shares are on the tally`); clean(S);
+  }
 });
 
 test('a put written before the holder\'s own bid settles at the price before the bid', () => {

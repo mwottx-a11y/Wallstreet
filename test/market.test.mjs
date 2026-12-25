@@ -5,7 +5,9 @@ import assert from 'node:assert/strict';
 import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import * as L from '../js/engine/ledger.js';
 import * as T from '../js/engine/trade.js';
-import { account, netWorth, moved, ownBid, tradeDebt, settleTax, ordersDaily, borrowFee, carryDaily } from '../js/engine/market.js';
+import { account, netWorth, moved, ownBid, tradeDebt, settleTax, ordersDaily, borrowFee, carryDaily, tradeEq, quoteEq, placeOrder, workPath, impact, TAPE } from '../js/engine/market.js';
+import * as D from '../js/engine/derivs.js';
+import { splitShares } from '../js/engine/manage.js';
 import { closeQuarter, financing, raiseEmergency, minCash, effCpn, cashYield } from '../js/engine/company.js';
 import { newGov, priceGovs } from '../js/engine/state.js';
 import { absorb } from '../js/engine/corp.js';
@@ -94,6 +96,48 @@ test('a sound company\'s bond follows the curve every day, not once a week', () 
   const rows = all().filter((d) => px[d.id] && d.mat - S.day > 520); assert.ok(rows.length > 100); let same = 0, off = 0, ytm = 0;
   for (const d of rows) { const c = S.cos[d.co], x = structuredClone({ debts: Object.fromEntries(c.debt.map((i) => [i, S.debts[i]])) }); if (d.px === px[d.id]) same++; repriceDebt({ ...S, debts: x.debts }, c); off = Math.max(off, Math.abs(x.debts[d.id].px / d.px - 1)); ytm = Math.max(ytm, Math.abs(d.ytm - debtYield(S, d))); }
   assert.equal(same, 0, `${same} of ${rows.length} prices did not move`); assert.ok(off < .006, `${off}: the price is within what a week does to the recovery`); near(ytm, 0, 1e-6, 'and the yield is the yield at that price');
+});
+
+// A world without dice: one company worth c.px, whose price moves with order flow and nothing else. H is a stake held from long ago, in days of volume.
+const still = (seed, H = 0) => {
+  const S = game(seed, 3), c = pub(S).find((x) => !x.ctrl && !x.def.pill && x.h < .02 && x.px > 8 && x.px * x.shares > 800 && x.px * x.shares < 4000 && L.publicFloat(x) > x.shares * .85 && !D.listed(S, { t: 'eq', id: x.id })), base = c.px, adv = c.adv; S.orders = []; c.flow = 0; c.div = 0; c.vol = adv; S.ents.P.cash = 1e6;
+  const M = (S.flags.ma ||= { stk: {}, still: {}, seats: {}, sour: {}, cred: {}, gm: {}, knight: {}, past: [] }); (M.hsr ||= {})[c.id] = { d: S.day, clear: S.day, s: 0, last: 0, told: true }; if (H) L.transferShares(S, 'PUB', 'P', c, H * adv, base); S.ents.P.cash = 1e6;
+  const W = { S, c, adv, base, buy: (x) => ok({ msg: 'a trade', ...tradeEq(S, 'P', c.id, x * adv, { force: true }) }), work: (x, part = .5) => placeOrder(S, { eid: 'P', co: c.id, side: Math.sign(x), q: Math.abs(x) * adv, part, exp: S.day + 999 }), do: (a) => ok(act(S, { as: 'P', co: c.id, ...a })), days: (n, f) => { for (let i = 0; i < n; i++) { S.day++; c.flow *= 1 - 1 / TAPE.days; c.px = base * Math.exp(c.flow); ordersDaily(S); D.default.daily(S); f?.(i); } } };
+  W.out = () => { S.orders = []; const q = L.pos(S, 'P', c.id); if (q) W.buy(-q / adv); return (S.ents.P.cash - 1e6) / (H * adv * base) - 1; }; return W; // what the stake fetched, against the price before any of it
+};
+test('one tally: whatever an order is cut into, and whatever it is dressed as, it moves the price once', () => {
+  for (const seed of ['t1', 't2']) {
+    const push = (f) => { const W = still(seed); f(W); return Math.log(W.c.px / W.base); }, whole = push((W) => W.buy(4)); assert.ok(whole > .01);
+    near(push((W) => { for (let i = 0; i < 40; i++) W.buy(.1); }), whole, .02 * whole, 'forty orders'); near(push((W) => { for (let i = 0; i < 40; i++) W.do({ type: 'swp.open', kind: 'trs', side: 'long', q: .1 * W.adv, T: 1 }); }), whole, .02 * whole, 'forty swaps');
+    near(push((W) => { for (let i = 0; i < 20; i++) { W.do({ type: 'swp.open', kind: 'trs', side: 'long', q: .1 * W.adv, T: 1 }); W.buy(.1); } }), whole, .02 * whole, 'swaps and shares in turn');
+    const opt = (n, legs) => push((W) => { const S = W.S, ex = D.expiries(S), leg = (i) => { const exp = ex[1 + (i >> 1)], k = D.strikes(S, W.c.id, exp).filter((x) => x >= W.base * .97)[i % 2]; return { und: W.c.id, cp: 'C', k, exp }; }; const q = Math.floor(2 * W.adv * 1e4); if (legs) W.do({ type: 'opt.combo', legs: Array.from({ length: legs }, (_, i) => ({ ...leg(i), q: Math.floor(q / legs) })) }); else for (let i = 0; i < n; i++) W.do({ type: 'opt.trade', ...leg(0), q: Math.floor(q / n) }); });
+    const one = opt(1); near(opt(60), one, .06 * one, 'sixty option orders'); assert.ok(opt(0, 8) < one * 1.1, `eight legs push ${opt(0, 8)}, one ${one}`);
+    const W = still(seed); W.buy(4); W.days(1); const next = Math.log(1 + tradeEq(W.S, 'P', W.c.id, 4 * W.adv, { force: true }).moved); assert.ok(next < .6 * whole, 'the market remembers yesterday'); W.days(90); near(impact(W.S, W.c, W.adv) / impact(W.S, { ...W.c, mem: undefined }, W.adv), 1, .05, 'and has forgotten in four months');
+  }
+});
+test('nobody can push up what he already holds and sell it there', () => {
+  const crumb = (x) => (W) => W.days(50, () => W.buy(x)), T = {
+    'a little every day': crumb(.15), 'less every day': crumb(.03), 'a little every day, worked out again': (W) => W.days(50, () => { W.buy(.15); W.work(-.15); }), 'a lot, once': (W) => W.buy(4), 'a lot, the day before': (W) => { W.buy(4); W.days(1); }, 'a patient broker': (W) => { W.work(5, .1); W.days(50); },
+    'twenty swaps, delivered': (W) => { for (let i = 0; i < 20; i++) W.do({ type: 'swp.open', kind: 'trs', side: 'long', q: .2 * W.adv, T: 1 }); for (const w of [...W.S.ents.P.port.swp]) W.do({ type: 'trs.physical', id: w.id }); }, 'a swap left to run': (W) => { W.do({ type: 'swp.open', kind: 'trs', side: 'long', q: 4 * W.adv, T: .25 }); },
+    'one-lot calls, sold back in one': (W) => { const exp = D.expiries(W.S)[1], k = D.strikes(W.S, W.c.id, exp).find((x) => x >= W.base); for (let i = 0; i < 200; i++) W.do({ type: 'opt.trade', und: W.c.id, cp: 'C', k, exp, q: 1 }); W.do({ type: 'opt.trade', und: W.c.id, cp: 'C', k, exp, q: -200 }); },
+    'forty blocks of ten shares': (W) => { const { S, c } = W; L.transferShares(S, 'PUB', 'SPN', c, c.shares * .1, c.px); S.ents.SPN.port.eq[c.id].cost = c.shares * .1 * c.px * 1.1; for (let i = 0; i < 40; i++) W.do({ type: 'block.buy', from: 'SPN', q: 1e-5 }); W.days(1); },
+  };
+  for (const seed of ['t1', 't2']) for (const k in T) { const W0 = still(seed, 20), W = still(seed, 20), base = W0.out(); T[k](W); const swaps = () => W.S.ents.P.port.swp.length; let got = W.out(); if (swaps()) { while (swaps()) W.days(1); got = W.out(); } assert.ok(base < -.02 && base > -.08); assert.ok(got < base + 5e-4, `${seed}, ${k}: the stake fetched ${(got * 100).toFixed(2)}%, against ${(base * 100).toFixed(2)}% for just selling it`); clean(W.S); }
+});
+test('an ordinary round trip pays what it always paid, and rivals are none the wiser', () => {
+  const W = still('t1'), { S, c, adv } = W, fresh = (q) => quoteEq(S, { ...c, mem: undefined }, q); W.buy(3); assert.equal(S.ents.P.port.eq[c.id].q, 3 * adv); assert.equal(c.tf, undefined);
+  for (const d of [0, 1, 9, 55]) { W.days(d); assert.equal(quoteEq(S, c, -3 * adv).avg, fresh(-3 * adv).avg, 'getting out whole, or in part, costs what it did'); assert.equal(quoteEq(S, c, -adv).avg, fresh(-adv).avg); }
+  assert.ok(quoteEq(S, c, adv).avg > fresh(adv).avg * .99); W.out(); assert.ok(S.ents.P.cash < 1e6);
+  const T1 = game('t3', 40); assert.ok(T1.order.every((i) => !T1.cos[i].mem), 'only the player is remembered'); assert.ok(T1.order.some((i) => T1.cos[i].tf));
+  const X = still('t1', 3).S, y = X.cos[c.id]; delete y.mem; y.tf = { d: X.day, b: 2 * adv, s: 0 }; const Z = JSON.parse(JSON.stringify(X)); assert.ok(tradeEq(Z, 'P', c.id, adv, { force: true }).ok); assert.ok(Z.cos[c.id].mem.b > 0); assert.equal(Z.cos[c.id].tf.b, 2 * adv, 'a save with a tally of today, from before there was a memory, still counts it');
+});
+test('a split leaves the tally where it was', () => {
+  const W = still('t2', 10), { S, c, adv } = W; W.buy(2); W.do({ type: 'block.sell', to: Object.values(S.ents).find((e) => e.kind === 'raider' && T.quoteBlock(S, { co: c.id, to: e.id, q: adv }).ok)?.id ?? 'SPN', q: adv }); const a = [quoteEq(S, c, adv).avg / c.px, quoteEq(S, c, -12 * adv).avg / c.px]; c.tf = { d: S.day, b: adv, s: 0 }; const b = quoteEq(S, c, adv).avg / c.px;
+  splitShares(S, c, 3); near(quoteEq(S, c, 3 * adv).avg / c.px, b, 1e-9, 'others\' trades today'); c.tf = null; near(quoteEq(S, c, 3 * adv).avg / c.px, a[0], 1e-9); near(quoteEq(S, c, -36 * adv).avg / c.px, a[1], 1e-9); near(c.mem.k, 3 * adv, 1e-9);
+});
+test('several worked orders share one day of volume, and the estimate is what they cost', () => {
+  const W = still('t1'), { S, c, adv } = W; for (let i = 0; i < 20; i++) W.work(1); W.days(1); near(L.pos(S, 'P', c.id), .5 * adv, 1e-9, 'half a day\'s volume, not ten days\' worth'); for (const [side, H] of [[1, 0], [-1, 12]]) for (const early of [0, 2]) {
+    const X = still('t2', H), x = X.c; if (early) X.buy(side * early); const J = JSON.stringify(X.S), P = workPath(X.S, x, side, 8 * X.adv, .2); assert.equal(JSON.stringify(X.S), J); assert.equal(P.days, 40); const c0 = X.S.ents.P.cash; X.work(side * 8, .2); X.days(P.days); assert.equal(X.S.orders.length, 0); near(side * (c0 - X.S.ents.P.cash) / P.cost, 1, 1e-3, 'worked out in advance'); }
 });
 
 test('the toast and the ticket quote the move that stays on the screen', () => {

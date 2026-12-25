@@ -25,10 +25,11 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `strikes(S,und,exp)` -> k[]
 - `listed(S,und)` -> null, or the reason new contracts are not listed
 - `chain(S,und,exp,eid?)` -> {und,name,exp,T,spot,fwd,atm,r,carry,mult,amer,closed (reason or null),rows:[{k,C,P,qC,qP}]}. C and P are {px,bid,ask,iv,delta,gamma,vega,theta,rho,oi,itm}
-- `quoteOpt(S,eid,leg)` -> {ok,px (fill),mid,bid,ask,iv,greeks...,prem,fee,slip,oi,closing,label}. leg = {und,cp,k,exp,q} or {id,q}
+- `quoteOpt(S,eid,leg)` -> {ok,px (fill),mid,bid,ask,iv,greeks...,prem,fee,slip,oi,closing,label}. leg = {und,cp,k,exp,q} or {id,q}. On a stock also sh (signed shares the dealer trades to hedge) and
+  own; a stock option bought is never filled for less than trading the shares and the strike would cost, since it could be exercised at once
 - `previewOpt(S,{as?,legs:[..]} or a single leg)` -> {ok,msg,legs,cost,margin,room:{before,after,m0,m1,ok},greeks (position $),day,spot,pts:[{x,v}],breakevens,maxGain,maxLoss (null = unlimited),pop}. Payoff fields only if all legs share one underlying
 - `payoff(S,legs,{day,lo,hi,n,shares})` -> {day,spot,pts,at(x)}
-- `previewExercise(S,eid,position,n?)` -> {ok,msg,n,sh,dir,cash,intrinsic,timeValue,stake}. Index and commodity options too: sh, dir and stake are 0 and cash is what `opt.exercise` pays; index options answer ok:false
+- `previewExercise(S,eid,position,n?)` -> {ok,msg,n,sh,dir,cash,intrinsic,timeValue,stake,moved (what the dealer does to the price finding the shares it had not hedged)}. Index and commodity options too: sh, dir and stake are 0 and cash is what `opt.exercise` pays; index options answer ok:false
 
 **Futures**
 - `futList(S,c)` -> [{c,exp,T,label,px,bid,ask,oi,mult,notional,margin (per contract),vol,basis,roll}]
@@ -43,7 +44,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   - trs: px0, q, impact, stake, disclosed
   - var: strike, atm, vix, maxLoss
 - `swpMV(S,w)`, `swapIM(S,w)`, `swapLabel(S,w)`
-- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,label}. ok:false with the numbers while the holder's own bid is open
+- `previewClose(S,eid,id,force?)` -> {ok,msg,mv,cost,pays,impact,own,label}. ok:false with the numbers while the holder's own bid is open
 - `previewPhysical(S,eid,id)` -> {ok,msg,co,q,px,mv,cost,own0,own1}
 - `cdsSpread(S,coId,T=5)`: null if in ch11 or dead
 - `cdsCurve(S,coId)` -> [{T,s,pd}]
@@ -85,7 +86,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `swp.close {id}`, `trs.physical {id}`
 
 ## trade.js exports
-- `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
+- `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,own,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
 - `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg (clean),ytm,cost (all the cash, accrued interest included),accr (the accrued part, signed like cost),avail,share0,share1,bp,rank,crosses}
 - `previewContribute(S,{as?,co,amt})` -> {ok,msg,whole,q,px,own0,own1,cash1,room}
 - `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,heat,forcedSub,interest,free,lev,h}
@@ -95,6 +96,19 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 
 ## market.js and ledger.js, for screens
 - `moved(impact, side, worked?)`: the lasting price change for an impact figure
+- **The tally.** `co.tf` {d,b,s} is what everybody but the player has bought and sold in a stock today; it is gone in the morning. `co.mem` is the player's group's (the player and every
+  company it controls), in shares, by swap, by option at delta, and in blocks: {d, b, s, pb, ps, u, k}. Bought and sold (b, s) fade by a tenth a day; the lasting push each left in the
+  price (pb, ps, log) fades as `co.flow` does; u is shares held times what the group's *later* trading added to them; k is shares dealt in blocks. A stock the group has not traded has no `mem`.
+  `splitShares` scales all of it
+- `impact(S,co,q,worked?)`, `quoteEq(S,co,q,eid='P',{done,worked}?)` -> {avg,impact,own,notional,fee,days,maxBuy}. Both read the tally, so the second half of an order costs what it would
+  have as part of the first. `own` is the part of the gap to the screen that is the group's own lift: on the way out buyers look through what its later trading did for what it already
+  held, and it is not paid for it (likewise a short that has pushed the price down). It is zero for a position bought once and sold. `ownWhy(own, side)` is the sentence for a sheet
+- `traded(S,co,q,push,eid)`: books signed shares and their lasting push. Anything new that buys or sells stock for the player off `tradeEq` must call it, after position and price have changed
+- `workPath(S,co,side,q,part)` -> {days,avg,cost,slice}: what a worked order should cost, walked through the same pricing. Orders of one group in one stock share a day's volume; what a worked slice
+  leaves behind is `WORKED` of a fresh order of its size, as before
+- `lean(S,co)`: how far the group's own recent trading holds the price up (+) or down (-), log. `held(S,co)`: the group's position in shares, synthetic ones included
+- `printed(S,co,q,off,eid)`: a block's print. Up to 3% for a block of 1% of the company, less in proportion below that, once, however many blocks it comes in
+- `unlifted(S,eid,co,side)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
 - `ownBid(S,eid,coId)`: the group's open, announced offer for a company, or null (also null once a rival has bid more)
 - `accrued(S,D)`: accrued interest as a fraction of face. `account().accr`: accrued interest owed to the account, included in `account().debt`
 
@@ -123,7 +137,7 @@ Buys, blocks and long TRS respect deals.standstill.
 - A group with its own announced offer open for a company may not sell into it: no share, block, short or worked sales, no closing of long
   total return swaps, no selling calls or buying puts. Worked sell orders wait. Calls and long swaps that come due settle no higher than
   the price before the offer (`d.p0`). A higher rival bid lifts all of it; a broker's forced sale is exempt.
-- Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
+- Block sellers price off the market before the group's own recent selling (`lean`). Block buyers price off the market before recent order flow (`co.px * exp(-max(0, co.flow))`) and pay a holder of under 130 days no more
   than its average cost, or 93% of that market if higher. Affiliate blocks must be within 5% of the market; more than 1% off still draws heat
   if minority holders are on the wrong side.
 - A group's trades push a commodity by `pushAt(net share of open interest)`, every contract and every option at its delta counted (`f.v`, `o.v`), so slices cost what one

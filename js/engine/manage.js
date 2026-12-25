@@ -505,7 +505,7 @@ function runBuyback(S, a) {
 // n new shares for each old one; n < 1 consolidates. Moves nothing of value, so everything quoted per share
 // moves with it. The derivatives desk infers splits of 1.5 and up, in half steps, from shares and price, and adjusts its own contracts.
 export function splitShares(S, co, n) {
-  co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; co.px /= n; co.p0 /= n; co.div /= n; co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
+  co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
   for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
   for (const m of [S.ents, S.cos]) for (const k in m) { const s = m[k].port.eq[co.id]; if (s) s.q *= n; }
   for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) if (d.stock?.co === co.id) d.stock.ratio *= n;
