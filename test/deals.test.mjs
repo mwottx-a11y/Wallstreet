@@ -220,15 +220,29 @@ test('the odds on the screen are the odds in the engine', () => {
   for (let i = 0; i < n; i++) { const X = JSON.parse(js); X.rng = (X.rng + i * 2654435) >>> 0; tick(X); if (X.cos[B.id].ctrl === 'P') hit++; } assert.ok(Math.abs(hit / n - o) < .16, `said ${o}, got ${hit / n}`);
 });
 
+// A world with these companies and nobody else in it, whose prices all move as they do in the game, a hundred lives a few seconds. Rivals and knights are mostly financiers, whose part ai.js plays and these tests leave out.
+const among = (W, L) => {
+  const all = [...Object.values(W.ents), ...L.map((i) => W.cos[i])]; for (const e of Object.values(W.ents)) if (e.kind === 'raider') e.bust = W.day;
+  for (const i of W.order.filter((x) => !L.includes(x))) { for (const x of W.cos[i].debt) { delete W.debts[x]; for (const e of all) if (e.port) delete e.port.debt[x]; } for (const e of all) if (e.port) delete e.port.eq[i]; delete W.cos[i]; }
+  W.order = [...L].sort(); W.suits = []; W.cases = []; W.news = []; for (const c of L.map((i) => W.cos[i])) for (const h of Object.keys(c.holders)) if (!W.ents[h] && !W.cos[h]) moveShares(W, h, c, -c.holders[h], c.px); W.ents.P.cash = 1e6; clean(W); return JSON.stringify(W); };
+const bidding = (js, lives, terms) => { let n = 0, said = 0, got = 0; for (let z = 0; z < lives; z++) { const S = JSON.parse(js), M = []; S.rng = (z * 104729 + 5) >>> 0; for (const id of S.order) { const sp = { kind: 'tender', by: 'P', tgt: id, pct: .51, ...terms }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); M.push(r.deal); said += p.odds; } for (let k = 0; k < 70 && M.some((d) => S.deals.includes(d)); k++) step(S); n += M.length; got += M.filter((d) => d.stage === 'done').length; } return { n, said: said / n, got: got / n }; };
 test('a tender comes off as often as its odds say, extensions, pills and refusals included', () => {
-  const W = world(); for (const k in W.ents) if (W.ents[k].kind === 'raider') W.ents[k].bust = true; const T = plain(W, 150, 2500).slice(0, 72), js = JSON.stringify(W); // rivals and knights are mostly financiers, whose part ai.js plays and this test leaves out
-  for (const [premium, hostile, lo, hi] of [[.1, false, -.13, .13], [.18, false, -.12, .12], [.18, true, -.05, .32]]) { let n = 0, said = 0, got = 0; // no knight comes here, so a hostile bid does better than its odds
-    T.forEach((B, i) => { for (let z = 0; z < 2; z++) { const S = JSON.parse(js); S.rng = (i * 7919 + z * 104729 + 5) >>> 0; const sp = { kind: 'tender', by: 'P', tgt: B.id, premium, pct: .51, hostile }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); for (let g = 0; g < 80 && S.deals.includes(r.deal); g++) tick(S); n++; said += p.odds; got += S.cos[B.id].ctrl === 'P' ? 1 : 0; } });
-    assert.ok(n > 80, String(n)); const gap = (got - said) / n; assert.ok(gap > lo && gap < hi, `${premium} ${hostile ? 'hostile' : 'friendly'}: said ${(said / n).toFixed(2)}, got ${(got / n).toFixed(2)}`); }
+  const W = world(), js = among(W, plain(W, 150, 2500).slice(0, 72).map((c) => c.id));
+  for (const [premium, hostile, lo, hi] of [[.1, false, -.13, .13], [.18, false, -.12, .12], [.18, true, -.05, .32]]) { const { n, said, got } = bidding(js, 4, { premium, hostile }); // no knight comes here, so a hostile bid does better than its odds
+    assert.ok(n > 80, String(n)); assert.ok(got - said > lo && got - said < hi, `${premium} ${hostile ? 'hostile' : 'friendly'}: said ${said.toFixed(2)}, got ${got.toFixed(2)}`); }
+});
+// The forty small companies that are cheapest against what bankers call fair, which is what somebody who picks for himself picks. Quoted without the time until the count, these came to 97%, and 86% closed.
+test('a tender for a company one would pick is quoted for what the price may do before the count', () => {
+  const W = world(), js = among(W, plain(W, 60, 2500).sort((a, b) => D.fairPx(W, b, false) / b.px - D.fairPx(W, a, false) / a.px).slice(0, 40).map((c) => c.id)), { n, said, got } = bidding(js, 8, { premium: .25, hostile: false });
+  assert.ok(n > 250, String(n)); assert.ok(Math.abs(said - got) < .06, `said ${said.toFixed(3)}, got ${got.toFixed(3)} of ${n}`);
+});
+
+test('a buyout is quoted as the board times what follows a signature, and holders vote on what their board has signed', () => {
+  const S = world(); let n = 0; for (const B of plain(S, 60, 2500).slice(0, 12)) { const X = JSON.parse(JSON.stringify(S)), r = D.startDeal(X, { kind: 'lbo', by: 'P', tgt: B.id, premium: .12 }); if (!r.ok) continue; const d = r.deal, bv = D.boardView(X, d).odds, all = D.dealOdds(X, d); d.board = 'for'; near(all, bv * D.dealOdds(X, d), .01, B.id); n++; } assert.ok(n > 5, String(n));
 });
 
 test('a buyout the board has agreed to can still be topped, and the odds say so', () => { // counted over 784 scripted buyouts: topped as often as gatecrash() says, signed or not
-  const S = world(); let n = 0; for (const B of plain(S, 60, 2500)) { const X = JSON.parse(JSON.stringify(S)), r = D.startDeal(X, { kind: 'lbo', by: 'P', tgt: B.id, premium: .3 }); if (!r.ok) continue; const d = r.deal, co = X.cos[B.id]; d.board = 'for'; const g = gatecrash(X, co, D.offerVal(X, d), d.p0, d); if (g < .15) continue; n++; const o = D.dealOdds(X, d); assert.ok(o < 1 - .7 * g, `${B.id}: said ${o}, with a ${g} chance of a rival`); if (n > 7) break; } assert.ok(n > 3, String(n));
+  const S = world(); let n = 0; for (const B of plain(S, 60, 2500)) { const X = JSON.parse(JSON.stringify(S)), r = D.startDeal(X, { kind: 'lbo', by: 'P', tgt: B.id, premium: .3 }); if (!r.ok) continue; const d = r.deal, co = X.cos[B.id]; d.board = 'for'; const g = gatecrash(X, co, D.offerVal(X, d), d.p0, d); if (g < .15) continue; n++; const o = D.dealOdds(X, d); assert.ok(o < 1 - g, `${B.id}: said ${o}, with a ${g} chance of a rival`); if (n > 7) break; } assert.ok(n > 3, String(n));
 });
 
 test('every extension used up shortens the odds, and a second look at a price costs a rival nothing', () => {
@@ -359,7 +373,7 @@ test('no sheet quotes a break fee between two companies of one controller', () =
 });
 
 test('two years of deals leave the books balanced', () => {
-  let n = 0; for (const seed of ['d3', 'd2']) { // one world has thirty and the next forty-seven
+  let n = 0; for (const seed of ['d6', 'd2']) { // one world has thirty and the next forty-seven: 37 on average over six, as before the odds learned to wait
     const S = newGame({ seed, years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); n += P.length / 2; assert.ok(P.length >= 6); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
     for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
   }

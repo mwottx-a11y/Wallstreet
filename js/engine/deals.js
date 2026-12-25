@@ -257,28 +257,29 @@ function blocs(S, d, mode) {
 }
 const says = (b, z) => (b.own ? 1 : b.fix != null ? b.fix : b.cap * lgt(b.x + z * SD));
 const tally = (L, z) => sum(L, (b) => b.sh * says(b, z));
-// Until the count, the undisturbed price can drift away from (or past) the offer, which moves everyone by
-// about nine log-odds per unit of log price. The shock is stretched to cover it.
-function drift(S, d) {
-  const co = S.cos[d.tgt], k = capital(S, co), T = Math.max(0, (d.kind === 'proxy' ? d.vote ?? S.day + 52 : d.vote ?? (d.kind === 'tender' ? d.exp ?? S.day + 20 : S.day + 50)) - S.day) / DAYS_YR, sigma = k.vol * clamp(k.V / Math.max(standalone(S, co) * co.shares, k.V * .2), 1, 3.5);
-  return Math.sqrt(1 + ((d.kind === 'proxy' ? 1.8 : 7) * sigma * Math.sqrt(T) / SD) ** 2);
-}
+// Until the count, the undisturbed price can drift away from (or past) the offer, and the bankers' value goes four fifths of
+// the way with it, which moves everyone by about PULL log-odds per unit of log price. The shock is stretched to cover it. A price
+// under what bankers call fair is also on its way up, slowly, except while a recession lasts. Both measured over 35,000 stretches of 20 and 50 days (docs/BALANCE.md).
+const PULL = 12, wander = (S, co) => { const k = capital(S, co); return 1.15 * k.vol * clamp(k.V / Math.max(standalone(S, co) * co.shares, k.V * .2), 1, 3.5) / Math.sqrt(DAYS_YR); }; // how far the price strays in a day, as a log
+const uphill = (S, co) => (S.mac.phase === 'rec' ? 0 : .03 + .8 * clamp(Math.log(fairPx(S, co, false) / standalone(S, co)), -.5, .7)) / DAYS_YR; // and which way it is expected to go
+const wait = (S, d) => Math.max(0, (d.kind === 'proxy' ? d.vote ?? S.day + 52 : d.vote ?? (d.kind === 'tender' ? d.exp ?? S.day + 20 : S.day + 50)) - S.day);
+const drift = (S, d) => Math.sqrt(1 + ((d.kind === 'proxy' ? 1.8 : PULL) * wander(S, S.cos[d.tgt]) * Math.sqrt(wait(S, d)) / SD) ** 2), climb = (S, d) => PULL * uphill(S, S.cos[d.tgt]) * wait(S, d) / SD;
 function edge(f, need) { // the z at which f(z) reaches need, for f increasing in z
   if (f(9) < need) return Infinity; if (f(-9) >= need) return -Infinity; let lo = -9, hi = 9; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (f(m) < need) lo = m; else hi = m; }
   return hi;
 }
-const reach = (f, need, w) => clamp(1 - ncdf(edge(f, need) / w), .001, .999); // P(f(z) >= need), z normal with standard deviation w
+const reach = (f, need, w, m = 0) => clamp(1 - ncdf((edge(f, need) + m) / w), .001, .999); // P(f(z) >= need), z normal with mean -m and standard deviation w
 const rows = (L, sh) => L.map((b) => ({ id: b.id, name: b.name, stake: b.sh / sh, p: says(b, 0), own: !!b.own, note: b.note }));
 export function tenderOdds(S, x) { // {odds, need, own, exp, groups:[{id,name,stake,p,own,note}]}
   S = street(S, x?.tgt, x?.by); const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
-  const d = q.d, co = S.cos[d.tgt], L = blocs(S, d, 'tender'); return { odds: reach((z) => tally(L, z), d.min * co.shares, drift(S, d)), need: d.min, own: groupStake(S, d.root, co), exp: tally(L, 0) / co.shares, groups: rows(L, co.shares) };
+  const d = q.d, co = S.cos[d.tgt], L = blocs(S, d, 'tender'); return { odds: reach((z) => tally(L, z), d.min * co.shares, drift(S, d), climb(S, d)), need: d.min, own: groupStake(S, d.root, co), exp: tally(L, 0) / co.shares, groups: rows(L, co.shares) };
 }
 export function voteOdds(S, x) { // mergers need a majority of all shares outstanding; elections only of votes cast
   S = street(S, x?.tgt, x?.by); const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
   const d = q.d, co = S.cos[d.tgt], own = groupStake(S, d.root, co);
   if (d.kind === 'proxy') { const L = electorate(S, d); return { odds: reach((z) => ballot(L, z), .5, drift(S, d)), need: .5, own, exp: ballot(L, 0), groups: rows(L, co.shares) }; }
   let L = blocs(S, d, 'vote'), base = co.shares; if (d.mom) { L = L.filter((b) => !b.own); base = co.shares * (1 - own); } // majority of the minority: the bidder's own shares sit out
-  return { odds: reach((z) => tally(L, z), base * .5001, drift(S, d)), need: .5, own, exp: tally(L, 0) / base, groups: rows(L, co.shares), mom: d.mom };
+  return { odds: reach((z) => tally(L, z), base * .5001, drift(S, d), climb(S, d)), need: .5, own, exp: tally(L, 0) / base, groups: rows(L, co.shares), mom: d.mom };
 }
 
 // ---------- elections ----------
@@ -484,12 +485,13 @@ const pillBlocks = (co, d) => co.def.pill > 0 && !['for', 'own'].includes(d.boar
 // A board that says no does not stop there. How likely a rights plan is to be in the way by the count, and how likely somebody
 // else is to turn up with more: the first follows boardSays and boardDefends, the second auctions, all further down.
 const resist = (S, co, d) => (co.def.pill > 0 ? (d.min > co.def.pill ? 1 : 0) : co.ctrl === 'P' || S.day - (co.def.court ?? -999) < RULES.repill ? 0 : d.hostile ? .95 : .75);
-// Against the player's bid: a trade buyer hardly ever, a financier as often as gatecrash() says. That holds for a tender from the first day and for a merger or a
-// buyout from the day the board signs, which is when the world hears of it; about one in seven who tops a signed deal does not get the company either (.85).
-// Counted over some seven hundred scripted bids (docs/BALANCE.md).
+// Against the player's bid: a trade buyer now and then, a financier as often as gatecrash() says. That holds for a tender from the first day and for a merger or a
+// buyout from the day the board signs, which is when the world hears of it: a board that has signed goes with the higher price. A trade buyer who thinks of it goes through
+// with it three times in four against a signed deal, once in four against a tender. Counted over some 1,900 bids launched singly or three at a time: sixteen
+// at once share the same few financiers, and each of those can only bid for one company, which made topping look rarer than it is (docs/BALANCE.md).
 function crowd(S, co, d) {
-  if (co.status !== 'public' || d.freeze) return 0; const own = d.root === 'P', v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co, co.ctrl === 'P') * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * (own ? .25 : .55));
-  return 1 - (1 - trade) * (1 - (own && AI.gatecrash?.(S, co, v, d.p0, d) || 0) * (d.kind === 'tender' ? 1 : .85));
+  if (co.status !== 'public' || d.freeze) return 0; const own = d.root === 'P', v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co, co.ctrl === 'P') * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * (own ? (d.kind === 'tender' ? .25 : .75) : .55));
+  return 1 - (1 - trade) * (1 - (own && AI.gatecrash?.(S, co, v, d.p0, d) || 0));
 }
 // The bidder already standing there is not in that count: gatecrash() leaves out anyone with an offer of its own. Topped, it has two chances to answer before the
 // player's count. If its own board has yet to speak, the board says no and names a price, and half the time it pays that (boardSays). And once a week it may make up
@@ -503,17 +505,27 @@ export function comeback(S, x) { // the best standing rival the player's price i
   const heeds = r.kind === 'tender' && r.board === 'pending' && r.bd < end ? HEEDS : 0, meets = heeds && can(1.004 * Math.max(boardView(S, r).ask, 1.005 * v)); return { by: r.by, name: nameOf(S, r.by), v: R.v, p: heeds * meets + week * (over - heeds * Math.min(meets, over)), gone: week * (1 - over - heeds * Math.max(0, meets - over)), stuck, d: r };
 }
 // The player's tender is counted up to four times, because it is extended until it has been (expiry). Each count draws the holders' mood afresh, on top of
-// wherever the price has drifted to. give(n): the chance that nothing but the shares stands in the way at the nth count from here.
-const MOODS = [-2.2, -1.4, -.7, 0, .7, 1.4, 2.2].map((u, i, a) => [u, Math.exp(-u * u / 2) / sum(a, (y) => Math.exp(-y * y / 2))]), sure = () => 1;
-function counts(S, d, board, give = sure) {
-  const need = d.min * S.cos[d.tgt].shares, x = Math.sqrt(Math.max(0, drift(S, d) ** 2 - 1)), age = Math.max(RULES.tenderDays, d.exp - d.d0), at = [];
-  for (let i = 0; i < Math.max(1, (d.extMax || 3) + 1 - (d.ext || 0)); i++) { const L = blocs(S, { ...d, board, age: age + i * RULES.extendDays }, 'tender'); at.push([edge((z) => tally(L, z), need), give(i + 1)]); } // arbitrageurs buy more of it every week it is open
-  return clamp(1 - sum(MOODS, ([u, w]) => at.reduce((k, [c, g]) => k * (1 - (1 - ncdf(c - x * u)) * g), w)), .001, .999);
+// wherever the price has walked to by then: one that has got away from the offer by the first count has further to go by the last. say(y): the chance that the board
+// gives the answer in question, on its day, if the price has moved by y (a log) in the meantime: directors and holders look at the same screen, so it is the refused
+// who find the holders unwilling as well. ways: [how likely it is that things stand so, the chance that a board with a pill lets go when the shares are in for the nth time].
+const STEPS = Array.from({ length: 13 }, (_, i) => (i - 6) / 2), walk = (v) => { const w = STEPS.map((_, k) => Math.exp(-((k / 2) ** 2) / Math.max(v, 1e-9) / 2)); return STEPS.map((_, k) => { const r = STEPS.map((_, j) => w[Math.abs(j - k)]), t = sum(r); return r.map((x) => x / t); }); };
+function counts(S, d, board, say = null, ways = [[1, null]]) {
+  const need = d.min * S.cos[d.tgt].shares, age = Math.max(RULES.tenderDays, d.exp - d.d0), n = Math.max(1, (d.extMax || 3) + 1 - (d.ext || 0)), T = Math.max(0, d.exp - S.day), end = Math.max(1, T + (n - 1) * RULES.extendDays), far = wander(S, S.cos[d.tgt]) * Math.sqrt(end), up = uphill(S, S.cos[d.tgt]);
+  const go = (A, M) => STEPS.map((_, j) => A.reduce((t, w, k) => t + w * M[k][j], 0)), bd = say ? clamp((d.bd ?? S.day + (d.hostile ? RULES.replyDays : 5)) - S.day, 0, T) : 0, on = walk(RULES.extendDays / end); let A = STEPS.map((u) => (u ? 0 : 1)); if (say) A = go(A, walk(bd / end)).map((w, j) => w * say(STEPS[j] * far + up * bd)); A = go(A, walk((T - bd) / end));
+  const enough = Array.from({ length: n }, (_, i) => { const L = blocs(S, { ...d, board, age: age + i * RULES.extendDays }, 'tender'), c = edge((z) => tally(L, z), need); return STEPS.map((u) => { const y = u * far + up * (T + i * RULES.extendDays); return [1 - ncdf(c + PULL * y / SD), y]; }); }); // arbitrageurs buy more of it every week it is open
+  return sum(ways, ([m, give]) => { if (!(m > 0)) return 0; let p = 0, at = [A]; // at[k][j]: still open, refused k times with the shares in, and the price at STEPS[j] of `far`
+    enough.forEach((Q, i) => { if (i) at = at.map((x) => go(x, on)); const next = [...at, 0].map(() => STEPS.map(() => 0)); at.forEach((x, k) => x.forEach((w, j) => { const [q, y] = Q[j], g = give ? give(k + 1, y) : 1; p += w * q * g; next[k][j] += w * (1 - q); next[k + 1][j] += w * q * (1 - g); })); at = give ? next : next.slice(0, 1); });
+    return m * clamp(p, 0, .999); });
 }
-// What a refusal leaves: a pill holds until the directors give way, which is likelier after every count that goes against them, and a hostile bidder's board looks for a knight.
-function refused(S, co, d, bv) {
-  const w = resist(S, co, d), s = Math.log(bv / (1 - bv)) - (d.hostile && d.board === 'pending' ? .25 : 0), k = peek(S, 'knight')[co.id];
-  return (1 - (d.hostile && !k?.done ? .2 : 0)) * ((1 - w) * counts(S, d, 'against') + w * counts(S, d, 'against', (i) => lgt(s + .6 * i)));
+// What a refusal leaves: a pill holds until the directors give way, which is likelier after every count that goes against them and less likely the further the price has come up. A hostile bidder's board looks for a knight, and one time in ten he comes in time.
+const HEED = 15; // what a move of the price does to the directors' log-odds: ten on the premium, and six on a value that goes most of the way with it (boardView)
+function refused(S, co, d, s, say = null) { // s: the log-odds of the board today
+  const w = resist(S, co, d), k = peek(S, 'knight')[co.id], t = s - (d.hostile && d.board === 'pending' ? .25 : 0);
+  return (1 - (d.hostile && !k?.done ? .1 : 0)) * counts(S, d, 'against', say, [[1 - w, null], [w, (i, y) => lgt(t + .6 * i - HEED * y)]]);
+}
+function tendered(S, co, d) { // the player's tender, no other bidder about
+  if (d.board === 'own' || d.board === 'for') return counts(S, d, d.board); const s = Math.log(1 / (1 / clamp(boardView(S, d).odds ?? .05, .005, .985) - 1));
+  return d.board === 'against' ? refused(S, co, d, s) : counts(S, d, 'for', (y) => lgt(s - HEED * y)) + refused(S, co, d, s, (y) => 1 - lgt(s - HEED * y));
 }
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
 export function dealOdds(S, x) { // the player's, with a rival standing below: it answers, or gives up and frees the board to listen, or has not made up its mind by the count
@@ -527,12 +539,12 @@ function oddsNow(S, d) { // as things stand, a rival's next move aside
   const co = S.cos[d.tgt]; if (d.kind === 'proxy') return voteOdds(S, d).odds;
   const bv = d.board === 'pending' ? boardView(S, d).odds : null, R = rival(S, d); let p = (1 - reviewRisk(d.hsr ? d : { ...d, anti: d.anti || antitrustRisk(S, d.by, d.tgt), hsr: { status: 'waiting' } })) * finOdds(S, d);
   if (d.kind === 'tender' && d.root === 'P') {
-    p *= (d.board === 'own' ? counts(S, d, 'own') : bv != null ? bv * counts(S, d, 'for') + (1 - bv) * refused(S, co, d, bv) : d.board === 'against' ? refused(S, co, d, boardView(S, d).odds ?? .05) : counts(S, d, 'for')) * (1 - crowd(S, co, d));
+    p *= tendered(S, co, d) * (1 - crowd(S, co, d));
   } else if (d.kind === 'tender') {
     const more = d.id && isAI(S, d) && (d.ext || 0) < 2 ? .15 : 0, at = (board) => { const t = tenderOdds(S, { ...d, board }).odds; return t + (1 - t) * more; }; // other bidders usually have another price in them. What you have in you is your business
     const yes = () => at(d.board === 'own' ? 'own' : 'for') * (d.board === 'own' ? 1 : 1 - crowd(S, co, d)), no = () => { const t = at('against'), w = resist(S, co, d); return t * (1 - w + w * (.15 + .35 * t)) * (1 - crowd(S, co, d) - (d.hostile ? .3 : 0)); };
     p *= bv != null ? bv * yes() + (1 - bv) * no() : d.board === 'against' ? no() : yes();
-  } else { if (d.root === 'P' && d.stage !== 'close') p *= 1 - crowd(S, co, d); p *= bv ?? (d.board === 'against' ? (d.root === 'P' ? .03 : .15) : 1); if (d.stage !== 'close') p *= !needsVote(S, d) ? 1 : voteOdds(S, d).odds; }
+  } else { if (d.root === 'P' && d.stage !== 'close') p *= 1 - crowd(S, co, d); p *= bv ?? (d.board === 'against' ? (d.root === 'P' ? .03 : .15) : 1); if (d.stage !== 'close' && needsVote(S, d)) p *= voteOdds(S, bv != null ? { ...d, board: 'for' } : d).odds; } // there is only a vote if the board has signed
   if (R && R.v > offerVal(S, d) * 1.005) p *= .3;
   return clamp(p * (d.root === 'P' ? 1 : Math.exp(-.002 * Math.min(120, closeBy(S, d) - S.day))), .003, .985); // other people's interlopers, diligence and second thoughts: one deal in ten, over an ordinary timetable. The player's are counted above, or are the player's
 }
