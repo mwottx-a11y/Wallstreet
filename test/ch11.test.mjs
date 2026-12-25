@@ -56,10 +56,10 @@ function main() {
     const { S, c } = world({ cover: .8 }), co = S.cos[c.co];
     for (const o of [['debtor'], ['ucc'], ['equity', { nvBy: 'P' }], ['debtor', { ev: .5 * marketEV(S, co) }], ['debtor', { ev: 2.2 * marketEV(S, co) }], ['debtor', { ride: true }]]) {
       const p = K.planTemplate(S, c, ...o), e = K.evalPlan(S, c, p); near(sum(Object.values(p.tr), (t) => t.eq), 1, 1e-9, 'equity allocation'); assert.ok(e.keep > 0);
-      const flow = sum(Object.values(e.cls), (x) => x.value) + e.backstopFee + e.nvGain + (p.rights ? 0 : 0); near(flow + e.admin, e.total, 1e-6 * e.total, o[0]);
+      const flow = sum(Object.values(e.cls), (x) => x.value) + e.backstopFee + e.nvGain + e.grant; near(flow + e.admin, e.total, 1e-6 * e.total, o[0]); assert.ok(e.grant > 0 && Math.abs(e.grant - .08 * e.eqVal) < 1e-9, 'management’s part is handed out like anybody’s');
     }
-    const big = K.planTemplate(S, c, 'debtor'); big.rights = { amt: .1 * big.ev, disc: .3, to: 'R40', backstop: 'F06', fee: .1 }; const e = K.evalPlan(S, c, big); near(sum(Object.values(e.cls), (x) => x.value) + e.backstopFee + e.admin, e.total, 1e-6 * e.total, 'rights offering');
-    assert.ok(e.cls.R40.parts.rights > 0 && e.backstopFee > 0); near(Object.values(e.cls).reduce((s, x) => s + x.share, 0) + e.f + e.bk + e.nv, 1, 1e-9, 'shares');
+    const big = K.planTemplate(S, c, 'debtor'); big.rights = { amt: .1 * big.ev, disc: .3, to: 'R40', backstop: 'F06', fee: .1 }; const e = K.evalPlan(S, c, big); near(sum(Object.values(e.cls), (x) => x.value) + e.backstopFee + e.grant + e.admin, e.total, 1e-6 * e.total, 'rights offering');
+    assert.ok(e.cls.R40.parts.rights > 0 && e.backstopFee > 0); near(Object.values(e.cls).reduce((s, x) => s + x.share, 0) + e.f + e.bk + e.nv + e.mip, 1, 1e-9, 'shares');
   });
 
   test('section 1126(c): two thirds in amount and more than half in number, of those voting', () => {
