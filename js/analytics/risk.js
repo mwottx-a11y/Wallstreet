@@ -118,6 +118,12 @@ export function stress(S, eid = 'P', scenario = 'hard', B = null) {
 export function stressAll(S, eid = 'P') { // one bar per scenario, worst first
   if (!ent(S, eid)?.port) return bad('Nobody by that name.'); const B = bench(S, eid), rows = Object.keys(SCENARIOS_F).filter((k) => k !== 'consensus').map((k) => { const r = stress(S, eid, k, B); return { id: k, label: r.scenario.name, pnl: r.pnl, pct: r.pct, nw1: r.nw1, excess1: r.excess1, breaks: r.breaks.length, call: r.breaks.some((b) => b.what === 'margin'), worst: r.pos[0]?.pnl < 0 ? r.pos[0].label : null }; }).sort(by((r) => r.pnl)); return { ok: true, eid, rows, worst: rows[0] };
 }
+// Whoever sells variance is ruined inside a month or not at all, and the simulation looks at a book once a month. So wherever its odds are
+// printed for a book that is short variance, this is printed beside them: the air pocket, marked today. null when it does not apply.
+export function gapRisk(S, eid = 'P') {
+  if (!(sum((ent(S, eid)?.port?.swp || []).filter((w) => w.kind === 'var'), (w) => w.dir * w.n) < 0)) return null; const r = stress(S, eid, 'airpocket'); if (!r.ok || !(r.pnl < 0)) return null;
+  const call = r.breaks.some((b) => b.what === 'margin'), you = eid === 'P'; return { pnl: r.pnl, pct: r.pct, nw1: r.nw1, call, msg: `${you ? 'You are' : 'This book is'} short variance, and these odds are taken once a month. The damage is done between the readings: an air pocket, down a fifth in a day, would cost ${money(-r.pnl)} at once, ${pct(-r.pct, 0)} of net worth${r.nw1 <= 0 ? ', and that is all of it' : call ? ', and bring a margin call' : ''}.` };
+}
 // Reverse stress: how far must each factor move, alone, before the margin desk telephones?
 export function marginBreak(S, eid = 'P') {
   const e = ent(S, eid); if (!e?.port) return bad('Nobody by that name.'); if (isCo(S, eid)) return bad('Companies do not have margin accounts. They have lenders.'); const B = bench(S, eid), A = account(S, eid), bi = Math.max(idxBeta(S).mkt, .2), ex = (x, p = 0) => account(B.view(x, p), eid).excess, rows = [];

@@ -98,6 +98,12 @@ test('duration is what a basis point does to the price, cheap bonds included', (
   X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; const f = D.face * .1; moveDebt(X, Object.keys(D.holders).sort((a, b) => D.holders[b] - D.holders[a])[0], 'P', D, f, .3); near(R.exposures(X, 'P').duration, duration(X, D), 1e-9, 'the risk report says the same');
 });
 
+test('a seller of variance is told what an air pocket costs beside the odds of ruin, and nobody else is', async () => {
+  const X = structuredClone(S); X.ents.P.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }; X.ents.P.cash = 400; assert.equal(R.gapRisk(X, 'P'), null); const o = act(X, { type: 'swp.open', kind: 'var', side: 'sell', n: 6, T: .25 }); assert.ok(o.ok, o.msg);
+  const j = JSON.stringify(X), g = R.gapRisk(X, 'P'), s = R.stress(X, 'P', 'airpocket'); assert.equal(JSON.stringify(X), j); assert.ok(g && g.pnl < -.1 * 400); near(g.pnl, s.pnl, 1e-9); assert.match(g.msg, /short variance.*air pocket/); assert.ok(F.monteCarloPortfolio(X, 'P', { years: .25, n: 400, seed: 4 }).pRuin < .05, 'the odds alone sound safe');
+  const { runReport } = await import('../js/analytics/reports.js'), r = runReport(X, 'outlook', { eid: 'P', years: 1 }); assert.ok(r.ok, r.msg); assert.match(r.summary, /air pocket/); assert.ok(r.kpis.some((k) => /air pocket/i.test(k.label ?? k.k ?? JSON.stringify(k)))); act(X, { type: 'swp.close', id: X.ents.P.port.swp[0].id }); act(X, { type: 'swp.open', kind: 'var', side: 'buy', n: 1, T: .25 }); assert.equal(R.gapRisk(X, 'P'), null, 'a buyer has nothing to hear');
+});
+
 test('scenario grid and tornado', () => {
   const cy = pub().find((c) => IND[c.ind].cyc >= 1 && c.h < .02), g = F.scenarioGrid(S, cy.id, { years: 3 }), r = (i) => g.rows.find((x) => x.id === i); assert.equal(g.rows.length, Object.keys(F.SCENARIOS_F).length); near(r('consensus').vs, 0, 1e-12); assert.ok(r('hard').vs < 0 && r('meltup').vs > 0); near(r('oil').px1, F.projectCompany(S, cy.id, { years: 3, scenario: 'oil' }).sum.px1, 1e-9);
   const t = F.tornado(S, cid), k = (s) => t.rows.find((x) => x.label.startsWith(s)); assert.ok(k('Growth').dHi > 0 && k('Growth').dLo < 0 && k('Valuation').dHi > 0 && k('Equity risk').dHi > 0); for (let i = 1; i < t.rows.length; i++) assert.ok(t.rows[i].span <= t.rows[i - 1].span);
