@@ -9,6 +9,7 @@ import { trueEbitda, isIG, coRev, fundEV } from '../js/engine/valuation.js';
 import { minCash, opsWeekly } from '../js/engine/company.js';
 import { netWorth } from '../js/engine/market.js';
 import { projectCompany } from '../js/analytics/forecast.js';
+import { previewDrop } from '../js/engine/deals.js';
 
 const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
 const clean = (S, m = '') => assert.deepEqual(audit(S), [], m);
@@ -221,5 +222,9 @@ test('cheap paper the controller bought and then has repaid at par is his right,
   let suits = 0, n = 0; for (let k = 0; k < 4; k++) { const S = world(), co = find(S, (c) => c.cash > minCash(c) * 4 && publicFloat(c) > c.shares * .6 && debtsOf(S, c).some((d) => d.rank === 40 && d.kind !== 'CONV' && d.face > 15 && !juniorish(S, c, d))); S.rng = (S.rng + k * 7919) >>> 0; take(S, co, .52); const D = debtsOf(S, co).find((d) => d.rank === 40 && d.kind !== 'CONV' && d.face > 15); D.px = .6; for (const h of Object.keys(D.holders)) if (h !== 'P') moveDebt(S, h, 'P', D, D.holders[h] * .9, .6);
     const face = Math.min(D.face, co.cash * .4), P = pure(S, () => M.previewRepay(S, co, { debt: D.id, face })); assert.ok(P.ok, P.why); assert.ok(P.gift > .25 && P.warn.some((w) => /ask a judge/.test(w))); const h0 = S.ents.P.heat || 0; assert.ok(go(S, { type: 'mg.repay', co: co.id, debt: D.id, face }).ok); assert.ok(S.ents.P.heat > h0); n++; const s = S.suits.find((x) => x.kind === 'fiduciary' && x.dft === 'P' && x.co === co.id); if (s) { suits++; near(s.amt, P.gift * 1.5, .02); }
     const T = world(), c = take(T, T.cos[co.id], .52), d = debtsOf(T, c).find((x) => x.id === D.id); d.px = .6; assert.ok(!(M.previewRepay(T, c, { debt: d.id, face }).gift > 0), 'other people\'s cheap paper is no concern of the court'); } assert.ok(n === 4 && suits > 0, `${suits} suits`);
+});
+test('a company that walks away from buying its controller\'s own shell owes the shell nothing', () => { // four per cent of any price he cared to name, as often as he liked
+  const S = world(), co = take(S, find(S, (c) => c.px * c.shares > 500 && c.cash > 60 && c.h < .01), .505), sh = S.cos[act(S, { type: 'mg.startup', ind: 'SOFT', amt: 5, as: 'P' }).newco]; assert.ok(act(S, { type: 'cap.contribute', co: sh.id, amt: 40 }).ok); step(S); let px = sh.px * 12, r; for (let k = 0; k < 40 && !(r = act(S, { type: 'deal.merge', as: co.id, co: sh.id, px })).ok; k++) px *= .85; assert.ok(r.ok, r.msg);
+  let d; for (let i = 0; i < 8; i++) { step(S); d = S.deals.find((x) => x.tgt === sh.id); if (!d || d.signed) break; } assert.ok(d?.signed); const q = pure(S, () => previewDrop(S, d.id)), a = sh.cash, b = co.cash; assert.equal(q.fee, 0); assert.ok(go(S, { type: 'deal.drop', deal: d.id, as: co.id }).ok); near(sh.cash, a, 1e-9); near(co.cash, b, 1e-9);
 });
 function juniorish(S, c, d) { return debtsOf(S, c).some((x) => x.rank < d.rank && x.rank < 40 && x.face > 0); }

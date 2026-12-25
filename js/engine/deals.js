@@ -79,7 +79,7 @@ function excuse(S, d) { // why nobody would blame the bidder for leaving now, or
   if ((d.defs || []).some((h) => ['pill', 'crown', 'buyback', 'pacman'].includes(h))) return 'the board put up new defences'; if (d.ext > 0) return 'the shares were counted and did not come'; return d.stage === 'talks' ? 'the board took another agreement' : null;
 }
 export function previewDrop(S, id) { // {ok, fee, free, excuse, cred0, cred1, past, heat, msg, warnings}: what leaving costs. The fee is what is claimed; an empty account pays less
-  const d = S.deals.find((x) => x.id === id); if (!d) return { ok: false, msg: 'That offer is no longer on the table.', warnings: [] }; const co = S.cos[d.tgt], proxy = d.kind === 'proxy', free = proxy || !d.signed || !!d.free || mac(S, d) || co.status === 'ch11', fee = free ? 0 : RULES.reverseFee * offerVal(S, d) * co.shares;
+  const d = S.deals.find((x) => x.id === id); if (!d) return { ok: false, msg: 'That offer is no longer on the table.', warnings: [] }; const co = S.cos[d.tgt], proxy = d.kind === 'proxy', free = proxy || !d.signed || !!d.free || mac(S, d) || co.status === 'ch11' || root(S, co.id) === d.root, fee = free ? 0 : RULES.reverseFee * offerVal(S, d) * co.shares;
   const why = proxy || !d.announced ? 'nobody was told' : excuse(S, d), past = walkouts(S, d.root).length, c0 = credence(S, d.root), c1 = why ? c0 : c0 * .5, sold = !why && cashedIn(S, d), heat = why ? 0 : Math.min(20, (past > 0 ? 3 * (past + 1) : 0) + (sold ? 6 : 0)), W = [];
   if (!why) W.push(`${sold ? `You have sold ${co.name} shares into the price of your own offer, which is the sort of thing the anti-manipulation rules were written about.` : 'Nobody topped you and nothing stopped you.'} The next offer from ${d.root === 'P' ? 'you' : nameOf(S, d.root)} will move the price about ${fpct(c1, 0)} as far as an ordinary one, and boards will want more before they believe it. It wears off over two years.`); if (past > 0 && !why) W.push(`This would be the ${['', 'first', 'second', 'third'][past + 1] || `${past + 1}th`} in two years. Announcing offers one does not mean to complete is manipulation, and the Commission can count.`);
   return { ok: true, fee, free, excuse: why, sold, cred0: c0, cred1: c1, past, heat, warnings: W, msg: fee > 0 ? `Breaking the agreement costs about ${money(fee)}.` : W[0] || 'Nothing is owed. What you spent on advice stays spent.' };
@@ -644,7 +644,8 @@ const dealFacts = (S, d) => { const co = S.cos[d.tgt], own = Math.max(0, (d.fin?
 const WHY = [[/withdr/, 'withdrawn'], [/^too few/, 'short'], [/^outbid/, 'topped'], [/^shareholders voted no/, 'vote']]; // why an offer died, in the newsdesk's words
 const wire = (S, d, key, o = {}) => news(S, key, tok(S, d), { cos: S.cos[d.by] ? [d.tgt, d.by] : [d.tgt], imp: front(S, d), ...o, facts: { ...dealFacts(S, d), ...o.facts } });
 const spent = (S, eid, amt) => { if (amt <= 0) return; cash(S, eid, -amt, 'fee'); if (S.cos[eid]) S.cos[eid].qx.fee += amt; };
-function penalty(S, from, to, amt) { // a break fee, in either direction. Income to whoever gets it
+function penalty(S, from, to, amt) { // a break fee, in either direction. Income to whoever gets it. None inside a group: a promise to oneself is broken for nothing, or a company would pay its controller for changing his mind
+  if (root(S, from) === root(S, to)) return 0;
   amt = Math.min(amt, S.cos[from] ? Math.max(0, S.cos[from].cash) : Math.max(0, account(S, from).equity)); if (amt <= 0) return 0;
   cash(S, from, -amt, 'fee'); cash(S, to, amt, S.cos[to] ? 'other' : 'deal'); if (S.cos[from]) S.cos[from].qx.one -= amt; else realize(S, from, -amt); if (S.cos[to]) S.cos[to].qx.one += amt; else realize(S, to, amt); return amt;
 }
