@@ -4,7 +4,7 @@ import { line, fan, bars, scatter, capStack } from '../charts.js';
 import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth, ordersNote } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
-import { yld, fwdShort, rankName, RATINGS, estEbitda, duration, capital, defaultEV } from '../../engine/valuation.js';
+import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV } from '../../engine/valuation.js';
 import { effCpn, liquidity, fcfRun, callCost } from '../../engine/company.js';
 import { buyingPower, account } from '../../engine/market.js';
 import { previewDebt } from '../../engine/trade.js';
@@ -46,7 +46,7 @@ function signals(S, c) {
   if (failing(S, c)) put({ 'Cannot refinance': 'Cannot refinance a maturity', 'About to file': 'Preparing to file' }[failing(S, c)[0]] || failing(S, c)[0], failing(S, c)[2]);
   const nx = ds.filter((d) => d.face > .5).sort((a, b) => a.mat - b.mat)[0], yrs = nx ? (nx.mat - S.day) / DAYS_YR : 99;
   if (nx && yrs < 1.6 && nx.face > liq) put(`${money(nx.face)} due ${fmtMY(S, nx.mat)}, ${money(liq)} to pay it with`, 'down');
-  const f = fcfRun(S, c); if (f < 0 && liq / -f < 2.5) put(`Burning ${money(-f)} a year: cash and revolver last ${num(Math.max(0, liq / -f * 4), 0)} quarters`, liq / -f < 1.2 ? 'down' : 'warn');
+  const f = fcfRun(S, c, eyes(S, c).ebitda); if (f < 0 && liq / -f < 2.5) put(`Burning ${money(-f)} a year: cash and revolver last ${num(Math.max(0, liq / -f * 4), 0)} quarters`, liq / -f < 1.2 ? 'down' : 'warn');
   const cv = covenant(S, c); if (cv?.on && cv.room < .12) put(cv.room < 0 ? 'Through its leverage covenant' : `${pct(cv.room, 0)} from tripping its covenant`, 'warn');
   if (nx && yrs < 2 && nx.face <= liq) put(`${money(nx.face)} due ${fmtMY(S, nx.mat)}, covered by ${money(liq)} of liquidity`);
   if (c.deal && S.deals.find((d) => d.id === c.deal)?.announced !== false) put('A bid for the company is pending', 'warn');

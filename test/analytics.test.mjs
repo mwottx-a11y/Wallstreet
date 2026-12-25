@@ -13,6 +13,7 @@ import { listingBill } from '../js/engine/company.js';
 import * as M from '../js/analytics/dealmath.js';
 import * as Q from '../js/analytics/screener.js';
 import * as R from '../js/analytics/reports.js';
+import { disguise } from './leak-world.mjs';
 
 // ---------- fixture: five quarters of history and a player with a bit of everything ----------
 const S = newGame({ seed: 'research', scenario: 'modern', difficulty: 'heir', years: 0 }); for (let i = 0; i < 335; i++) step(S);
@@ -89,10 +90,10 @@ test('hostile input is refused, politely', () => {
 });
 test('nothing leaks: hidden earnings, unfiled stakes', () => {
   for (const f of ['reports', 'screener', 'dealmath']) { const src = readFileSync(new URL(`../js/analytics/${f}.js`, import.meta.url), 'utf8').replace(/\/\/.*$/gm, '');
-    assert.ok(!/\.hid\b/.test(src), `${f} reads co.hid`); assert.equal((src.match(/trueEbitda\(/g) || []).length, f === 'dealmath' ? 1 : 0, `${f} calls trueEbitda`); }
+    assert.ok(!/\.hid\b/.test(src), `${f} reads co.hid`); assert.ok(!/trueEbitda\(/.test(src), `${f} calls trueEbitda`); }
   // a very different truth, the same consensus
-  const X = structuredClone(S), id = large.slice(15).find((x) => x.segs.length < 2).id, c = X.cos[id], k0 = 2 - Math.exp(c.hid), k1 = 2 - Math.exp(.25); for (const s of c.segs) s.mgn *= k0 / k1; c.ac.ebitda *= k0 / k1; c.hid = .25; // the quarter so far included
-  if (c.segs.length < 2) near(estEbitda(c) / estEbitda(S.cos[id]), 1, 1e-9);
+  const X = structuredClone(S), id = large.slice(15).find((x) => x.segs.length > 1).id, c = X.cos[id]; disguise(X, c, .25); // the quarter so far included
+  near(estEbitda(c) / estEbitda(S.cos[id]), 1, 1e-9);
   const a = Q.metric(S, id), b = Q.metric(X, id); for (const k in a) if (typeof a[k] === 'number') near(b[k], a[k], 1e-6 * Math.max(1, Math.abs(a[k])), k);
   const p = R.stance(S, id), q = R.stance(X, id); assert.equal(p.word, q.word); near(p.target / q.target, 1, 1e-6, 'target');
   assert.equal(M.eyes(S, A).ebitda, trueEbitda(A)); assert.equal(M.eyes(S, A).src, 'management accounts'); assert.equal(M.eyes(S, large[20]).ebitda, estEbitda(large[20]));

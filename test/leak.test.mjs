@@ -1,0 +1,18 @@
+// What nobody outside could know must not be readable off a screen. Two worlds are the same in everything public and differ in what is hidden: what companies the player
+// does not run really earn (with the market's estimate left where it was), what is about to happen to them, how good their chief executives are, what rivals mean to do and
+// would pay, what a court would really decide, and the generator every coming event is drawn from. Every page, tab, sheet and report is then read in both, every button that
+// opens or changes a view is pressed, every preview is called, and the two readings have to agree to the letter. What the game sells is bought in both worlds, with the same
+// answer. Each world is read in a thread of its own, so that nothing one page remembered can stand in for what the other would have said.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { Worker } from 'node:worker_threads'; import { world, twist } from './leak-world.mjs';
+
+const read = (S, where) => new Promise((done, fail) => { const w = new Worker(new URL('./leak-room.mjs', import.meta.url), { workerData: { S: JSON.stringify(S), where } }); w.on('message', (m) => { done(m); w.terminate(); }); w.on('error', fail); });
+const NUM = /(-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)/i, same = (a, b) => { // to the letter, but for the last bit of a long sum
+  if (a === b) return true; const x = a.split(NUM), y = b.split(NUM); if (x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) { const p = +x[i], q = +y[i]; if (!(i & 1) || !/\.\d{5}|e/.test(x[i] + y[i]) || !(Math.abs(p - q) <= 1e-9 + 1e-6 * Math.max(Math.abs(p), Math.abs(q)))) return false; } return true; };
+const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; const cut = (s) => s.slice(Math.max(0, i - 90), i + 70).replace(/<\/?[a-z]*( class=[^ >]*)?>?/g, ' ').replace(/\s+/g, ' '); return `\n    ${cut(a)}\n    ${cut(b)}`; };
+let made; const both = () => (made ||= (() => { const { S, where } = world(); return { S, where, T: twist(S) }; })());
+for (const part of (process.env.PART || 'pages,desks,deals,lab,sums').split(',')) test(`${part}: nothing hidden can be read off them`, async () => {
+  const { S, T, where } = both(), t0 = Date.now(), [a, b] = await Promise.all([read(S, { ...where, part }), read(T, { ...where, part })]), bad = [];
+  for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || ['', ''], y = b[i] || ['', '']; if (x[0] !== y[0]) { bad.push(`the round parts at ${x[0]} and ${y[0]}`); break; } if (!same(x[1], y[1])) bad.push(x[0] + apart(x[1], y[1])); }
+  if (process.env.LEAK) console.log(`${part}: ${a.length} readings, ${bad.length} differ, ${((Date.now() - t0) / 1000).toFixed(0)}s, ${a.reduce((s, x) => s + x[1].length, 0)} characters`);
+  assert.ok(a.length > 100, 'something was read'); const last = a.at(-1); assert.equal(last[0], 'the console'); assert.equal(last[1], '', 'and nothing broke while reading'); assert.deepEqual(bad.slice(0, +process.env.LEAK || 12), []);
+});

@@ -1,0 +1,49 @@
+// The two worlds of leak.test.mjs: one with something of everything going on, and its twin, which differs only in what nobody outside could know.
+import { newGame, step, act, audit } from '../js/engine/index.js'; import * as L from '../js/engine/ledger.js'; import * as D from '../js/engine/deals.js'; import * as K from '../js/engine/ch11.js'; import * as LMT from '../js/engine/lmt.js'; import { capital, estEbitda, trueEbitda, coRev } from '../js/engine/valuation.js'; import { buyTip } from '../js/engine/events.js'; import { suitView } from '../js/engine/legal.js';
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+export function world({ seed = 'leak', days = 330 } = {}) {
+  const S = newGame({ seed, scenario: 'modern', difficulty: 'heir', years: 0 }); for (let i = 0; i < days; i++) step(S); S.ents.P.cash += 6000; const cos = () => S.order.map((i) => S.cos[i]), cap = (c) => c.px * c.shares, used = new Set(), ok = (r, what) => { if (!r?.ok) throw new Error(`${what}: ${r?.msg || r?.why}`); return r; };
+  const pick = (what, f) => { const c = cos().find((x) => x.status === 'public' && !x.ctrl && !x.deal && !x.dis && !used.has(x.id) && f(x)); if (!c) throw new Error('nobody to be ' + what); used.add(c.id); return c; }, own = (c, f) => { L.moveShares(S, 'P', c, c.shares * f, c.px); L.refreshControl(S, c); };
+  // his own: one company outright, one with outside holders
+  const mine = pick('his', (c) => c.segs.length > 1 && cap(c) > 300 && cap(c) < 2500 && L.publicFloat(c) > c.shares * .85), half = pick('half his', (c) => cap(c) > 200 && cap(c) < 1500 && L.publicFloat(c) > c.shares * .7); own(mine, .8); own(half, .55);
+  // what he holds elsewhere, what he has paid to know, and what he has working
+  const one = pick('a single business', (c) => c.segs.length === 1 && cap(c) > 800 && Math.abs(c.hid) > .03), many = pick('a conglomerate', (c) => c.segs.length > 2 && cap(c) > 800 && Math.abs(c.hid) > .02), known = pick('researched', (c) => c.segs.length > 1 && cap(c) > 500 && Math.abs(c.hid) > .02), told = pick('tipped', (c) => cap(c) > 500 && Math.abs(c.hid) > .02), pinch = pick('a loss-maker', (c) => trueEbitda(c) < 0 || c.h > .05), big = pick('large', (c) => cap(c) > 20000);
+  for (const [c, f] of [[one, .03], [many, .07], [known, .01]]) ok(act(S, { type: 'eq.trade', co: c.id, q: c.shares * f }), 'shares'); ok(act(S, { type: 'eq.trade', co: big.id, q: -big.shares * .001 }), 'a short'); ok(act(S, { type: 'research.buy', co: known.id }), 'research'); ok(buyTip(S, { co: told.id }), 'a tip'); ok(act(S, { type: 'eq.order', co: told.id, side: 1, q: told.adv * 6, part: .2 }), 'an order');
+  ok(act(S, { type: 'swp.open', kind: 'trs', side: 'long', co: one.id, q: one.shares * .01, T: 1 }), 'a swap'); const exp = S.day + 60; for (const w of [one.id, many.id, known.id, big.id, told.id]) if (!S.watch.includes(w)) S.watch.push(w); void exp;
+  // bids: his own with a rival over it, a rival's, and one nobody has announced
+  const prey = pick('bid for', (c) => cap(c) > 200 && cap(c) < 1500 && !c.def.pill), a = ok(D.startDeal(S, { kind: 'tender', by: 'P', tgt: prey.id, premium: .15, pct: .51 }), 'his bid'); S.ents.R07.cash += 40000; D.startDeal(S, { kind: 'tender', by: 'R07', tgt: prey.id, premium: .24, hostile: false }); void a;
+  // debt: a deal among lenders he is party to, and courts at three stages
+  const deep = (c) => c.debt.some((i) => S.debts[i].rank === 20 && S.debts[i].kind !== 'RCF' && S.debts[i].face > 60) && c.debt.some((i) => S.debts[i].rank === 40 && S.debts[i].face > 30), claims = (c) => { for (const i of c.debt) { const d = S.debts[i]; if (d.kind !== 'RCF') for (const h of Object.keys(d.holders)) L.moveDebt(S, h, 'P', d, d.holders[h] * .25, d.px); } }, sink = (c, k) => { const v = capital(S, c); c.sent += Math.log(k * v.D / v.EV); c.dis = { d: S.day, why: 'maturity', def: S.day }; };
+  const troubled = pick('in trouble', deep), tried = []; claims(troubled); sink(troubled, .85); const lead = Object.keys(S.debts[troubled.debt.find((i) => S.debts[i].rank === 20 && S.debts[i].kind !== 'RCF')].holders).filter((h) => S.ents[h]?.kind === 'credit').slice(0, 4); LMT.launchLmt(S, { co: troubled.id, kind: 'uptier', lead, newMoney: 20 });
+  for (const type of ['free-fall', '363']) { const c = pick('bankrupt', deep); claims(c); sink(c, .7); ok(K.fileCh11(S, c, { type }), type); tried.push(c.id); } for (let i = 0; i < 48; i++) { step(S); for (const m of S.inbox) if (m.kind === 'court' && !m.done && m.acts?.some((x) => x.act?.type === 'ch.committee' && x.act.join)) act(S, { type: 'inbox.answer', id: m.id, i: m.acts.findIndex((x) => x.act?.join) }); }
+  const late = pick('newly bankrupt', deep); claims(late); sink(late, .75); ok(K.fileCh11(S, late, { type: 'prenegotiated' }), 'a third case'); tried.push(late.id); act(S, { type: 'law.sue', co: many.id, kind: 'refused' }); act(S, { type: 'law.sue', co: one.id, kind: 'books' });
+  const wary = pick('approached in secret', (c) => cap(c) > 200 && cap(c) < 3000); D.startDeal(S, { kind: 'merger', by: 'R01', tgt: wary.id, premium: .3 }); if (!S.cos[known.id].hid) known.hid = .05; ok(act(S, { type: 'research.buy', co: pinch.id }), 'more research'); for (const s of S.suits) if (s.status === 'open' && s.quoted == null && s.kind !== 'lmt') s.quoted = suitView(S, s.id).est; // counsel gives a figure and stands by it
+  const bad = audit(S); if (bad.length) throw new Error(bad[0]); const alive = (l) => [...new Set(l.map((c) => c.id ?? c))].filter((i) => S.cos[i].status !== 'dead' && S.cos[i].ctrl !== 'P');
+  const sale = (S.flags.sales || []).map((x) => x.co), visit = alive([one, many, known, told, pinch, big, prey, wary, ...sale, troubled]), debts = visit.concat(tried).map((i) => S.cos[i].debt.find((d) => S.debts[d].kind !== 'RCF' && S.debts[d].face > 5)).filter(Boolean).slice(0, 6);
+  return { S: clone(S), where: { mine: [mine.id, half.id].filter((i) => S.cos[i].ctrl === 'P'), visit, debts, weak: [...tried, troubled.id].filter((i) => S.cos[i].status !== 'dead'), bids: alive([one, many, prey, pinch]) } };
+}
+
+// Another truth under the same estimate, in the run rate and in the quarter so far. The market's belief is t - |t|(exp(hid) - 1), spread evenly over the divisions.
+export function disguise(S, c, h) {
+  const under = (e) => (e > 0 ? e / (2 - Math.exp(h)) : e / Math.exp(h)), t = trueEbitda(c), t1 = under(estEbitda(c)), A = c.ac, w = ((((S.day - c.rd) % 65) + 65) % 65) / 260 - A.wk / 52, m = A.ebitda + t * w;
+  A.ebitda = under(m - Math.abs(m) * (Math.exp(c.hid || 0) - 1)) - t1 * w; for (const s of c.segs) s.mgn += (t1 - t) / coRev(c); c.hid = h;
+}
+// Every difference the twin is allowed, and why nobody could know it.
+export function twist(S0) {
+  const S = clone(S0); let flip = 1;
+  for (const id of S.order) { const c = S.cos[id]; if (c.status === 'dead' || c.ctrl === 'P') continue; flip = -flip;
+    disguise(S, c, Math.max(-.44, Math.min(.44, (c.hid || 0) + flip * .11)));
+    c.ceo.skill = Math.max(-1, Math.min(1, -c.ceo.skill + .3 * flip)); // how good he really is. The trait is public, and so is what he has done
+  }
+  // What is about to happen.
+  const E = S.flags.evt || {}; for (const id in E.trials) { E.trials[id].win = !E.trials[id].win; E.trials[id].sev = 1.6 - E.trials[id].sev; } E.rot = Object.fromEntries(S.order.filter((i) => S.cos[i].status === 'public' && S.cos[i].ctrl !== 'P' && !E.rot?.[i] && !S.flags.research?.[i]).slice(0, 5).map((i) => [i, { d: S.day - 9, due: S.day + 20, x: .4 }]).concat(Object.entries(E.rot || {}).filter(([i]) => S.flags.research?.[i]))); for (const p of E.pipe || []) { p.due += 9; } if (E.vac) for (const k in E.vac) if (typeof E.vac[k] === 'object') E.vac[k].due = (E.vac[k].due || S.day) + 11; if (E.strikes) for (const k in E.strikes) if (E.strikes[k]?.due) E.strikes[k].due += 7;
+  S.script = { crash: !S.script?.crash, inflShock: .03 }; S.mac.phase = S.mac.phase === 'recession' ? 'expansion' : 'recession'; S.rng = typeof S.rng === 'number' ? (S.rng ^ 0x5a5a5a5a) >>> 0 : S.rng;
+  // What rivals mean to do, and what anybody would really pay or take.
+  const free = S.order.filter((i) => S.cos[i].status === 'public' && !S.cos[i].ctrl); Object.values(S.ents).filter((r) => r.kind === 'raider').forEach((r, i) => { const o = r.ai || (r.ai = {}); o.tgt = o.tgt ? null : { co: free[(i * 7) % free.length], what: 'control', d: S.day - 3, amt: 5 }; o.cool = S.day + 50 + i; o.swag = 1.4 - (o.swag || 1) * .4; });
+  for (const d of S.deals) if (d.root !== 'P') { if (d.cap) d.cap *= 1.12; if (d.ask) d.ask *= .95; } for (const x of S.flags.sales || []) if (S.cos[x.co]?.ctrl !== 'P') { x.reserve *= 1.1; for (const b of x.pool) b.syn += .07; }
+  // What a judge would really decide, and who would really bid.
+  for (const s of S.suits) if (s.status === 'open' && s.quoted != null) s.merit = Math.min(.95, 1 - s.merit * .8); for (const c of S.cases) if (!c.outcome) { for (const i of c.challenge?.items || []) i.p = Math.max(.02, Math.min(.9, 1 - i.p)); for (const r of c.sale?.res || []) r.max *= 1.09; }
+  S.deals = S.deals.filter((d) => d.announced !== false || d.root === 'P'); for (const id of S.order) { const c = S.cos[id]; if (c.deal && !S.deals.some((d) => d.id === c.deal)) c.deal = null; } // an approach nobody has announced
+  return S;
+}

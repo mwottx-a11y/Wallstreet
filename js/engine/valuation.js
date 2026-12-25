@@ -4,6 +4,7 @@
 //   segment cash flow -> enterprise value -> equity (a call on EV) and default risk -> debt prices
 //   recoveries come from waterfall(): the same function the bankruptcy court and the LMT lab use.
 import { IND, CMD } from '../data/industries.js';
+import { CEO_TRAITS } from '../data/people.js';
 import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
 import { accrued, cpnOf, paidTo, owedBy, controls } from './ledger.js';
 
@@ -69,23 +70,44 @@ export const congDisc = (co) => { const n = new Set(co.segs.map((s) => IND[s.ind
 export const coRev = (co) => { let r = 0; for (const s of co.segs) r += s.rev; return r; };
 export const trueEbitda = (co) => { let e = 0, r = 0; for (const s of co.segs) { e += s.rev * s.mgn; r += s.rev; } return e - r * hqCost(co); };
 export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs(t) * (Math.exp(co.hid) - 1); }; // what the market believes (co.hid = hidden log surprise)
-// What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market
-// believes. kSeg rescales divisional margins so that they add up to it. Anything shown or quoted to him about earnings goes through here.
+// The market has one belief about a company, estEbitda, and spreads it over the divisions evenly: so many points of margin more or less than they really earn.
+export const belief = (co) => { const R = coRev(co); return R > 0 ? (estEbitda(co) - trueEbitda(co)) / R : 0; };
+// What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market believes. pts is what that puts on
+// every division's margin, or takes off it (kSeg is the same as a multiple). Anything shown or quoted to him about earnings goes through here.
 export function eyes(S, co) {
-  const raw = co.segs.reduce((a, s) => a + s.rev * s.mgn, 0), hq = coRev(co) * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
-  if (controls(S, 'P', co.id)) { e = trueEbitda(co); src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
-  return { ebitda: e, src, err, kSeg: Math.abs(raw) > 1e-6 ? (e + hq) / raw : 1 };
+  const t = trueEbitda(co), R = coRev(co), raw = t + R * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
+  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
+  return { ebitda: e, src, err, pts: R > 0 ? (e - t) / R : 0, kSeg: Math.abs(raw) > 1e-6 ? (e + R * hqCost(co)) / raw : 1 };
 }
-export const segsSeen = (S, co) => { const k = eyes(S, co).kSeg; return co.segs.map((s) => ({ ...s, mgn: s.mgn * k })); }; // its divisions on the same view
+export const segsSeen = (S, co, pts = eyes(S, co).pts) => co.segs.map((s) => ({ ...s, mgn: s.mgn + pts })); // its divisions on the same view
+// The company as an outsider has to model it: earning what the market believes, in the quarter so far as well, with nothing hidden, run by a chief executive of whom only the
+// type is known. Everything priced on the copy comes out as it does on the real one. A company the player runs is returned as it is.
+export function asSeen(S, co) {
+  if (!co?.ac || co.status === 'dead' || controls(S, 'P', co.id)) return co; const d = belief(co), t = (((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR, w = t / DAYS_YR - co.ac.wk / 52, m = co.ac.ebitda + trueEbitda(co) * w;
+  return { ...co, hid: 0, segs: segsSeen(S, co, d), ac: { ...co.ac, ebitda: m - Math.abs(m) * (Math.exp(co.hid) - 1) - estEbitda(co) * w }, ceo: chief(co) };
+}
+// And as the player would model it: the same, moved by whatever research he has bought, or with the accounts open if he runs it.
+export function asKnown(S, co) {
+  if (controls(S, 'P', co.id)) return { ...co, hid: 0 }; const c = asSeen(S, co), d = eyes(S, co).pts - belief(co);
+  return Math.abs(d) < 1e-12 ? c : { ...c, segs: c.segs.map((s) => ({ ...s, mgn: s.mgn + d })), ac: { ...c.ac, ebitda: c.ac.ebitda + d * c.ac.rev } };
+}
+// The world as it looks from outside, for a preview to work in: the companies named as the market believes them to be, and without the approaches nobody has announced.
+export function street(S, ...ids) {
+  const X = { ...S, cos: { ...S.cos } }, hush = S.deals.filter((d) => d.announced === false && d.root !== 'P' && S.cos[d.tgt]?.ctrl !== 'P'); for (const i of ids) if (X.cos[i]) X.cos[i] = asSeen(S, X.cos[i]); if (!hush.length) return X;
+  X.deals = S.deals.filter((d) => !hush.includes(d)); for (const d of hush) { const c = X.cos[d.tgt]; if (c?.deal === d.id) X.cos[d.tgt] = { ...c, deal: null }; } return X;
+}
+export const usual = (co) => chief(co).skill; // what shareholders, who have never met the chief executive, take him to be worth
+export const segWorth = (S, co, s) => segEV(S, s, s.mgn + belief(co)); // a division at what the market believes it earns
+const chief = (co) => { const t = CEO_TRAITS.find((x) => x.id === co.ceo.trait); return co.ceo.interim || !t ? co.ceo : { ...co.ceo, skill: t.skill * .7 }; }; // what is usual for the type: state.js newCeo draws around it
 export function sotp(S, co, useTrue = false) { // sum of the parts, before any discount
-  const k = useTrue ? 1 : 1 - (Math.exp(co.hid) - 1); let v = 0;
-  for (const s of co.segs) v += segEV(S, s, s.mgn * k);
+  const d = useTrue ? 0 : belief(co); let v = 0;
+  for (const s of co.segs) v += segEV(S, s, s.mgn + d);
   return v;
 }
 export function fundEV(S, co, useTrue = false) { // fundamental EV as a going concern
-  const k = useTrue ? 1 : 1 - (Math.exp(co.hid) - 1);
+  const d = useTrue ? 0 : belief(co);
   let v = 0, hq = 0; const h = hqCost(co);
-  for (const s of co.segs) { v += segEV(S, s, s.mgn * k); hq += s.rev * h * segMult(S, s); }
+  for (const s of co.segs) { v += segEV(S, s, s.mgn + d); hq += s.rev * h * segMult(S, s); }
   return Math.max((v - hq * .8) * (1 - congDisc(co)), v * .35);
 }
 export function assetBeta(co) { let b = 0, r = 0; for (const s of co.segs) { b += IND[s.ind].beta * s.rev; r += s.rev; } return r ? b / r : 1; }
@@ -141,8 +163,8 @@ function fill(pool, cl) { // cl: [{w: claim weight, cap, got}] — pro rata by w
 }
 export function siloShare(S, co) { // fraction of total EV sitting in each silo
   const out = {}; if (!co.silos) return out;
-  const tot = co.segs.reduce((a, s) => a + segEV(S, s), 0) || 1;
-  for (const id in co.silos) { const z = co.silos[id]; let v = 0; for (const s of co.segs) if (s.silo === id) v += segEV(S, s) / tot; if (z.ip) v += z.ip; out[id] = Math.min(v, .9); }
+  const d = belief(co), tot = co.segs.reduce((a, s) => a + segEV(S, s, s.mgn + d), 0) || 1;
+  for (const id in co.silos) { const z = co.silos[id]; let v = 0; for (const s of co.segs) if (s.silo === id) v += segEV(S, s, s.mgn + d) / tot; if (z.ip) v += z.ip; out[id] = Math.min(v, .9); }
   return out;
 }
 export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other = null, unenc = null, accrued = 0 } = {}) {

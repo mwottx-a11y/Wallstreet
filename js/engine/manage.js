@@ -11,7 +11,7 @@ import { H } from './hooks.js';
 import { income, paidTo } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
@@ -67,8 +67,8 @@ function mark(S, co) {
 }
 
 // ---------- what-if machinery ----------
-function overlay(S, co) { // a copy deep enough to operate on: the company, its divisions, its debts
-  const c = { ...co, segs: co.segs.map((s) => ({ ...s })), debt: [...co.debt], mg: { ...co.mg }, holders: { ...co.holders } };
+function overlay(S, co) { // a copy deep enough to operate on: the company, its divisions, its debts. Of a company the player does not run, only what the market believes
+  const c = { ...asSeen(S, co) }; Object.assign(c, { segs: c.segs.map((s) => ({ ...s })), debt: [...co.debt], mg: { ...co.mg }, holders: { ...co.holders } });
   const X = { ...S, cos: { ...S.cos, [co.id]: c }, debts: { ...S.debts } }; for (const i of c.debt) if (X.debts[i]) X.debts[i] = { ...X.debts[i] };
   return { X, c };
 }
@@ -96,8 +96,8 @@ const ghostDebt = (S, co, o) => ({ id: '_new', co: co.id, kind: 'NOTE', name: 'N
 
 // Divisions as a company of their own, before anybody has filed the papers. Same holders, no history.
 function ghostCo(S, co, segs, { name = 'New company', cash = 0, otherL = 0 } = {}) {
-  const { X } = overlay(S, co), bk = segs.map((s) => segBook(co, s)), top = [...segs].sort((a, b) => b.rev - a.rev)[0];
-  const c = { ...co, id: '_new', name, ind: top.ind, segs: segs.map((s) => ({ ...s, silo: null })), debt: [], cash, otherL, ppe: sum(bk, (b) => b.ppe), nwc: sum(bk, (b) => b.nwc), intang: sum(bk, (b) => b.intang), port: { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }, silos: {}, mg: { ...co.mg, capex: 1, cost: 0, rnd: 1 }, small: coRev({ segs }) < 700, sent: co.sent * .5, hid: 0, flow: 0, rd: S.day % DAYS_QTR, ...CLEAN, dis: null, nol: 0, unenc: .08, h: .01, liq: 3, deal: null, tag: null, holders: { ...co.holders } };
+  const { X, c: old } = overlay(S, co), bk = segs.map((s) => segBook(co, s)), top = [...segs].sort((a, b) => b.rev - a.rev)[0];
+  const c = { ...co, id: '_new', name, ind: top.ind, segs: segs.map((s) => ({ ...(co.segs.includes(s) ? old.segs[co.segs.indexOf(s)] : s), silo: null })), ceo: old.ceo, debt: [], cash, otherL, ppe: sum(bk, (b) => b.ppe), nwc: sum(bk, (b) => b.nwc), intang: sum(bk, (b) => b.intang), port: { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] }, silos: {}, mg: { ...co.mg, capex: 1, cost: 0, rnd: 1 }, small: coRev({ segs }) < 700, sent: co.sent * .5, hid: 0, flow: 0, rd: S.day % DAYS_QTR, ...CLEAN, dis: null, nol: 0, unenc: .08, h: .01, liq: 3, deal: null, tag: null, holders: { ...co.holders } };
   X.cos._new = c; return { X, c };
 }
 // The three questions a trustee asks about any transfer made before a bankruptcy.
@@ -124,7 +124,8 @@ function recordFT(S, co, amt, kind, boss, grade) {
 //   cash to shareholders                      docs.rp + half of retained income since issue, or unlimited when leverage is low
 //   investment-grade paper                    suspends everything except the negative pledge
 // D.incrUsed records basket capacity already spent.
-const covE = (co, D) => Math.max(0, trueEbitda(co)) * (1 + (D.docs?.addb || 0));
+const earns = (co) => (co.ctrl === 'P' ? trueEbitda(co) : estEbitda(co)); // what lenders are shown
+const covE = (co, D) => Math.max(0, earns(co)) * (1 + (D.docs?.addb || 0));
 const rpLev = (co) => Math.max(2, IND[co.ind].lev * .7);
 function rpRoom(S, co, D) {
   const Q = co.q.filter((q) => q.d > D.issued), build = Math.max(0, .5 * sum(Q, (q) => q.ni)), used = -sum(Q, (q) => q.div + q.bb) - (co.cf.div || 0) - (co.cf.bb || 0);
@@ -175,8 +176,8 @@ function readPolicy(co, p = {}) {
 const CLEAN = { ac: { rev: 0, ebitda: 0, cx: 0, wk: 0, ci: 0 }, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, owed: null, taxDue: 0 }; // a quarter begun and nothing out of the ordinary in it: the row is priced at the same point of the quarter as today, on that year's figures
 const CALM = -.012; // what investors pay for risk, averaged over good years and recessions, on the scale of S.mac.mkt
 const CATCH = .35; // slack is caught up and overheating is paid for: extra growth, a year, for each point of output missing. Without it a company bought after a crash looked sixteen points worse three years on than it turned out
-export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5, off = false } = {}) { // off: as it would go if it left the exchange today
-  co = C(S, co); if (off) co = { ...co, status: 'private' }; const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
+export function project(S, co, { mg = co.mg, ceo = null, years = 5, off = false } = {}) { // off: as it would go if it left the exchange today
+  co = asSeen(S, C(S, co)); ceo ||= co.ceo; if (off) co = { ...co, status: 'private' }; const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
   const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
     for (const s of segs) Y.ind[s.ind].lvl = S.ind[s.ind].lvl * Math.exp(-.7 * t);
@@ -209,7 +210,7 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5, off = fals
 // may look: {share (of the usual margin), pts and peer (shares of revenue), usd (a year), find (usd a year that cuts would find before they turn on the business), settle (pts this management drifts towards), months(cost)}
 // months: how long cuts at that strength go on finding overhead before they start to find the business.
 export function overheads(S, co) {
-  co = C(S, co); const rev = coRev(co), w = sum(co.segs, (s) => s.rev * IND[s.ind].mgn) / Math.max(rev, 1e-9), share = fatOf(co);
+  co = asSeen(S, C(S, co)); const rev = coRev(co), w = sum(co.segs, (s) => s.rev * IND[s.ind].mgn) / Math.max(rev, 1e-9), share = fatOf(co);
   return { share, pts: share * w, peer: OVERHEAD.base * w, usd: share * w * rev, find: Math.max(0, share - LEAN) * w * rev, settle: fatNorm(co) * w, months: (cost) => { let f = share, n = 0; while (f > LEAN && n < 520) { f = fatStep(co, { ...co.mg, cost }, W1, f); n++; } return n >= 520 ? null : Math.round(n * 12 / 52); } };
 }
 const LEAN = .05, W1 = 1 / 52;
@@ -330,7 +331,7 @@ function revolver(S, co, a) { // draw the revolver, or arrange one
   if (!good(a.amt)) return no('Draw how much?'); const R = debtsOf(S, co).find((d) => d.kind === 'RCF'), who = root(S, a.as || 'P');
   const P = pro(S, co, (c, X) => { if (R) { const D = X.debts[R.id]; D.ad = D.face > 1e-9 ? (paidTo(S, D) * D.face + S.day * a.amt) / (D.face + a.amt) : S.day; D.face += a.amt; c.cash += a.amt; } else { c.cash -= a.amt * .005; note(c, 'fee', a.amt * .005); } }), warn = []; let why = null;
   if (R) { if (a.amt > R.commit - R.face + 1e-6) why = `Only ${money(Math.max(0, R.commit - R.face))} is undrawn.`; else { const v = R.docs.cov, lev = covE(co, R) > 0 ? P.after.debt / covE(co, R) : 99; if (v?.max > 0 && lev > v.max && (!v.spring || R.face + a.amt > R.commit * .35)) why = `Drawing that much trips the leverage covenant at ${mult(v.max)}.`; } if (!why && P.after.debt > P.before.v * .9) why = 'The banks will find that a condition to borrowing has not been met.'; }
-  else { if (co.h > .08) why = 'No bank will commit to a revolver at this risk.'; else if (a.amt > Math.max(trueEbitda(co), 0) * 1.2) why = `Banks will commit about one turn of EBITDA: ${money(Math.max(trueEbitda(co), 0) * 1.2)}.`; }
+  else { if (co.h > .08) why = 'No bank will commit to a revolver at this risk.'; else if (a.amt > Math.max(earns(co), 0) * 1.2) why = `Banks will commit about one turn of EBITDA: ${money(Math.max(earns(co), 0) * 1.2)}.`; }
   return { ok: !why, why, msg: why, warn, kind: 'revolver', existing: !!R, amt: a.amt, fees: R ? 0 : a.amt * .005, take: takeOf(S, who, co, P), ...P, _: { R } };
 }
 function runBorrow(S, a) {
@@ -549,7 +550,7 @@ function slate(S, co) { // same four names all quarter; est is what the search f
   return out;
 }
 export function searchCeo(S, co) {
-  co = C(S, co); const err = shut(S, co); if (err) return { ...no(err), candidates: [] }; const T = CEO_TRAITS.find((t) => t.id === co.ceo.trait);
+  co = asSeen(S, C(S, co)); const err = shut(S, co); if (err) return { ...no(err), candidates: [] }; const T = CEO_TRAITS.find((t) => t.id === co.ceo.trait);
   return { ok: true, why: null, warn: [], current: { name: co.ceo.name, trait: co.ceo.trait, traitName: T?.name || co.ceo.trait, blurb: T?.blurb || '', loyal: co.ceo.loyal, tenure: (S.day - (co.ceo.since || 0)) / DAYS_YR }, severance: severance(co),
     candidates: slate(S, co).map((c) => ({ i: c.i, name: c.name, trait: c.t.id, traitName: c.t.name, blurb: c.t.blurb, est: c.est, err: .22, pay: wage(co, c.est), cost: c.t.cost, grow: c.t.grow, loyal: c.t.loyal, hint: SKILL.find(([k]) => c.est >= k)[1] })) };
 }
@@ -577,7 +578,7 @@ export const seenSeg = (S, co, seg) => segsSeen(S, co).find((s) => s.id === seg.
 const PE = ['Halyard Crest Partners', 'Tern & Dunlin Capital', 'Marrowstone Equity', 'Ninth Acre Partners', 'Copperlock Group', 'Sable Quay Capital'];
 function affords(S, B, price, seg) { // could this company pay, borrowing if it must?
   const need = price - Math.max(0, B.cash - minCash(B) * 2 - restrictedCash(S, B)); if (need <= 0) return { ok: true, need: 0 };
-  const ig = isIG(B.rat), spec = { kind: ig ? 'NOTE' : 'TL', fix: ig, rank: ig ? RANK.UN : RANK.L1, amt: need * 1.04, T: 7, use: 'cash' }, q = quoteDebt(S, B, spec), e = trueEbitda(B) + Math.max(0, seg.rev * seg.mgn);
+  const ig = isIG(B.rat), spec = { kind: ig ? 'NOTE' : 'TL', fix: ig, rank: ig ? RANK.UN : RANK.L1, amt: need * 1.04, T: 7, use: 'cash' }, q = quoteDebt(S, B, spec), e = earns(B) + Math.max(0, seg.rev * seg.mgn);
   return { ok: q.ok && q.all < .105 && q.D1 <= Math.max(e, 0) * Math.max(IND[B.ind].lev, B.mg.lev) * 1.5, need, spec, q };
 }
 function fundIt(S, B, price, seg) { const f = affords(S, B, price, seg); if (!f.ok) return false; if (f.need > 0) issueDebt(S, B, f.spec, f.q); return true; }
@@ -601,7 +602,7 @@ function bidders(S, co, seg) {
 }
 // First-lien documents want asset-sale money: all of it above a small allowance, unless reinvested within a year.
 function sweepTest(S, co, net) {
-  const loans = debtsOf(S, co).filter((d) => ['TL', 'RCF'].includes(d.kind) && d.rank <= RANK.L1 && d.face > .01), allow = Math.max(0, trueEbitda(co)) * .25, F = sum(loans, (d) => d.face); return { required: loans.length > 0 && net > allow, allowance: allow, amt: loans.length ? clamp(net - allow, 0, F) : 0, loans: loans.map((d) => ({ id: d.id, name: d.name, face: d.face })) };
+  const loans = debtsOf(S, co).filter((d) => ['TL', 'RCF'].includes(d.kind) && d.rank <= RANK.L1 && d.face > .01), allow = Math.max(0, earns(co)) * .25, F = sum(loans, (d) => d.face); return { required: loans.length > 0 && net > allow, allowance: allow, amt: loans.length ? clamp(net - allow, 0, F) : 0, loans: loans.map((d) => ({ id: d.id, name: d.name, face: d.face })) };
 }
 function sweepNow(S, co, amt) { const T = sweepTest(S, co, 1e12), F = sum(T.loans, (l) => l.face), x = Math.min(amt, F, Math.max(0, co.cash)); if (x > 0) for (const l of T.loans) reduceDebt(S, S.debts[l.id], x * l.face / F, 1); return x; }
 const saleTax = (co, gain) => Math.max(0, gain - Math.min(co.nol, Math.max(0, gain) * .8)) * TAX;
@@ -821,7 +822,7 @@ export function previewLiquidate(S, co, a = {}) {
   const subs = Object.keys(P.eq).filter((k) => S.cos[k].status === 'private' || pos(S, co.id, k) > S.cos[k].shares * .5); if (subs.length) return no(`${co.name} controls ${subs.map((k) => S.cos[k].name).join(', ')}. Sell, float or fold ${subs.length > 1 ? 'them' : 'it'} first.`); if (P.fut.length + P.opt.length + P.swp.length) return no('Close the derivatives first. The clearing house does not attend liquidations.');
   const bid = Object.keys(P.eq).find((k) => P.eq[k].q > 0 && ownBid(S, co.id, k)); if (bid) return no(`It holds shares in ${S.cos[bid].name}, and your own offer for that company is open. A bidder may not sell into the price it made.`);
   if (S.suits.some((s) => s.dft === co.id && s.status === 'open')) return no('A company cannot dissolve out of a live lawsuit.');
-  const segs = co.segs.map((s) => ({ name: s.name, mv: segMV(S, s), px: segMV(S, s) * (1 - hc) })), gross = sum(segs, (s) => s.px), port = sum(Object.keys(P.eq), (k) => P.eq[k].q * S.cos[k].px * .95) + sum(Object.keys(P.debt), (k) => P.debt[k].q * (S.debts[k].co === co.id ? 0 : S.debts[k].px * .98 + accrued(S, S.debts[k]))) + sum(Object.keys(P.gov), (k) => P.gov[k].q * S.govs[k].px * .99985);
+  const segs = segsSeen(S, co).map((s) => ({ name: s.name, mv: segMV(S, s), px: segMV(S, s) * (1 - hc) })), gross = sum(segs, (s) => s.px), port = sum(Object.keys(P.eq), (k) => P.eq[k].q * S.cos[k].px * .95) + sum(Object.keys(P.debt), (k) => P.debt[k].q * (S.debts[k].co === co.id ? 0 : S.debts[k].px * .98 + accrued(S, S.debts[k]))) + sum(Object.keys(P.gov), (k) => P.gov[k].q * S.govs[k].px * .99985);
   const cost = gross * .02 + coRev(co) * .012, tax = saleTax(co, gross - cost - (co.ppe + co.nwc + co.intang)), debts = debtsOf(S, co).sort((x, y) => x.rank - y.rank).map((d) => ({ id: d.id, name: d.name, rank: d.rank, pay: d.face * (1 + (d.kind === 'RCF' ? 0 : callCost(S, d)) + accrued(S, d)), accr: d.face * accrued(S, d) })), stubs = owedBy(co), owed = sum(debts, (d) => d.pay) + stubs, // interest to the day, and what is still due on paper already retired
     net = co.cash + gross + port - cost - tax - owed - co.otherL, ps = net / co.shares, mine = interest(S, who, co), s0 = snapshot(S, co), warn = [];
   if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL: co.otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };

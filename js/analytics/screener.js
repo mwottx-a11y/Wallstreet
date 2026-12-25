@@ -70,7 +70,7 @@ export const FIELDS = [
   F('fcfy', 'Valuation', 'Free cash flow yield', 'pct', (S, co, x) => x.f.fcfy), F('divy', 'Valuation', 'Dividend yield', 'pct', (S, co, x) => x.f.divy),
     F('rel', 'Valuation', 'Multiple against industry', 'pct', (S, co, x) => { const m = industryStats(S)[co.ind]?.evx; return m && x.f.evx > 0 ? x.f.evx / m - 1 : null; },
       'EV / EBITDA relative to the industry median'),
-  F('parts', 'Valuation', 'Discount to parts', 'pct', (S, co, x) => { const k = x.v.kSeg, v = sum(co.segs, (s) => segEV(S, s, s.mgn * k) * Math.exp(IND[s.ind].beta * S.mac.mkt));
+  F('parts', 'Valuation', 'Discount to parts', 'pct', (S, co, x) => { const v = sum(co.segs, (s) => segEV(S, s, s.mgn + x.v.pts) * Math.exp(IND[s.ind].beta * S.mac.mkt));
       return v > 0 ? 1 - x.f.ev / v : null; }, 'How far the enterprise trades below its divisions valued one at a time'),
     F('ncav', 'Valuation', 'Net current assets / price', 'pct', (S, co) => (co.cash + (co.q.at(-1)?.invst || 0) + co.nwc - sum(live(S, co),
           (d) => d.face) - co.otherL) / Math.max(co.px * co.shares, 1e-9), 'Graham’s test: above 100% and the business is free'),

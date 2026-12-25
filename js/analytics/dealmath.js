@@ -6,7 +6,7 @@
 // runs, and bought research only while it is fresh. eyes() is the one place that decides.
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes } from '../engine/valuation.js';
+import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes, asKnown } from '../engine/valuation.js';
 import { debtsOf, totalDebt, nameOf, root, pos, groupStake, accrued, ent, isCo } from '../engine/ledger.js';
 import { account, eqReq, workPath } from '../engine/market.js';
 import { fillDays, working } from '../engine/trade.js';
@@ -44,7 +44,7 @@ export const irr = (flows, per = 1) => { const r = bisect((x) => flows.reduce((s
 // debt, a price and not a prophecy, so call the result market-implied wherever it is printed and never print h.
 // Takes a company, or a bare intensity.
 export const pd1 = (x) => (typeof x === 'number' ? 1 - Math.exp(-Math.max(0, x)) : x.status === 'ch11' ? 1 : 1 - Math.exp(-x.h));
-export { eyes }; // {ebitda, src, kSeg, err}. It lives with the valuation code, because the engine's previews need it as much as the reports do
+export { eyes }; // {ebitda, src, err, pts}. It lives with the valuation code, because the engine's previews need it as much as the reports do
 export function ttm(co) { // the last four reported quarters; annualised when there are fewer. null before the first report
   const L = co.q.slice(-4), n = L.length; if (!n) return null; const t = { n, d: L[n - 1].d }, k = 4 / n;
   for (const f of ['rev', 'ebitda', 'est', 'da', 'int', 'inc', 'gain', 'one', 'tax', 'ni', 'capex', 'dnwc', 'cfo', 'div', 'bb', 'eqi']) t[f] = sum(L, (q) => q[f] || 0) * k;
@@ -247,8 +247,8 @@ export function merger(S, acqId, tgtId, o = {}) {
   const list = amt < 1e-6 ? [] : ig || amt < 60 ? [{ name: ig ? 'Senior notes' : 'Term loan', kind: ig ? 'NOTE' : 'TL', rank: ig ? RANK.UN : RANK.L1, amt, T: 8,
         fix: ig }] : [{ name: 'Term loan', kind: 'TL', rank: RANK.L1, amt: amt * .6, T: 7, fix: false },
       { name: 'Senior notes', kind: 'NOTE', rank: RANK.UN, amt: amt * .4, T: 8, fix: true }];
-  const segs = joined(A, B), keepB = B.debt.filter((i) => !due.some((r) => r.id === i)), spend = Math.max(0, eqv * (1 - sP) + called + fee - amt);
-  const Q = quoteStack(S, A, list, [...A.debt, ...keepB], { ...pooled(A, B), segs, cash: Math.max(0, A.cash + B.cash - spend), otherL: (A.otherL || 0) + (B.otherL || 0), ebitda: fa.ebitda + fb.ebitda }),
+  const fA = asKnown(S, A), fB = asKnown(S, B), segs = joined(fA, fB), keepB = B.debt.filter((i) => !due.some((r) => r.id === i)), spend = Math.max(0, eqv * (1 - sP) + called + fee - amt);
+  const Q = quoteStack(S, A, list, [...A.debt, ...keepB], { ...pooled(fA, fB), hid: 0, segs, cash: Math.max(0, A.cash + B.cash - spend), otherL: (A.otherL || 0) + (B.otherL || 0), ebitda: fa.ebitda + fb.ebitda }),
     finFee = sum(Q.list, (t) => t.amt * t.fee), newInt = sum(Q.list, (t) => t.amt * (t.cpn + (t.fix ? 0 : S.mac.short))), cashUse = spend + finFee, lost = cashUse * cashYield(S);
   // the books write intangibles down 0.4% a quarter
   const last = B.q.at(-1), bookB = last ? last.eq : B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL, tangible = bookB - (last ? last.intang : B.intang),
@@ -264,7 +264,7 @@ export function merger(S, acqId, tgtId, o = {}) {
   const eb = fa.ebitda + fb.ebitda - run.over, D1 = fa.debt + fb.debt - sum(due, (r) => r.face) + amt, lev1 = eb > 0 ? D1 / eb : 99, prem = Math.max(0, px - p0) * q, xm = Math.max(3, Math.min(fa.evx ?? 8, 14)),
     synV = syn * xm - Math.abs(syn), anti = DEALS.antitrustRisk?.(S, A.id, B.id) || null, h0 = DEALS.hhi && anti?.ind ? DEALS.hhi(S, anti.ind) : null;
   // what the market takes off for running unlike things together: head office and the discount, by the engine's own valuation
-  const flat = (c) => { const k = eyes(S, c).kSeg; return { ...c, hid: 0, segs: c.segs.map((s) => ({ ...s, mgn: s.mgn * k })) }; }, fA = flat(A), fB = flat(B), overV = fundEV(S, { ...fA, segs: joined(fA, fB) }) - fundEV(S, fA) - fundEV(S, fB);
+  const overV = fundEV(S, { ...fA, segs }) - fundEV(S, fA) - fundEV(S, fB);
   const costs = fee + finFee + called - sum(due, (r) => r.face), toA = (synV + overV - prem - costs) * (1 - ownB), warn = []; if (cashUse > room + 1e-6 + .02 * eqv) warn.push(`${A.name} and ${B.name} have ${money(room)} between them to spend, not ${money(cashUse)}.`);
   if (Q.why) warn.push(`Financing: ${Q.why}`);
   if (anti?.level === 'high') warn.push(`Concentration in ${anti.name} rises ${num(anti.delta)} points to ${num(anti.hhi1)}. The agencies will presume it unlawful.`);
@@ -285,7 +285,7 @@ const BRK_IN = { premium: [-.5, 1], stranded: [0, 1], fee: [0, .1] };
 export function breakup(S, coId, o = {}) { // sell everything (taxed, at a premium) against spinning it off (untaxed, at the market)
   const co = sane(S, coId); if (!co) return gone(S, coId); const a = gate(o, BRK_IN); if (!a) return bad('Those assumptions are not numbers.');
   const v = eyes(S, co), f = facts(S, co), prem = a.premium ?? clamp(.12 - .10 * (S.mac.cr - 1), 0, .2), fee = a.fee ?? .012, hq = hqCost(co) * f.rev; let gains = 0;
-  const parts = co.segs.map((s) => { const I = IND[s.ind], m = s.mgn * v.kSeg, mv = segEV(S, s, m) * Math.exp(I.beta * S.mac.mkt), book = segBook(co, s).book, e = s.rev * m,
+  const parts = co.segs.map((s) => { const I = IND[s.ind], m = s.mgn + v.pts, mv = segEV(S, s, m) * Math.exp(I.beta * S.mac.mkt), book = segBook(co, s).book, e = s.rev * m,
         bid = mv * (1 + prem), tax = Math.max(0, bid - book) * TAX; gains += Math.max(0, bid - book);
       return { id: s.id, name: s.name, ind: s.ind, indName: I.name, rev: s.rev, ebitda: e, margin: m, mult: e > 0 ? mv / e : null, indMult: segMult(S, s), norm: I.mult, mv, bid, book, tax,
           pct: 0, silo: !!s.silo }; }), mvs = sum(parts, (p) => p.mv); for (const p of parts) p.pct = p.mv / Math.max(mvs, 1e-9);

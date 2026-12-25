@@ -14,7 +14,7 @@
 // Nothing here mutates S or draws S.rng, and nothing reads co.hid.
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, coRev, spreadOf, isIG, RATINGS, rankName } from '../engine/valuation.js';
+import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen } from '../engine/valuation.js';
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
@@ -170,9 +170,9 @@ function research(S, { co: id }) {
         table('What happens next', ['d|Date|date', 'what|Event|text|main'], catalysts(S, co)),
         text('Disclosure', `The research department has no position, no bonus and no window. ${f.src === 'Street estimates' ? 'Its estimates use only what has been published.' : `Its estimates rest on ${f.src}, which the public has not seen.`}`)], act: todo };
 }
-const divisions = (S, co) => { const k = eyes(S, co).kSeg, R = coRev(co); return table('Divisions',
+const divisions = (S, co) => { const R = coRev(co); return table('Divisions',
       ['name|Division', 'ind|Industry|text|hide', 'rev|Revenue|money|sub', 'ebitda|EBITDA|money|main', 'margin|Margin|pct|sub', 'share|Of revenue|pct|sub'],
-      [...co.segs].sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn * k, margin: s.mgn * k, share: s.rev / R }))); };
+      segsSeen(S, co).sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn, margin: s.mgn, share: s.rev / R }))); };
 export function ownersOf(S, co) { // disclosed holders, largest first; the rest is one line. A raider still inside the filing window is not named
   const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = []; let secret = 0;
   for (const k in co.holders) { const s = co.holders[k] / co.shares, r = root(S, k);
@@ -514,8 +514,8 @@ function calendar(S, { days, who }) {
 function industry(S, { ind }) {
   const I = IND[ind], MS = DEALS.marketShares?.(S, ind), h0 = DEALS.hhi?.(S, ind), cos = alive(S).filter((c) => c.segs.some((s) => s.ind === ind)),
     tot = MS?.total || I.tam + sum(cos, (c) => sum(c.segs, (s) => (s.ind === ind ? s.rev : 0))),
-    R = cos.map((co) => { const f = facts(S, co), k = eyes(S, co).kSeg, r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
-        e = sum(co.segs, (s) => (s.ind === ind ? s.rev * s.mgn * k : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
+    R = cos.map((co) => { const f = facts(S, co), r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
+        e = sum(segsSeen(S, co), (s) => (s.ind === ind ? s.rev * s.mgn : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
           evx: co.ind === ind ? f.evx : null, growth: co.ind === ind ? f.growth : null, lev: f.lev, r1y: Q.ret(co.pw, 52), pure: co.ind === ind ? 'Core' : 'Division', mcap: f.mcap };
       }).sort(by((r) => -r.rev)), pure = R.filter((r) => r.pure === 'Core'), md = (k, xs = pure) => { const v = xs.map((r) => r[k]).filter((x) => x != null && x > -9 && x < 90);
     return v.length ? median(v) : null; }, evx = md('evx'), mg = sum(R, (r) => r.ebitda) / Math.max(sum(R, (r) => r.rev), 1e-9), h = S.ind[ind].h, gr = md('growth');
