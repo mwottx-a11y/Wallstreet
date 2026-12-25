@@ -71,19 +71,21 @@ court has not found a number). At each, every combination of uncertain class vot
 court's number is allowed where only arithmetic fails. `band` is the range of court values at which the plan more likely than not passes. For
 a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
-Measured with the old shares voting, in four economies (After the flood, Present day, and the two booms), value set at 0.6 to 1.3 times debt.
-First, 1,920 plans that went on file: counsel's standard plan, an owner's new-value plan, a junior creditors' plan, plans drawn by hand, and
-cases in which the player held shares. Second, 850 prepacks on the day of the petition, votes already counted.
+Measured with the old shares voting, on the engine as it stands after the second review, value set at 0.6 to 1.4 times debt. First, 5,652 plans
+that went on file in four economies: counsel's standard plan in the Present day and the Cov-lite binge, and in the other two (After the flood and Junk
+bond summer) a mix of that, an owner's new-value plan, a junior creditors' plan, plans drawn by hand and cases in which the player held shares.
+Second, 1,899 prepacks on the day of the petition, votes already counted, in the Present day and After the flood.
 
 | Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
 |---|---|---|---|---|---|---|
-| under 10% | 395 | 3% | 4% | | | |
-| 10-25% | 275 | 17% | 22% | 54 (all under 25%) | 16% | 17% |
-| 25-50% | 331 | 37% | 36% | 129 | 39% | 37% |
-| 50-70% | 258 | 60% | 60% | 207 | 61% | 55% |
-| 70-85% | 178 | 78% | 75% | 105 | 77% | 70% |
-| over 85% | 483 | 95% | 95% | 355 | 95% | 94% |
+| under 10% | 1,110 | 3% | 4% | | | |
+| 10-25% | 846 | 17% | 17% | 397 (all under 25%) | 10% | 13% |
+| 25-50% | 909 | 37% | 38% | 385 | 38% | 37% |
+| 50-70% | 715 | 60% | 60% | 365 | 60% | 55% |
+| 70-85% | 520 | 77% | 76% | 233 | 77% | 76% |
+| over 85% | 1,552 | 95% | 94% | 519 | 95% | 96% |
 
+The three figures below were counted before the last branches were joined, on 1,580 solicitations and 1,920 offers, and not again since.
 Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
 chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts of 1,580 solicitations, and within nine points in every band.
 Settlement offers, 950 to a committee's defendants and 970 by them, were signed within seven points of the odds shown, and the judge

@@ -455,8 +455,8 @@ function describe(k, t, ev, p) {
 // A plan is drawn today and tested weeks from now, against a value nobody has found yet and a bank balance that
 // will have changed. So the odds are taken at the hearing: expected cash in the estate, counsel's draft conformed as
 // it will be before the ballots go out, and the votes and section 1129 run at nine equally likely values, or fifteen while the
-// ballots are still to come. Checked in four economies, the old shares voting, against 1,920 rulings on plans and 850 on prepacks: in every
-// band of the scale what was stated came true to within seven points. The table is in docs/CH11_MODEL.md.
+// ballots are still to come. Checked in four economies, the old shares voting, against 5,652 rulings on plans, and in two against 1,899 on
+// prepacks: in every band of the scale what was stated came true to within five points. The table is in docs/CH11_MODEL.md.
 const ARITH = ['short', 'over', 'discrim', 'apr'], QN = [-1.593, -.967, -.589, -.282, 0, .282, .589, .967, 1.593]; // objections that amending to the court's number cures; midpoints of nine equal slices of a normal
 const drift = (S) => .0095 + .0035 * clamp(S.mac.cr, .7, 3); // standard deviation of a debtor's value over a day, in logs: 1.3% in ordinary credit, 1.75% in bad, measured over 1,300 cases and horizons from a week to a quarter
 const RESULTS = .0023, closes = (S, co, a, b) => { let n = 0; for (let d = S.day + Math.floor(a) + 1; d <= S.day + Math.floor(b); d++) if (d % 65 === co.rd) n++; return n; }; // a quarter's results move that value by another 5%, whenever one closes on the way
