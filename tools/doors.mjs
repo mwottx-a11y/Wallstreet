@@ -94,15 +94,15 @@ const calm = (S, was) => { for (const k of group(S)) { const c = S.cos[k], f = c
 export const LAWFUL = { // gains at other holders' expense that the law allows, and how much of the difference each explains
   vote: 'A freeze-out approved by a majority of the minority: the burden shifts and the suit seldom comes (Kahn v. M&F Worldwide). It says nothing for the holders of a parent.',
   premium: 'A company buying one its controller runs may pay up to 15% over value when outside holders of the target are paid the same: that is what it takes to buy them out.',
-  par: 'A borrower may repay at par what is worth more, whoever holds it. That is the contract. Paper under par but within five points of it may be repaid at par as well: the engine gives that much for argument.',
+  par: 'A borrower may repay at par what is worth more, whoever holds it. That is the contract. Paper under par but within five points of it may be repaid at par as well: the engine gives that much for argument. And in a winding-up creditors are paid in full before anybody else, whoever they are.',
   market: 'A quarter of one per cent of what changed hands, and one of a loan at a stranger\'s rate: the width of a price, and the concession any new lender gets.',
   mixture: 'The market likes some businesses together and others apart. A division sold at a stranger\'s price may lift the seller and weigh on the buyer; the same would follow a sale to a stranger. Divisions are counted at the sum of the parts.',
 };
 export function deal(S, a, Z = still(S)) { // carries one out, closing included unless a.wait, and says who paid whom: {ok, taken, ans, law, gain, rows, msg}
-  const mode = /seg$/.test(a.type) ? 'parts' : a.type === 'cap.loan' ? 'loans' : '', D0 = a.debt && S.debts[a.debt], dear = D0?.px > 1, cent = D0 && !dear ? .05 * Math.min(a.face ?? D0.face, D0.face) : 0; let c0 = count(S, Z, [], mode), a0 = answered(S), law = 0, size = 0; const out0 = Object.fromEntries(Object.keys(c0.cos).map((k) => [k, c0.cos[k].out])), pv = a.type === 'mg.issue' ? M.previewAct(S, a) : null, f0 = moods(S), ids = group(S), res = act(S, a); if (!res.ok) return { ok: false, msg: res.msg };
+  const mode = /seg$/.test(a.type) ? 'parts' : a.type === 'cap.loan' ? 'loans' : '', D0 = a.debt && S.debts[a.debt], dear = D0?.px > 1, sure = a.type === 'mg.liquidate' ? sum(L.debtsOf(S, S.cos[a.co]), (d) => Math.max(0, 1 - d.px) * sum(Object.keys(d.holders).filter((h) => insider(S, h)), (h) => d.holders[h])) : 0, cent = D0 && !dear ? .05 * Math.min(a.face ?? D0.face, D0.face) : 0; let c0 = count(S, Z, [], mode), a0 = answered(S), law = 0, size = 0; const out0 = Object.fromEntries(Object.keys(c0.cos).map((k) => [k, c0.cos[k].out])), pv = a.type === 'mg.issue' ? M.previewAct(S, a) : null, f0 = moods(S), ids = group(S), res = act(S, a); if (!res.ok) return { ok: false, msg: res.msg };
   calm(S, f0); let T;
   if (res.id && a.type.startsWith('deal.')) return a.wait ? { ok: true, taken: 0, ans: 0, law: 0, rows: [], gain: 0, msg: res.msg, open: { id: res.id, a, Z } } : close(S, a, res.id, Z);
-  else { const b = count(S, Z, ids, mode); size = a.amt || (a.q || 0) * (res.px || 0) || 0; T = toll(c0, b, flows(S, a, out0, pv, res, b), a.co); law += dear ? T.taken : cent; }
+  else { const b = count(S, Z, ids, mode); size = a.amt || (a.q || 0) * (res.px || 0) || 0; T = toll(c0, b, flows(S, a, out0, pv, res, b), a.co); law += dear ? T.taken : cent + sure; }
   law += size * (a.type === 'cap.loan' ? .01 : .0025); return { ok: true, ...T, law, ans: answered(S) - a0, msg: res.msg };
 }
 // The vote or the count, the money and the paper, on the day. What the market does in between is not a dealing.

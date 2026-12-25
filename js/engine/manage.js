@@ -60,13 +60,15 @@ export function interest(S, who, co, depth = 0) {
   let s = 0; for (const k in co.holders) { const w = co.holders[k] / co.shares; if (k === who) s += w; else if (S.cos[k] && depth < 6) s += w * interest(S, who, S.cos[k], depth + 1); }
   return s;
 }
-// Re-mark a company the moment something happens to it. Tomorrow's tape adds the noise.
-export function mark(S, co) {
+// Re-mark a company the moment something happens to it, and whatever companies of the player's it belongs to: he may act again today, and having emptied a subsidiary
+// he does not get to sell its parent at this morning's price. Tomorrow's tape adds the noise.
+export function mark(S, co, depth = 0) {
   if (co.status === 'dead' || co.status === 'ch11') return;
   refreshLiquidity(S, co); const k = capital(S, co); co.ev = k.EV; co.v = k.V; co.h = hazard(S, k.V, k.D, k.vol, co.liq);
   let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
-  co.px = Math.max(.01, p); repriceDebt(S, co, k);
+  co.px = Math.max(.01, p); repriceDebt(S, co, k); if (depth < 5) for (const id in co.holders) { const A = S.cos[id]; if (A && A !== co && A.ctrl === 'P') mark(S, A, depth + 1); }
 }
+export const markAll = (S, ids) => { for (const k of new Set(ids)) if (S.cos[k]?.ctrl === 'P') mark(S, S.cos[k]); }; // and his companies on the other side of a dealing
 
 // ---------- what-if machinery ----------
 function overlay(S, co) { // a copy deep enough to operate on: the company, its divisions, its debts
@@ -409,7 +411,7 @@ function runRepay(S, a) {
   const { co, boss, err } = seat(S, a); if (err) return no(err); const P = previewRepay(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name;
   if (P.kin) answer(S, boss, P.kin, `its ${nm} repaid above the market`);
   if (P.converts) { const n = convertNotes(S, D); mark(S, co); return { ok: true, msg: `${co.name} calls its convertible. Holders take ${shs(n)} shares rather than par.`, shares: n }; }
-  const paid = Object.fromEntries(Object.keys(D.holders).map((k) => [k, P.cost * D.holders[k] / D.face])); reduceDebt(S, D, P.face, 1 + P.call); noteInsider(S, co, D, paid); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
+  const paid = Object.fromEntries(Object.keys(D.holders).map((k) => [k, P.cost * D.holders[k] / D.face])); reduceDebt(S, D, P.face, 1 + P.call); noteInsider(S, co, D, paid); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); markAll(S, Object.keys(paid)); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
 }
 
 // A discounted cash tender. Each kind of holder has a price: what the paper would be worth to them if
@@ -433,7 +435,7 @@ export function previewTender(S, co, a = {}) { // {debt, px (fraction of par), m
 function runTender(S, a) {
   const { co, err } = seat(S, a, { lmt: true }); if (err) return no(err); const P = previewTender(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name, rate = accrued(S, D); let got = 0;
   const offers = P.resp.map((r) => ({ k: r.id, f: Math.min(r.held, r.face * clamp(1 + rndn(S) * .12, .5, 1.5)) })).filter((x) => x.f > 1e-6), tot = sum(offers, (x) => x.f), room = Math.max(0, (co.cash - minCash(co) * .1) / (a.px * 1.0025)), k = Math.min(1, P.want / tot, room / tot);
-  const paid = {}; for (const x of offers) if (S.debts[D.id]) { const f = reduceDebt(S, D, x.f * k, a.px, 'debt', x.k); got += f; paid[x.k] = f * a.px; } noteInsider(S, co, D, paid);
+  const paid = {}; for (const x of offers) if (S.debts[D.id]) { const f = reduceDebt(S, D, x.f * k, a.px, 'debt', x.k); got += f; paid[x.k] = f * a.px; } noteInsider(S, co, D, paid); markAll(S, Object.keys(paid));
   cash(S, co.id, -got * a.px * .0025, 'fee'); co.qx.fee += got * a.px * .0025; if (a.px < .85 && co.h > .06) { co.rat = Math.max(co.rat, 18); news(S, 'exchange_offer', { co: co.name, amt: money(got), pct: pct(got / P.before.debt, 0) }, { cos: [co.id], imp: 1, facts: { swap: false, disc: true, strip: false, early: false, left: !!S.debts[D.id] } }); }
   mark(S, co); return { ok: true, msg: `${money(got)} of the ${nm} tendered at ${cents(a.px)}. ${co.name} pays ${money(got * a.px)} to erase it${a.px < 1 ? `, and books ${money(got * (1 - a.px))} of taxable forgiveness` : ''}.${stub(got * rate)}`, face: got, cost: got * a.px, accr: got * rate };
 }
@@ -843,7 +845,7 @@ function runLiquidate(S, a) {
   cash(S, id, P.gross, 'ma'); cash(S, id, -P.cost, 'fee'); cash(S, id, -P.tax, 'tax'); for (const k of Object.keys(co.port.eq)) transferShares(S, id, 'PUB', S.cos[k], co.port.eq[k].q, S.cos[k].px * .95);
   for (const k of Object.keys(co.port.debt)) { const D = S.debts[k], f = co.port.debt[k].q; if (D.co === id) continue; moveDebt(S, id, 'ST', D, f, D.px * .98); cash(S, id, f * D.px * .98, 'inv'); } for (const k of Object.keys(co.port.gov)) tradeGov(S, id, k, -co.port.gov[k].q);
   for (const D of debtsOf(S, co)) { if (D.face > 0) reduceDebt(S, D, D.face, 1 + (D.kind === 'RCF' ? 0 : callCost(S, D))); if (S.debts[D.id]) removeDebt(S, D); } payOwed(S, co); cash(S, id, -co.otherL, 'other'); co.otherL = 0;
-  const net = Math.max(0, co.cash), ps = net / co.shares; news(S, 'liquidation', { co: co.name, amt: money(net), px: fpx(ps) }, { cos: [id], imp: Math.max(1, bigness(S, co)) }); cashOutEquity(S, co, ps); cash(S, id, -net, 'div'); killCompany(S, co, { kind: 'liquidation', px: ps }); return { ok: true, msg: `${co.name} is wound up. Creditors are paid in full, and holders receive ${fpx(ps)} a share, ${money(net)} in all.`, perShare: ps, net };
+  const net = Math.max(0, co.cash), ps = net / co.shares; news(S, 'liquidation', { co: co.name, amt: money(net), px: fpx(ps) }, { cos: [id], imp: Math.max(1, bigness(S, co)) }); const was = Object.keys(co.holders); cashOutEquity(S, co, ps); cash(S, id, -net, 'div'); killCompany(S, co, { kind: 'liquidation', px: ps }); markAll(S, was); return { ok: true, msg: `${co.name} is wound up. Creditors are paid in full, and holders receive ${fpx(ps)} a share, ${money(net)} in all.`, perShare: ps, net };
 }
 
 // ---------- folding a subsidiary into its parent ----------
