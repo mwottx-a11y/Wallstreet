@@ -309,12 +309,24 @@ function opinion(S, c, p, k, cs, cache) {
   const got = z.ev.cls[k.key], eqp = got.value > 0 ? (got.parts.eq + got.parts.war) / got.value : 0;
   return { got: got.rec, alt: z.alt[k.key], eqp, u: got.rec - z.alt[k.key] * .95 + (p.trap.includes(k.key) ? .035 : 0) + .02 };
 }
+// The old shares vote by amount alone: two thirds of those voted (section 1126(d)), and heads are not counted. Whoever holds them compares what the
+// plan gives with what the waterfall would, at the value the court is likely to find or at the market's if that is higher, and wants nine tenths
+// of it. A class with nothing coming takes any tip; a class in the money is not bought with one. The group of whoever is playing votes as one block.
+const gets = (t) => !!t && (t.cash > 1e-9 || t.debt > 1e-9 || t.eq > 1e-9 || t.war > 1e-9);
+function tallyEquity(S, c, p, k, cs, rng, cache, pid) {
+  const co = S.cos[c.co], { al, got } = cache.eq ||= (() => { const V = base(S, c) * Math.max(1, courtK(S, c)); return { al: dist(S, c, V, { cs }).EQ, got: evalPlan(S, c, p, V, cs).cls.EQ.value }; })(), r = al > 1e-6 * got ? got / al : 9, rows = [], hold = {}; let st = co.shares;
+  for (const h in co.holders) { const id = mine(S, h) ? 'P' : h; hold[id] = (hold[id] || 0) + co.holders[h]; st -= co.holders[h]; }
+  for (const h in hold) { const v = c.votes?.[pid]?.EQ; rows.push({ id: h, name: nameOf(S, h), face: hold[h], n: 1, yes: h === 'P' ? (v == null ? null : +!!v) : rng ? +(r + .05 * rndn(rng) > .9) : ncdf((r - .9) / .05), ins: false }); }
+  if (st > 1e-6 * co.shares) rows.push({ id: 'ST', name: 'Public shareholders', face: st * .55, n: 1, yes: clamp(ncdf((r - .9) / .05) + (rng ? .07 * rndn(rng) : 0), 0, 1), ins: false, turnout: .55 });
+  const v = rows.filter((x) => x.yes != null), A = sum(v, (x) => x.face), yA = sum(v, (x) => x.face * x.yes), any = A > 1e-9 * co.shares, accept = any ? yA / A >= 2 / 3 - 1e-9 : true;
+  return { deemed: null, accept, silent: !any, prob: !any ? 1 : rng ? +accept : classOdds(rows, true), yesA: yA, noA: A - yA, yesN: 0, noN: 0, pA: any ? yA / A : 0, pN: null, any, needA: A * 2 / 3, rows, outside: false, op: { got, alt: al } };
+}
 export function tally(S, c, p, k, cs = classesOf(S, c), rng = null, cache = {}) {
   const t = p.tr[k.key]; if (!t) return null;
   const pid = p.id || 'draft', ev0 = cache.own ||= evalPlan(S, c, p, p.ev, cs), v0 = ev0.cls[k.key].value;
-  if (k.key === 'EQ') return v0 > 1e-6 ? { deemed: null, accept: true, prob: 1, yesA: 1, noA: 0, yesN: 1, noN: 0, pA: 1, pN: 1, rows: [], outside: false } : { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
-  if (!impaired(k, t)) return { deemed: 'accept', accept: true, prob: 1, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 1, pN: 1, rows: [], outside: false };
-  if (v0 <= k.claim * 1e-5) return { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
+  if (k.key === 'EQ' && gets(t) && v0 > 1e-6) return tallyEquity(S, c, p, k, cs, rng, cache, pid);
+  if (k.key !== 'EQ' && !impaired(k, t)) return { deemed: 'accept', accept: true, prob: 1, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 1, pN: 1, rows: [], outside: false };
+  if (k.key === 'EQ' || v0 <= k.claim * 1e-5) return { deemed: 'reject', accept: false, prob: 0, yesA: 0, noA: 0, yesN: 0, noN: 0, pA: 0, pN: 0, rows: [], outside: false };
   const op = opinion(S, c, p, k, cs, cache), hold = {}, rows = []; let st = k.other;
   for (const i of k.debts) { const h = S.debts[i].holders; for (const e in h) if (e === 'ST') st += h[e]; else { const r = mine(S, e) ? 'P' : e; hold[r] = (hold[r] || 0) + h[e]; } }
   for (const e in hold) {
@@ -332,10 +344,10 @@ export function tally(S, c, p, k, cs = classesOf(S, c), rng = null, cache = {}) 
   const all = add(rows), arm = add(rows.filter((r) => !r.ins)), A = all.yesA + all.noA;
   return { deemed: null, ...all, accept: all.any ? all.accept : true, silent: !all.any, prob: !all.any ? 1 : rng ? +all.accept : classOdds(rows), needA: A * 2 / 3, rows, outside: arm.accept, op }; // outside: accepted without counting insiders, per 1129(a)(10)
 }
-function classOdds(rows) { // chance of two thirds in amount and more than half in number, from each holder's own odds and the spread in how the dispersed ones break
+function classOdds(rows, amount = false) { // chance of two thirds in amount and more than half in number (amount: shareholders, whose heads nobody counts), from each holder's own odds and the spread in how the dispersed ones break
   const v = rows.filter((r) => r.yes != null), u = v.filter((r) => r.id !== 'ST' && r.yes > .01 && r.yes < .99).sort((a, b) => b.face - a.face).slice(0, 8), st = v.find((r) => r.id === 'ST'), A = sum(v, (r) => r.face), N = sum(v, (r) => r.n);
   let a0 = 0, n0 = 0, P = 0; for (const r of v) if (r !== st && !u.includes(r)) { a0 += r.face * r.yes; n0 += r.n * r.yes; }
-  for (const z of st ? [-1.28, -.524, 0, .524, 1.28] : [0]) { const y = st ? clamp(st.yes + .07 * z, 0, 1) : 0, a1 = a0 + (st ? st.face * y : 0), n1 = n0 + (st ? st.n * y : 0); for (let m = 0; m < 1 << u.length; m++) { let w = 1, a = a1, n = n1; for (let i = 0; i < u.length; i++) if (m >> i & 1) { w *= u[i].yes; a += u[i].face; n += u[i].n; } else w *= 1 - u[i].yes; if (a / A >= 2 / 3 - 1e-9 && n / N > .5) P += w; } }
+  for (const z of st ? [-1.28, -.524, 0, .524, 1.28] : [0]) { const y = st ? clamp(st.yes + .07 * z, 0, 1) : 0, a1 = a0 + (st ? st.face * y : 0), n1 = n0 + (st ? st.n * y : 0); for (let m = 0; m < 1 << u.length; m++) { let w = 1, a = a1, n = n1; for (let i = 0; i < u.length; i++) if (m >> i & 1) { w *= u[i].yes; a += u[i].face; n += u[i].n; } else w *= 1 - u[i].yes; if (a / A >= 2 / 3 - 1e-9 && (amount || n / N > .5)) P += w; } }
   return st ? P / 5 : P;
 }
 const poll = (S, c, p, cs, rng) => { const v = {}, cache = {}; for (const k of cs) if (k.key !== 'DIP') v[k.key] = p.sealed?.[k.key] ? { ...p.sealed[k.key] } : tally(S, c, p, k, cs, rng, cache); return v; }; // sealed: counted before the petition, and not to be asked again
@@ -361,7 +373,7 @@ export function planTests(S, c, p, V, votes, cs = classesOf(S, c), memo = {}) { 
   if (ev.E <= 0) hit('feas', null, 'At this valuation the new equity is worth nothing.');
   for (const k of voters) if (p.tr[k.key].rein && k.debts.some((i) => S.debts[i].mat < S.day + 130)) hit('rein', k.key, `${nm(k)} cannot be reinstated: the debt has matured or is about to.`);
   // 1129(a)(7) best interests: every impaired holder does at least as well as in chapter 7
-  for (const k of voters) { if (k.key === 'EQ' || !impaired(k, p.tr[k.key])) continue; const a = ev.cls[k.key].rec, b = l7[k.key] / k.claim; if (a < b - .015) hit('bi', k.key, `${nm(k)} would get ${cents(b)} cents in chapter 7 and ${cents(a)} here. That fails best interests.`); }
+  for (const k of voters) { if (k.key === 'EQ') { const a = ev.cls.EQ.value, b = l7.EQ; if (a < b - Math.max(.015 * b, .002 * V)) hit('bi', 'EQ', `${nm(k)} would get ${money(b)} in chapter 7 and ${money(a)} here. That fails best interests.`); continue; } if (!impaired(k, p.tr[k.key])) continue; const a = ev.cls[k.key].rec, b = l7[k.key] / k.claim; if (a < b - .015) hit('bi', k.key, `${nm(k)} would get ${cents(b)} cents in chapter 7 and ${cents(a)} here. That fails best interests.`); }
   // 1129(a)(10): one impaired class, insiders not counted
   const imp = voters.filter((k) => k.key !== 'EQ' && impaired(k, p.tr[k.key])), yes = imp.filter((k) => votes[k.key]?.accept && votes[k.key].outside);
   if (imp.length && !yes.length) hit('a10', null, 'No impaired class has accepted once insiders are set aside. There is nobody to cram down with.');
@@ -418,8 +430,8 @@ export function previewPlan(S, caseId, plan = null) {
   const classes = cs.map((k) => {
     const tr = p.tr[k.key], v = votes[k.key], x = own.cls[k.key], y = k.debts.length ? sum(k.debts, (i) => heldBy(S, S.debts[i], 'P')) : 0;
     if (k.key === 'DIP') return { key: k.key, n: 0, name: k.name, rank: 0, claim: k.claim, impaired: false, deemed: 'accept', treatment: 'Paid in full in cash on the effective date', value: k.claim, rec: 1, recCourt: 1, floor: 1, yours: y, votes: null };
-    return { key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, impaired: k.key === 'EQ' || impaired(k, tr), deemed: v.deemed, treatment: describe(k, tr, own, p), tr, value: x.value, parts: x.parts, share: x.share, rec: x.rec, recCourt: t.ev.cls[k.key].rec, recMarket: mk.cls[k.key].rec, entitled: k.claim > 0 ? t.ent[k.key] / k.claim : null, entitledAmt: t.ent[k.key], floor: k.claim > 0 ? t.l7[k.key] / k.claim : 0, floorOk: k.key === 'EQ' || !impaired(k, tr) || t.ev.cls[k.key].rec >= t.l7[k.key] / k.claim - .015, yours: k.key === 'EQ' ? groupStake(S, 'P', co) : y,
-      votes: v.deemed ? null : { yesAmt: v.yesA, noAmt: v.noA, yesN: v.yesN, noN: v.noN, pctAmt: v.pA, pctNum: v.pN, needAmt: 2 / 3, needNum: .5, accept: v.accept, prob: v.prob, pivotal: !!v.pivotal, holders: v.rows.map((r) => ({ id: r.id, name: r.name, face: r.face, yes: r.yes, insider: r.ins })) } };
+    return { key: k.key, n: k.n, name: k.name, rank: k.rank, claim: k.claim, impaired: k.key === 'EQ' || impaired(k, tr), deemed: v.deemed, treatment: describe(k, tr, own, p), tr, value: x.value, valueCourt: t.ev.cls[k.key].value, floorAmt: t.l7[k.key], parts: x.parts, share: x.share, rec: x.rec, recCourt: t.ev.cls[k.key].rec, recMarket: mk.cls[k.key].rec, entitled: k.claim > 0 ? t.ent[k.key] / k.claim : null, entitledAmt: t.ent[k.key], floor: k.claim > 0 ? t.l7[k.key] / k.claim : 0, floorOk: k.key === 'EQ' ? !t.issues.some((x) => x.code === 'bi' && x.cls === 'EQ') : !impaired(k, tr) || t.ev.cls[k.key].rec >= t.l7[k.key] / k.claim - .015, yours: k.key === 'EQ' ? groupStake(S, 'P', co) : y,
+      votes: v.deemed ? null : { yesAmt: v.yesA, noAmt: v.noA, yesN: v.yesN, noN: v.noN, pctAmt: v.pA, pctNum: v.pN, needAmt: 2 / 3, needNum: k.key === 'EQ' ? null : .5, accept: v.accept, prob: v.prob, pivotal: !!v.pivotal, holders: v.rows.map((r) => ({ id: r.id, name: r.name, face: r.face, yes: r.yes, insider: r.ins })) } };
   });
   const cram = t.issues.filter((x) => ['short', 'secured', 'till', 'apr', 'discrim', 'over', 'nv', 'a10'].includes(x.code)), F = facts(S, c, cs), Xf = p.exit.amt;
   return { ok: true, plan: filled(p0, cs), claims: sum(claimsDue(at0, c0), (x) => x.amt), classes, fulcrum: fulcrumOf(S, c, p.ev), fulcrumCourt: fulcrumOf(S, c, V), ev: p.ev, evCourt: V, evMarket: base(S, c), confirmable: t.ok, odds: O.odds, band: O.band, hearing: O.day, conforms: !!p.auto && !p.sealed, issues: t.issues, consensual: !t.dissent.length, dissent: t.dissent,
@@ -573,18 +585,22 @@ export function fileCh11(S, co, o = {}) {
 // co.sol is a solicitation: ballots out for a week, then res, the count. Nothing is filed until the count is known, and
 // a petition that follows carries the votes with it (plan.sealed). A company nobody at the table controls files by itself.
 const SOLICIT = 5, STALE = 20;
-const rnd4 = (v) => ({ deemed: v.deemed || null, accept: !!v.accept, outside: !!v.outside, silent: !!v.silent, prob: +!!v.accept, yesA: sig(v.yesA, 6), noA: sig(v.noA, 6), yesN: sig(v.yesN, 5), noN: sig(v.noN, 5), pA: sig(v.pA, 5), pN: sig(v.pN, 5), rows: v.rows.map((r) => ({ id: r.id, name: r.name, face: sig(r.face, 6), n: r.n, yes: r.yes == null ? null : sig(r.yes, 4), ins: !!r.ins })) });
-const tallyText = (rows) => rows.map((r) => r.silent ? `nobody in ${r.name.toLowerCase()} voted` : `${r.name.toLowerCase()} ${pct(r.pA, 0)} in amount and ${pct(r.pN, 0)} in number, ${r.accept ? 'accepting' : 'rejecting'}`).join('; ') || 'every class is unimpaired';
+const rnd4 = (v) => ({ deemed: v.deemed || null, accept: !!v.accept, outside: !!v.outside, silent: !!v.silent, prob: +!!v.accept, yesA: sig(v.yesA, 6), noA: sig(v.noA, 6), yesN: sig(v.yesN, 5), noN: sig(v.noN, 5), pA: sig(v.pA, 5), pN: v.pN == null ? null : sig(v.pN, 5), rows: v.rows.map((r) => ({ id: r.id, name: r.name, face: sig(r.face, 6), n: r.n, yes: r.yes == null ? null : sig(r.yes, 4), ins: !!r.ins })) });
+const tallyText = (rows) => rows.map((r) => r.silent ? `nobody in ${r.name.toLowerCase()} voted` : `${r.name.toLowerCase()} ${pct(r.pA, 0)} in amount${r.pN == null ? '' : ` and ${pct(r.pN, 0)} in number`}, ${r.accept ? 'accepting' : 'rejecting'}`).join('; ') || 'every class is unimpaired';
 function seal(S, co, plan = null, cast = {}) { // the count: funds and dispersed holders vote now, the player's ballot is the one cast
   const c = blankCase(S, co, 'prepack'), cs = classesOf(S, c), p = { ...(plan || planTemplate(S, c, 'debtor', { ride: true })), id: 'A', by: 'debtor' }; c.votes = { A: cast };
-  const V = viewEV(S, c), votes = poll(S, c, p, cs, S), t = planTests(S, c, springTrap(p, votes), V, votes, cs), rows = cs.filter((k) => votes[k.key] && !votes[k.key].deemed && k.key !== 'EQ').map((k) => ({ key: k.key, n: k.n, name: k.name, pA: sig(votes[k.key].pA, 4), pN: sig(votes[k.key].pN, 4), accept: !!votes[k.key].accept, silent: !!votes[k.key].silent }));
+  const V = viewEV(S, c), votes = poll(S, c, p, cs, S), t = planTests(S, c, springTrap(p, votes), V, votes, cs), rows = cs.filter((k) => votes[k.key] && !votes[k.key].deemed).map((k) => ({ key: k.key, n: k.n, name: k.name, pA: sig(votes[k.key].pA, 4), pN: votes[k.key].pN == null ? null : sig(votes[k.key].pN, 4), accept: !!votes[k.key].accept, silent: !!votes[k.key].silent }));
   return { d: S.day, ok: t.ok && !!t.accepted.length, own: !!plan, plan: p, cast: { ...cast }, rows, why: t.issues[0]?.t || null, votes: Object.fromEntries(Object.entries(votes).filter(([, v]) => v).map(([k, v]) => [k, rnd4(v)])) };
 }
 function preCase(S, id) { // a case that does not exist yet, so that ballots and previews can be read the usual way
   const co = S.cos[id], s = co?.sol; if (!s || s.res) return null; return { ...blankCase(S, co, 'prepack'), id: 'pre:' + id, pre: true, stage: 'vote', plans: [s.plan], votes: { [s.plan.id]: s.votes }, deadlines: [{ day: s.due, label: 'Ballots are counted', ev: 'count', arg: null }] };
 }
 export function solView(S, co) { const s = (typeof co === 'string' ? S.cos[co] : co)?.sol; return s ? { d: s.d, due: s.due, stale: s.due + STALE, own: s.own, city: s.city, case: s.res ? null : s.plan.id, plan: s.plan, votes: s.votes, counted: !!s.res, ok: s.res?.ok ?? null, why: s.res?.why ?? null, rows: s.res?.rows || [] } : null; }
-const canVote = (S, co) => { const c = blankCase(S, co, 'prepack'), p = planTemplate(S, c, 'debtor', { ride: true }), x = stakeOf(S, c).claims; return classesOf(S, c).some((k) => x[k.key] && impaired(k, p.tr[k.key])); };
+const canVote = (S, co) => { const c = blankCase(S, co, 'prepack'), p = planTemplate(S, c, 'debtor', { ride: true }); return votable(S, c, p).length > 0; };
+// The classes whose ballot the player has for this plan: his claims, and his shares if the plan gives the old shares anything. held: $ of claims, or a fraction of the shares.
+export function votable(S, c, p) {
+  const x = stakeOf(S, c); return classesOf(S, c).filter((k) => (k.key === 'EQ' ? x.eq > 1e-4 && gets(p.tr.EQ) : x.claims[k.key] && impaired(k, p.tr[k.key]))).map((k) => ({ key: k.key, k, held: k.key === 'EQ' ? x.eq : x.claims[k.key] }));
+}
 function solicit(S, co, o = {}) {
   const g = blankCase(S, co, 'prepack'), own = root(S, co.id) === 'P'; co.sol = { d: S.day, due: S.day + SOLICIT, city: o.city || null, why: o.why || null, own, auto: !o.plan, plan: { ...(o.plan || planTemplate(S, g, 'debtor', { ride: true })), id: 'pre:' + co.id, by: 'debtor', d: S.day, live: true }, votes: {}, res: null }; co.solDay = S.day;
   shutCo(S, co); ballots(S, preCase(S, co.id)); return ok(`Ballots are out on a prepackaged plan for ${co.name}. They are counted on ${fmtDate(S, co.sol.due)}, and nothing is filed before that.`, { solicit: co.sol.due });
@@ -1034,15 +1050,15 @@ function newBallots(S, c) { // letters about a plan that has been replaced ask f
   for (const m of S.inbox) if (m.case === c.id && m.tag === 'vote' && !m.done && m.acts.some((a) => a.act?.type === 'ch.vote' && !c.plans.some((p) => p.id === a.act.plan))) Object.assign(m, { done: true, lapsed: true }); ballots(S, c);
 }
 function ballots(S, c, round = '') { // one ballot for each class: a creditor with claims in three classes votes three times, and may vote three ways
-  const x = stakeOf(S, c), cs = classesOf(S, c); if (!Object.keys(x.claims).length) return;
+  const x = stakeOf(S, c), cs = classesOf(S, c); if (!Object.keys(x.claims).length && !(x.eq > 1e-4)) return;
   for (const p0 of c.plans) {
-    const p = filled(p0, cs), ev = evalPlan(S, c, p, p.ev, cs), l = cs.filter((k) => x.claims[k.key] && impaired(k, p.tr[k.key])).sort((a, b) => x.claims[b.key] - x.claims[a.key]); if (!l.length) continue; const ent = dist(S, c, viewEV(S, c), { cs }), ref = c.pre ? { co: c.co } : { case: c.id };
+    const p = filled(p0, cs), ev = evalPlan(S, c, p, p.ev, cs), l = votable(S, c, p).sort((a, b) => (a.key === 'EQ') - (b.key === 'EQ') || b.held - a.held).map((v) => v.k); if (!l.length) continue; const ent = dist(S, c, viewEV(S, c), { cs }), ref = c.pre ? { co: c.co } : { case: c.id }, when = fmtDate(S, pending(c, 'count')?.day ?? S.day), one = l.length > 1 ? ` You have ${l.length} ballots on this plan, one for each class. They need not agree.` : '';
     for (const k of l) {
-      const z = ev.cls[k.key], own = l.length > 1 ? `: ${k.name.toLowerCase()}` : '', acts = [true, false].map((yes) => ({ label: yes ? 'Accept' : 'Reject', act: { type: 'ch.vote', ...ref, plan: p.id, cls: k.key, yes }, tone: yes ? 'good' : 'bad' }));
+      const z = ev.cls[k.key], own = l.length > 1 ? `: ${k.key === 'EQ' ? 'the old shares' : k.name.toLowerCase()}` : '', acts = [true, false].map((yes) => ({ label: yes ? 'Accept' : 'Reject', act: { type: 'ch.vote', ...ref, plan: p.id, cls: k.key, yes }, tone: yes ? 'good' : 'bad' }));
       const send = (m) => (c.pre ? inbox(S, { from: COUNSEL, cos: [c.co], co: c.co, kind: 'ch11', ...m, tag: 'sol', subj: `${c.name} wants your vote before it files${own}` }) : letter(S, c, 'vote' + p.id + round + k.key, m));
       send({
         tag: 'vote', subj: `Your ballot on the ${c.name} plan${own}`,
-        body: `${c.pre ? `${c.name} has not filed for chapter 11. It is collecting votes on a prepackaged plan first, and none of this is public: trading on it before the petition would be insider dealing.\n\n` : ''}${p.by === 'debtor' ? (c.pre ? 'The company' : 'The debtor') : p.by === 'ucc' ? 'The junior creditors' : nameOf(S, p.as || p.by)} offers ${k.name.toLowerCase()} the following: ${describe(k, p.tr[k.key], ev, p).toLowerCase()}. On the plan’s own value that is ${cents(z.rec)} cents. On our guess at the court’s value the class is entitled to ${cents(ent[k.key] / k.claim)}.\n\nYou hold ${money(x.claims[k.key])} of the ${money(k.claim)} class. More than a third in amount blocks it. Ballots are counted on ${fmtDate(S, pending(c, 'count')?.day ?? S.day)}; silence is not a vote.${l.length > 1 ? ` You hold claims in ${l.length} classes that vote. Each has its own ballot, and they need not agree.` : ''}`,
+        body: `${c.pre ? `${c.name} has not filed for chapter 11. It is collecting votes on a prepackaged plan first, and none of this is public: trading on it before the petition would be insider dealing.\n\n` : ''}${p.by === 'debtor' ? (c.pre ? 'The company' : 'The debtor') : p.by === 'ucc' ? 'The junior creditors' : nameOf(S, p.as || p.by)} offers ${k.key === 'EQ' ? 'the old shares' : k.name.toLowerCase()} the following: ${describe(k, p.tr[k.key], ev, p).toLowerCase()}. ${k.key === 'EQ' ? `On the plan’s own value that is ${money(z.value)}, of which ${money(z.value * x.eq)} is yours. On our guess at the court’s value the shares are entitled to ${money(ent.EQ)}.\n\nYou hold ${pct(x.eq)} of the shares. Shareholders vote by amount and nobody counts heads: two thirds of the shares voted carry the class, so more than a third blocks it. Ballots are counted on ${when}; silence is not a vote.${one}` : `On the plan’s own value that is ${cents(z.rec)} cents. On our guess at the court’s value the class is entitled to ${cents(ent[k.key] / k.claim)}.\n\nYou hold ${money(x.claims[k.key])} of the ${money(k.claim)} class. More than a third in amount blocks it. Ballots are counted on ${when}; silence is not a vote.${one}`}`,
         acts, exp: pending(c, 'count')?.day ?? null
       });
     }
@@ -1054,13 +1070,14 @@ function rightsLetter(S, c, p, cs, key) { // a subscription is not a vote: it ca
 }
 function countVotes(S, c) {
   const was = seenBy(c); hearDeals(S, c); closeClaims(S, c, 'at the confirmation hearing'); shut(S, c, 'vote'); valueTrial(S, c); const v = c.valuation; if (!v.kc) v.kc = sig(clamp(courtK(S, c) * (1 + .03 * rndn(S)), v.kd * .97, v.ku * 1.02), 4); v.court = base(S, c) * v.kc; const V = v.court, cs = classesOf(S, c);
-  const tests = [], tell = (how) => { for (const n of tests) testLetter(S, c, n, how(n)); }, res = c.plans.map((p0) => { const p = newValueTest(S, c, passDown(S, c, filled(p0, cs), was), V, cs, tests), votes = poll(S, c, p, cs, S), q = springTrap(p, votes), t = planTests(S, c, q, V, votes, cs); return { p: q, votes, t, like: sum(cs, (k) => votes[k.key]?.yesA || 0) }; });
-  for (const r of res) r.p.result = { ok: r.t.ok, issues: r.t.issues.slice(0, 6), votes: Object.fromEntries(Object.entries(r.votes).map(([k, x]) => [k, { deemed: x.deemed, accept: x.accept, pA: sig(x.pA, 3), pN: sig(x.pN, 3) }])) };
+  // like: dollars of claims in favour, for choosing between plans that could both be confirmed. Shares are not dollars and stay out of it
+  const tests = [], tell = (how) => { for (const n of tests) testLetter(S, c, n, how(n)); }, res = c.plans.map((p0) => { const p = newValueTest(S, c, passDown(S, c, filled(p0, cs), was), V, cs, tests), votes = poll(S, c, p, cs, S), q = springTrap(p, votes), t = planTests(S, c, q, V, votes, cs); return { p: q, votes, t, like: sum(cs, (k) => (k.key === 'EQ' ? 0 : votes[k.key]?.yesA || 0)) }; });
+  for (const r of res) r.p.result = { ok: r.t.ok, issues: r.t.issues.slice(0, 6), votes: Object.fromEntries(Object.entries(r.votes).map(([k, x]) => [k, { deemed: x.deemed, accept: x.accept, pA: sig(x.pA, 3), pN: x.pN == null ? null : sig(x.pN, 3) }])) };
   c.plans = res.map((r) => r.p); const win = res.filter((r) => r.t.ok).sort((a, b) => b.like - a.like || (a.p.by === 'debtor' ? -1 : 1))[0], judge = c.court.judge.name; log(S, c, `The court values the business at ${money(V)}.`);
   if (win) {
-    c.plan = win.p; c.stage = 'confirm'; const cram = win.t.dissent.filter((k) => k !== 'EQ'), dis = cs.filter((k) => cram.includes(k.key)).map((k) => k.name.toLowerCase()); c.cram = cram; strike(c, 'excl', 'chal', 'sol', 'setl', 'lit', 'mile', 'mile2', 'fileall', 'inv');
+    c.plan = win.p; c.stage = 'confirm'; const cram = win.t.dissent.filter((k) => k !== 'EQ' || !win.votes.EQ.deemed), dis = cs.filter((k) => cram.includes(k.key)).map((k) => k.name.toLowerCase()); c.cram = cram; strike(c, 'excl', 'chal', 'sol', 'setl', 'lit', 'mile', 'mile2', 'fileall', 'inv');
     for (const i of c.challenge?.items || []) if (i.st === 'open') i.st = 'released'; at(S, c, rint(S, 6, 11), 'eff', 'Effective date');
-    const lead = topOwner(S, c, win.p, cs), who = lead === 'PUB' ? 'Nobody in particular' : nameOf(S, lead), sec = cs.filter((k) => cram.includes(k.key) && k.rank < 40); if (cram.length) wire(S, c, 'ch11_cramdown', { who }, { facts: { secured: sec.length > 0, notes: sec.some((k) => win.p.tr[k.key]?.debt > 0), juniors: cs.some((k) => cram.includes(k.key) && unsecured(k)), nothing: !cs.some((k) => k.rank > Math.max(...cs.filter((x) => cram.includes(x.key)).map((x) => x.rank)) && win.t.ev.cls[k.key]?.value > 1e-6), nv: !!win.p.nv } });
+    const lead = topOwner(S, c, win.p, cs), who = lead === 'PUB' ? 'Nobody in particular' : nameOf(S, lead), sec = cs.filter((k) => cram.includes(k.key) && k.rank < 40); if (cram.join() === 'EQ') wire(S, c, 'ch11_cramdown', { who }, { hl: `${c.name} plan confirmed over its shareholders`, body: `The old shareholders voted no and will receive what the plan gives them, which ${judge} found to be what the valuation leaves. They had a different valuation.` }); else if (cram.length) wire(S, c, 'ch11_cramdown', { who }, { facts: { secured: sec.length > 0, notes: sec.some((k) => win.p.tr[k.key]?.debt > 0), juniors: cs.some((k) => cram.includes(k.key) && unsecured(k)), nothing: !cs.some((k) => k.rank > Math.max(...cs.filter((x) => cram.includes(x.key)).map((x) => x.rank)) && win.t.ev.cls[k.key]?.value > 1e-6), nv: !!win.p.nv } });
     else wire(S, c, 'ch11_confirm', {}, { hl: `${c.name} plan confirmed`, body: `Every class entitled to vote said yes. ${judge} thanked the parties and looked for the catch.`, tone: 1 });
     log(S, c, cram.length ? `Plan ${win.p.id} confirmed over the dissent of ${dis.join(' and ')}.` : `Plan ${win.p.id} confirmed by consent.`); return tell((n) => (n.plan === win.p.id ? 'won' : 'lost'));
   }
@@ -1593,9 +1610,9 @@ const actions = {
   } },
   'ch.vote': { run(S, a) {
     const c = need(S, a) || (a.case == null || String(a.case).startsWith('pre:') ? caseById(S, a.case ?? a.plan) : null); if (!c || c.outcome) return GONE(); if (c.stage === 'hearing') return no('The votes were counted before the petition. That is what makes it a prepack.'); if (c.stage !== 'vote') return no('No ballots are out.'); const p = a.plan ? c.plans.find((x) => x.id === a.plan) : c.plans[0]; if (!p) return no('No such plan.');
-    const x = stakeOf(S, c), cs = classesOf(S, c), keys = a.cls ? [a.cls] : Object.keys(x.claims); if (a.cls && !x.claims[a.cls]) return no('You hold nothing in that class.');
-    const l = keys.filter((k) => cs.some((q) => q.key === k && p.tr[k] && impaired(q, p.tr[k]))); if (!l.length) return no('Your class is unimpaired and presumed to be delighted.');
-    const v = ((c.votes ||= {})[p.id] ||= {}); for (const k of l) v[k] = !!a.yes; settled(S, c); return ok(`Ballot cast: ${a.yes ? 'accept' : 'reject'} ${c.pre ? 'the prepackaged plan' : `plan ${p.id}`}, ${l.map((k) => cs.find((q) => q.key === k).name.toLowerCase()).join(' and ')}.`);
+    const x = stakeOf(S, c), cs = classesOf(S, c), can = votable(S, c, filled(p, cs)).map((v) => v.key); if (a.cls && !(a.cls === 'EQ' ? x.eq > 1e-4 : x.claims[a.cls])) return no('You hold nothing in that class.');
+    const l = can.filter((k) => !a.cls || k === a.cls); if (!l.length) return no(a.cls === 'EQ' ? 'The plan gives the old shares nothing, so the law counts them as rejecting it. There is no ballot to cast.' : 'Your class is unimpaired and presumed to be delighted.');
+    const v = ((c.votes ||= {})[p.id] ||= {}); for (const k of l) v[k] = !!a.yes; settled(S, c); return ok(`Ballot cast: ${a.yes ? 'accept' : 'reject'} ${c.pre ? 'the prepackaged plan' : `plan ${p.id}`}, ${l.map((k) => (k === 'EQ' ? 'the old shares' : cs.find((q) => q.key === k).name.toLowerCase())).join(' and ')}.`);
   } },
   'ch.rights': { run(S, a) {
     const c = need(S, a); if (!c) return GONE(); const p = c.plans.find((x) => x.rights) || (c.plan?.rights ? c.plan : null); if (!p) return no('No rights offering is on file.');

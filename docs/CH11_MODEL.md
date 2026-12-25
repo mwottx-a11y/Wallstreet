@@ -35,10 +35,17 @@ one, comparing the plan with what they think litigation yields at their own idea
 dislike shares, litigious funds dislike everything). Dispersed holders turn out at 55%, trade at 40%. The player's group
 votes as one holder; silence is not a vote. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
 
+**The old shares** vote too when a plan gives them anything (1126(d)): two thirds in amount of the shares voted, and no head count. The
+public, turning out at 55%, and every fund, family or company that holds stock compare what the plan gives with what the waterfall would,
+at the value the court is likely to find or at the market's if that is higher, and vote for nine tenths of it or better. So a tip carries
+a class that is out of the money and not one that is in it. A player with shares has a ballot. Their refusal is a dissent like any other:
+they must then get their entitlement, and no creditor more than 102%. Their votes do not count towards an accepting impaired class or
+towards the choice between two confirmable plans, which goes by dollars of claims in favour.
+
 ## Confirmation
 | Test | In the engine |
 |---|---|
-| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()`, the trustee's lawsuits included (1.5 cents of tolerance) |
+| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()`, the trustee's lawsuits included (1.5 cents of tolerance); the old shares, in dollars |
 | 1129(a)(10) | one impaired class accepts with insiders' votes removed |
 | 1129(a)(11) feasibility | leverage, interest cover of 1.2x, minimum cash, and exit money at a price someone would lend at |
 | 1129(b) secured | a dissenting secured class must receive cash, reinstatement or notes worth its *collateral*; shares will not do. Notes must carry at least the formula rate (*Till*), modelled as 400 bp over policy |
@@ -149,7 +156,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
 Claims do not accrue post-petition interest, even for oversecured lenders, and are measured at face: interest accrued but unpaid
 at the petition date is left out. Prepetition paper, and paper whose issuer has missed a coupon, trades flat (no accrued interest). All classes vote on the same day. A plan binds a
 class uniformly; there are no convenience classes, though a small trade class is paid in cash. The management plan is treated as
-public float. Releases exist only in the prose. There is no equity committee, examiner, trustee election, substantive
+public float. Releases exist only in the prose. There is no equity committee, though shareholders vote, and no examiner, trustee election, substantive
 consolidation, venue fight or appeal. Exit lenders always appear if the maths works. A chapter 7 estate is sold and distributed
 in one day, about three weeks after conversion.
 
