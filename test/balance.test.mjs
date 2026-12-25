@@ -8,6 +8,7 @@ import * as M from '../js/engine/manage.js';
 import * as V from '../js/engine/valuation.js';
 import * as F from '../js/analytics/forecast.js';
 import { quoteEq, TAPE } from '../js/engine/market.js';
+import { absorb, spinOff } from '../js/engine/corp.js';
 import { moveShares, refreshControl, publicFloat, debtsOf } from '../js/engine/ledger.js';
 
 const BASE = JSON.stringify(startGame({ seed: 'balance', difficulty: 'heir', years: 0 })), world = () => JSON.parse(BASE);
@@ -117,6 +118,12 @@ test('what a company has earned since its last close is in the price before the 
       assert.ok(Math.abs(got - k.ub - news) < .05 * Math.abs(q.ebitda) + .001 * q.rev, `${c.id}: ${k.ub} expected, ${got} banked, of which news ${news}`); } // what is left is a day's trading
     step(S); }
   assert.ok(n > 60 && big > n / 2, `${n} closes, ${big} of them worth waiting for`);
+});
+
+test('two sets of books become one without losing a quarter or counting it twice, and new books open empty', () => {
+  const S = world(); for (let i = 0; i < 33; i++) step(S); const far = (c) => (S.day - c.rd + 650) % 65 > 20 && (S.day - c.rd + 650) % 65 < 60, L = plain(S, (c) => far(c) && !c.nol && V.trueEbitda(c) > 20).slice(0, 8); let a = 0, b = 0;
+  for (let i = 0; i < 8; i += 2) { const X = clone(S), A = X.cos[L[i].id], B = X.cos[L[i + 1].id], u = V.unbooked(X, A) + V.unbooked(X, B), e = A.ac.ebitda + B.ac.ebitda; absorb(X, A, B, 0); near(A.ac.ebitda, e, 1e-9); near(V.unbooked(X, A), u, .12 * e, `${A.id} and ${B.id}`); a += u; b += V.unbooked(X, A); while ((X.day + 1 - A.rd) % 65) X.day++; const k = V.capital(X, A), c0 = A.cash, f = { ...A.cf }; X.day++; A.ac.wk = 13; const q = CO.closeQuarter(X, A); assert.ok(A.cash - c0 - (q.div - (f.div || 0)) - (q.bb - (f.bb || 0)) - V.capital(X, A).D + k.D < e * 1.6, 'the target\'s quarter is banked once'); }
+  assert.ok(a > 1 && Math.abs(b / a - 1) < .08); const X = clone(S), co = listed(X).find((c) => c.segs.length > 1 && far(c) && !c.ctrl), was = V.unbooked(X, co), N = spinOff(X, co, [co.segs[1].id]); assert.equal(N.rd, X.day % 65); assert.equal(V.unbooked(X, N), 0, 'it has earned nothing by itself yet'); near(V.unbooked(X, co), was, .3 * Math.abs(was) + .01 * V.coRev(co) * .25, 'what the parent earned with it stays with the parent');
 });
 
 test('nobody is paid for knowing when a company reports, and the news still moves the shares', { timeout: 120000 }, () => { // it was 2% a time
