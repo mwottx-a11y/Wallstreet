@@ -162,6 +162,11 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     assert.ok(tradeEq(S, 'P', c.id, -n * .4 / c.px).ok); assert.ok(pos(S, 'P', c.id) < 0); assert.doesNotMatch(say(), /^All|1\d\d%/); // what a short sale brings in is owed
   });
 
+  test('a share said to trade below the bid is below it by that much of the bid', () => {
+    const S = game('adv', 60), c = S.order.map((k) => S.cos[k]).find((x) => x.status === 'public' && !x.ctrl && !x.deal && x.px * x.shares > 5000), A = S.order.map((k) => S.cos[k]).find((x) => x.status === 'public' && x !== c); S.watch = [];
+    S.deals = [{ id: 'dx', kind: 'merger', by: A.id, root: A.id, tgt: c.id, px: c.px * 1.25, cash: c.px * 1.25, announced: true, stage: 'vote' }]; const t = career.advice(S).map((a) => a.text).find((x) => /below the bid/.test(x)); assert.ok(t); assert.match(t, / 20\.0% below the bid/); // a bid a quarter above the price leaves the price a fifth below the bid
+  });
+
   test('scores add up, and better play scores better', () => {
     const S = game('score', 300), a = career.score(S); assert.equal(a.parts.reduce((x, p) => x + p.max, 0), 1000); assert.ok(a.parts.every((p) => p.v >= 0 && p.v <= p.max)); cash(S, 'P', 2500, 'other'); const b = career.score(S); assert.ok(b.total > a.total + 200, `${a.total} -> ${b.total}`); assert.ok(b.bench.ahead);
   });
