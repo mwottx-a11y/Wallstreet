@@ -42,7 +42,7 @@ const list = (a) => (a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' a
 export function classesOf(S, co) {
   const m = {};
   for (const D of debtsOf(S, co)) {
-    if (D.face < 1e-6 && !(D.kind === 'RCF' && D.commit > 0)) continue;
+    if (D.tc || D.face < 1e-6 && !(D.kind === 'RCF' && D.commit > 0)) continue; // tc: assigned trade claims and unpaid interest, which ch11.js gives a face and a holder. No document governs them
     const id = isLoan(D) && main(D) && (D.claimX || 1) === 1 ? 'CA' + D.rank : D.id;
     (m[id] ||= { id, rank: D.rank, silo: D.silo, loan: isLoan(D), ds: [], w: {}, wd: {}, tot: 0, aff: 0 }).ds.push(D);
   }
@@ -441,8 +441,13 @@ function closeDeal(S, co, sp, T, part, late = {}) {
     const a = swap(S, co, l1, { ...mk('Second-Out', .25), rank: RANK.SP2 }), b = swap(S, co, l2, { ...mk('Third-Out', .5), rank: RANK.SP3 });
     R.rolled = a.gone + b.gone; forgive(S, co, R.rolled - (a.D?.face || 0) - (b.D?.face || 0), under);
     Object.assign(R.ids, { sp1: D1?.id, sp2: a.D?.id, sp3: b.D?.id });
-    // the revolver rides first-out and extends alongside: that is the price of its vote
-    for (const c of T) for (const D of c.ds) if (D.kind === 'RCF') { R.undo ||= {}; R.undo.rcf = D.id; D.rank = RANK.SP1; D.mat = Math.max(D.mat, at(sp.T - .5)); D.name = `Super-Priority Revolver due ${yr(S, D.mat)}`; D.docs = { ...D.docs, antiSub: true, prs: 'aff' }; }
+    // The revolver rides first-out, all of it, and extends alongside: that is the price of its vote. A maturity date belongs to each bank, so
+    // only the commitments that signed move, in either row; the rest keep the old one.
+    const mr = at(sp.T - .5), signed = { ...part }; if (sp.outs === 'tier') for (const k in late) signed[k] = 1 - (1 - (part[k] || 0)) * (1 - late[k]);
+    for (const c of T) for (const D of c.ds) if (D.kind === 'RCF') {
+      const nm = (m) => `Super-Priority Revolver due ${yr(S, m)}`; Object.assign(D, { rank: RANK.SP1, name: nm(D.mat), docs: { ...D.docs, antiSub: true, prs: 'aff' } });
+      const N = D.mat < mr ? splitRevolver(S, co, D, signed, { mat: mr, name: nm(mr) }) : null; ((R.undo ||= {}).rcf ||= []).push(D.id); if (N && N !== D) { R.undo.rcf.push(N.id); R.rcf = N.id; }
+    }
     if (sp.strip) for (const D of terms) if (D.face > 1e-6 && !D.docs.stripped) { (R.undo ||= {}).docs = { ...(R.undo.docs || {}), [D.id]: D.docs }; D.docs = strip(D.docs); }
     R.got = feeMap(l1, sp.sweet); adv += .015 * R.raised + .004 * R.rolled;
   }
@@ -559,7 +564,7 @@ function canvass(S, d, m0) {
     const t = traits(S, h), W = sum(all[h], (x) => x.w), aff = !T.some((c) => c.w[h] > 0), asked = open || lead.has(h) || sp.outs === 'tier', prime = open || lead.has(h);
     const mean = (f) => sum(all[h], (x) => x.w * f(x.D)) / W, rec = (m, i, z = 1) => (z ? (m.rec[z]?.[i] ?? 0) : 0);
     const seat = (D, f) => { // per unit of old paper, what the offered seat yields, read by f off the post-deal structure
-      if (k === 'uptier') return D.kind === 'RCF' ? f(D.id) : prime ? sp.roll * f(id.sp2) : sp.late * f(id.sp3);
+      if (k === 'uptier') return D.kind === 'RCF' ? f(g.R.rcf || D.id) : prime ? sp.roll * f(id.sp2) : sp.late * f(id.sp3);
       if (k === 'ae') return f(D.kind === 'RCF' ? id.rcf || D.id : id.nt); if (k === 'exchange') return (g.R.prorated ?? 1) * sp.ratio * f(id.nt) + (1 - (g.R.prorated ?? 1)) * f(D.id); return sp.part * eqPer * .9 + (1 - sp.part) * f(D.id); };
     const extra = ((g.R.got[h] || 0) + (id.sp1 ? (g.R.paid[h] || 0) * (v[id.sp1] - sp.oid) + (steer(S, sp, g.R.paid)[h] || 0) * v[id.sp1] : 0)) / W;
     const read = (i) => (z) => (g.m.rec[z] ? g.m.rec[z][i] : 0), left = (f) => mean((D) => f(D.kind === 'RCF' && k === 'uptier' && stub ? stub.id : v[D.id] != null ? D.id : stub?.id));
@@ -647,7 +652,7 @@ function weigh(S, d) { // everything about a feasible design: votes, before and 
   const D1 = a.m;
   if (D1.D > q.m.D * 1.001) warnings.push(`Total claims rise by ${money(D1.D - q.m.D)}. The runway is longer; so is the queue.`);
   if (D1.imm > .15) warnings.push('Even after closing, the next year is not paid for. This buys time measured in months.');
-  if (sp.kind === 'uptier') { const s = a.co.debt.map((i) => a.W.debts[i]).filter((D) => D.rank === RANK.L1 && D.mat < a.m.next?.d + 1 && D.docs.stripped)[0]; if (s) warnings.push(`The stub (${money(s.face)}) keeps its old maturity of ${fmtDate(S, s.mat)}, ahead of everyone who jumped it.`); if (v.table.some((r) => r.bound)) warnings.push('A cooperation agreement binds some of the lenders you need. Offer the whole group a seat, or expect the letter back.'); const l2 = classesOf(S, co).find((c) => c.rank === RANK.L2); if (l2) warnings.push(`The ${l2.inl} is also pushed back, without being consulted. The intercreditor agreement usually caps how far.`); }
+  if (sp.kind === 'uptier') { const s = a.co.debt.map((i) => a.W.debts[i]).filter((D) => D.rank === RANK.L1 && D.mat < a.m.next?.d + 1 && D.docs.stripped)[0]; if (s) warnings.push(`The stub (${money(s.face)}) keeps its old maturity of ${fmtDate(S, s.mat)}, ahead of everyone who jumped it.`); const rc = R.rcf && R.undo.rcf.map((i) => a.W.debts[i]).filter((D) => D.id !== R.rcf); if (rc) for (const D of rc) warnings.push(`Banks with ${money(D.commit)} of the revolver are not expected to sign. They rank first-out with the others and keep their maturity of ${fmtDate(S, D.mat)}.`); if (v.table.some((r) => r.bound)) warnings.push('A cooperation agreement binds some of the lenders you need. Offer the whole group a seat, or expect the letter back.'); const l2 = classesOf(S, co).find((c) => c.rank === RANK.L2); if (l2) warnings.push(`The ${l2.inl} is also pushed back, without being consulted. The intercreditor agreement usually caps how far.`); }
   if (lit.merit >= .3) warnings.push(`Litigation is likely and winnable: plaintiffs' odds are about ${pct(lit.merit, 0)}.`);
   if (lit.yours && lit.merit >= .08) warnings.push(`You would be one of the lenders sued. If the court orders damages, about ${pct(lit.yours.share, 0)} of the bill is yours: ${money(lit.yours.amt)} on a typical award.`);
   if (self?.exposed && self.boss === 'P') warnings.push(`You are lending to your own company on terms you wrote: ${money(self.paid)} buys a loan worth ${money(self.worth)}. Outside holders own ${pct(self.minority, 0)} of ${co.name} and are out ${money(self.dmg)}. Expect a suit, and a file at the Commission.`);
@@ -962,7 +967,7 @@ function regross(S, D, f) { for (const k in D.holders) { D.holders[k] *= f; cons
 function unwind(S, L, co, tr) {
   if (L.kind === 'uptier') {
     for (const D of tr) if (D.rank === RANK.SP2 || D.rank === RANK.SP3) { const r = D.rank === RANK.SP2 ? L.spec.roll : L.spec.late, add = D.face * (1 / r - 1); D.rank = RANK.L1; D.name = `Reinstated Term Loan due ${yr(S, D.mat)}`; regross(S, D, 1 / r); if (add > 0) co.qx.one -= add; }
-    const R = S.debts[L.undo?.rcf]; if (R && R.co === co.id) { R.rank = RANK.L1; R.name = `Revolver due ${yr(S, R.mat)}`; }
+    for (const i of [].concat(L.undo?.rcf || [])) { const R = S.debts[i]; if (R && R.co === co.id) { R.rank = RANK.L1; R.name = `Revolver due ${yr(S, R.mat)}`; } } // the banks that extended stay extended: they agreed to it
   } else if (L.kind === 'exchange') { const r = L.from ?? RANK.UN; for (const D of tr) { D.rank = r; D.name = `${r === RANK.L2 ? 'Second Lien' : r > RANK.UN ? 'Subordinated' : 'Unsecured'} Exchange Notes due ${yr(S, D.mat)}`; } }
   else { if (L.silo && co.silos?.[L.silo]) unsilo(co, L.silo); for (const D of tr) { if (D.silo) unsilo(co, D.silo); Object.assign(D, { silo: null, guar: null, rank: RANK.L1, claimX: 1, name: `Reinstated Secured Term Loan due ${yr(S, D.mat)}` }); } }
   for (const i in L.undo?.docs || {}) if (S.debts[i]?.co === co.id) S.debts[i].docs = L.undo.docs[i];

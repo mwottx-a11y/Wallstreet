@@ -23,7 +23,7 @@ DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 2
 - `insiderCheck(S,eid,coId,amt,side ±1|'buy'|'sell')` -> `{flagged,sev,why[]}`. The trade is judged one day after the next report, trial result or guidance, on the two-day move net of the index.
 - `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'control'|'board'|'holder',sev,txt}]`
 - `previewInsider(S,eid,coId)` -> `{insider,why[],sev,report (day),window:'open'|'closed',risk:'none'|'low'|'material'|'high',msg}`
-- `previewSwing(S,eid,coId,q signed)` -> $m the company would reclaim
+- `previewSwing(S,eid,coId,q signed)` -> $m the company would reclaim from that account. The ten percent test counts the whole group; matching is account by account
 - `newsBreak(S,coId)`
 
 **Actions (all act as 'P' unless noted)**

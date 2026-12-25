@@ -32,7 +32,7 @@ const party = (S, id) => PARTY[id] || nameOf(S, id);
 // Who is on that side of this case. PUB pays and collects for everybody without an account of their own, a supplier as well as the shareholders, so
 // a suit brought by somebody in particular says so in s.who. Saves from before that carry it in the title.
 const inSuit = (S, s, seat) => (seat === 'plf' && ['PUB', 'ST'].includes(s.plf) ? s.who || (s.kind === 'claim' && s.title.includes(' v. ') ? s.title.split(' v. ')[0] : 0) || party(S, s.plf) : party(S, s[seat]));
-const wants = (S, s) => `${inSuit(S, s, 'plf')} ${!['PUB', 'ST'].includes(s.plf) || /^An? /.test(inSuit(S, s, 'plf')) ? 'wants' : 'want'}`;
+const wants = (S, s) => `${inSuit(S, s, 'plf')} ${!['PUB', 'ST'].includes(s.plf) || /^An? |Trust$/.test(inSuit(S, s, 'plf')) ? 'wants' : 'want'}`;
 const ours = (S, id) => id === 'P' || S.cos[id]?.ctrl === 'P';
 const leads = (S, s) => (ours(S, s.dft) ? 'dft' : ours(S, s.plf) ? 'plf' : null); // which table the player speaks for
 // ...and which one the player sits at. s.also names those who joined a side without leading it: co-plaintiffs, and lenders sued with their borrower.
@@ -442,8 +442,9 @@ function enforcement(S) { // weekly
 
 // ---------- short-swing profits ----------
 // Anyone above 10% who buys and sells (or sells and buys) inside six months hands the matched profit
-// to the company: lowest purchase against highest sale, intent irrelevant. Positions are compared
-// day to day, so worked orders, blocks and exercises are all caught.
+// to the company: lowest purchase against highest sale, intent irrelevant. Who is above 10% follows beneficial
+// ownership (Rule 16a-1(a)(1)), so a holder and the companies it controls are counted together; purchases and
+// sales are matched account by account. Positions are compared day to day, so worked orders, blocks and exercises are all caught.
 const SWING = 130;
 function matchSwing(lots, dq, px, day, buying) { // consume opposite lots at the most painful prices first
   let left = Math.abs(dq), gain = 0;
@@ -451,30 +452,35 @@ function matchSwing(lots, dq, px, day, buying) { // consume opposite lots at the
   return { gain, left };
 }
 export function previewSwing(S, eid, coId, q) { // $m the company could reclaim if eid traded q shares now
-  const co = coOf(S, coId), b = S.flags.law?.ss?.[eid]?.[coId]; if (!co || !num(q) || !b || co.status !== 'public' || pos(S, eid, coId) <= co.shares * .1) return 0;
+  const co = coOf(S, coId), b = S.flags.law?.ss?.[eid]?.[coId]; if (!co || !num(q) || !b || co.status !== 'public' || groupStake(S, root(S, eid), co) <= .1) return 0;
   return matchSwing((q > 0 ? b.s : b.b).map((x) => [...x]), q, co.px, S.day, q > 0).gain;
 }
-function shortSwing(S) {
-  const all = law(S).ss;
-  for (const eid of [...Object.keys(S.ents).filter((k) => isPerson(S, k)), ...groupOf(S, 'P')]) {
-    const e = ent(S, eid), book = all[eid];
-    for (const k in e.port.eq) { const co = S.cos[k]; if (co?.status === 'public' && e.port.eq[k].q > co.shares * .1 && !all[eid]?.[k]) (all[eid] ||= {})[k] = { q: e.port.eq[k].q, cost: e.port.eq[k].cost, sh: co.shares, b: [], s: [] }; }
+function shortSwing(S) { // a book per account: {q, cost, g: the group's share of the company at the last close, b, s: unmatched purchases and sales}
+  const all = law(S).ss, who = [...Object.keys(S.ents).filter((k) => isPerson(S, k)), ...groupOf(S, 'P')], was = {}, key = (eid, k) => root(S, eid) + '|' + k;
+  for (const eid in all) if (!who.includes(eid)) delete all[eid]; else for (const k in all[eid]) { const b = all[eid][k]; was[key(eid, k)] = Math.max(was[key(eid, k)] || 0, b.g ?? b.q / b.sh); } // the test is who held 10% before the trade
+  for (const eid of who) {
+    const e = ent(S, eid), joined = S.cos[eid]?.ctrlDay >= S.day - 1;
+    for (const k in e.port.eq) { // an account that opens a position while the group is already above 10% has made a purchase
+      const co = S.cos[k], p = e.port.eq[k], big = was[key(eid, k)] > .1; if (co?.status !== 'public' || !(p.q > 0) || all[eid]?.[k] || !big && groupStake(S, root(S, eid), co) <= .1) continue;
+      const bought = big && !joined && p.day >= S.day - 1; (all[eid] ||= {})[k] = { q: bought ? 0 : p.q, cost: bought ? 0 : p.cost, b: [], s: [] };
+    }
+    const book = all[eid];
     for (const k in book || {}) {
       const co = S.cos[k], b = book[k], p = e.port.eq[k], q = Math.max(0, p?.q || 0), cost = q ? p.cost : 0; if (!co || co.status !== 'public') { delete book[k]; continue; }
-      const dq = q - b.q, dc = cost - b.cost, big = b.q > b.sh * .1; b.b = b.b.filter((l) => l[1] > 1e-9 && S.day - l[0] <= SWING); b.s = b.s.filter((l) => l[1] > 1e-9 && S.day - l[0] <= SWING);
-      if (q && Math.abs(dq) > 1e-7 && Math.abs(dc) < 1e-6 * Math.abs(b.cost)) { const n = q / b.q; for (const l of [...b.b, ...b.s]) { l[1] *= n; l[2] /= n; } } // a split moves shares but not basis
-      else if (Math.abs(dq) > 1e-7 && big) {
+      const dq = q - b.q, dc = cost - b.cost, g = groupStake(S, root(S, eid), co); b.b = b.b.filter((l) => l[1] > 1e-9 && S.day - l[0] <= SWING); b.s = b.s.filter((l) => l[1] > 1e-9 && S.day - l[0] <= SWING);
+      if (q && b.q && Math.abs(dq) > 1e-7 && Math.abs(dc) < 1e-6 * Math.abs(b.cost)) { const n = q / b.q; for (const l of [...b.b, ...b.s]) { l[1] *= n; l[2] /= n; } } // a split moves shares but not basis
+      else if (Math.abs(dq) > 1e-7 && was[key(eid, k)] > .1) {
         const buy = dq > 0, avg = buy ? dc / dq : co.px, px = avg > co.px * .4 && avg < co.px * 2.5 ? avg : co.px, m = matchSwing(buy ? b.s : b.b, dq, px, S.day, buy);
-        if (m.left > 1e-9) (buy ? b.b : b.s).push([S.day, m.left, px]); if (m.gain > .001) disgorge(S, eid, co, m.gain);
+        if (m.left > 1e-9) (buy ? b.b : b.s).push([S.day, m.left, px]); if (m.gain > .001) disgorge(S, eid, co, m.gain, b.q > co.shares * .1);
       }
-      if (q <= co.shares * .1 && !b.b.length && !b.s.length) delete book[k]; else { b.q = q; b.cost = cost; b.sh = co.shares; }
+      if (g <= .1 && !b.b.length && !b.s.length) delete book[k]; else { b.q = q; b.cost = cost; b.g = g; delete b.sh; }
     }
     if (book && !Object.keys(book).length) delete all[eid];
   }
 }
-function disgorge(S, eid, co, x) {
+function disgorge(S, eid, co, x, alone = true) {
   pay(S, eid, co.id, x, S.cos[eid] ? 'inv' : 'other', 'other'); co.qx.one += x; if (S.cos[eid]) S.cos[eid].qx.inv -= x; else realize(S, eid, -x);
-  if (ours(S, eid)) inbox(S, { from: 'Counsel', subj: `Short-swing profit: ${money(x)} to ${co.name}`, body: `${eid === 'P' ? 'You' : party(S, eid)} owned more than 10% of ${co.name}, and bought and sold within six months. The profit belongs to the company. Nobody has to prove anything, which is what makes the rule popular with everyone else. ${money(x)} has been paid over.`, kind: 'legal', pause: false, cos: [co.id] });
+  const who = eid === 'P' ? 'You' : party(S, eid); if (ours(S, eid)) inbox(S, { from: 'Counsel', subj: `Short-swing profit: ${money(x)} to ${co.name}`, body: `${alone ? `${who} owned more than 10% of ${co.name}, and` : `You and the companies you control owned more than 10% of ${co.name} between you, which is how the rule counts. ${who}`} bought and sold within six months. The profit belongs to the company. Nobody has to prove anything, which is what makes the rule popular with everyone else. ${money(x)} has been paid over.`, kind: 'legal', pause: false, cos: [co.id] });
 }
 
 // ---------- lobbying ----------

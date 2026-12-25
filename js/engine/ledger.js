@@ -189,6 +189,14 @@ export function payHolders(S, D, amt) { // coupon distribution; the caller has a
   for (const k in D.holders) { const e = ent(S, k); if (e) income(S, k, amt * D.holders[k] / D.face, 'ord'); }
 }
 
+// Old debt repaid early to whoever controls the company, kept for the year that section 547(b)(4)(B) reaches back; ch11.js reads it. Control is
+// tested on the day of the payment, because a petition ends it. paid: {eid: $}. cov: value over debt that morning.
+export function noteInsider(S, co, D, paid) {
+  const l = (co.insPref || []).filter((x) => S.day - x.d <= DAYS_YR); let t = totalDebt(S, co); for (const k in paid) t += paid[k];
+  if (co.ctrl) for (const k in paid) if (paid[k] > .01 && k !== co.id && ent(S, k) && root(S, k) === co.ctrl) l.push({ d: S.day, amt: paid[k], to: k, by: co.ctrl, rank: D.rank, cov: Math.round(100 * Math.min(9, (co.v || 0) / Math.max(t, 1e-6))) / 100 });
+  if (l.length) co.insPref = l; else delete co.insPref;
+}
+
 // ---------- accrued interest ----------
 // Interest runs by the day and is paid when the issuer closes its quarter. D.ad is the day it has been paid to
 // (a face-weighted average once more is drawn), so face x coupon x (today - D.ad) is always what is owed.

@@ -33,12 +33,23 @@ trade is assumed and paid in the ordinary course (critical vendors, cure costs) 
 Acceptance is section 1126(c): two thirds in amount and more than half in number *of those voting*. Funds vote one by
 one, comparing the plan with what they think litigation yields at their own idea of value (juniors are optimists, CLOs
 dislike shares, litigious funds dislike everything). Dispersed holders turn out at 55%, trade at 40%. The player's group
-votes as one holder; silence is not a vote. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
+votes as one holder; silence is not a vote. A forecast of a plan the player is proposing takes it that he will vote for it, and says so; the
+count takes only ballots that were cast. An amended plan needs new ballots, the player's included. Unimpaired classes are deemed to accept, classes that get nothing to reject.
+A class in which nobody votes counts as accepting under 1129(a)(8), though not as the accepting class that 1129(a)(10) asks for. The courts are split on this: *Ruti-Sweetwater*, 836 F.2d 1263 (10th Cir. 1988) and
+*Tribune*, 464 B.R. 126 (Bankr. D. Del. 2011) say yes, others want an actual acceptance. It can only happen when the player holds all of a
+class, because funds and dispersed holders always vote, and the ballot letter and sheet say so to that player.
+
+**The old shares** vote too when a plan gives them anything (1126(d)): two thirds in amount of the shares voted, and no head count. The
+public, turning out at 55%, and every fund, family or company that holds stock compare what the plan gives with what the waterfall would,
+at the value the court is likely to find or at the market's if that is higher, and vote for nine tenths of it or better. So a tip carries
+a class that is out of the money and not one that is in it. A player with shares has a ballot. Their refusal is a dissent like any other:
+they must then get their entitlement, and no creditor more than 102%. Their votes do not count towards an accepting impaired class or
+towards the choice between two confirmable plans, which goes by dollars of claims in favour.
 
 ## Confirmation
 | Test | In the engine |
 |---|---|
-| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()` (1.5 cents of tolerance) |
+| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()`, the trustee's lawsuits included (1.5 cents of tolerance); the old shares, in dollars |
 | 1129(a)(10) | one impaired class accepts with insiders' votes removed |
 | 1129(a)(11) feasibility | leverage, interest cover of 1.2x, minimum cash, and exit money at a price someone would lend at |
 | 1129(b) secured | a dissenting secured class must receive cash, reinstatement or notes worth its *collateral*; shares will not do. Notes must carry at least the formula rate (*Till*), modelled as 400 bp over policy |
@@ -47,28 +58,36 @@ votes as one holder; silence is not a vote. An amended plan needs new ballots, t
 | Unfair discrimination | recoveries of equal rank differ by more than ten points beyond what their legal rights explain (after Markell) |
 | New value | the old owner may buy in, but under exclusivity the stake must be exposed to other bidders (*LaSalle*), and not underpriced. A rival bids for the *same* stake at a higher price; the owner may leave a maximum |
 
-**Conforming.** A plan from counsel's template carries `auto`, `basis` and perhaps `tpl`: it is struck at the court's own finding
-once there is one, and redrawn at current value and cash before the ballots go out. New money the player offered stays
-at the amount offered. A plan drawn by hand, or struck at a value somebody chose, goes to the vote as drawn.
+**Conforming.** A plan from counsel's template carries `auto`, `basis` and perhaps `tpl`: it is struck seven tenths of
+the way from the debtor's number to the court's likely one, or at the court's likely one if the old shares would be
+owed something there (they vote, so they have to be offered it), and at the court's own finding once there is one, and
+redrawn at current value and cash before the ballots go out. New money the player offered stays at the amount offered.
+A plan drawn by hand, or struck at a value somebody chose, goes to the vote as drawn.
 
 **Odds.** `planOdds` tests the plan at the hearing, not today: expected cash (quarterly earnings, working capital coming
-back from vendors, fees), the early slide in the business, counsel's conforming redraft, and nine equally likely values
-(1.65% a day of drift, plus 3% while the court has not found a number). At each, every combination of uncertain class
-votes is run through section 1129, and one amendment to the court's number is allowed where only arithmetic fails.
-`band` is the range of court values at which the plan more likely than not passes. For a prepack still being balloted the
-odds are the chance that the ballots carry and the hearing then goes well.
+back from vendors, fees, what the estate's lawsuits should bring), the early slide in the business, counsel's conforming redraft, and nine
+equally likely values (1.3% a day of drift in ordinary credit and 1.65% in bad, 5% more for each set of results on the way, plus 3% while the
+court has not found a number). At each, every combination of uncertain class votes is run through section 1129, and one amendment to the
+court's number is allowed where only arithmetic fails. `band` is the range of court values at which the plan more likely than not passes. For
+a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
-Measured on 223 plans in three worlds (counsel's standard plan, an owner's new-value plan, plans drawn by hand, prepacks
-at the petition, and unattended cases), the odds shown when the plan went on file against what the court then did:
+Measured with the old shares voting, in four economies (After the flood, Present day, and the two booms), value set at 0.6 to 1.3 times debt.
+First, 1,920 plans that went on file: counsel's standard plan, an owner's new-value plan, a junior creditors' plan, plans drawn by hand, and
+cases in which the player held shares. Second, 850 prepacks on the day of the petition, votes already counted.
 
-| Shown | n | Average shown | Confirmed |
-|---|---|---|---|
-| under 10% | 32 | 3% | 9% |
-| 10-25% | 23 | 16% | 26% |
-| 25-50% | 30 | 38% | 43% |
-| 50-70% | 51 | 60% | 59% |
-| 70-85% | 35 | 78% | 74% |
-| over 85% | 52 | 92% | 100% |
+| Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
+|---|---|---|---|---|---|---|
+| under 10% | 395 | 3% | 4% | | | |
+| 10-25% | 275 | 17% | 22% | 54 (all under 25%) | 16% | 17% |
+| 25-50% | 331 | 37% | 36% | 129 | 39% | 37% |
+| 50-70% | 258 | 60% | 60% | 207 | 61% | 55% |
+| 70-85% | 178 | 78% | 75% | 105 | 77% | 70% |
+| over 85% | 483 | 95% | 95% | 355 | 95% | 94% |
+
+Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
+chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts of 1,580 solicitations, and within nine points in every band.
+Settlement offers, 950 to a committee's defendants and 970 by them, were signed within seven points of the odds shown, and the judge
+approved 97% against 98%.
 
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
 AI debtor goes back to choosing between a sale and chapter 7; three failures always mean an auction.
@@ -77,7 +96,7 @@ AI debtor goes back to choosing between a sale and chapter 7; three failures alw
 Prepack 30-50, after a week of balloting that ends before the petition. Section 363 sale 50-75. Prenegotiated 85-130. Free-fall 160-350. Exclusivity 87 days (120 calendar) with
 extensions, never past eighteen months. The committee has 55 days (75 calendar) to challenge the prepetition lenders' liens
 and claims, which is all the challenge period protects. Preferences and fraudulent transfers may be sued on for two years
-from the petition (546(a)), or until a plan releases them. At 560 days the court orders
+from the petition (546(a)), while the case is open. At 560 days the court orders
 a sale; at 760 it converts. No case waits for ever.
 
 ## Prepackaged cases
@@ -109,19 +128,37 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   constructive fraudulent transfer (548, 544(b)), whose lenders keep a lien for the value they gave (548(c)) and so come back as
   first lien; liens given to old notes in an exchange inside ninety days, as a preference (547); dividends and recaps within two
   years (548) or four (544(b)), claimed from whoever held the shares when they were paid (550), with the 546(e) safe harbour discounting
-  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547). Uptiers and double-dips are absent on
+  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547).
+  Debt repaid early to whoever controls the company (`cap.repay`, `mg.repay`, `mg.tenderdebt`) is kept in `co.insPref` for the year that
+  547(b)(4)(B) reaches back for insiders. Control is tested on the day of the payment. The claim is the payment less what the claim it
+  revives would collect (502(h)) and less money lent again since (547(c)(4)); there is none if a chapter 7 would have paid the debt anyway
+  (547(b)(5)). Insolvency is presumed for ninety days (547(f)); before that the odds fall with the cover there was on the day. Scheduled
+  payments, interest and payments to other lenders inside ninety days are left alone. Uptiers and double-dips are absent on
   purpose: they rearrange lenders among themselves, the sacred-rights claim is the excluded lender's own (*Caplin v. Marine
   Midland*, 406 U.S. 416 (1972)), and lmt.js tries it. A lien, transfer or insider claim is valued at what other unsecured creditors
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
   is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
   paid in cash by the defendant, who may be the player.
+- **Claims the case overtakes.** A cause of action survives a sale unless it is sold or settled, and a plan may settle or keep it
+  (1123(b)(3)). Neither a closing nor a confirmation hearing waits for a trial, so what is still in litigation that day is settled there at
+  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money, or the
+  slice of the defendants' collateral, goes to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
+  (`passDown`), and so does anything a lawsuit brought in after the plan was struck. Best interests, entitlements, previews and odds count
+  it beforehand (`expecting`). A claim for cash against the player is not settled without him: it passes to a litigation trust, whose funder
+  advances unsecured creditors the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
+  is later than the closing. Claims never filed are released. A prepackaged case has no committee, so nobody sues in one; the creditors who
+  vote weigh the plan, and the court tests best interests, against a case in which an insider's repayment would be pursued.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
-- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. Credit bids run to the face of the
-  top secured class (plus cash for the DIP, fees and any carve-out) and need more than half the class to direct the agent. The bidder
-  writes no cheque: an exit loan at the company pays the DIP, the fees and any pot, juniors get the pot and avoidance money only, and the
-  whole class shares the equity after a 6% management plan. `previewBid` shows the plan `closeSale` runs.
-  Break-up fees do not attach to credit bids.
+- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
+  against the price and no more (363(k)). The price goes down the same waterfall as a cash one: what it brings to the first lien cancels debt
+  instead of being paid, and everyone behind is paid in money, the estate's own cash included. Every class with an equal first lien (a
+  double-dip loan is one) counts towards the majority that directs the agents, towards the face that can be bid, and shares the new equity by
+  what it is entitled to at market value. Shares worth more than the debt they cancelled are a purchase discount and not a recovery; nothing
+  in 363(k) makes an oversecured lender bid more than the auction does. The bidder writes no cheque: an exit loan at the company pays the
+  DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
+  shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
+  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled.
 - **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
@@ -131,7 +168,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
 Claims do not accrue post-petition interest, even for oversecured lenders, and are measured at face: interest accrued but unpaid
 at the petition date is left out. Prepetition paper, and paper whose issuer has missed a coupon, trades flat (no accrued interest). All classes vote on the same day. A plan binds a
 class uniformly; there are no convenience classes, though a small trade class is paid in cash. The management plan is treated as
-public float. Releases exist only in the prose. There is no equity committee, examiner, trustee election, substantive
+public float. Releases exist only in the prose. There is no equity committee, though shareholders vote, and no examiner, trustee election, substantive
 consolidation, venue fight or appeal. Exit lenders always appear if the maths works. A chapter 7 estate is sold and distributed
 in one day, about three weeks after conversion.
 

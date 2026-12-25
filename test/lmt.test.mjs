@@ -8,6 +8,9 @@ import { addDebt, removeDebt, debtsOf, totalDebt, moveShares, moveDebt, refreshC
 import { capital, hazard, repriceDebt, waterfall, marketEV, estEbitda } from '../js/engine/valuation.js';
 import { refreshLiquidity, minCash } from '../js/engine/company.js';
 import { money as fmt } from '../js/engine/util.js';
+import { fileCh11 } from '../js/engine/ch11.js';
+import { REPORTS, runReport } from '../js/analytics/reports.js';
+import { docScore } from '../js/analytics/screener.js';
 
 const OPEN = { thr: .5, prs: 'req', buy: 'purchase', antiSub: false, jc: false, chewy: false, dd: false, unsub: 1.2, nong: .8, incr: 1.4, rp: .5, mfn: false, port: false, addb: .1, cov: null };
 const near = (a, b, tol = 1e-6, m = '') => assert.ok(Math.abs(a - b) <= tol * Math.max(1, Math.abs(a), Math.abs(b)), `${m} ${a} vs ${b}`);
@@ -48,6 +51,12 @@ test('previews are pure, and cover every kind', () => {
   JSON.parse(JSON.stringify(LMT.previewLmt(S, { co: co.id, kind: 'uptier' })), (k, v) => { assert.notEqual(v, undefined); return v; });
 });
 
+test('claims without a document of their own have no class here, and break nothing that reads documents', () => {
+  const { S, co } = rig(), cs = LMT.classesOf(S, co).length; co.owed = { F06: 1.1, ST: 1.6 }; cash(S, 'P', 5000); co.dis = { d: S.day, why: 'maturity', def: S.day }; co.sent -= .6; assert.ok(fileCh11(S, co, { type: 'free-fall' }).ok); const D = debtsOf(S, co).find((d) => d.stub); assert.ok(D && D.name === 'Unpaid Interest Claims'); near(D.face, 2.7);
+  const k = LMT.docRead(S, co); assert.ok(k.length && k.length <= cs); assert.ok(!k.some((c) => c.ids.includes(D.id)), 'unpaid interest is a claim, not an indenture'); assert.equal(docScore(D), null, 'and cannot be loose or tight'); assert.ok(act(S, { type: 'debt.trade', debt: D.id, face: .5 }).ok); assert.ok(act(S, { type: 'ch.claims', case: S.cases[0].id }).ok);
+  const was = JSON.stringify(S); for (const r of REPORTS) for (const d of debtsOf(S, co).filter((x) => x.tc)) { const p = {}; for (const q of r.params) if (q.type === 'company') p[q.key] = co.id; else if (q.type === 'debt') p[q.key] = d.id; const x = runReport(S, r.id, p); assert.equal(typeof x.summary, 'string', r.id); assert.doesNotMatch(JSON.stringify(x), /NaN|undefined|Infinity/, r.id); } assert.equal(JSON.stringify(S), was);
+});
+
 test('uptier: participants climb, the rest are subordinated and stripped, and the preview is the closing', () => {
   const { S, co } = rig(), sp = { co: co.id, kind: 'uptier', lead: ['F06', 'F12', 'F01', 'F16'], newMoney: 40, oid: .97, roll: .95 }, p = LMT.previewLmt(S, sp); assert.ok(p.ok, p.msg);
   const cash0 = money(S), stub0 = tr(S, co, 20), b0 = S.ents.F06.port.debt[stub0.id].cost, L = close(S, sp), [d1, d2, l1] = [tr(S, co, 10), tr(S, co, 12), tr(S, co, 20)];
@@ -67,6 +76,14 @@ test('uptier: participants climb, the rest are subordinated and stripped, and th
 test('uptier: late joiners take the third row, and a tier is worth less than a seat', () => {
   const { S, co } = rig(); close(S, { co: co.id, kind: 'uptier', lead: ['F06', 'F12', 'F01', 'F16'], newMoney: 40, outs: 'tier', roll: .96, late: .8 });
   const d3 = tr(S, co, 14); assert.ok(d3, 'third-out exists'); near(d3.holders.F07, 400 * .12 * .8); const w = waterfall(S, co, { ev: marketEV(S, co) * .45 }).rec; assert.ok(w[tr(S, co, 12).id] >= w[d3.id]); clean(S);
+});
+
+test('an uptier elevates the whole revolver and extends only the banks that signed; undoing it finds both', () => {
+  const { S, co } = rig(), R0 = debtsOf(S, co).find((D) => D.kind === 'RCF'), mat0 = R0.mat, sp = { co: co.id, kind: 'uptier', lead: ['F06', 'F12', 'F01'], newMoney: 40, oid: .97, roll: .95, T: 5 }; cash(S, 'F16', -20, 'trade'); cash(S, 'F01', -10, 'trade'); cash(S, co.id, 30, 'debt'); R0.face = 30; for (const [k, f] of [['F16', 20], ['F01', 10]]) { R0.holders[k] = f; S.ents[k].port.debt[R0.id] = { q: f, cost: f, day: S.day }; } price(S, co); clean(S);
+  const r = act(S, { type: 'lmt.launch', as: 'P', ...sp }); assert.ok(r.ok, r.msg); const L = r.lmt; force(L); L.signed.F16 = 0; L.refused.F16 = 1; L.odds = 1; run(S, L.id); assert.equal(L.stage, 'closed', L.why); clean(S);
+  const rc = debtsOf(S, co).filter((D) => D.kind === 'RCF'); assert.equal(rc.length, 2, 'two revolvers'); const old = rc.find((D) => D.id === R0.id), ext = rc.find((D) => D !== old); assert.equal(old.mat, mat0, 'the bank that refused is repaid when it was promised'); assert.ok(ext.mat > mat0 + 400); assert.deepEqual([old.rank, ext.rank], [10, 10], 'ranking goes by class'); near(old.commit, 40); near(ext.commit, 20); assert.deepEqual([Object.keys(old.lenders), Object.keys(ext.lenders)], [['F16'], ['F01']]); near(old.holders.F16, 20); near(ext.holders.F01, 10); assert.ok(old.docs.antiSub && ext.docs.antiSub);
+  assert.equal(LMT.resolveLmtSuit(S, { ref: L.id }, 'win', { remedy: 'unwound' }), 'unwound'); for (const D of debtsOf(S, co).filter((x) => x.kind === 'RCF')) { assert.equal(D.rank, 20, 'both go back'); assert.match(D.name, /^Revolver due/); } clean(S);
+  const y = go('uptier', UP); y.L.undo.rcf = y.L.undo.rcf[0]; assert.equal(y.rule('win', { remedy: 'unwound' }), 'unwound'); assert.equal(debtsOf(y.S, y.co).find((D) => D.kind === 'RCF').rank, 20, 'saves from before there could be two hold one id');
 });
 
 test('uptier: the documents decide', () => {

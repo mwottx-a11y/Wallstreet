@@ -1029,7 +1029,7 @@ export const CODEX = [
     see: ["poison-pill", "creeping-control", "squeeze-out"] },
   { id: "short-swing-profits", term: "Short-swing profits", cat: "Takeovers", aka: ["section 16(b)", "short swing profits", "Section 16", "short-swing rule"],
     s: "Profits on purchases and sales within six months by insiders and over-10% holders, payable to the company.",
-    l: "Section 16(b) applies to directors, officers and holders of more than 10%, and needs no proof that inside information was used. Purchases and sales are matched to produce the highest profit, so a losing series of trades can still generate a bill. A 10% holder must have that status at both ends of the match. Certain derivatives count as the underlying stock. This is why many raiders stop at 9.9%.",
+    l: "Section 16(b) applies to directors, officers and holders of more than 10%, and needs no proof that inside information was used. Purchases and sales are matched to produce the highest profit, so a losing series of trades can still generate a bill. A 10% holder must have that status at both ends of the match, and shares held through companies it controls count towards it. Certain derivatives count as the underlying stock. This is why many raiders stop at 9.9%.",
     see: ["schedule-13d", "insider-trading", "toehold"] },
   { id: "merger-arbitrage", term: "Merger arbitrage", cat: "Takeovers", aka: ["merger arb", "risk arbitrage", "deal spread", "arbitrageurs"],
     s: "Buying a target after a deal is announced to earn the gap between market price and deal price.",

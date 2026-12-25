@@ -77,6 +77,7 @@ All take `co` and optional `as` unless noted.
 - State I add:
   - `S.flags.{sales,sweeps,asked,tired}`
   - `co.legalFT[{d,amt,kind:'dividend'|'recap'|'buyback'|'spinoff'|'undervalue',to,grade}]`, which ch11.js already reads
+  - `co.insPref[{d,amt,to,by,rank,cov}]`, early repayments to the controller, written by `ledger.noteInsider` and read by ch11.js
   - `co.taxDue`, `co.lock{until,who}`, `co.trim`, `co.startup`
   - `D.incrUsed`, `D.told`
 - AI behaviour: about 7-11 divestitures and spins a year, with a wider spread in single years. It also covers cost cuts, CEO changes and occasional splits, and skips anything run by a raider or the player.
