@@ -11,7 +11,7 @@ Three adversarial reviews have been answered. Everything is on this branch.
 
 | Check | What it holds | Takes |
 |---|---|---|
-| `test/leak.test.mjs` | Two worlds that differ only in what is hidden read the same on 9,500 pages, sheets, reports and previews | 75 seconds |
+| `test/leak.test.mjs` | Two worlds that differ only in what is hidden read the same on 9,500 pages, sheets, reports and previews | 65 seconds, on four cores |
 | `test/doors.test.mjs` | No act of a company moves its own price by more in slices, there and back, or repeatedly. A new write to a price has to be listed | 45 |
 | `test/group.test.mjs`, `npm run doors` | Dealings inside a group: whoever outside pays is found through every layer, and is refused, paid or able to sue | 15 |
 | `test/own-acts.test.mjs` | Eight kinds of contract around seventeen acts of their holder: none is paid for what he did | 10 |
@@ -48,7 +48,7 @@ No lever was moved this round. Raiding and buyouts are at or a little over the t
 - **Reproductions:** every script of the third review that still finds its situation, and 39 runs of the scripts of the first two, against the joined engine. None pays. Short index variance with everything he has in margin made +3, +12, -15 and +2 a year over the index on the reviewer's four seeds.
 - **Old saves:** six made on the last release, six on the version before this one and fourteen with a bankruptcy at every stage. All load, balance and play on for a year.
 - **Odds:** 1,583 bids launched at random and left alone: every band from 20% to 93% within three points of what was quoted. Under a fifth, tenders quoted 9% closed 15%. 153 raises over a rival: within ten points in the middle, five elsewhere.
-- **Dealings inside a group:** 2,200 random ones in a minute of `npm run doors`. $0.3m of $16,600m taken from outside holders was not answered for.
+- **Dealings inside a group:** 2,200 random ones in a minute of `npm run doors`. $0.3m of $16,660m taken from outside holders was not answered for.
 - **Previews:** 154 company actions drawn at random over 700 days of four games did to the price what their previews said. Policies, splits and bond tenders were not compared.
 - **Phone:** every screen in both themes, the changed sheets, the installed frame at four sizes, four random players over 3,600 steps, two of them in a world with companies, courts and bids. No console error, no overflow, no accounting break.
 - **Build:** `npm run build` works and the file opens from disk and plays. The built file in `dist/` is not from this version.

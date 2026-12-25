@@ -107,7 +107,7 @@ through valuation.js: `eyes(S, co)` (the accounts if he runs it, his research wh
 The market's belief is one number, spread evenly over the divisions (`belief`), so prices, estimates and forecasts all come from the same place. A
 merger does not reveal it (`pooled` in corp.js adds the two surprises up); results do. What the engine works out and keeps (`co.liq`, `d.odds`, a
 rating) counts as shown. `test/leak.test.mjs` reads two worlds that differ only in what is hidden and wants the same words from both: run it with
-`LEAK=20` to see what differs, `PART=pages|desks|deals|lab|sums` for one part and `SEED=leak3` for another world.
+`LEAK=20` to see what differs, `PART=pages|desks|deals|lab|sums` for one part and `SEED=leak7` (or 8, 9, 10) for another world.
 Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
 `co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
 fundamentals (`seg.*`), or the capital structure.
