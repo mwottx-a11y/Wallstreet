@@ -96,7 +96,15 @@ function dealVol(S, co, atm, T) {
   const gap = clamp(Math.abs(val / Math.max(co.px, .01) - 1), 0, .6), own = Math.max(.07, 1.1 * gap / Math.sqrt(Math.max(T, .12))), tied = A ? eqVol(S, A).cur * .9 : 0, w = .92 * odds;
   return { atm: Math.min(atm, atm * (1 - w) + Math.hypot(own, tied) * w), skew: .16 * w };
 }
-export function surface(S, u, T) { // at-the-money-forward vol, skew and smile for one expiry
+// Results land on a known day and move the shares by about RESULTS of a year's volatility, on top of an ordinary day. An option that lives through the date carries that
+// variance and one that does not is cheaper by as much, so over a whole year it comes out the same. dated(): what the calendar does to the vol of an option with T years to
+// run, seen from `day`: 1 if it holds its fair share of results, more if they are close, a little less if there are none before it expires.
+const RESULTS = .135;
+export function dated(S, co, T, day = S.day) {
+  if (co.status !== 'public' || co.deal && S.deals.some((x) => x.id === co.deal && x.kind !== 'proxy' && x.announced !== false)) return 1; // on a stock with a price agreed for it the results hardly matter
+  const t = Math.max(T, 1 / DAYS_YR), seen = (d) => Math.floor((d - co.rd) / DAYS_QTR), n = seen(day + Math.round(t * DAYS_YR)) - seen(day); return Math.sqrt(1 - 4 * RESULTS ** 2 + n * RESULTS ** 2 / t);
+}
+export function surface(S, u, T, day = S.day) { // at-the-money-forward vol, skew and smile for one expiry. day: when it is looked at, if not today. base: the vol without the calendar. ordinary: what is left for a day without results
   const t = Math.max(T, 1 / DAYS_YR), e = env(S, u, t), F = e.s * Math.exp(e.b * t);
   if (u.t === 'idx') return { ...e, F, atm: clamp(pull(S.mac.vix / 100, .178, t), .06, 1.2), skew: .115, smile: .02 };
   if (u.t === 'cmd') { // average variance of a contract whose vol rises as it nears delivery (Samuelson)
@@ -104,13 +112,13 @@ export function surface(S, u, T) { // at-the-money-forward vol, skew and smile f
     return { ...e, F, atm: C.vol * Math.sqrt(m) * 1.05 * clamp(.88 + .12 * S.mac.vix / 17, .9, 1.4), skew: { Energy: .035, Metals: .025, Grains: -.045, Softs: -.04 }[C.grp] ?? .01, smile: .022 };
   }
   const co = S.cos[u.id], v = eqVol(S, co), atm = pull(v.cur, v.lr, t) * (1 - .06 * (1 - Math.exp(-t))), d = dealVol(S, co, atm, t);
-  return { ...e, F, atm: clamp(d ? d.atm : atm, .06, 2.5), skew: .045 + .10 * v.lev + (d?.skew || 0), smile: .018 };
+  const x = dated(S, co, t, day); return { ...e, F, atm: clamp((d ? d.atm : atm) * x, .06, 2.5), base: d ? d.atm : atm, ordinary: (d ? d.atm : atm) * (x === 1 ? 1 : Math.sqrt(1 - 4 * RESULTS ** 2)), jump: x === 1 ? 0 : atm * RESULTS, skew: .045 + .10 * v.lev + (d?.skew || 0), smile: .018 };
 }
 const shape = (f, K, T) => { // skew in units of standard deviations, so it steepens in strike as expiry nears
   const z = clamp(Math.log(Math.max(K, 1e-9) / f.F) / (f.atm * Math.sqrt(Math.max(T, 5 / DAYS_YR))), -3, 3);
   return clamp(f.atm * (1 - f.skew * z + f.smile * z * z), .04, 3);
 };
-export function ivol(S, und, K, T) { const u = undOf(S, und); return u && K > 0 ? shape(surface(S, u, T), K, T) : null; }
+export function ivol(S, und, K, T, day = S.day) { const u = undOf(S, und); return u && K > 0 ? shape(surface(S, u, T, day), K, T) : null; }
 export const atmVol = (S, und, T) => { const u = undOf(S, und); return u ? surface(S, u, T).atm : null; };
 
 // ---------- option values ----------
@@ -217,9 +225,9 @@ export function chain(S, und, exp, eid = null) { // strikes held by eid are alwa
   return { und: u, name: undName(S, u), exp, T, spot: f.s, fwd: f.F, atm: f.atm, r: f.r, carry: f.b, mult: multOf(u), amer: f.amer, closed: listed(S, u),
     rows: ks.map((k) => ({ k, C: side(S, u, 'C', k, T, f), P: side(S, u, 'P', k, T, f), qC: sum(held.filter((o) => o.k === k && o.cp === 'C'), (o) => o.q), qP: sum(held.filter((o) => o.k === k && o.cp === 'P'), (o) => o.q) })) };
 }
-export function volSurface(S, und) { // [{exp, T, atm, put25, call25, ks, ivs}] for the surface chart
+export function volSurface(S, und) { // [{exp, T, atm, base, put25, call25, ks, ivs}] for the surface chart. base: without the results calendar
   const u = undOf(S, und); if (!u) return [];
-  return expiries(S).map((exp) => { const T = yrs(S, exp), f = surface(S, u, T), sd = f.atm * Math.sqrt(T), at = (z) => shape(f, f.F * Math.exp(z * sd), T), ks = [-2.5, -2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2].map((z) => f.F * Math.exp(z * sd)); return { exp, T, atm: f.atm, put25: at(-.7), call25: at(.7), ks, ivs: ks.map((k) => shape(f, k, T)) }; });
+  return expiries(S).map((exp) => { const T = yrs(S, exp), f = surface(S, u, T), sd = f.atm * Math.sqrt(T), at = (z) => shape(f, f.F * Math.exp(z * sd), T), ks = [-2.5, -2, -1.5, -1, -.5, 0, .5, 1, 1.5, 2].map((z) => f.F * Math.exp(z * sd)); return { exp, T, atm: f.atm, base: f.base ?? f.atm, put25: at(-.7), call25: at(.7), ks, ivs: ks.map((k) => shape(f, k, T)) }; });
 }
 
 // ---------- margin ----------
@@ -339,7 +347,7 @@ function quoteLegs(S, eid, legs) { // price and margin a whole ticket together, 
 // Profit and loss of a set of option legs over a price range, on `day` (default: first expiry).
 export function payoff(S, legs, o = {}) {
   const u = undOf(S, legs[0]?.und), L = legs.filter((l) => keyOf(undOf(S, l.und)) === keyOf(u)), day = o.day ?? Math.min(...L.map((l) => l.exp)), s0 = spotOf(S, u, day), n = o.n || 61, sd = surface(S, u, Math.max(yrs(S, day), .02)).atm * Math.sqrt(Math.max(yrs(S, day), .02)), lo = o.lo ?? s0 * Math.exp(-2.6 * Math.min(sd, .7)), hi = o.hi ?? s0 * Math.exp(2.6 * Math.min(sd, .7));
-  const f = L.map((l) => { const T = Math.max(0, l.exp - day) / DAYS_YR; return { l, T, g: T > 0 ? surface(S, u, T) : null }; });
+  const f = L.map((l) => { const T = Math.max(0, l.exp - day) / DAYS_YR; return { l, T, g: T > 0 ? surface(S, u, T, day) : null }; });
   const at = (x) => sum(f, ({ l, T, g }) => { const m = (l.mult || multOf(u)) * l.q / MM; const v = T > 0 ? optVal(l.cp, x, l.k, T, g.r, g.b, shape({ ...g, F: x * Math.exp(g.b * T) }, l.k, T), g.amer) : intrinsic(l.cp, x, l.k); return m * (v - (l.px ?? l.avg ?? 0)); }) + (o.shares || 0) * (x - s0); // shares (mm): overlay a stock holding, for collars and covered calls
   const pts = []; for (let i = 0; i < n; i++) { const x = lo + (hi - lo) * i / (n - 1); pts.push({ x, v: at(x) }); } return { day, spot: s0, pts, at };
 }

@@ -10,9 +10,11 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `expiries(S)` -> day[] (next 3 month-ends plus 8 quarter-ends; all Fridays, day%65 = 19, 39 or 64)
 - `futExps(S)` -> day[] (2 month-ends plus 6 quarter-ends)
 - `undOf(S,u)`, `undName`, `multOf(und)`, `spotOf(S,und,exp?)`, `optLabel(S,o)`, `intrinsic(cp,s,k)`, `numOf(x)`
-- `ivol(S,und,K,T)`, `atmVol(S,und,T)`
-- `surface(S,und,T)` -> {s,r,b,amer,F,atm,skew,smile}; needs a canonical und
-- `volSurface(S,und)` -> [{exp,T,atm,put25,call25,ks,ivs}]
+- `ivol(S,und,K,T,day?)`, `atmVol(S,und,T)`
+- `surface(S,und,T,day?)` -> {s,r,b,amer,F,atm,skew,smile}; needs a canonical und. For a stock also {base, ordinary, jump}: the vol without the results calendar, the vol of the days
+  between results, and the standard deviation of a results day over and above an ordinary one. `day`: the day the option is looked at, if not today (it decides which results are still to come)
+- `dated(S,co,T,day?)`: what the calendar multiplies the vol by. An option T years from expiry on `day` carries .135² of a year's variance for each results date it lives through, and the days between carry a little less, so a year is unchanged. 1 while a deal is pending
+- `volSurface(S,und)` -> [{exp,T,atm,base,put25,call25,ks,ivs}]
 
 **Options**
 - `optVal(cp,s,k,T,r,b,vol,amer)`: raw price. b is cost of carry; 0 = Black-76

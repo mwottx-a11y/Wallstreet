@@ -3,7 +3,7 @@
 // daily run advances) so that every dollar can be traced to a contract rather than to luck.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newGame, step, act, audit } from '../js/engine/index.js';
+import { newGame, startGame, step, act, audit } from '../js/engine/index.js';
 import * as D from '../js/engine/derivs.js';
 import * as T from '../js/engine/trade.js';
 import * as L from '../js/engine/ledger.js';
@@ -61,6 +61,23 @@ test('the surface: skew, leverage, Samuelson, term structure, deal crush', () =>
   assert.ok(D.atmVol(S, 'CL', .1) > D.atmVol(S, 'CL', 1.5) * 1.1, 'Samuelson'); near(D.atmVol(S, 'idx', .08), S.mac.vix / 100, .02);
   S.mac.vix = 45; assert.ok(D.atmVol(S, 'idx', .08) > D.atmVol(S, 'idx', 1.5) + .08, 'inverted when frightened'); S.mac.vix = 17;
   const c = P[30], v0 = D.atmVol(S, c.id, .5); c.deal = 'dx'; S.deals.push({ id: 'dx', kind: 'merger', tgt: c.id, by: P[1].id, px: c.px * 1.01, cash: c.px * 1.01, stock: null, odds: .95 }); assert.ok(D.atmVol(S, c.id, .5) < v0 * .5, 'agreed deal crushes vol'); S.deals.at(-1).px = c.px * 1.35; assert.ok(D.atmVol(S, c.id, .5) > v0 * .5, 'a wide spread does not');
+});
+
+test('an option pays for the results date it lives through, once, and for no other', () => {
+  const S = game('rd', 2), c = calm(S, pub(S).find((x) => !D.listed(S, { t: 'eq', id: x.id })).id), u = { t: 'eq', id: c.id }; Object.assign(c, { rd: (S.day + 12) % 65 }); const v = (d, day) => D.surface(S, u, d / 260, day), f = v(11), g = v(12);
+  assert.ok(g.atm > f.atm * 1.12, `${f.atm} before the date, ${g.atm} over it`); near(g.atm ** 2 * 12 - f.atm ** 2 * 11, g.jump ** 2 * 260 + g.ordinary ** 2, .03 * g.atm ** 2, 'the difference is one day of results'); near(v(260).atm, v(260).base, 1e-9, 'a year holds four, as it always did'); near(v(30, S.day + 13).atm, v(30, S.day + 13).ordinary, 1e-9, 'once it has passed it is gone');
+  const e = D.expiries(S).filter((x) => x > S.day + 12), [near1, far] = [e[0], e.find((x) => x > e[0] + 20 && x < S.day + 77)], k = strike(S, c.id, near1), T = (far - near1) / 260, h = D.surface(S, u, T, near1), P = D.payoff(S, [{ und: u, cp: 'C', k, exp: near1, q: -1, px: 0 }, { und: u, cp: 'C', k, exp: far, q: 1, px: 0 }]);
+  near(P.at(k) * 1e4, D.optVal('C', k, k, T, h.r, h.b, D.ivol(S, u, h.F / Math.exp(h.b * T), T, near1), true), .02 * k, 'the far leg of a calendar spread is priced from the day the near one expires');
+  c.deal = 'dx'; S.deals.push({ id: 'dx', kind: 'merger', tgt: c.id, by: pub(S)[5].id, px: c.px, cash: c.px, stock: null, odds: .9 }); assert.equal(D.dated(S, c, 12 / 260), 1, 'with a price agreed the results hardly matter');
+});
+
+test('buying a straddle for the night of the results is no longer free money', () => {
+  const S = startGame({ seed: 'b2' }); let n = 0, sum = 0;
+  for (let i = 0; i < 65; i++) {
+    const held = S.order.map((id) => S.cos[id]).filter((c) => c.status === 'public' && !c.deal && (S.day + 1) % 65 === c.rd && !D.listed(S, { t: 'eq', id: c.id })).map((c) => { const exp = D.expiries(S).find((e) => e >= S.day + 4), C = D.chain(S, c.id, exp), x = C.rows.reduce((a, b) => (Math.abs(b.k - C.fwd) < Math.abs(a.k - C.fwd) ? b : a)); return { c, exp, k: x.k, v: x.C.px + x.P.px, sh: c.shares }; });
+    step(S); for (const h of held) if (h.c.status === 'public' && !h.c.deal && Math.abs(h.c.shares / h.sh - 1) < .2) { const o = { und: { t: 'eq', id: h.c.id }, k: h.k, exp: h.exp, q: 1, mult: 100 }; sum += (D.optPx(S, { ...o, cp: 'C' }) + D.optPx(S, { ...o, cp: 'P' })) / h.v - 1; n++; }
+  }
+  assert.ok(n > 100, `${n} companies reported`); assert.ok(Math.abs(sum / n) < .08, `straddles made ${(sum / n * 100).toFixed(1)}% overnight at the middle price, over ${n} results`);
 });
 
 test('options: round trip costs the spread, margin follows risk, previews are pure', () => {
