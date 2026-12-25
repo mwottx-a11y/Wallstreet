@@ -23,7 +23,9 @@
     "confirmed": true,
     "severityAfterCheck": "fatal",
     "check": "Reran slice.mjs: same figures. Fresh seeds z1-z4, same script: x1.07, 1.08, 1.15, 1.16, median 14.5 points over the index in 30 days. Same script without the swaps: x0.80 to 0.88. Screens and taps exist, heat 0. Not in BALANCE or STATUS; only commodity slicing is. The fix kills it (x0.80 to 0.85) but is incomplete: with it applied, one eight-leg call ticket still pushes 2.2-3.1%, against 0.9-1.2% for one leg.",
-    "betterFix": "Apply the proposed fix, plus the leg accumulator.\n\n1. js/engine/derivs.js quoteOpt, line 307. Every leg of a ticket is quoted before any is filled, so carry the ticket's own shares in the existing `run` argument:\n`if (u.t === 'eq') { const x = d * (cp === 'C' ? 1 : -1) * dl * n * t.mult / MM, k0 = `${u.id}${x > 0 ? '+' : '-'}`, x0 = run[k0] || 0; im = impact(S, S.cos[u.id], x0 + x) - (x0 ? impact(S, S.cos[u.id], x0) : 0); run[k0] = x0 + x; slip += dl * f.s * im * .45; }`\nReturn the signed x as `shs` for eq legs. fillOpts passes l.shs to nudge, which calls traded(). Measured: eight legs then push 0.8-1.2%, the same as one.\n\n2. hedgeStock and nudge call traded(S, co, dq, eid). hedgeStock needs eid added; both callers have a.as.\n\n3. tradeEq uses traded() in place of its inline update.\n\nWith the overnight memory switched off, the derivs, balance, forecast-risk and analytics tests all pass with these changes."
+    "betterFix": "Apply the proposed fix, plus the leg accumulator.\n\n1. js/engine/derivs.js quoteOpt, line 307. Every leg of a ticket is quoted before any is filled, so carry the ticket's own shares in the existing `run` argument:\n`if (u.t === 'eq') { const x = d * (cp === 'C' ? 1 : -1) * dl * n * t.mult / MM, k0 = `${u.id}${x > 0 ? '+' : '-'}`, x0 = run[k0] || 0; im = impact(S, S.cos[u.id], x0 + x) - (x0 ? impact(S, S.cos[u.id], x0) : 0); run[k0] = x0 + x; slip += dl * f.s * im * .45; }`\nReturn the signed x as `shs` for eq legs. fillOpts passes l.shs to nudge, which calls traded(). Measured: eight legs then push 0.8-1.2%, the same as one.\n\n2. hedgeStock and nudge call traded(S, co, dq, eid). hedgeStock needs eid added; both callers have a.as.\n\n3. tradeEq uses traded() in place of its inline update.\n\nWith the overnight memory switched off, the derivs, balance, forecast-risk and analytics tests all pass with these changes.",
+    "fixed": true,
+    "commit": "c8cd0b3"
    },
    {
     "id": "x2-2-loot",
@@ -35,7 +37,9 @@
     "confirmed": true,
     "severityAfterCheck": "fatal",
     "check": "Reproduced on s1-s3, then on fresh seeds z1-z4 at the screen's 110-cent limit: $250m to $308m, $310m, $354m, $280m the same day, still there after 65 days. It compounds: five companies in five days gave $414m, $432m, $449m, heat 0, suits 0, audit empty. The proposed fix stops it but refused all 18 ordinary discounted tenders I tried where the controller held 6-27% of the paper tendered, with a false message: strangers get the same price.",
-    "betterFix": "The premium only moves money to the controller when he holds more of the tendered paper than of the shares, so test that. In js/engine/manage.js previewTender, just before `const why`:\n\n`const own = a.tender ? sum(resp.filter((r) => mine(r.id)), (r) => r.face) : 0, rich = own > face * interest(S, who, co) + .01 && a.px > Math.max(D.px, Math.min(1, D.px * 1.05)) + 1e-9;`\n\nMake `why` start with: `rich ? 'You hold more of that paper than of the shares, so the premium would go from the other holders to you. Pay no more than the market, or leave your own out.' : ...`\n\nMeasured on a scratch copy: no loan loot goes through on s1, s2, s5 (net worth $253m, $253m, $257m, which is what buying control alone gives). All 18 legitimate tenders are allowed again. manage tests pass 28 of 28. Lending just under the off-market threshold and tendering at the mark a day later gains only 1-2% in 25 days."
+    "betterFix": "The premium only moves money to the controller when he holds more of the tendered paper than of the shares, so test that. In js/engine/manage.js previewTender, just before `const why`:\n\n`const own = a.tender ? sum(resp.filter((r) => mine(r.id)), (r) => r.face) : 0, rich = own > face * interest(S, who, co) + .01 && a.px > Math.max(D.px, Math.min(1, D.px * 1.05)) + 1e-9;`\n\nMake `why` start with: `rich ? 'You hold more of that paper than of the shares, so the premium would go from the other holders to you. Pay no more than the market, or leave your own out.' : ...`\n\nMeasured on a scratch copy: no loan loot goes through on s1, s2, s5 (net worth $253m, $253m, $257m, which is what buying control alone gives). All 18 legitimate tenders are allowed again. manage tests pass 28 of 28. Lending just under the off-market threshold and tendering at the mark a day later gains only 1-2% in 25 days.",
+    "fixed": true,
+    "commit": "491f917"
    },
    {
     "id": "x2-3-crumbs",
@@ -47,7 +51,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Fresh seeds z1-z4: with crumbs +8.5, +9.7, -10.1, +11.9 over the index, without -2.8, +5.5, -15.4, +0.9; better in four of four. Accounting for the push alone, 50 daily crumbs leave 3-19% in the price and the closing sale gives back 2-6%. Not listed as known. Fatal is inflated: 500 tickets for about 5 points over the index in 50 days, and some seeds lose. The proposed fix breaks five tests in four files, not one.",
-    "betterFix": "Remember only the player's own flow overnight, so worlds and the measured balance do not move.\n\njs/engine/market.js:\n`const today = (S, co, buy) => { const k = buy ? 'b' : 's', m = co.mem; return (co.tf?.d === S.day ? co.tf[k] : 0) + (m ? m[k] * .9 ** (S.day - m.d) : 0); };`\n`export const traded = (S, co, q, eid) => { const mine = root(S, eid) === 'P', f = mine ? 'mem' : 'tf', o = co[f], w = o ? (mine ? .9 ** (S.day - o.d) : o.d === S.day ? 1 : 0) : 0; co[f] = { d: S.day, b: (o?.b || 0) * w + Math.max(0, q), s: (o?.s || 0) * w + Math.max(0, -q) }; };`\n\nThe tally now outlives the day, so splitShares (manage.js:508) must scale it: `for (const f of [co.tf, co.mem]) if (f) { f.b *= n; f.s *= n; }`.\n\nMeasured: crumbs -2.8, -2.4, -27.0, -0.2 on z1-z4. The eleven test files run on this version all pass (balance, forecast-risk, analytics, derivs, market, manage, tickets, deals, ai-career, legal-events, wiring); lmt, ch11 and shell passed only on the version before it. The all-traders version fails derivs 31, balance 11 and 12, forecast-risk 13 and analytics 1. BALANCE.md's cost of patiently worked player orders needs measuring again."
+    "betterFix": "Remember only the player's own flow overnight, so worlds and the measured balance do not move.\n\njs/engine/market.js:\n`const today = (S, co, buy) => { const k = buy ? 'b' : 's', m = co.mem; return (co.tf?.d === S.day ? co.tf[k] : 0) + (m ? m[k] * .9 ** (S.day - m.d) : 0); };`\n`export const traded = (S, co, q, eid) => { const mine = root(S, eid) === 'P', f = mine ? 'mem' : 'tf', o = co[f], w = o ? (mine ? .9 ** (S.day - o.d) : o.d === S.day ? 1 : 0) : 0; co[f] = { d: S.day, b: (o?.b || 0) * w + Math.max(0, q), s: (o?.s || 0) * w + Math.max(0, -q) }; };`\n\nThe tally now outlives the day, so splitShares (manage.js:508) must scale it: `for (const f of [co.tf, co.mem]) if (f) { f.b *= n; f.s *= n; }`.\n\nMeasured: crumbs -2.8, -2.4, -27.0, -0.2 on z1-z4. The eleven test files run on this version all pass (balance, forecast-risk, analytics, derivs, market, manage, tickets, deals, ai-career, legal-events, wiring); lmt, ch11 and shell passed only on the version before it. The all-traders version fails derivs 31, balance 11 and 12, forecast-risk 13 and analytics 1. BALANCE.md's cost of patiently worked player orders needs measuring again.",
+    "fixed": true,
+    "commit": "c8cd0b3"
    },
    {
     "id": "x2-4-puts",
@@ -58,7 +64,9 @@
     "fix": "js/engine/derivs.js, expireOptions: change the test to `o.und.t === 'eq' && (o.cp === 'C' ? o.q > 0 && !o.phys : o.q < 0) ? bidMark(...) : spotOf(...)`, so a bidder's short puts settle against the price before the offer.\n\nTried on a scratch copy: eight of nine rounds cost up to $0.7m each. The ninth lost $12m because the undisturbed shares fell.",
     "confirmed": true,
     "severityAfterCheck": "major",
-    "check": "Fresh seeds z1-z3: nine of nine rounds made $0.6m to $3.6m, net worth x1.026 to 1.035 in 66 days; without the bid x0.986 to 1.021. One target at a time is small, but it scales: four bids at each expiry gave x1.104, x1.071, x1.089 in 66 days, with heat up to 40 and one losing round in nine. expireOptions applies bidMark only to long calls, as stated. With the proposed fix all nine rounds lose $0.3m to $0.8m, and the derivs tests pass."
+    "check": "Fresh seeds z1-z3: nine of nine rounds made $0.6m to $3.6m, net worth x1.026 to 1.035 in 66 days; without the bid x0.986 to 1.021. One target at a time is small, but it scales: four bids at each expiry gave x1.104, x1.071, x1.089 in 66 days, with heat up to 40 and one losing round in nine. expireOptions applies bidMark only to long calls, as stated. With the proposed fix all nine rounds lose $0.3m to $0.8m, and the derivs tests pass.",
+    "fixed": true,
+    "commit": "71bf082"
    }
   ]
  },
@@ -90,7 +98,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "eq_vote: 0% gives odds .01, 0.1% gives .97; no ballot for a 40% holder. eq_exploit reproduced, 4 of 5. I also ran it on natural companies, touching only the player's cash: buy control and 80% of the notes, file. In 4 of 6, notes got 169-221% and equity $0.2-2.4m of $78-916m. But net worth after filing moved only -42 to +19. The $115-403m gains need the doctored sentiment, and equity got zero in all 21 natural closed cases. Not fatal.",
-    "betterFix": "The proposed direction is right. I patched ch11.js:266 in a copy: the 0.1% plan falls to odds .01 and all four exploit runs fail. Additions the finding misses: (1) keep EQ out of `like` in countVotes (yesA in dollars or shares would skew the choice between rival plans); set yesA to 0 for EQ. (2) classOdds tests number as well as amount, so EQ needs its own probability on amount alone. (3) ballots() returns early when x.claims is empty, and ch.vote reads x.claims; both need the equity stake from stakeOf().eq. (4) Rerun the odds table in CH11_MODEL.md: on 75 constructed cases confirmations fell from 40 to 31. Do not promise that recoveries above 102% disappear: 7 of 31 plans still had one after the patch, by consent."
+    "betterFix": "The proposed direction is right. I patched ch11.js:266 in a copy: the 0.1% plan falls to odds .01 and all four exploit runs fail. Additions the finding misses: (1) keep EQ out of `like` in countVotes (yesA in dollars or shares would skew the choice between rival plans); set yesA to 0 for EQ. (2) classOdds tests number as well as amount, so EQ needs its own probability on amount alone. (3) ballots() returns early when x.claims is empty, and ch.vote reads x.claims; both need the equity stake from stakeOf().eq. (4) Rerun the odds table in CH11_MODEL.md: on 75 constructed cases confirmations fell from 40 to 31. Do not promise that recoveries above 102% disappear: 7 of 31 plans still had one after the patch, by consent.",
+    "fixed": true,
+    "commit": "f7c6006"
    },
    {
     "id": "law2-credit-bid",
@@ -102,7 +112,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Reproduced. At $308m: cash R20 89%, double-dip 100%, notes 40%; credit 135%, 0, 0. Played: 143%, net worth +$88m. Natural cases: 4 credit bids in 21, at 47, 101, 111 and 166%. Settled errors: the equal-rank class is wiped and the estate's cash is kept free. Overstated: buying below value at an open auction is not over-recovery in law, and the docs already say juniors get only the pot. The equal-rank wipe was 1 natural case in 21.",
-    "betterFix": "Steps 1 to 3 work, with one correction. I patched creditPlan in a copy. Splitting tr[k].eq by dist at the BID gives the double-dip 152% and R20 76% at a $161m bid, because its claim counts twice. Split the group's shares by dist(S,c,V,{cs}) at market value V instead: R20 .93 and double-dip 1.05 at $161m, .91 and 1.01 at $308m. Juniors still get max(free, dist at the bid) in cash; silo classes keep their notes. The player's gain drops from $88m to $39m. Drop step 4: nothing in 363(k) stops an oversecured lender bidding less than its full claim, and the auction is the market test. Drop the 'no class above 102%' test with it. On the sheet, show the bid as the credit used and any excess of value over the bid as a purchase discount. Count the whole equal-rank group in topClaim, secHolder and cashDue."
+    "betterFix": "Steps 1 to 3 work, with one correction. I patched creditPlan in a copy. Splitting tr[k].eq by dist at the BID gives the double-dip 152% and R20 76% at a $161m bid, because its claim counts twice. Split the group's shares by dist(S,c,V,{cs}) at market value V instead: R20 .93 and double-dip 1.05 at $161m, .91 and 1.01 at $308m. Juniors still get max(free, dist at the bid) in cash; silo classes keep their notes. The player's gain drops from $88m to $39m. Drop step 4: nothing in 363(k) stops an oversecured lender bidding less than its full claim, and the auction is the market test. Drop the 'no class above 102%' test with it. On the sheet, show the bid as the credit used and any excess of value over the bid as a purchase discount. Count the whole equal-rank group in topClaim, secHolder and cashDue.",
+    "fixed": true,
+    "commit": "a721882"
    },
    {
     "id": "law2-claims-die-at-closing",
@@ -114,7 +126,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Rerun: 363 cases, 12 of 12 refused claims never tried; prenegotiated 7 of 17; free-fall 1 of 17. Closings fell on days 59-78, trials on days 99-129. uni.mjs confirms 119 sales, 87 filed, 37 unresolved. The sheet does say 'Trial follows in three or four months' and the letter names a date after the auction. The $142m is mostly one claim (198.1 x .51 = $101m). The docs admit release by a plan, not by a sale.",
-    "betterFix": "The closeSale half works: resolve filed claims before creditPlan or payOut computes dist. The emerge half does not. evalPlan pays fixed p.tr amounts and never reads c.pot, and cash added to c.av stays in the company, so the value would go to the new shareholders and not to unsecured creditors. Resolve filed claims at the top of countVotes, beside hearDeals, before cs, dist, dist7 and conform run; for a hand-drawn plan add the sum to tr.GUC and tr.R40 cash. Do not take fairDeal cash from a player who is the defendant without asking: send him the settlement letter with the closing day as its deadline, or keep the claim alive as a litigation-trust suit after closing. Cap collection at what the defendant has. Ship the warning now in offerItem and itemSheet: when the trial day is later than the pending close, auction or count, say so."
+    "betterFix": "The closeSale half works: resolve filed claims before creditPlan or payOut computes dist. The emerge half does not. evalPlan pays fixed p.tr amounts and never reads c.pot, and cash added to c.av stays in the company, so the value would go to the new shareholders and not to unsecured creditors. Resolve filed claims at the top of countVotes, beside hearDeals, before cs, dist, dist7 and conform run; for a hand-drawn plan add the sum to tr.GUC and tr.R40 cash. Do not take fairDeal cash from a player who is the defendant without asking: send him the settlement letter with the closing day as its deadline, or keep the claim alive as a litigation-trust suit after closing. Cap collection at what the defendant has. Ship the warning now in offerItem and itemSheet: when the trial day is later than the pending close, auction or count, say so.",
+    "fixed": true,
+    "commit": "1eaf5e3"
    },
    {
     "id": "law2-insider-preference",
@@ -126,7 +140,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Reran insider_pref. ip1: a $34.2m subordinated loan repaid at par, petition the same day; the only claims are a lien item worth 0 and $0.9m of vendor payments, no suit; unrepaid, the loan recovered 23 cents. trade.js repay() records nothing and buildChallenge has no insider-payment branch. codex.js:713 states the one-year rule. Limits: only ip1 of four seeds showed a real loss avoided; in ip2 the loan recovered 100 cents anyway.",
-    "betterFix": "Sound as proposed, with details. At buildChallenge the repaid loan's class may no longer exist, so 'the recovery that rank gets in dist7' can be undefined: fall back to the unsecured recovery for rank 40 and to 0 for rank 50 and above when senior notes are short. Record the payee actually paid (each k in `own`, which may be a controlled company) and test control at the time of payment. fileCh11 clears co.ctrl, so match on root(payee) and not on co.ctrl at the petition. Push these through add('ft', ...) directly and not through priorPay, which merges by payee and keeps only two entries. Net the claim for the 502(h) claim that revives, as proposed."
+    "betterFix": "Sound as proposed, with details. At buildChallenge the repaid loan's class may no longer exist, so 'the recovery that rank gets in dist7' can be undefined: fall back to the unsecured recovery for rank 40 and to 0 for rank 50 and above when senior notes are short. Record the payee actually paid (each k in `own`, which may be a controlled company) and test control at the time of payment. fileCh11 clears co.ctrl, so match on root(payee) and not on co.ctrl at the petition. Push these through add('ft', ...) directly and not through priorPay, which merges by payee and keeps only two entries. Net the claim for the 502(h) claim that revives, as proposed.",
+    "fixed": true,
+    "commit": "46c644f"
    },
    {
     "id": "law2-short-swing-group",
@@ -138,7 +154,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "swing.mjs reproduced: the same group stake of 16% going to 22%, same trades. One account: a $4.8m reclaim letter. Split between the player and a company he controls: no letter, although the ticket warned 'Above 10%'. legal.js shortSwing and previewSwing test e.port.eq[k].q and pos() per entity. The law is right: Rule 16a-1(a)(1) uses 13(d) beneficial ownership. Not listed as known.",
-    "betterFix": "As proposed. All four entity-level tests must change together: the book-creation test, `big`, the book-deletion test and the one in previewSwing. Otherwise a book is never opened for an 8% account."
+    "betterFix": "As proposed. All four entity-level tests must change together: the book-creation test, `big`, the book-deletion test and the one in previewSwing. Otherwise a book is never opened for an 8% account.",
+    "fixed": true,
+    "commit": "b95d63d"
    },
    {
     "id": "law2-uptier-revolver-extended",
@@ -150,7 +168,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "lmt4.mjs reproduced: 26 closed uptiers, 9 revolvers with unsigned lenders, all 9 extended (Llano Verde day 710 to 1188). lmt.js:445 never looks at part[], while the A&E branch at 464 does. LMT_MODEL.md line 32 says the revolver is 'elevated to first-out and extended', but not that this binds those who did not sign.",
-    "betterFix": "Use splitRevolver as proposed, but set D.rank to SP1 and tighten the documents on the old revolver first, because splitRevolver returns null when under 2% signed and the commitment would then stay unelevated. R.undo.rcf is a single id read at lmt.js:965; make it an array and loop there, or an unwound deal restores only one of the two revolvers. The A&E branch does not touch undo, so it is no model for that part."
+    "betterFix": "Use splitRevolver as proposed, but set D.rank to SP1 and tighten the documents on the old revolver first, because splitRevolver returns null when under 2% signed and the commitment would then stay unelevated. R.undo.rcf is a single id read at lmt.js:965; make it an array and loop there, or an unwound deal restores only one of the two revolvers. The A&E branch does not touch undo, so it is no model for that part.",
+    "fixed": true,
+    "commit": "59529cf"
    },
    {
     "id": "law2-silent-class",
@@ -162,7 +182,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "silent.mjs reproduced: seed sl1, silence gives no dissent and odds .93, a 'no' gives .01 with three objections. In sl2 and sl3 best interests blocks the plan either way. ch11.js:284 returns accept: true when nobody votes. It needs the player to hold a whole class and a hand-built plan paying about 5 cents on a 100-cent entitlement, so it is close to cosmetic. The wording is still misleading.",
-    "betterFix": "Take the first option: say it in the ballot letter and in CH11_MODEL.md, and also on the ballot sheet in court.js, which repeats 'Silence is not a vote.' Do not adopt the second option on the stated ground that rejection is 'the more common view': the courts are split, and Delaware has treated a silent class as accepting (Tribune, Bankr. D. Del. 2011)."
+    "betterFix": "Take the first option: say it in the ballot letter and in CH11_MODEL.md, and also on the ballot sheet in court.js, which repeats 'Silence is not a vote.' Do not adopt the second option on the stated ground that rejection is 'the more common view': the courts are split, and Delaware has treated a silent class as accepting (Tribune, Bankr. D. Del. 2011).",
+    "fixed": true,
+    "commit": "93d4840"
    }
   ]
  },
@@ -195,7 +217,9 @@
     "confirmed": true,
     "severityAfterCheck": "fatal",
     "check": "My own event study, fresh seeds z1-z3, 6,171 results days: +2.22% over the index including dividends (t 24); the quarter's free cash flow explains 1.81 points; other days -0.01%. Their player on fresh seeds: Intern +99, +124 a year over the index; Partner, the default start, +17, +13. That is smaller than their +27, +26 but still near or over the 15-point ceiling. With the cash patch the excess falls to 0.20%. Not listed as known.",
-    "betterFix": "unbooked() in capital() is right but incomplete.\n1. eqVol (derivs.js:87) and fairPx (deals.js:99) build V themselves and need the same term.\n2. coSim in forecast.js (and the pro forma) still banks a full quarter at the first close, on a price that already holds part of it. Start from cash + unbooked and take it off at that close.\n3. Tests: balance.test passes 15 of 15. The cash patch alone fails derivs tests 28 and 31 and analytics test 19. The first two also fail with quant-4's patch alone, so they depend on which companies the seed produces.\n4. Analytics test 19 exposes a crash that is already in the release: lmt.docRead throws 'toFixed of undefined' for a chapter 11 company carrying 'Unpaid Interest Claims', because STUB in ch11.js:480 has docs {}. The Documents report throws too. Reproduced on the release by filing Shingle Creek Roofing directly with fileCh11 (seed a1, After the flood, day 261). None of 58 filings the engine made itself hit it. Skip stub tranches in docRead, or give STUB a full docs object."
+    "betterFix": "unbooked() in capital() is right but incomplete.\n1. eqVol (derivs.js:87) and fairPx (deals.js:99) build V themselves and need the same term.\n2. coSim in forecast.js (and the pro forma) still banks a full quarter at the first close, on a price that already holds part of it. Start from cash + unbooked and take it off at that close.\n3. Tests: balance.test passes 15 of 15. The cash patch alone fails derivs tests 28 and 31 and analytics test 19. The first two also fail with quant-4's patch alone, so they depend on which companies the seed produces.\n4. Analytics test 19 exposes a crash that is already in the release: lmt.docRead throws 'toFixed of undefined' for a chapter 11 company carrying 'Unpaid Interest Claims', because STUB in ch11.js:480 has docs {}. The Documents report throws too. Reproduced on the release by filing Shingle Creek Roofing directly with fileCh11 (seed a1, After the flood, day 261). None of 58 filings the engine made itself hit it. Skip stub tranches in docRead, or give STUB a full docs object.",
+    "fixed": true,
+    "commit": "78bca40"
    },
    {
     "id": "quant-2",
@@ -207,7 +231,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Fresh seed z1, 1,402 events: at-the-money straddle +17.7% at mid, +9.4% after the spread (t 12.7); ordinary days -1.5%. With quant-1's patch alone it still earns 7.1%. Real tickets: Associate +54 a year over the index, but Partner, the default start, only -9.6 and +5.2, because open interest caps it. So major, not fatal. options.js:69 does tell the player that nothing is charged for the date.",
-    "betterFix": "The proposed surface() change is right. Alone it takes the straddle to +0.4% at mid and -6.3% after the spread, and derivs.test passes 32 of 32. With quant-1's patch as well: -1.8% at mid. Rewrite options.js:69. Follow-up: simBook in forecast.js holds each option's volatility at today's figure to expiry, so after this change the Lab keeps the results premium in the option once the date has passed."
+    "betterFix": "The proposed surface() change is right. Alone it takes the straddle to +0.4% at mid and -6.3% after the spread, and derivs.test passes 32 of 32. With quant-1's patch as well: -1.8% at mid. Rewrite options.js:69. Follow-up: simBook in forecast.js holds each option's volatility at today's figure to expiry, so after this change the Lab keeps the results premium in the option once the date has passed.",
+    "fixed": true,
+    "commit": "dbfeac6"
    },
    {
     "id": "quant-3",
@@ -219,7 +245,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Overstated. Twelve fresh five-year After the flood paths (rates only, 240 quarters): two-year excess 1.16% a year, Sharpe 1.3, not 1.76% and 2.4. Worst quarter -1.04%, about 16% of net worth at 15 times. Their script on fresh seeds: -2.4, +7.6, +5.9, -6.0 over the index, falls to 24%. All nine seeds: median +5.9, under the 15-point ceiling. 'Almost no risk' is wrong. Present day: nothing, confirmed.",
-    "betterFix": "Do not rush either fix. The curve change works on my paths (two-year excess 0.17%, ten-year yield 3.74% to 3.15%), but forecast.js has its own copy of the curve (EF, E10, TP10, yAt and the .303/.753 constants in coSim) that must change with it, and shares then need rebalancing. The stopgap margin of .02 puts a ten-year swap at about 14% of notional, which a professional would find absurd. 1.35% on a two-year is realistic. Leaving it and listing it in BALANCE.md is acceptable."
+    "betterFix": "Do not rush either fix. The curve change works on my paths (two-year excess 0.17%, ten-year yield 3.74% to 3.15%), but forecast.js has its own copy of the curve (EF, E10, TP10, yAt and the .303/.753 constants in coSim) that must change with it, and shares then need rebalancing. The stopgap margin of .02 puts a ten-year swap at about 14% of notional, which a professional would find absurd. 1.35% on a two-year is realistic. Leaving it and listing it in BALANCE.md is acceptable.",
+    "fixed": false,
+    "why": "Not fixed, on purpose. The remedy moves the ten-year yield by more than half a point, and with it every share price and the Lab's curve. The checked figures are in docs/BALANCE.md, under Still off."
    },
    {
     "id": "quant-4",
@@ -231,7 +259,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Mechanism confirmed: 79% of sound fixed bonds over five years show an identical price from one day to the next (37,410 bond-days). But the stale error is small: median 0.10%, 95th percentile 0.74%. Names over 12% default odds are already repriced daily. Their script on fresh seeds, Intern: +4.6, +12.5, -4.9 over the index, and by their own account it does not scale. Not major.",
-    "betterFix": "The market.js change works: no bond is left unchanged and the stale error is 0.00%. market.test passes 22 of 22. The reviewer did not mention that derivs.test fails tests 28 and 31 with this patch alone (no suitable company in the seed; bond plus protection -2.4% against a 1.5% tolerance). Re-seed test 28, and widen the sample or re-centre test 31, when taking it."
+    "betterFix": "The market.js change works: no bond is left unchanged and the stale error is 0.00%. market.test passes 22 of 22. The reviewer did not mention that derivs.test fails tests 28 and 31 with this patch alone (no suitable company in the seed; bond plus protection -2.4% against a 1.5% tolerance). Re-seed test 28, and widen the sample or re-centre test 31, when taking it.",
+    "fixed": true,
+    "commit": "67cf6a3"
    },
    {
     "id": "quant-5",
@@ -243,7 +273,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Headline refuted. The Lab screen prints 'under 1%' for anything below 0.5% (lab.js:43), never 0, and offers one to three years, not three months. I re-ran the real engine 204 times from that day: one ruin, about 0.5%, so 'under 1%' is right. The 5% loss matches (39 against 41); 2% of runs lost more than its 99% figure. What stands is their pooled result: 20% of 80 quarters fell below the Lab's 10th percentile.",
-    "betterFix": "Do not apply the proposed change as described. My implementation of it (sampling noise, explicit air pockets, desk weighting) moved the 99% loss from $114m to $77m, the wrong way, and left the chance of ruin under 0.1%. simMacro also does not export its air pockets, so the change needs more than line 657. What the Lab misses is the mark inside the month: worst mark on the way was -$211m at 5% and -$338m at 1%, against -$39m and -$270m at the end. If anything is done before release, show the air-pocket stress loss beside the Lab's odds whenever the book is short variance."
+    "betterFix": "Do not apply the proposed change as described. My implementation of it (sampling noise, explicit air pockets, desk weighting) moved the 99% loss from $114m to $77m, the wrong way, and left the chance of ruin under 0.1%. simMacro also does not export its air pockets, so the change needs more than line 657. What the Lab misses is the mark inside the month: worst mark on the way was -$211m at 5% and -$338m at 1%, against -$39m and -$270m at the end. If anything is done before release, show the air-pocket stress loss beside the Lab's odds whenever the book is short variance.",
+    "fixed": true,
+    "commit": "7394074"
    },
    {
     "id": "quant-6",
@@ -255,7 +287,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Confirmed in code: cmdDaily pulls all of q.x back, futPx keeps 45%. On 24 fresh macro paths, one-year contracts bought with spot over 0.4 below its cost curve settled 12% (After the flood) and 20% (Present day) above the price paid; those bought over 0.4 above settled 5% and 8% below, less than their 15%. The code comment says half is seen as permanent, so it was a choice. Their own play shows no money machine.",
-    "betterFix": "The list of places is incomplete. AHEAD in valuation.js (perm .45, rate .15) follows the futures curve's reasoning by its own comment and sets how much of a commodity move share prices pay for. If futPx, surface() and fut() in simBook move to .85/.15, decide AHEAD.perm with them, then rerun the commodity table in BALANCE.md. Otherwise shares and futures disagree about the same barrel. Not urgent for release."
+    "betterFix": "The list of places is incomplete. AHEAD in valuation.js (perm .45, rate .15) follows the futures curve's reasoning by its own comment and sets how much of a commodity move share prices pay for. If futPx, surface() and fut() in simBook move to .85/.15, decide AHEAD.perm with them, then rerun the commodity table in BALANCE.md. Otherwise shares and futures disagree about the same barrel. Not urgent for release.",
+    "fixed": false,
+    "why": "Not fixed, on purpose. Futures, options, the Lab and share prices all use the same share of a move, so they have to change together. The checked figures are in docs/BALANCE.md, under Still off."
    },
    {
     "id": "quant-7",
@@ -267,7 +301,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Reproduced exactly: under 85, median error -12% in the Present day (6 bonds) and -24% After the flood (17), worst -37%. PLMC at 30 shows 1.4 against 2.3; GRVP at 31 shows 2.8 against 3.9. At par the error is nil. I checked the replacement formula against a numerical derivative over 75 combinations of coupon, yield and maturity: largest difference 3e-7.",
-    "betterFix": "The formula is right but divides by y, so guard it: if Math.abs(y) < 1e-6, return (D.cpn * T * T / 2 + T) / (D.cpn * T + 1). Use duration() in credit.js:195 in place of its own copy. risk.js:61 already calls duration() for corporate bonds, so those are fixed with it. Its Treasury half uses the par formula too, but the error there is mostly under 3%, so it can wait."
+    "betterFix": "The formula is right but divides by y, so guard it: if Math.abs(y) < 1e-6, return (D.cpn * T * T / 2 + T) / (D.cpn * T + 1). Use duration() in credit.js:195 in place of its own copy. risk.js:61 already calls duration() for corporate bonds, so those are fixed with it. Its Treasury half uses the par formula too, but the error there is mostly under 3%, so it can wait.",
+    "fixed": true,
+    "commit": "38a6777"
    }
   ]
  },
@@ -295,7 +331,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Own script, fresh seeds, Partner, raise once then leave it alone: 251 cases, quoted 88.7%, won 70.5%. Quoted 90%+: 140 cases, 96.4% quoted, 67.1% won, 33.6% topped again. Cause confirmed: where the rival's reserve was at least 3% above my raise it answered 95% of the time, otherwise about 10%. BALANCE.md admits about 5 points on scripts' own picks, not 29.",
-    "betterFix": "The cause is right, but walkaway() is the wrong yardstick: d.cap comes from reserve() in deals.js. In crowd(), for a live AI rival R with raises < 4 and the player's offer v: B = lerp(fairPx(S,co), R.p0, .4), k as in reserve(), hi = B*(1+k+.10), L = max(B*(1+k-.05), R's present price), pAns = clamp((hi - max(L, 1.05*v)) / (hi - L), 0, 1). Multiply the odds by (1 - pAns). Tested on 125 raises in fresh worlds without reading d.cap: estimate 0 was topped again 2% of the time (100 cases), estimate over .6 100% (18 cases). In the quoted 90%+ band the corrected odds average 75% against 76% won. Then add the 'rival comes back' line to chain()."
+    "betterFix": "The cause is right, but walkaway() is the wrong yardstick: d.cap comes from reserve() in deals.js. In crowd(), for a live AI rival R with raises < 4 and the player's offer v: B = lerp(fairPx(S,co), R.p0, .4), k as in reserve(), hi = B*(1+k+.10), L = max(B*(1+k-.05), R's present price), pAns = clamp((hi - max(L, 1.05*v)) / (hi - L), 0, 1). Multiply the odds by (1 - pAns). Tested on 125 raises in fresh worlds without reading d.cap: estimate 0 was topped again 2% of the time (100 cases), estimate over .6 100% (18 cases). In the quoted 90%+ band the corrected odds average 75% against 76% won. Then add the 'rival comes back' line to chain().",
+    "fixed": true,
+    "commit": "ca3447f, f0bbf11"
    },
    {
     "id": "phone-draw-revolver",
@@ -307,7 +345,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Reproduced in the browser on Hollis-Tarrant Oil: Draw beside 'Revolver due 2029, $0 of $67.9m' opens 'Borrow for Hollis-Tarrant Oil' with Senior notes selected and 'Borrow $51.3m' on the button. empire.js:471 passes no debt. Minor because the sheet names the paper and the button says Borrow, so nothing is hidden. The first review rated the same kind of misdirected shortcut minor (newcomer-13).",
-    "betterFix": "As proposed, plus: when the paper is RCF, set the slider maximum to commit less face as well (it is now at least 6x EBITDA). Do not round the opening amount up with sig(): revolver() refuses anything over the undrawn figure. Switch Draw off when nothing is undrawn."
+    "betterFix": "As proposed, plus: when the paper is RCF, set the slider maximum to commit less face as well (it is now at least 6x EBITDA). Do not round the opening amount up with sig(): revolver() refuses anything over the undrawn figure. Switch Draw off when nothing is undrawn.",
+    "fixed": true,
+    "commit": "a0cdc97"
    },
    {
     "id": "phone-collar-no-limit",
@@ -319,7 +359,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Ran optionPayoff on 860,930 shares with 8,609 puts and 8,609 short calls: maxGain null, 'Unlimited gain'. With 860,900 shares it is $4.2m. The covered call does the same. The proposed 1% tolerance is unsafe: 101 calls short against 100 long leaves a real naked call, and it would no longer be flagged as unlimited loss. It also misses small holdings (1,234 shares: 34 left over against a tolerance of 12).",
-    "betterFix": "js/analytics/forecast.js, optionPayoff(): leave eps and the loss test alone. Only when there is a long stock leg and a short call, treat a leftover long slope under one contract as capped: epsUp = 1e-4 (100 shares, in millions), maxGain: up > epsUp ? null : the maximum over xs (strikes and drawn range, not hi*3). Use epsUp in msg too. Do not touch previewOpt in derivs.js: it never sees the shares, so its test is right for the options alone. Test with 860,930 and 1,234 shares, and that 101 short against 100 long still shows unlimited loss."
+    "betterFix": "js/analytics/forecast.js, optionPayoff(): leave eps and the loss test alone. Only when there is a long stock leg and a short call, treat a leftover long slope under one contract as capped: epsUp = 1e-4 (100 shares, in millions), maxGain: up > epsUp ? null : the maximum over xs (strikes and drawn range, not hi*3). Use epsUp in msg too. Do not touch previewOpt in derivs.js: it never sees the shares, so its test is right for the options alone. Test with 860,930 and 1,234 shares, and that 101 short against 100 long still shows unlimited loss.",
+    "fixed": true,
+    "commit": "38a6777"
    },
    {
     "id": "phone-break-fee-unpaid",
@@ -331,7 +373,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "penalty() at deals.js:643 does cap the fee at the target's cash, and no letter says so. But $0 is rare. Over 51 signed agreements lost to a rival in my runs, 44 paid in full, 7 fell short and none paid nothing. fee.mjs reproduces 82 of 256 short, yet only 12 of 256 by more than half. A broken promise on paper, small in money.",
-    "betterFix": "In sign(), let penalty() take what the target has, then have the new bidder d.by pay the remainder if its purse allows (book it to d.by, credit x.by). Apply the same in the losers loop where a deal closes (deals.js:882). If the cap stays, quote min(fee, target's cash) in the topped letter (693) and the board-says-yes letter (713), and have the termination letter say why less arrived."
+    "betterFix": "In sign(), let penalty() take what the target has, then have the new bidder d.by pay the remainder if its purse allows (book it to d.by, credit x.by). Apply the same in the losers loop where a deal closes (deals.js:882). If the cap stays, quote min(fee, target's cash) in the topped letter (693) and the board-says-yes letter (713), and have the termination letter say why less arrived.",
+    "fixed": true,
+    "commit": "0c3c34a"
    },
    {
     "id": "phone-most-possible",
@@ -343,7 +387,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Six fresh Partner worlds, a company worth about ten times net worth, bought the most previewEq allows: 57% to 98% of the company, $1.4bn to $2.6bn, against $490m of buying power, with an empty message. Margin calls followed within 170 days in all six, up to nine in one. The 'Over days' route warns that the order stops when the money does; the 'At once' route has no such line for the resting part.",
-    "betterFix": "As proposed, made concrete. In max() for route 'now', when p.hsr is set also require p.notional + p.fee + p.hsr.fee + workPath(S,c,1,p.hsr.held,.2).cost <= p.bp. In R.now(), when that sum exceeds p.bp at any size, not only 'Most possible', reuse the warning in work(): 'Buying power covers $X of about $Y. The order for the rest buys on margin until the money stops.' Show the cushion as if the resting part had filled to that limit."
+    "betterFix": "As proposed, made concrete. In max() for route 'now', when p.hsr is set also require p.notional + p.fee + p.hsr.fee + workPath(S,c,1,p.hsr.held,.2).cost <= p.bp. In R.now(), when that sum exceeds p.bp at any size, not only 'Most possible', reuse the warning in work(): 'Buying power covers $X of about $Y. The order for the rest buys on margin until the money stops.' Show the cushion as if the resting part had filled to that limit.",
+    "fixed": true,
+    "commit": "f185bf8"
    },
    {
     "id": "phone-search-keyboard",
@@ -355,7 +401,9 @@
     "confirmed": true,
     "severityAfterCheck": "major",
     "check": "Geometry reproduced exactly at 390 x 844: the field's top goes 247, 144, 276, 670, 720 as 'dry fork' is typed, with the only result at 778 to 826. Nothing listens to visualViewport. That the iPhone keyboard hides it is inferred, not shown: iOS may pan to keep the field in view. Kept at major because search is how a phone player reaches 270 companies, and the field moves 570 points in the good case.",
-    "betterFix": "As proposed. I tried height:92% on the sheet with the modal lifted 320 points: the field stayed at 118 and the first result at 176 throughout. Listen to visualViewport 'scroll' as well as 'resize', since offsetTop changes on a pan, and clear the inset when the sheet closes. Check on a real iPhone before calling it done."
+    "betterFix": "As proposed. I tried height:92% on the sheet with the modal lifted 320 points: the field stayed at 118 and the first result at 176 throughout. Listen to visualViewport 'scroll' as well as 'resize', since offsetTop changes on a pan, and clear the inset when the sheet closes. Check on a real iPhone before calling it done.",
+    "fixed": true,
+    "commit": "9fd6e57"
    },
    {
     "id": "phone-no-reason",
@@ -367,7 +415,9 @@
     "confirmed": true,
     "severityAfterCheck": "minor",
     "check": "Count reproduced: 201 moves of 20% against the index, 114 (57%) with no item naming the company. 'No explanation anywhere' is overstated: 37 of those moved with their trade and 10 had a results surprise in the same direction. That leaves 69 of 201, 34%, with nothing. BALANCE.md describes growth news as the intended driver, so this is a missing explanation, not a wrong figure.",
-    "betterFix": "Do part 2 first: in 'Your position', split the return since purchase into market, trade and company, which explains every case. For part 1, sum each company's outlookDaily changes over a week, and send an item only past a threshold and only for companies held or watched, or it will flood the wire. The wording must follow the sign of the real change."
+    "betterFix": "Do part 2 first: in 'Your position', split the return since purchase into market, trade and company, which explains every case. For part 1, sum each company's outlookDaily changes over a week, and send an item only past a threshold and only for companies held or watched, or it will flood the wire. The wording must follow the sign of the real change.",
+    "fixed": true,
+    "commit": "b5f8662, cde75a5"
    },
    {
     "id": "phone-covered-double-count",
@@ -378,7 +428,9 @@
     "fix": "js/ui/screens/deals.js:160-165, payback(): use best = cut + Math.max(bits, out) for the percentage, the colour and the second branch of `say`, and label the row 'Covered by the better route'.",
     "confirmed": true,
     "severityAfterCheck": "major",
-    "check": "payback() in deals.js:160-165 prints (cut + bits + out) / premium. I rebuilt it headless for 365 companies in two worlds at a 32% premium for 51%. 198 showed green, and 74 of those (37%) pass only because selling the parts and selling the whole are added together. Example: Kettle Moraine Propane 128% on screen, 66% by its best single route. The wizard's first step already says 'not all of them at once'."
+    "check": "payback() in deals.js:160-165 prints (cut + bits + out) / premium. I rebuilt it headless for 365 companies in two worlds at a 32% premium for 51%. 198 showed green, and 74 of those (37%) pass only because selling the parts and selling the whole are added together. Example: Kettle Moraine Propane 128% on screen, 66% by its best single route. The wizard's first step already says 'not all of them at once'.",
+    "fixed": true,
+    "commit": "a0cdc97"
    },
    {
     "id": "phone-margin-call",
@@ -390,7 +442,10 @@
     "confirmed": false,
     "severityAfterCheck": "minor",
     "check": "The game does say it. The chip in the letter opens the Desk, whose top panel (marginNote, desk.js:28) read 'Margin call: $5.0m short... Sell 454k Corvanta would do it'. I tapped it, the ticket opened filled in at $26.0m, and selling left the account $0.5m clear. The reviewer missed that panel. Only the letter's own text lacks the figure.",
-    "betterFix": "Optional: show marginNote inside the letter, or rename the chip 'What to sell' and make it the main button in place of 'Noted'."
+    "betterFix": "Optional: show marginNote inside the letter, or rename the chip 'What to sell' and make it the main button in place of 'Noted'.",
+    "fixed": true,
+    "commit": "046279d",
+    "note": "The skeptic did not confirm it: the letter led to a panel that says how much to sell. Its button now goes to the trade itself."
    },
    {
     "id": "phone-below-the-bid",
@@ -401,7 +456,9 @@
     "fix": "js/engine/career.js:302: print pct(1 - live.co.px / live.d.px), or write 'The bid for X is 22.3% above its price'.",
     "confirmed": true,
     "severityAfterCheck": "minor",
-    "check": "career.js:302 uses offer / price - 1 and prints 'below the bid'. In 4 of 12 fresh games the line is on the Desk on opening day. Dunning Payroll Systems reads 26.4% below and is 20.9% below; Hushwood Behavioral reads 8.8% and is 8.1%."
+    "check": "career.js:302 uses offer / price - 1 and prints 'below the bid'. In 4 of 12 fresh games the line is on the Desk on opening day. Dunning Payroll Systems reads 26.4% below and is 20.9% below; Hushwood Behavioral reads 8.8% and is 8.1%.",
+    "fixed": true,
+    "commit": "e590cbe"
    },
    {
     "id": "phone-desk-links",
@@ -412,7 +469,9 @@
     "fix": "js/ui/screens/desk.js:48 and 50: replace h('a.sm', ...) with btn('Go', ..., { c: 'xs' }), and the same for 'Take me there' and 'All goals'.",
     "confirmed": true,
     "severityAfterCheck": "minor",
-    "check": "Measured at 360 x 640: Go 17 x 14, Take me there 78 x 14, All goals 47 x 19, no padding and no enlarged hit area. Taps 20 pixels right of Go and 18 above it did nothing; 14 right and 10 above worked. docs/UI.md line 57 sets 34 as the floor. btn 'xs' is 38 high on a phone, so the fix meets it."
+    "check": "Measured at 360 x 640: Go 17 x 14, Take me there 78 x 14, All goals 47 x 19, no padding and no enlarged hit area. Taps 20 pixels right of Go and 18 above it did nothing; 14 right and 10 above worked. docs/UI.md line 57 sets 34 as the floor. btn 'xs' is 38 high on a phone, so the fix meets it.",
+    "fixed": true,
+    "commit": "3bd5b04"
    },
    {
     "id": "phone-intern-letters",
@@ -424,7 +483,9 @@
     "confirmed": false,
     "severityAfterCheck": "minor",
     "check": "findings.json marks exploits-12 'refuted', not fixed: its skeptic called a quiet inbox reasonable for a player holding only tiny stakes. The reviewer's script tests just that player, idle and with no watchlist. I repeated it on four of the same seeds with 14 companies watched: after the flood 13 of 28 decisions were Umber's, present day 15 of 27. Nine or so rivals wrote the rest, so the watchlist route works.",
-    "betterFix": "No repair needed. If more is wanted, a line in the first missions saying that watching a company brings letters about it would do."
+    "betterFix": "No repair needed. If more is wanted, a line in the first missions saying that watching a company brings letters about it would do.",
+    "fixed": false,
+    "why": "Not a fault. The skeptic repeated it with fourteen companies watched and got a full inbox; the script tested a player who holds and watches nothing."
    }
   ]
  }
