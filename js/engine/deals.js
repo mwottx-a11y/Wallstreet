@@ -541,8 +541,8 @@ const needsVote = (S, d) => S.cos[d.tgt].status === 'public' && !d.short && !(d.
 // to. The gap is the arbitrageur's pay for carrying the chance that this is the deal that breaks.
 const closeBy = (S, d) => Math.max(S.day + 1, d.stage === 'close' ? Math.max(d.close, d.hsr?.day || 0) : d.stage === 'vote' ? Math.max(d.vote + 4, d.hsr?.day || 0) : Math.max(d.exp || 0, d.hsr?.day || 0) + 1);
 const lead = (S, coId) => { let b = null, bv = -1; for (const d of S.deals) if (d.tgt === coId && d.announced) { const v = d.kind === 'proxy' ? 0 : offerVal(S, d) * (d.signed ? 1.02 : 1); if (v > bv) { bv = v; b = d; } } return b; };
-function ifDone(S, co, d, base) { // what a share is worth if the deal closes. A partial bid takes some of them and leaves a stub under new management
-  const v = offerVal(S, d); if (d.pct === 1) return v; const own = groupStake(S, d.root, co), w = clamp((d.pct - own) / Math.max(.2, (1 - own) * .92), .1, 1); return w * v + (1 - w) * base * .97;
+function ifDone(S, co, d, base) { // what a share is worth if the deal closes. Holders frozen out by a controller may have a judge appraise it, so a mean offer from him does not drag the price down to it. A partial bid takes some of them and leaves a stub under new management
+  const v = offerVal(S, d); if (d.pct === 1) return d.freeze ? Math.max(v, base) : v; const own = groupStake(S, d.root, co), w = clamp((d.pct - own) / Math.max(.2, (1 - own) * .92), .1, 1); return w * v + (1 - w) * base * .97;
 }
 const ARB = .10; // what the people who hold merger stock want above bills, a year
 const hope = (d) => (d.signed ? .008 : d.hostile ? .035 : .015); // somebody may yet pay more: worth about this much of the offer, on average
@@ -649,6 +649,7 @@ function dayAfter(S, d, P) {
 // worth, or buys something of his for more, is out the difference, and so are its outside holders through as many layers as there are (group.js harm).
 const kinPx = (S, d) => { const co = S.cos[d.tgt]; if (co.ctrl !== d.root) return null; const from = Object.keys(co.holders).filter((k) => k !== d.by && root(S, k) === d.root).sort((a, b) => co.holders[b] - co.holders[a])[0] || co.id; return fairIn(S, d.root, co, from, d.by).px; }; // what a share of a company under the bidder's own control was worth on the day the price was set
 function related(S, d, v, fair) {
+  if (d.stock && d.signed) v = d.px; // paper is judged at what it was worth on the day of the agreement
   const co = S.cos[d.tgt], A = S.cos[d.by], r = d.root, own = pos(S, d.by, co.id), ours = Object.keys(co.holders).filter((k) => k !== d.by && (k === r || root(S, k) === r)), held = sum(ours, (k) => co.holders[k]); if (!(held > 0) || A && r === A.id) return null;
   // holders outside the group are paid the same price, and it takes a premium to buy them out. Where there are none, or next to none, a premium is only a present
   const fv = d.fv ?? kinPx(S, d) ?? d.p0, free = Math.max(0, 1 - (held + own) / co.shares), arm = co.ctrl === r && free < .1 ? fv * (1 + (CTRL - 1) * free / .1) : Math.max(fair, d.p0) * CTRL, gap = v > arm ? v - arm : v < fv && co.ctrl === r ? v - fv : 0; if (!gap) return null;

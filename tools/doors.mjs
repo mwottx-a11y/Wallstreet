@@ -120,7 +120,7 @@ export function close(S, a, id, Z, since = answered(S)) { // since: what had bee
 export const owing = (x) => Math.max(0, (x.taken || 0) - (x.ans || 0) * 1.02 - (x.law || 0) - .3); // $m taken from outside holders that nobody is asked about
 // The lenders' side of a dealing: value that left a company with outside debts, and nothing in its documents to let it. {co, left, room}
 export function robbed(S, a, room, b, c) {
-  if (/dividend|recap|liquidate|fold|spin|buyback/.test(a.type)) return null; // these ask the documents themselves, and preview the answer
+  if (/dividend|recap|liquidate|fold|spin|buyback|repay|tenderdebt/.test(a.type)) return null; // these ask the documents themselves, or pay the lenders off
   for (const k in room) { const x = b.cos[k], y = c.cos[k]; if (!x || !y || !(x.lend > 1) || S.cos[k].status === 'dead') continue; const left = x.net - y.net, most = Math.max(room[k].all === Infinity ? Infinity : room[k].all, 0); if (left > most + Math.max(3, .02 * Math.abs(x.net)) && y.lend < x.lend - .5) return { co: k, left, room: most, lost: x.lend - y.lend }; } return null;
 }
 export const behind = (S) => { let w = 0, who = ''; for (const k of group(S)) { const c = S.cos[k], x = Math.abs(Math.log(fresh(S, c, 'P').px / c.px)); if (x > w) { w = x; who = `${k} ${c.px.toFixed(2)}/${fresh(S, c, 'P').px.toFixed(2)}`; } } return { w, who }; }; // the widest gap between a price on the books and the marks of the minute

@@ -33,7 +33,7 @@ export function fresh(S, co, boss = null, depth = 0) { // {bare: without the ord
 // that and the price without them is better for the side with more outside holders behind it.
 const DRIFT = .04; // one company in a hundred is further from its worth than this by the ordinary noise of the tape
 export function fairIn(S, boss, co, from, to) { // from: a holder, or co itself for new shares. {px, bare, mkt, own (log, what his own trading did), side: 1 the sellers' outsiders are protected, -1 the buyers', 0 neither}
-  const f = fresh(S, co, boss), d = outs(S, boss, from) - outs(S, boss, to), side = d > 1e-4 ? 1 : d < -1e-4 ? -1 : 0, own = lean(S, co), m = f.px * Math.exp(-own), far = Math.abs(Math.log(f.bare / m)) > DRIFT;
+  const f = fresh(S, co, boss), d = outs(S, boss, from) - outs(S, boss, to), side = d > 1e-4 ? 1 : d < -1e-4 ? -1 : 0, own = lean(S, co), m = f.px * Math.exp(-own), far = Math.abs(Math.log(f.bare / m)) > (ownBid(S, boss, co.id) ? 1e-6 : DRIFT);
   return { px: !far || !side ? m : side > 0 ? Math.max(m, f.bare) : Math.min(m, f.bare), bare: f.bare, mkt: f.px, own, side, far };
 }
 

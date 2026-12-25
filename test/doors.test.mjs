@@ -101,6 +101,10 @@ test('after the bank is hired, a swap is a purchase, and closing it does not und
   } assert.ok(n >= 3 && filed >= n * .5, `${filed} suits in ${n}`);
 });
 
+test('a mean offer from the controller does not make the shares cheap for him in the market', () => { // it did: announced at a fifth of the price, it took the price there, and an offer inside the family costs nothing to withdraw
+  const S = world('p1', 'part'), [A] = chain(S), p0 = A.px; go(S, { type: 'deal.lbo', co: A.id, px: p0 * .2, debt: 0 }); assert.ok(A.px > p0 * .95, `${A.px} after ${p0}`); const Q = pure(S, () => T.previewContribute(S, { co: A.id, amt: 100 })); assert.ok(Q.px > p0 * .97, 'nor new ones from the company'); assert.ok(D.dealSpread(S, S.deals.at(-1)).win >= p0 * .97);
+});
+
 test('the odds on the sheet are the odds of the suit', () => {
   const S = world('s1', 'whole'), [A, N] = chain(S), seg = S.cos[A.id].segs[0], a = { type: 'mg.sellseg', co: A.id, seg: seg.id, to: 'P', px: M.segMV(S, seg) * .75 }; S.ents.P.cash = 20000; const P = pure(S, () => M.previewAct(S, a)); assert.ok(P.ok, P.why); const w = P.related.rows[0]; assert.match(P.warn.join(), /sue you is \d+%, for \$/); let k = 0; const n = 60, J = JSON.stringify(S); for (let i = 0; i < n; i++) { const X = JSON.parse(J); X.rng = (S.rng + i * 7919) >>> 0; assert.ok(act(X, a).ok); const s = suits(X, A.id)[0]; if (s) { k++; near(s.amt, w.amt, .01); near(s.merit, w.merit, .01); } near(X.ents.P.heat || 0, w.heat * (X.diff?.heat ?? 1), .02); } assert.ok(Math.abs(k / n - w.p) < .17, `${k} of ${n} at ${w.p}`); assert.ok(N);
 });
