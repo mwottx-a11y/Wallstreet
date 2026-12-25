@@ -8,8 +8,7 @@ import * as D from '../js/engine/derivs.js';
 import * as L from '../js/engine/ledger.js';
 import * as EV from '../js/engine/events.js';
 import deals from '../js/engine/deals.js';
-import { ownPush, LAST, account } from '../js/engine/market.js';
-import { closeQuarter } from '../js/engine/company.js';
+import { ownPush, LAST, quoteEq } from '../js/engine/market.js';
 
 const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
 const reprice = (W) => EV.reprice(W.S, [W.B, W.A].filter((c) => c.status === 'public').map((c) => c.id));
@@ -68,4 +67,36 @@ export function check(seed, names = Object.keys(ACTS)) { // [[act, kind, how it 
 test('no contract is paid for what its holder does, whatever it is and however it ends', () => {
   const R = check('own1'), bad = R.filter(([, , , x, d]) => x > .004 && d > .006); assert.ok(R.length > 200, `${R.length} contracts`);
   for (const a in ACTS) assert.ok(R.filter((r) => r[0] === a).length >= 8, a); assert.deepEqual(bad.map(([a, k, how, x, d]) => `${a}: ${k}, ${how}, makes ${(x * 100).toFixed(1)}%, ${(d * 100).toFixed(1)}% of it by the act`), []);
+});
+
+test('nor for the night the results come out: bought at the ask and sold at the bid, no side of anything makes money on average', () => {
+  const S = newGame({ seed: 'eve', difficulty: 'heir', years: 0 }), sum = {}, add = (k, x) => { const a = (sum[k] ||= [0, 0]); a[0] += x; a[1]++; }; for (let i = 0; i < 66; i++) step(S);
+  for (let i = 0; i < 65; i++) {
+    const held = S.order.map((id) => S.cos[id]).filter((c) => c.status === 'public' && !c.deal && (S.day + 1) % 65 === c.rd && !D.listed(S, { t: 'eq', id: c.id })).map((c) => { const exp = D.expiries(S).find((e) => e >= S.day + 15), C = D.chain(S, c.id, exp), x = C.rows.reduce((a, b) => (Math.abs(b.k - C.fwd) < Math.abs(a.k - C.fwd) ? b : a)); return { c, exp, k: x.k, x, px: c.px, sh: c.shares, up: quoteEq(S, c, c.adv * .02).avg, dn: quoteEq(S, c, -c.adv * .02).avg }; });
+    step(S); for (const { c, exp, k, x, px, sh, up, dn } of held) if (c.status === 'public' && !c.deal && Math.abs(c.shares / sh - 1) < .2) { const y = D.chain(S, c.id, exp).rows.find((r) => Math.abs(r.k - k) < 1e-6 * k); add('long swap', (quoteEq(S, c, -c.adv * .02).avg + c.div / 4 - up) / px); add('short swap', (dn - quoteEq(S, c, c.adv * .02).avg - c.div / 4) / px); if (y) for (const s of ['C', 'P']) { add(`long ${s}`, (y[s].bid - x[s].ask) / px); add(`short ${s}`, (x[s].bid - y[s].ask) / px); } }
+  }
+  for (const k in sum) assert.ok(sum[k][1] > 100 && sum[k][0] / sum[k][1] < .004, `${k}: ${(100 * sum[k][0] / sum[k][1]).toFixed(2)}% of the share price a night, over ${sum[k][1]}`);
+});
+
+test('when his offer closes the bidder’s own contracts settle at the price before it, and everybody else’s at the offer', () => { // the premium that should go to the public came back to him from the desk
+  for (const [type, o] of [['deal.lbo', { debt: 0 }], ['deal.tender', { pct: 1 }], ['deal.merge', { as: 1 }], ['deal.merge', { as: 1, mix: .4 }]]) {
+    const w = world('own2', .52, true), W = load(w), { S, A, B } = W, R = Object.values(S.ents).find((e) => e.kind === 'raider'), n = L.publicFloat(B) * .01, exp = D.expiries(S)[5], [lo, hi] = [.85, 1.2].map((z) => D.strikes(S, B.id, exp).reduce((a, b) => (Math.abs(b - B.px * z) < Math.abs(a - B.px * z) ? b : a)));
+    assert.equal(D.bidSays(S, 'P', B.id), null); for (const as of ['P', A.id, R.id]) { R.cash += 5; const e = L.ent(S, as); e.port.swp.push({ id: `s${as}`, kind: 'trs', dir: 1, co: B.id, q: n, px0: B.px, n: n * B.px, T: 2, d0: S.day, exp: S.day + 520, spr: 0, acc: 0, mv: 0 }); for (const [cp, k, q] of [['C', lo, 1000], ['P', hi, -1000], ['C', hi, -1000]]) e.port.opt.push({ id: `${cp}${k}${q}${as}`, und: { t: 'eq', id: B.id }, cp, k, exp, q, avg: 0, mult: 100, day: S.day }); e.port.swp.push({ id: `c${as}`, kind: 'cds', dir: 1, co: B.id, n: 10, T: 5, d0: S.day, exp: S.day + 1300, rate: D.cdsSpread(S, B.id, 5), acc: 0, mv: 0 }); }
+    tick(W); const p0 = B.px, px = +(p0 * 1.3).toPrecision(5), r = act(S, { type, co: B.id, px, ...o, ...(o.as ? { as: A.id } : {}) }); assert.ok(r.ok, r.msg); const was0 = open(W).p0, said = D.bidSays(S, 'P', B.id); if (open(W).announced) { assert.match(said, /settles at no more than/); assert.ok(D.bidSays(S, A.id, B.id) && !D.bidSays(S, R.id, B.id)); }
+    let i = 0, was; while (B.status === 'public' && i++ < 130) { was = S.log.length; tick(W); } assert.notEqual(B.status, 'public', type); const t = S.log.slice(was).map((x) => x.t).filter((x) => /settled at|ended at/.test(x)), at = (re) => t.filter((x) => re.test(x)).map((x) => +x.match(/settled at \$([\d.]+)/)[1]);
+    const swaps = at(/^Total return/), calls = at(/call: 1,000 contracts/), puts = at(/put: 1,000 contracts/); assert.ok(swaps.length === 2 && puts.length === 2, t.join(' | ')); for (const x of [...swaps, ...puts]) near(x, was0, .012 * was0, `${type}: a swap he owns and a put he wrote`); assert.ok(calls.filter((x) => x < was0 * 1.012).length === 2, 'a call he owns as well'); if (!o.mix) assert.ok(calls.filter((x) => x > p0 * 1.25).length === 2, 'and a call he wrote costs him the offer'); assert.equal(t.filter((x) => /^Protection on .* ended at its last mark/.test(x)).length, 2);
+    const e = R.port, sw = e.swp.find((x) => x.kind === 'trs'); if (o.mix) assert.equal(sw.co, A.id, 'a stranger’s contracts go over into the bidder’s shares'); else assert.equal(sw, undefined); assert.deepEqual(audit(S), []);
+  }
+});
+
+test('a stranger who holds the same swap is paid the offer', () => {
+  const w = world('own2', .52), cashOf = (who) => { const W = load(w), { S, B } = W, id = who === 'P' ? 'P' : Object.values(S.ents).find((e) => e.kind === 'raider').id, e = L.ent(S, id), q = L.publicFloat(B) * .01; e.port.swp.push({ id: 'sx', kind: 'trs', dir: 1, co: B.id, q, px0: B.px, n: q * B.px, T: 2, d0: S.day, exp: S.day + 520, spr: -S.mac.short, acc: 0, mv: 0 }); const r = act(S, { type: 'deal.lbo', co: B.id, px: +(w.p0 * 1.3).toPrecision(5), debt: 0 }); assert.ok(r.ok); let c = 0; while (B.status === 'public') { const c0 = e.cash; tick(W); if (B.status !== 'public' && id !== 'P') c = (e.cash - c0) / (q * w.p0); } return id === 'P' ? null : c; };
+  near(cashOf('R'), .3, .02, 'the raider’s swap');
+});
+
+test('what a controller has his company do does not pay his contracts, and the desk says why', () => {
+  const w = world('own3', .52), W = load(w), { S, B } = W; assert.ok(act(S, { type: 'swp.open', kind: 'trs', side: 'short', co: B.id, q: L.publicFloat(B) * .02, T: .25 }).ok); const s = S.ents.P.port.swp[0], c0 = D.previewClose(S, 'P', s.id).pays; assert.ok(act(S, { type: 'mg.issue', co: B.id, amt: w.mc * .15 }).ok); const C = D.previewClose(S, 'P', s.id); assert.ok(C.acts < -.02, `${C.acts}`); assert.ok(ownPush(S, B) < -.02);
+  const fair = s.q * (s.px0 - B.px * Math.exp(-C.acts)); near(C.mv - s.q * B.px * (Math.exp(-C.acts) - 1), fair + s.acc, .02 * s.q * s.px0, 'without the push'); assert.ok(C.pays - c0 < s.q * (s.px0 - B.px)); // the part that is dilution it does pay
+  const T = load(w), b = T.B; T.S.flags.otc = {}; assert.ok(act(T.S, { type: 'swp.open', kind: 'trs', side: 'short', co: b.id, q: L.publicFloat(b) * .02, T: .25 }).ok); const p0 = b.px, r = act(T.S, { type: 'mg.issue', co: b.id, how: 'rights', amt: w.mc * .1, disc: .5, backstop: false, take: 0 }); assert.ok(r.ok, r.msg); const v = T.S.flags.otc[b.id].rt; assert.ok(v > p0 * .02, `each share gave up ${v}`); T.S.day++; D.default.daily(T.S); near(T.S.ents.P.port.swp[0].divs, -T.S.ents.P.port.swp[0].q * v, 1e-6, 'whoever is short by swap owes the rights, as he would owe a dividend'); assert.deepEqual(audit(T.S), []);
+  const Z = load(w), z = Z.B; assert.ok(act(Z.S, { type: 'swp.open', kind: 'cds', side: 'buy', co: z.id, n: L.totalDebt(Z.S, z) * .3, T: 5 }).ok); const q = Z.S.ents.P.port.swp[0], m0 = D.swpMV(Z.S, q); assert.ok(act(Z.S, { type: 'mg.recap', co: z.id, kind: 'NOTE', amt: w.mc * .3, consent: true }).ok); const P = D.previewClose(Z.S, 'P', q.id); assert.ok(P.mv > m0 + .02 && P.acts > .02, `${P.mv} ${m0} ${P.acts}`); assert.ok(P.pays <= 0, 'protection on his own company does not pay him for borrowing');
 });
