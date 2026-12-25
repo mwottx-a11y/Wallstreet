@@ -44,7 +44,8 @@ export function macroDaily(S) {
 // Contracts on the index are priced from swing(), plus a premium for whoever has to pay when it is exceeded, and the volatility index on every screen is read off those contracts.
 export const STIR = { base: .0049, nerve: .553, usual: .19, k: 4, over: .004 }; // usual: what m.vix comes back to, at k a year. over: the premium at the money. A variance swap pays about as much again for the skew
 export const stir = (v) => STIR.base + STIR.nerve * (v / 100) ** 2; // the index's variance, at a yearly rate, on a day when m.vix is v
-export const swing = (v, T) => { const x = STIR.k * Math.max(T, 1e-6), u = STIR.usual ** 2, n = (v / 100) ** 2; return Math.sqrt(STIR.base + STIR.nerve * (u + (n - u) * (1 - Math.exp(-x)) / x)); }; // its volatility over T years, to be expected from here
+export const nerve = (v, T) => { const x = STIR.k * Math.max(T, 1e-6), u = STIR.usual ** 2; return u + ((v / 100) ** 2 - u) * (1 - Math.exp(-x)) / x; }; // m.vix squared, on average over the T years from here
+export const swing = (v, T) => Math.sqrt(STIR.base + STIR.nerve * nerve(v, T)); // the index's volatility over T years, to be expected from here
 export const vixOf = (x) => { const a = swing(typeof x === 'number' ? x : x.mac.vix, 21 / DAYS_YR) + STIR.over; return 100 * a * (1.05 + .022 * a); }; // the volatility index as quoted: a month's variance strike, which is that of fairVar() in derivs.js to a tenth of a point. From a state, or from m.vix as S.hist.vix keeps it
 
 function cmdDaily(S, c, zm) {

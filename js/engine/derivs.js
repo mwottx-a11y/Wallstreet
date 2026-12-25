@@ -11,9 +11,10 @@ import { clamp, sig, sum, hash, chance, ncdf, npdf, money, pct, num, px as fpx, 
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, realize, uid, root, nameOf, moveShares, pos, publicFloat, refreshControl, debtsOf, totalDebt, groupOf, groupStake } from './ledger.js';
-import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll, unbooked } from './valuation.js';
-import { futPx, lasts, settles, swing, vixOf, STIR } from './macro.js';
-import { account, meet, traded, held as inHand, unlifted, undone, ownPush, nudge, lean, gone, quoteEq, impact, eqReq, COMM, LAST, ownBid } from './market.js';
+import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll, unbooked, assetBeta, lasting, AHEAD } from './valuation.js';
+import { futPx, lasts, settles, nerve, swing, vixOf, STIR } from './macro.js';
+import { account, meet, traded, held as inHand, unlifted, undone, ownPush, nudge, lean, gone, quoteEq, impact, eqReq, COMM, LAST, TAPE, ownBid } from './market.js';
+import { OUTLOOK } from './company.js';
 import * as legal from './legal.js';
 import * as deals from './deals.js';
 import { bump } from './career.js';
@@ -103,35 +104,36 @@ function env(S, u, T) { // s, rate, cost of carry, and whether early exercise is
 export const optLabel = (S, o) => `${o.und.t === 'idx' ? 'Index' : undName(S, o.und)} ${fmtMY(S, o.exp)} ${o.und.t === 'idx' ? num(o.k) : fpx(o.k)} ${o.cp === 'C' ? 'call' : 'put'}`;
 
 // ---------- the volatility surface ----------
-const vixScale = (S) => clamp(.75 + .25 * S.mac.vix / 17, .8, 1.7); // the factor already inside assetVol
-const pull = (cur, lr, T, k = 4) => { const w = T > 1e-6 ? (1 - Math.exp(-k * T)) / (k * T) : 1; return Math.sqrt(lr * lr + (cur * cur - lr * lr) * w); };
-function eqVol(S, co) { // asset vol levered through the equity option's delta, plus order-flow noise in the shares
-  const av = assetVol(S, co), D = totalDebt(S, co), EV = marketEV(S, co), V = Math.max(EV + co.cash + unbooked(S, co) + portMV(S, co) - (co.otherL || 0), .02 * EV);
-  const E = Math.max(equityValue(V, D, av), V * .0015), sT = av * Math.sqrt(3), d1 = D > 0 ? Math.log(V / D) / sT + sT / 2 : 9;
-  const gear = clamp(ncdf(d1) * V / E, 1, 7), f = (a) => 1.1 * Math.hypot(a * gear, .155);
-  return { cur: f(av), lr: f(av / vixScale(S) * 1.03), lev: clamp(D / V, 0, 1.2) };
+// What moves a share, added up from what moves the business (macro.js, market.js, company.js) and geared by the debt: the market, its trade, the mood about it, news of its growth, long rates, what it buys or
+// sells, and four sets of results a year. The first three come and go with m.vix and the rest do not. eqParts() reads them off the company, eqStir() is the volatility they make over T years from a given m.vix.
+const PAID = 1.075; // over the sum of the parts: half of it for accidents, which are not among them, and half for whoever is short
+export function eqParts(S, co) {
+  const D = totalDebt(S, co), EV = marketEV(S, co), av = assetVol(S, co), V = Math.max(EV + co.cash + unbooked(S, co) + portMV(S, co) - (co.otherL || 0), .02 * EV), E = Math.max(equityValue(V, D, av), V * .0015), sT = av * Math.sqrt(3), d1 = D > 0 ? Math.log(V / D) / sT + sT / 2 : 9, gear = clamp(ncdf(d1) * EV / E, .3, 7);
+  const w = co.segs.map((s) => s.rev * IND[s.ind].mgn * IND[s.ind].mult), W = sum(w) || 1, ind = {}, cmd = {}; let news = 0, rs = 0, mix = 0, hhi = 0, vol = 0;
+  co.segs.forEach((s, i) => { const I = IND[s.ind], x = w[i] / W; ind[s.ind] = (ind[s.ind] || 0) + x; news += (x * 2.6 * OUTLOOK.sd * I.vol) ** 2; rs += x * I.rs; hhi += x * x; vol += x * I.vol; for (const c in I.cmd) cmd[c] = (cmd[c] || 0) + x * I.cmd[c] / I.mgn * CMD[c].vol * AHEAD.now * lasting(c); }); for (const k in ind) mix += (.1 * ind[k]) ** 2;
+  return { gear, lev: clamp(D / V, 0, 1.2), mkt: 1.1 * (.115 * assetBeta(co)) ** 2, mood: mix + (TAPE.sent * IND[co.ind].vol) ** 2, rest: news + (.0074 * rs) ** 2 + sum(Object.values(cmd), (x) => x * x), flow: DAYS_YR * (TAPE.flow * (co.small ? TAPE.thin : 1)) ** 2,
+    res: gear * .25 * (.125 + .26 * vol) * hhi ** .2 }; // res: how far a set of results moves the shares (log), as the prices of straddles have to have it
 }
+export const eqStir = (p, vix, T) => { const n = nerve(vix, T) / .0289; return PAID * Math.sqrt(Math.max(.01, p.gear ** 2 * (p.mkt * n + p.mood * Math.sqrt(n) + p.rest) + p.flow + 4 * p.res ** 2)) * (1 - .06 * (1 - Math.exp(-T))); }; // what strays comes back a little, so a long option is on slightly less
 // A stock with a signed deal trades on the spread: most of the vol goes, what is left is break risk.
 function dealVol(S, co, atm, T) {
   const d = co.deal && S.deals.find((x) => x.id === co.deal && x.kind !== 'proxy' && x.announced !== false); if (!d) return null; // an unannounced approach must not show up in the options
   const odds = d.odds > 0 && d.odds <= 1 ? d.odds : .75, A = d.stock && has(S.cos, d.stock.co) ? S.cos[d.stock.co] : null, val = A ? (d.cash || 0) + (d.stock.ratio || 0) * A.px : d.px || co.px;
-  const gap = clamp(Math.abs(val / Math.max(co.px, .01) - 1), 0, .6), own = Math.max(.07, 1.1 * gap / Math.sqrt(Math.max(T, .12))), tied = A ? eqVol(S, A).cur * .9 : 0, w = .92 * odds;
+  const gap = clamp(Math.abs(val / Math.max(co.px, .01) - 1), 0, .6), own = Math.max(.07, 1.1 * gap / Math.sqrt(Math.max(T, .12))), tied = A ? eqStir(eqParts(S, A), S.mac.vix, T) * .9 : 0, w = .92 * odds;
   return { atm: Math.min(atm, atm * (1 - w) + Math.hypot(own, tied) * w), skew: .16 * w };
 }
-// Results land on a known day and move the shares by about RESULTS of a year's volatility, on top of an ordinary day. An option that lives through the date carries that
-// variance and one that does not is cheaper by as much, so over a whole year it comes out the same. dated(): what the calendar does to the vol of an option with T years to
-// run, seen from `day`: 1 if it holds its fair share of results, more if they are close, a little less if there are none before it expires.
-const RESULTS = .135;
-export function dated(S, co, T, day = S.day) {
-  if (co.status !== 'public' || co.deal && S.deals.some((x) => x.id === co.deal && x.kind !== 'proxy' && x.announced !== false)) return 1; // on a stock with a price agreed for it the results hardly matter
-  const t = Math.max(T, 1 / DAYS_YR), seen = (d) => Math.floor((d - co.rd) / DAYS_QTR), n = seen(day + Math.round(t * DAYS_YR)) - seen(day); return Math.sqrt(1 - 4 * RESULTS ** 2 + n * RESULTS ** 2 / t);
+// Results land on a known day, and an option that lives through it carries that move (eqParts res) while one that does not is cheaper by as much, so over a whole year it comes out the same. dated(): what the
+// calendar does to the vol of an option with T years to run, seen from `day`: 1 if it holds its fair share of results, more if they are close, a little less if there are none before it expires.
+const PIN = (S, co) => co.status !== 'public' || co.deal && S.deals.some((x) => x.id === co.deal && x.kind !== 'proxy' && x.announced !== false); // on a stock with a price agreed for it the results hardly matter
+export function dated(S, co, T, day = S.day, p = null) {
+  if (PIN(S, co)) return 1; p ||= eqParts(S, co); const t = Math.max(T, 1 / DAYS_YR), q = (p.res / eqStir(p, S.mac.vix, t)) ** 2, seen = (d) => Math.floor((d - co.rd) / DAYS_QTR), n = seen(day + Math.round(t * DAYS_YR)) - seen(day); return Math.sqrt(Math.max(.1, 1 - 4 * q) + n * q / t);
 }
 export function surface(S, u, T, day = S.day) { // at-the-money-forward vol, skew and smile for one expiry. day: when it is looked at, if not today. base: the vol without the calendar. ordinary: what is left for a day without results
   const t = Math.max(T, 1 / DAYS_YR), e = env(S, u, t), F = e.s * Math.exp(e.b * t);
   if (u.t === 'idx') return { ...e, F, atm: swing(S.mac.vix, t) + STIR.over, skew: .115, smile: .02 };
   if (u.t === 'cmd') return { ...e, F, atm: CMD[u.id].vol * settles(u.id, t) * 1.05, skew: { Energy: .035, Metals: .025, Grains: -.045, Softs: -.04 }[CMD[u.id].grp] ?? .01, smile: .022 }; // how nervous shares are has nothing to do with it
-  const co = S.cos[u.id], v = eqVol(S, co), atm = pull(v.cur, v.lr, t) * (1 - .06 * (1 - Math.exp(-t))), d = dealVol(S, co, atm, t);
-  const x = dated(S, co, t, day); return { ...e, F, atm: clamp((d ? d.atm : atm) * x, .06, 2.5), base: d ? d.atm : atm, ordinary: (d ? d.atm : atm) * (x === 1 ? 1 : Math.sqrt(1 - 4 * RESULTS ** 2)), jump: x === 1 ? 0 : atm * RESULTS, skew: .045 + .10 * v.lev + (d?.skew || 0), smile: .018 };
+  const co = S.cos[u.id], v = eqParts(S, co), atm = eqStir(v, S.mac.vix, t), d = dealVol(S, co, atm, t);
+  const x = dated(S, co, t, day, v), pin = PIN(S, co), j = v.res; return { ...e, F, atm: clamp((d ? d.atm : atm) * x, .06, 2.5), base: d ? d.atm : atm, ordinary: pin ? (d ? d.atm : atm) : atm * Math.sqrt(Math.max(.1, 1 - 4 * (j / atm) ** 2)), jump: pin ? 0 : j, skew: .035 + .13 * v.lev + (d?.skew || 0), smile: .018 };
 }
 const shape = (f, K, T) => { // skew in units of standard deviations, so it steepens in strike as expiry nears
   const z = clamp(Math.log(Math.max(K, 1e-9) / f.F) / (f.atm * Math.sqrt(Math.max(T, 5 / DAYS_YR))), -3, 3);
