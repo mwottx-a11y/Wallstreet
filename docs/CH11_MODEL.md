@@ -83,19 +83,23 @@ court has not found a number). At each, every combination of uncertain class vot
 court's number is allowed where only arithmetic fails. `band` is the range of court values at which the plan more likely than not passes. For
 a prepack still being balloted the odds are the chance that the ballots carry and the hearing then goes well.
 
-Measured with the old shares voting, on the engine as it stands after the second review, value set at 0.6 to 1.4 times debt. First, 5,652 plans
-that went on file in four economies: counsel's standard plan in the Present day and the Cov-lite binge, and in the other two (After the flood and Junk
-bond summer) a mix of that, an owner's new-value plan, a junior creditors' plan, plans drawn by hand and cases in which the player held shares.
-Second, 1,899 prepacks on the day of the petition, votes already counted, in the Present day and After the flood.
+Counted again once management's part came off every recovery and chapter 7 needed a ground, on fresh seeds, value set at 0.6 to 1.4 times debt.
+First, 5,234 plans that went on file in 160 worlds of four economies: counsel's standard plan in the Present day and the Cov-lite binge, and in the
+other two (After the flood and Junk bond summer) that and a mix of an owner's new-value plan, a junior creditors' plan, plans drawn by hand and cases in
+which the player held shares. Second, 2,744 prepacks on the day of the petition, votes already counted, in the Present day and After the flood.
 
 | Shown | Plans | Average shown | Confirmed | Prepacks | Average shown | Confirmed |
 |---|---|---|---|---|---|---|
-| under 10% | 1,110 | 3% | 4% | | | |
-| 10-25% | 846 | 17% | 17% | 397 (all under 25%) | 10% | 13% |
-| 25-50% | 909 | 37% | 38% | 385 | 38% | 37% |
-| 50-70% | 715 | 60% | 60% | 365 | 60% | 55% |
-| 70-85% | 520 | 77% | 76% | 233 | 77% | 76% |
-| over 85% | 1,552 | 95% | 94% | 519 | 95% | 96% |
+| under 10% | 849 | 3% | 5% | 250 | 4% | 8% |
+| 10-25% | 716 | 17% | 22% | 282 | 17% | 22% |
+| 25-50% | 1,044 | 37% | 41% | 526 | 38% | 40% |
+| 50-70% | 750 | 60% | 60% | 553 | 60% | 59% |
+| 70-85% | 501 | 78% | 75% | 338 | 78% | 79% |
+| over 85% | 1,374 | 95% | 94% | 795 | 95% | 95% |
+
+Taken on the day the ballots go out, the same plans come within three points in every band. The bands hold across economies, not inside each: every case in a
+world shares its market, and in twenty worlds After the flood one band came out ten points under what was shown and the next ten over. Widening the
+spread of values in bad credit made one such sample better and the next one worse, so it stays as it was.
 
 The three figures below were counted before the last branches were joined, on 1,580 solicitations and 1,920 offers, and not again since.
 Class by class, the chance of acceptance shown for a creditor class or the old shares came true to within three points in 52,000 classes. The
