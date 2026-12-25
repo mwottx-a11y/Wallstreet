@@ -117,11 +117,15 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   paid in cash by the defendant, who may be the player.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
-- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. Credit bids run to the face of the
-  top secured class (plus cash for the DIP, fees and any carve-out) and need more than half the class to direct the agent. The bidder
-  writes no cheque: an exit loan at the company pays the DIP, the fees and any pot, juniors get the pot and avoidance money only, and the
-  whole class shares the equity after a 6% management plan. `previewBid` shows the plan `closeSale` runs.
-  Break-up fees do not attach to credit bids.
+- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
+  against the price and no more (363(k)). The price goes down the same waterfall as a cash one: what it brings to the first lien cancels debt
+  instead of being paid, and everyone behind is paid in money, the estate's own cash included. Every class with an equal first lien (a
+  double-dip loan is one) counts towards the majority that directs the agents, towards the face that can be bid, and shares the new equity by
+  what it is entitled to at market value. Shares worth more than the debt they cancelled are a purchase discount and not a recovery; nothing
+  in 363(k) makes an oversecured lender bid more than the auction does. The bidder writes no cheque: an exit loan at the company pays the
+  DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
+  shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
+  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled.
 - **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
