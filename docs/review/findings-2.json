@@ -1,0 +1,431 @@
+[
+ {
+  "reviewer": "exploits",
+  "verdict": "I would not ship it. The front door is solid: malformed orders, reloads and the books all held. But three routes turn $250m into much more with no heat: slicing swaps or options, having a controlled company overpay for your own loan, and buying a little every day. The first two take minutes and can be done by touch, and a restructuring professional will try the second early on.\\n\\nThe change that would help most is one shared, slowly fading tally of buying and selling per stock, which shares, options and swaps all add to. That closes the first and third together. The loan fix is one line. Bankruptcy court and commodities were not attacked in the time I had.",
+  "heldUp": [
+   "About 17,000 random and malformed act() calls (NaN, negative, huge, strings, arrays, prototype names, wrong owners) on two seeds with four controlled companies, stepping in between: no exceptions, audit empty throughout, no single action gained more than 1.5% of net worth. A sample of refusals was checked and none changed the state.",
+   "Save and reload with shares, a swap and an affiliate loan open: both copies identical after 90 days (two seeds).",
+   "Buying discounted bonds and then control, so the change of control redeems them at 101: small gains at best, given back by the bridge loan the player has to make. Six seeds in two scenarios.",
+   "Redeeming your own discounted notes at par from a controlled company: -$1m to +$9m on the day, and mostly lost within a quarter. Ten seeds in two scenarios.",
+   "Start-ups: marked at about 58 cents on the dollar the day they open, and putting them up for sale at once offers no more. Ten industries on three seeds.",
+   "Levered loans held on margin, by widest spread over modelled loss: 11 points a year behind the index at the median. Five seeds over three years.",
+   "Read but not scripted: total return swap maturity during your own bid, long calls during your own bid, the tender lock, the self-dealing check on shares bought before a sale, default swaps on companies you ran, suing your own company. The guards looked complete.",
+   "Not tested: committee settlements, ballots, bankruptcy loans and court auctions, and cornering or option combinations in commodities. deal.shop was only previewed, on start-ups."
+  ],
+  "findings": [
+   {
+    "id": "x2-1-slicing",
+    "severity": "fatal",
+    "title": "Slicing swaps or options lifts a share price almost free, and the shares are then sold into it",
+    "evidence": "Direct share trades accumulate in co.tf, so slicing them within a day gains nothing. Total return swaps and stock options price off the same impact() but never write to co.tf. Every ticket is therefore priced as the day's first, on the steepest part of a square root. The push comes from hedgeStock (derivs.js:587, 0.75 of impact) and nudge (derivs.js:319, 0.4 of impact), and n slices push about sqrt(n) times as far as one order.\n\nObserved on ALTK, seed x1: 100 long swaps of $0.3m each lifted the price 15.4% in an instant, and net worth went from $251m to $261m. 300 one-lot calls sold back in one order left it 2.7% higher.\n\nBy hand (one block, 20 swaps of 1% of net worth, take delivery, sell in one order; six companies in 30 trading days), seeds s1 to s5: net worth x1.172, 1.106, 1.177, 1.075, 1.107 against the index at x0.899, 1.070, 1.031, 1.022, 0.930. Heat 0, audit empty.\n\nOne stock held for two days with 3,600 one-lot calls: price x1.22 to x1.48, $250m became $275m to $303m in all five seeds.",
+    "repro": "node (scratch) review2/exploits/slice.mjs human 6\nnode (scratch) review2/exploits/compound.mjs\nSmallest case: t2.mjs in the same folder.\n\nTaps: buy about 8% of a quiet company. Next day open a long total return swap for 1% of net worth twenty times, tap 'take delivery' on each, and sell all the shares the day after.",
+    "fix": "js/engine/market.js: export traded(S, co, q), which adds signed shares to co.tf (b or s), and use it in tradeEq in place of the inline update at line 77.\n\njs/engine/derivs.js:\n- call traded(S, co, dq) at the top of hedgeStock\n- pass the signed delta-equivalent shares from quoteOpt through fillOpts to nudge, and call traded there for t:'eq'\n- in quoteOpt (line 307) give impact() the signed quantity, d * (cp==='C'?1:-1) * dl * n * mult / MM; it is always positive today, so sells are priced off the buy side\n\nTried on a scratch copy (exploits/fix): the same 'human' script then loses 15% to 22%.",
+    "confirmed": true,
+    "severityAfterCheck": "fatal",
+    "check": "Reran slice.mjs: same figures. Fresh seeds z1-z4, same script: x1.07, 1.08, 1.15, 1.16, median 14.5 points over the index in 30 days. Same script without the swaps: x0.80 to 0.88. Screens and taps exist, heat 0. Not in BALANCE or STATUS; only commodity slicing is. The fix kills it (x0.80 to 0.85) but is incomplete: with it applied, one eight-leg call ticket still pushes 2.2-3.1%, against 0.9-1.2% for one leg.",
+    "betterFix": "Apply the proposed fix, plus the leg accumulator.\n\n1. js/engine/derivs.js quoteOpt, line 307. Every leg of a ticket is quoted before any is filled, so carry the ticket's own shares in the existing `run` argument:\n`if (u.t === 'eq') { const x = d * (cp === 'C' ? 1 : -1) * dl * n * t.mult / MM, k0 = `${u.id}${x > 0 ? '+' : '-'}`, x0 = run[k0] || 0; im = impact(S, S.cos[u.id], x0 + x) - (x0 ? impact(S, S.cos[u.id], x0) : 0); run[k0] = x0 + x; slip += dl * f.s * im * .45; }`\nReturn the signed x as `shs` for eq legs. fillOpts passes l.shs to nudge, which calls traded(). Measured: eight legs then push 0.8-1.2%, the same as one.\n\n2. hedgeStock and nudge call traded(S, co, dq, eid). hedgeStock needs eid added; both callers have a.as.\n\n3. tradeEq uses traded() in place of its inline update.\n\nWith the overnight memory switched off, the derivs, balance, forecast-risk and analytics tests all pass with these changes."
+   },
+   {
+    "id": "x2-2-loot",
+    "severity": "fatal",
+    "title": "A company you control will tender for your own loan at up to 150 cents, any number of times",
+    "evidence": "previewTender and runTender (manage.js:391-412) accept tender:true, which includes the controller's holdings, at any price up to 1.5. There is no cap, self-dealing test, heat or suit. An affiliate loan (cap.loan) is held 100% by the player, so the whole premium goes to the player and only 50.5% of the cost comes back through the shares. This is old finding exploits-9, still open through a different door.\n\nBuy 50.5% of a small company, have it borrow, lend to it, have it tender at 150 cents, repeat. Seeds s1 to s5, same day, $250m became $298m, $326m, $260m, $269m, $313m. After 130 days it stood at $302m, $370m, $258m, $272m, $315m. Company equity went, for example, from $203m to $8m. Heat from the tenders 0, suits 0, audit empty.\n\nThe Empire sheet stops its slider at 110 cents, which only adds taps: at 1.10 with 5 to 9 rounds the results are $297m, $324m, $259m, $268m, $310m.",
+    "repro": "node (scratch) review2/exploits/loot3.mjs s1,s2,s3,s4,s5 130\nnode (scratch) review2/exploits/loot110.mjs (uses the screen's 110-cent limit)\n\nTaps: buy 50.5%; Empire, borrow notes; Lend within the group; Buy back debt, choose the affiliate loan, 110 cents, tick 'Tender our own as well'; repeat. If the loan is drawn with no buy-back clause, repay it and lend again.",
+    "fix": "js/engine/manage.js, previewTender, before `const want`: if a.tender is set, the controller's group holds any of D, and a.px > max(D.px, min(1, D.px*1.05)), return no('It may not pay its own controller more than a stranger would get for the same paper.').\n\nTried on a scratch copy: no tender goes through on seeds s1 to s5, and the script ends at $252m to $257m, which is what buying control alone gives. If a premium is to stay possible, call selfDeal(S, boss, co, ownFace*(px-arm)*minority, px/arm-1, ...) in runTender instead.",
+    "confirmed": true,
+    "severityAfterCheck": "fatal",
+    "check": "Reproduced on s1-s3, then on fresh seeds z1-z4 at the screen's 110-cent limit: $250m to $308m, $310m, $354m, $280m the same day, still there after 65 days. It compounds: five companies in five days gave $414m, $432m, $449m, heat 0, suits 0, audit empty. The proposed fix stops it but refused all 18 ordinary discounted tenders I tried where the controller held 6-27% of the paper tendered, with a false message: strangers get the same price.",
+    "betterFix": "The premium only moves money to the controller when he holds more of the tendered paper than of the shares, so test that. In js/engine/manage.js previewTender, just before `const why`:\n\n`const own = a.tender ? sum(resp.filter((r) => mine(r.id)), (r) => r.face) : 0, rich = own > face * interest(S, who, co) + .01 && a.px > Math.max(D.px, Math.min(1, D.px * 1.05)) + 1e-9;`\n\nMake `why` start with: `rich ? 'You hold more of that paper than of the shares, so the premium would go from the other holders to you. Pay no more than the market, or leave your own out.' : ...`\n\nMeasured on a scratch copy: no loan loot goes through on s1, s2, s5 (net worth $253m, $253m, $257m, which is what buying control alone gives). All 18 legitimate tenders are allowed again. manage tests pass 28 of 28. Lending just under the off-market threshold and tendering at the mark a day later gains only 1-2% in 25 days."
+   },
+   {
+    "id": "x2-3-crumbs",
+    "severity": "fatal",
+    "title": "A small market order every day lifts a holding faster than the final sale pushes it back",
+    "evidence": "conc() in market.js:55 is a square root of the day's volume, and `today` (line 56) forgets everything overnight. But 75% of each push stays in co.flow, which takes 55 days to fade. Fifty small buys therefore push far more than one sale of the lot takes back.\n\nTen blocks held without margin, plus a daily buy of 15% of average volume in each, everything sold on day 50, against the same script without the daily buys. Return over the index by seed s1 to s8:\n- with: +4.8, +3.8, +2.0, +6.5, +5.5, -2.1, +3.4, +10.3\n- without: -2.6, -12.4, -5.3, -8.0, -4.3, -6.2, -3.8, -0.2\n\nBetter in 8 of 8, by 4 to 16 points, median about 9 points in 50 trading days. With 1.3 times the money on five seeds, the median excess was +21 against -8, though one seed lost 21. Worlds diverge once trades differ, so single-seed gaps are noisy; the direction is not.\n\nThe Balance document measured worked orders (16% lasting). It did not measure daily market tickets (75% lasting).",
+    "repro": "node (scratch) review2/exploits/crumbs.mjs s1,s2,s3,s4,s5,s6,s7,s8 .15 50 .85\nControl: the same command with 0 in place of .15.",
+    "fix": "js/engine/market.js:56: let the day's tally fade instead of vanishing. today = (buy ? tf.b : tf.s) * .9 ** (S.day - tf.d), and traded() (finding x2-1) carries that forward when it adds.\n\nOn a scratch copy at .9 the median excess goes from +4.8 to -4.3, the same as not doing it. market, manage and tickets tests pass there. One derivs test, 'owning a doubtful bond and the protection on it', fails: mean edge -0.018 against a tolerance of 0.015. Its world plays out differently, so it needs re-measuring. Other test files were not run, and the cost of patiently worked orders quoted in BALANCE.md will rise.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Fresh seeds z1-z4: with crumbs +8.5, +9.7, -10.1, +11.9 over the index, without -2.8, +5.5, -15.4, +0.9; better in four of four. Accounting for the push alone, 50 daily crumbs leave 3-19% in the price and the closing sale gives back 2-6%. Not listed as known. Fatal is inflated: 500 tickets for about 5 points over the index in 50 days, and some seeds lose. The proposed fix breaks five tests in four files, not one.",
+    "betterFix": "Remember only the player's own flow overnight, so worlds and the measured balance do not move.\n\njs/engine/market.js:\n`const today = (S, co, buy) => { const k = buy ? 'b' : 's', m = co.mem; return (co.tf?.d === S.day ? co.tf[k] : 0) + (m ? m[k] * .9 ** (S.day - m.d) : 0); };`\n`export const traded = (S, co, q, eid) => { const mine = root(S, eid) === 'P', f = mine ? 'mem' : 'tf', o = co[f], w = o ? (mine ? .9 ** (S.day - o.d) : o.d === S.day ? 1 : 0) : 0; co[f] = { d: S.day, b: (o?.b || 0) * w + Math.max(0, q), s: (o?.s || 0) * w + Math.max(0, -q) }; };`\n\nThe tally now outlives the day, so splitShares (manage.js:508) must scale it: `for (const f of [co.tf, co.mem]) if (f) { f.b *= n; f.s *= n; }`.\n\nMeasured: crumbs -2.8, -2.4, -27.0, -0.2 on z1-z4. The eleven test files run on this version all pass (balance, forecast-risk, analytics, derivs, market, manage, tickets, deals, ai-career, legal-events, wiring); lmt, ch11 and shell passed only on the version before it. The all-traders version fails derivs 31, balance 11 and 12, forecast-risk 13 and analytics 1. BALANCE.md's cost of patiently worked player orders needs measuring again."
+   },
+   {
+    "id": "x2-4-puts",
+    "severity": "major",
+    "title": "Puts written before your own bid settle at the price the bid made",
+    "evidence": "bidMark (derivs.js:39) stops a bidder cashing in its own jump, but expireOptions (derivs.js:386) applies it only to long calls. A short put is the same bet and settles at the inflated price.\n\nWrite the highest listed put on about 20% of the float nine days before expiry, announce a hostile tender for 51% at 45% over the same day, let the puts expire, then withdraw before the board's ten days are up. Nothing has been signed, so no reverse fee is due.\n\nThree rounds in 66 trading days on five seeds: 15 of 15 rounds made money. Net worth x1.041, 1.034, 1.024, 1.026, 1.022, with no lasting share position, so it can sit on top of an ordinary portfolio. Writing the same puts without the bid gave x1.008, 0.981, 0.981 on three seeds. The withdrawal penalty (weaker belief) shrinks later rounds but does not stop them. Heat ended between 0 and 14.",
+    "repro": "node (scratch) review2/exploits/puts2.mjs s1,s2,s3,s4,s5\nControl: add -nobid.",
+    "fix": "js/engine/derivs.js, expireOptions: change the test to `o.und.t === 'eq' && (o.cp === 'C' ? o.q > 0 && !o.phys : o.q < 0) ? bidMark(...) : spotOf(...)`, so a bidder's short puts settle against the price before the offer.\n\nTried on a scratch copy: eight of nine rounds cost up to $0.7m each. The ninth lost $12m because the undisturbed shares fell.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Fresh seeds z1-z3: nine of nine rounds made $0.6m to $3.6m, net worth x1.026 to 1.035 in 66 days; without the bid x0.986 to 1.021. One target at a time is small, but it scales: four bids at each expiry gave x1.104, x1.071, x1.089 in 66 days, with heat up to 40 and one losing round in nine. expireOptions applies bidMark only to long calls, as stated. With the proposed fix all nine rounds lose $0.3m to $0.8m, and the derivs tests pass."
+   }
+  ]
+ },
+ {
+  "reviewer": "law",
+  "verdict": "Not to this player yet. The writing is accurate, and most of the court machinery would survive a hearing. But two rules a restructuring lawyer will try first are wrong in the engine and pay handsomely: old equity never votes, so 0.1% of the shares buys a plan that pays noteholders twice their claim; and a credit bid takes the company, its cash and other lenders' equal liens, for up to 166% of the debt in a natural game. Committee litigation is also worthless in every 363 case unless settled, and an owner can repay himself on the eve of filing. The single change that helps most: apply the existing rule that nobody senior gets more than 100% while a junior is unpaid to every exit, plan or credit bid, with equity counted as a junior that can say no.",
+  "heldUp": [
+   "Followed about 20 natural cases (seven seeds, After the flood) and 600 constructed ones to the end: emerged, sold for cash, credit bid, liquidated. audit() was clean throughout and cash sales and chapter 7 distributions followed the waterfall.",
+   "Codex entries on restructuring, liability management, takeovers and regulation, read against my knowledge of the law. I found no misstatement worth reporting. Searched and confirmed by law firm reports: the July 2026 Serta remand award ($261m plus interest, several liability; proskauer.com, jonesday.com, mayerbrown.com) and the April 2026 SEC order on 10-day tender offers (skadden.com, debevoise.com).",
+   "1126(c) for creditors (two thirds in amount, more than half in number of those voting), insiders excluded for 1129(a)(10), unimpaired and nothing-receiving classes deemed: right.",
+   "Absolute priority, unfair discrimination, secured cramdown with cash or notes at a formula rate, and LaSalle market testing of new value: right or an admitted simplification. The equity class is the exception (finding 1).",
+   "Subordination and turnover, deficiency claims, structural seniority, double-dip capped at par: sums right in the cases read.",
+   "DIP: priming against junior loans, 1.35x cover for adequate protection, roll-up trimmed by the judge, superpriority over unencumbered value: fair simplifications.",
+   "Challenge period kept apart from the two years of section 546(a); standing granted to the committee; Rule 9019 notice and lowest-point-of-reasonableness test: right.",
+   "Involuntary petitions: three petitioners, $21,050, costs on dismissal, venue not chosen by creditors: read in code and text, right.",
+   "Prepacks solicited before filing with one combined hearing; exclusivity never past eighteen months: right.",
+   "Liability management: 225 solicitations of six kinds launched and followed. The gain-and-loss tables and verdict texts I read matched the kind of deal. Too few suits were decided to test the stated odds.",
+   "Uptier claims left out of the estate's causes of action (Caplin), and Serta damages falling on the lenders who rolled: right.",
+   "13D timing, HSR threshold and waits, Rule 14e-5 lock, Delaware refusal suits, freeze-out terms: read in code and text only, no error found. Rule 14d-10 was not tested separately."
+  ],
+  "findings": [
+   {
+    "id": "law2-equity-no-vote",
+    "severity": "fatal",
+    "title": "Old equity is counted as accepting any plan that gives it a cent, so creditors can take 200 to 587% and wipe out shareholders who are in the money",
+    "evidence": "SETTLED LAW: section 1126(d) gives an impaired equity class a vote (two thirds in amount of those voting), and over its dissent no senior class may receive more than 100% (1129(b)). ch11.js:266 returns accept:true, prob:1 for EQ whenever its value exceeds 1e-6. ballots() (ch11.js:969) writes only to holders of debt, and ch.vote with cls 'EQ' answers 'You hold nothing in that class' to a 40% shareholder. Preview, same plan, court value $901m, equity entitled to $428m: offer equity 0.0% and odds are 1% (three objections); offer 0.1% ($0.6m) and it is confirmable at 97%, with notes at 342%. Played through act() after the petition: in 4 of 5 worlds the player bought 72% of the notes, ended exclusivity, filed that plan and had it confirmed. Notes recovered 219%, 197%, 587% and 195%; equity got $0.3m to $0.7m against entitlements of $159m to $547m; net worth went from $1,000m to $1,115m, $1,403m, $1,388m and $1,382m. Side effect in ordinary cases: 86 of 297 confirmed plans gave some creditor class more than 102%. CAVEAT: these debtors were constructed (sentiment set so value was 1.3 to 1.5 times debt, or a range for the 297). The cases that arose naturally in my runs were insolvent, so AI cases seldom show it; a player who looks for it will. The docs do not admit it.",
+    "repro": "node (scratch) review2/law/eq_vote.mjs (0% against 0.1%, and no ballot) and node (scratch) review2/law/eq_exploit.mjs (end to end)",
+    "fix": "js/engine/ch11.js:266. Replace the automatic acceptance: compare evalPlan(...).cls.EQ.value with dist(...).EQ at base value; the public and funds vote yes only if the plan gives about 90% or more of the entitlement; the player's stake votes as one block from c.votes[pid].EQ; accept at two thirds in amount, no numerosity. A 'no' then reaches the existing 'short' and 'over' tests in planTests, which already work. Have ballots() and ch.vote accept cls 'EQ' for a holder of shares. Remove the EQ exemption from the best-interests loop at ch11.js:315 by comparing dollars. Regression test: a plan giving equity 0.1% of the shares must have no better odds than one giving 0%.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "eq_vote: 0% gives odds .01, 0.1% gives .97; no ballot for a 40% holder. eq_exploit reproduced, 4 of 5. I also ran it on natural companies, touching only the player's cash: buy control and 80% of the notes, file. In 4 of 6, notes got 169-221% and equity $0.2-2.4m of $78-916m. But net worth after filing moved only -42 to +19. The $115-403m gains need the doctored sentiment, and equity got zero in all 21 natural closed cases. Not fatal.",
+    "betterFix": "The proposed direction is right. I patched ch11.js:266 in a copy: the 0.1% plan falls to odds .01 and all four exploit runs fail. Additions the finding misses: (1) keep EQ out of `like` in countVotes (yesA in dollars or shares would skew the choice between rival plans); set yesA to 0 for EQ. (2) classOdds tests number as well as amount, so EQ needs its own probability on amount alone. (3) ballots() returns early when x.claims is empty, and ch.vote reads x.claims; both need the equity stake from stakeOf().eq. (4) Rerun the odds table in CH11_MODEL.md: on 75 constructed cases confirmations fell from 40 to 31. Do not promise that recoveries above 102% disappear: 7 of 31 plans still had one after the patch, by consent."
+   },
+   {
+    "id": "law2-credit-bid",
+    "severity": "fatal",
+    "title": "A winning credit bid takes the whole company and all its cash, pays the bidders more than they are owed, and cancels other first lien debt of the same rank for nothing",
+    "evidence": "SETTLED: a lien secures the debt and no more; section 363(k) is an offset against the price; lenders of equal lien share the proceeds. creditPlan (ch11.js:1111) gives the top class key 100% of the equity whatever the bid, and pays everyone else only c.pot and c.av. Natural case, Paloma Cruise Line, seed n2, After the flood: value $407m, winning credit bid $277m. First lien claims $320m recovered 166%; the double-dip first lien loan, $113m and also rank 20, recovered 0; senior notes 1%. previewBid for the same $308m on the same day: in cash, R20 89%, double-dip 100%, notes 40%, trade 40%; as a credit bid, R20 135% and everyone else 0. The sheet shows the player this. Playing it: 52% of the class cost $108m at about 65, the player outbid a $273m cash stalking horse, the class recovered 143%, and net worth rose $88m in 57 days. Of four natural credit bids in seven seeds, first lien recoveries were 47%, 101%, 111% and 166%. In 600 constructed cases 29 of 39 credit bids paid more than 101%, and in all 39 some junior class got at least 5 points less than its waterfall entitlement. The game's own plan test refuses anything over 102% across a dissent. CONTESTED, not counted here: how far a disputed lien limits a credit bid 'for cause' (Fisker, Free Lance-Star). The codex mentions it and the engine ignores it.",
+    "repro": "node (scratch) review2/law/cb_cmp.mjs (cash against credit at one price); cb_player.mjs in the same folder (played through); ana.mjs there for the counts",
+    "fix": "js/engine/ch11.js creditPlan. (1) Set d = dist(S, c, w.amt, {cs}), the waterfall a cash bid at that price already gets in payOut. (2) Treat every non-silo class with rank === top.rank as the bidding group, sum their claims in topClaim and secHolder, and split tr[k].eq by d[k]. (3) For every class behind the group set tr[k].cash = max(free[k], d[k]) and add it to X, so the estate's cash passes down once the group's credit is used. (4) In suitors() and previewBid, refuse a credit bid when court value plus cash exceeds the group's claim plus cash due, unless it is made at the full claim and the surplus is paid down. Test: no class above 102% while a junior is unpaid, and no class of equal rank more than 2 points apart.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Reproduced. At $308m: cash R20 89%, double-dip 100%, notes 40%; credit 135%, 0, 0. Played: 143%, net worth +$88m. Natural cases: 4 credit bids in 21, at 47, 101, 111 and 166%. Settled errors: the equal-rank class is wiped and the estate's cash is kept free. Overstated: buying below value at an open auction is not over-recovery in law, and the docs already say juniors get only the pot. The equal-rank wipe was 1 natural case in 21.",
+    "betterFix": "Steps 1 to 3 work, with one correction. I patched creditPlan in a copy. Splitting tr[k].eq by dist at the BID gives the double-dip 152% and R20 76% at a $161m bid, because its claim counts twice. Split the group's shares by dist(S,c,V,{cs}) at market value V instead: R20 .93 and double-dip 1.05 at $161m, .91 and 1.01 at $308m. Juniors still get max(free, dist at the bid) in cash; silo classes keep their notes. The player's gain drops from $88m to $39m. Drop step 4: nothing in 363(k) stops an oversecured lender bidding less than its full claim, and the auction is the market test. Drop the 'no class above 102%' test with it. On the sheet, show the bid as the credit used and any excess of value over the bid as a purchase discount. Count the whole equal-rank group in topClaim, secHolder and cashDue."
+   },
+   {
+    "id": "law2-claims-die-at-closing",
+    "severity": "major",
+    "title": "Filed committee claims vanish at a sale closing or confirmation, and in a section 363 case the trial date is always after the closing",
+    "evidence": "SETTLED: estate causes of action survive a sale unless sold or settled, a plan may keep or settle them (1123(b)(3)) on a Rule 9019 standard, and the chapter 7 comparison counts them. In the engine a complaint filed around day 30 is tried 58 to 85 days later times the judge's pace, while a 363 sale closes around day 47 to 67. finish() clears the deadlines, and ch11.js:995 marks open and filed claims 'released' on confirmation. No value is credited to anyone and dist7 leaves them out. With the player on the committee and refusing the first offer: in 14 section 363 cases, 12 of 12 refused claims were never tried (expected value lost $142m at the true odds); in 14 prenegotiated cases 7 of 17 died; in free-fall cases 1 of 17. Across 119 constructed 363 sales, 87 claims were filed, none was tried and 37 were unresolved at closing. The offer letter names a trial date and says what 'on average a trial is worth' (Llano Verde: auction on day 63, trial listed for day 113). The challenge sheet says 'Trial follows in three or four months'. CH11_MODEL.md says avoidance claims last 'until a plan releases them'; nothing tells the player that the claim is worth nothing if he waits.",
+    "repro": "node (scratch) review2/law/trial_after_close.mjs",
+    "fix": "js/engine/ch11.js. Give surviving claims a value on the way out. In closeSale and emerge, before distribution, for each item with st 'filed' put sig(i.val * fairDeal(i), 3) through collect() (cash from the defendant, or c.pots for a lien claim) and log it as 'assigned to a litigation trust for unsecured creditors, valued at X'. In dist7 add the same figure to av or pot, so best interests sees it. Drop the st = 'released' at line 995 for filed items. Until then offerItem and the challenge sheet should compare the trial day with the pending 'close', 'auction' or 'count' day and say: 'The sale closes first. A claim not settled by then is worth nothing.'",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Rerun: 363 cases, 12 of 12 refused claims never tried; prenegotiated 7 of 17; free-fall 1 of 17. Closings fell on days 59-78, trials on days 99-129. uni.mjs confirms 119 sales, 87 filed, 37 unresolved. The sheet does say 'Trial follows in three or four months' and the letter names a date after the auction. The $142m is mostly one claim (198.1 x .51 = $101m). The docs admit release by a plan, not by a sale.",
+    "betterFix": "The closeSale half works: resolve filed claims before creditPlan or payOut computes dist. The emerge half does not. evalPlan pays fixed p.tr amounts and never reads c.pot, and cash added to c.av stays in the company, so the value would go to the new shareholders and not to unsecured creditors. Resolve filed claims at the top of countVotes, beside hearDeals, before cs, dist, dist7 and conform run; for a hand-drawn plan add the sum to tr.GUC and tr.R40 cash. Do not take fairDeal cash from a player who is the defendant without asking: send him the settlement letter with the closing day as its deadline, or keep the claim alive as a litigation-trust suit after closing. Cap collection at what the defendant has. Ship the warning now in offerItem and itemSheet: when the trial day is later than the pending close, auction or count, say so."
+   },
+   {
+    "id": "law2-insider-preference",
+    "severity": "major",
+    "title": "An owner can have the company repay his own subordinated loan at par, file the same day, and nobody can recover it",
+    "evidence": "SETTLED: section 547(b)(4)(B) reaches payments to insiders for one year; an unsecured insider paid in full while the company is insolvent is the standard case. The game's codex says so ('90 days, or one year for insiders'). In the engine cap.repay (trade.js:127) records nothing, and buildChallenge (ch11.js:732, 756) knows only vendor preferences, legalFT entries and insider loans still outstanding. Llano Verde, seed ip1: the player controls it, lends $34.2m that the documents force to be subordinated, repays it at par and files at once with value at 0.6 of debt. The committee's list was a lien claim worth nothing and 'Payments to suppliers in the ninety days before the petition', $0.9m. The $34.2m does not appear and no suit is brought. Without the repayment the same loan recovered 23 cents. The repay message even notes that 'the other lenders will notice who was paid first'. It makes the owner's rescue loans close to riskless and rewards the act a creditors' committee looks for first. CH11_MODEL.md lists only 'preferences to vendors (547)' and does not say that insiders are left out.",
+    "repro": "node (scratch) review2/law/insider_pref.mjs. Taps: control a company, lend to it, repay the loan, file for chapter 11, wait 30 days and read the committee's claims",
+    "fix": "js/engine/trade.js repay(): when the payee's root controls the company, push {d: S.day, amt: paid, to: owner, rank: D.rank} to co.insPref; do the same in manage.js runRepay and runTender for the controller's share. js/engine/ch11.js buildChallenge: for entries with c.d0 - d <= 260, add('ft', {title: 'Repayment of $X to Y within a year of the petition', law: 'Section 547(b)(4)(B): preference to an insider', p: rrange(S, .6, .85), val and amt: amt * (1 - the recovery that rank gets in dist7), def: to}). Use a lower p beyond 90 days, where insolvency is not presumed. Clear co.insPref in freshStart. Add the risk to the repay preview and to the filing sheet.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Reran insider_pref. ip1: a $34.2m subordinated loan repaid at par, petition the same day; the only claims are a lien item worth 0 and $0.9m of vendor payments, no suit; unrepaid, the loan recovered 23 cents. trade.js repay() records nothing and buildChallenge has no insider-payment branch. codex.js:713 states the one-year rule. Limits: only ip1 of four seeds showed a real loss avoided; in ip2 the loan recovered 100 cents anyway.",
+    "betterFix": "Sound as proposed, with details. At buildChallenge the repaid loan's class may no longer exist, so 'the recovery that rank gets in dist7' can be undefined: fall back to the unsecured recovery for rank 40 and to 0 for rank 50 and above when senior notes are short. Record the payee actually paid (each k in `own`, which may be a controlled company) and test control at the time of payment. fileCh11 clears co.ctrl, so match on root(payee) and not on co.ctrl at the petition. Push these through add('ft', ...) directly and not through priorPay, which merges by payee and keeps only two entries. Net the claim for the 502(h) claim that revives, as proposed."
+   },
+   {
+    "id": "law2-short-swing-group",
+    "severity": "minor",
+    "title": "Section 16(b) is applied to each account separately, so an owner avoids it by splitting purchases with a company he controls",
+    "evidence": "SETTLED: ten percent holder status follows 13(d) beneficial ownership (Rule 16a-1(a)(1)), which includes shares held by a company one controls. shortSwing (legal.js:457 to 470) and previewSwing (454) test each entity's own shares against 10%. Same trades, group at 16%, then more bought, all sold after a rise: in one account the company reclaims $4.8m; split 8% and 8% between the player and a company he owns 60% of, it reclaims nothing. The order ticket had just told the split group 'Above 10% you are a statutory insider', because trade.js:38 does count the group.",
+    "repro": "node (scratch) review2/law/swing.mjs",
+    "fix": "js/engine/legal.js. In shortSwing and previewSwing decide insider status by group: replace b.q > b.sh * .1, e.port.eq[k].q > co.shares * .1 and pos(...) <= co.shares * .1 with the root's groupStake, storing the group share in the book from the day before the trade. Keep matching purchases and sales account by account, which approximates pecuniary interest.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "swing.mjs reproduced: the same group stake of 16% going to 22%, same trades. One account: a $4.8m reclaim letter. Split between the player and a company he controls: no letter, although the ticket warned 'Above 10%'. legal.js shortSwing and previewSwing test e.port.eq[k].q and pos() per entity. The law is right: Rule 16a-1(a)(1) uses 13(d) beneficial ownership. Not listed as known.",
+    "betterFix": "As proposed. All four entity-level tests must change together: the book-creation test, `big`, the book-deletion test and the one in previewSwing. Otherwise a book is never opened for an 8% account."
+   },
+   {
+    "id": "law2-uptier-revolver-extended",
+    "severity": "minor",
+    "title": "An uptier extends the revolver of banks that refused or never signed",
+    "evidence": "SETTLED under the usual form of document, and the game's own rule: the A&E text says 'A maturity date belongs to each lender, so it moves only for those who sign.' closeDeal (lmt.js:445) sets D.rank, D.mat = max(D.mat, sp.T - .5) and a new name for every revolver in the class without looking at part[]. In 26 closed uptiers, 9 revolvers had lenders who had not signed, and all 9 were extended. Example, Llano Verde: maturity day 710 moved to 1188 with three of four banks unsigned. The issuer's nearest maturity disappears without consent, which flatters the runway and the board's score. LMT_MODEL.md says the extension is 'why it usually votes yes' and does not say that it also binds those who vote no.",
+    "repro": "node (scratch) review2/law/lmt4.mjs (see 'noSign' and 'ext')",
+    "fix": "js/engine/lmt.js:445. Raise the rank as now, but extend by splitRevolver(S, co, D, part, {rank: SP1, mat, name}), as the A&E branch already does. Commitments that did not sign keep their old maturity. Record both ids in R.undo.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "lmt4.mjs reproduced: 26 closed uptiers, 9 revolvers with unsigned lenders, all 9 extended (Llano Verde day 710 to 1188). lmt.js:445 never looks at part[], while the A&E branch at 464 does. LMT_MODEL.md line 32 says the revolver is 'elevated to first-out and extended', but not that this binds those who did not sign.",
+    "betterFix": "Use splitRevolver as proposed, but set D.rank to SP1 and tighten the documents on the old revolver first, because splitRevolver returns null when under 2% signed and the commitment would then stay unelevated. R.undo.rcf is a single id read at lmt.js:965; make it an array and loop there, or an unwound deal restores only one of the two revolvers. The A&E branch does not touch undo, so it is no model for that part."
+   },
+   {
+    "id": "law2-silent-class",
+    "severity": "minor",
+    "title": "The ballot letter says silence is not a vote, but a class whose only holder stays silent is counted as accepting",
+    "evidence": "CONTESTED LAW: Ruti-Sweetwater (10th Cir. 1988) treated a silent class as accepting, and many courts disagree. The fault is that the game picks a side without saying so, while its letter reads 'silence is not a vote' and the ballot sheet 'Silence is not a vote.' ch11.js:284 returns accept: true when nobody votes. A player holding all of the notes, entitled to 100 cents and offered 5: no ballot cast gives no dissent and 93% odds of confirmation; a 'no' gives 1% with absolute priority, discrimination and entitlement objections. In two other worlds best interests stopped the plan either way. It matters only when the player holds the entire class, because funds always vote.",
+    "repro": "node (scratch) review2/law/silent.mjs (seed sl1)",
+    "fix": "Say it. In ballots() (ch11.js:969), when the player holds the whole class, add: 'You are the whole class. If you say nothing the court will treat it as accepting; not every court would.' Put the same line in docs/CH11_MODEL.md under 'Classes and votes'. Or change line 284 to accept: false for a silent class, which is the more common view.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "silent.mjs reproduced: seed sl1, silence gives no dissent and odds .93, a 'no' gives .01 with three objections. In sl2 and sl3 best interests blocks the plan either way. ch11.js:284 returns accept: true when nobody votes. It needs the player to hold a whole class and a hand-built plan paying about 5 cents on a 100-cent entitlement, so it is close to cosmetic. The wording is still misleading.",
+    "betterFix": "Take the first option: say it in the ballot letter and in CH11_MODEL.md, and also on the ballot sheet in court.js, which repeats 'Silence is not a vote.' Do not adopt the second option on the stated ground that rejection is 'the more common view': the courts are split, and Delaware has treated a silent class as accepting (Tribune, Bankr. D. Del. 2011)."
+   }
+  ]
+ },
+ {
+  "reviewer": "finance",
+  "verdict": "I would not ship it as it stands. The projections are good: the Lab's fans, value at risk and buyout model hold up against several hundred outcomes. The market has a calendar hole. Buying shares the night before results and selling the next night beats the index by 26 to 159 points a year at every difficulty I tried, and options repeat the mistake while telling the player so. A finance professional will find this in the first week, and it makes every other strategy pointless. The single change that would help most is accruing the quarter's cash flow into the share price day by day (quant-1). Do the option fix with it, then replay the balance games, because both change prices.",
+  "heldUp": [
+   "Option identities, one world: index put-call parity exact to rounding. Across 27,044 strike checks at bid and ask there was no butterfly, slope or monotonicity arbitrage. The 27 calendar crossings are European index puts, where that is legitimate. American values within 1.4% of a 400-step tree at worst.",
+   "Index volatility premium, ten Present day worlds: implied 19%, realised about 15.5%. Selling three-month variance at 2% of net worth a point gave Partner a median of about 10 points over the index in eleven runs, and wiped out one. That is a premium with a real tail.",
+   "Single-stock straddles sold each quarter, five worlds: 7% of premium kept at the bid, with a 21% quarterly swing. Realised volatility is about 0.81 of implied, rising to 0.95 for the most indebted. Buying them loses 16%.",
+   "Lab price fans: the 80% band held 76% of 245 company-years in the Present day and 74% of 248 After the flood. EBITDA 76% and 77%, leverage 78% and 75%. Medians centred at one year; prices 5% below the median at two.",
+   "Value at risk on a 14-stock book, 12,480 days: 95% loss passed on 4.2% to 4.5% of days, 99% on 1.2%. One-year book fan held 79% and 81% of outcomes; the one-month fan is a little narrow at 69% to 71%.",
+   "Central company projection at two years: revenue within 2%, EBITDA within 4%, net debt within 0.01 turns on the median.",
+   "Buyout model against 16 real buyouts run for three years: EBITDA and net debt centred on the report, with wide scatter both ways. DCF: median upside +7%, -2%, +24% and -5% in four worlds, though telecoms read very cheap in all four.",
+   "Default odds, 7 worlds: under 8% implied, one court filing or fewer per 200 company-years, so the quoted odds are risk-neutral as labelled. At 15% to 30% implied, 18.5% filed in the Present day and 9% After the flood.",
+   "Selling high-yield index protection at twice net worth: 9 and 15 points under the index (two runs).",
+   "Present day rates: receiving fixed at 2 to 30 years has a Sharpe under 0.1.",
+   "Running a listed company for its own sake: 70 companies in seven worlds, control given at market with no premium, half-strength cuts that stop when lean, best chief executive hired. Return against the index was 1.9 points a year worse than the same companies left alone, standard error 1.6. The preview promised +4.5% of market value in year one fading to +1% by year five, so the two agree within the noise. Such a group earns nothing for the trouble.",
+   "Cross-asset signs, one world, daily correlation with the index: ten-year yield -0.28, credit -0.44, volatility -0.58, crude +0.24, copper +0.19, gold -0.22. Ten-year moves 4.8bp a day. I relied on BALANCE.md for the sizes of sector shocks and did not repeat them.",
+   "Not done: merger accretion against closed deals, tax beyond reading the code, and total return swaps beyond reading the code. Stated betas ran above realised ones in the single world checked (top fifth 2.15 against 1.38)."
+  ],
+  "findings": [
+   {
+    "id": "quant-1",
+    "severity": "fatal",
+    "title": "A quarter's cash flow lands in the share price in one day, so buying the night before results prints money",
+    "evidence": "closeQuarter (js/engine/company.js:133) banks the whole quarter's cash on the reporting day. capital() (js/engine/valuation.js:214) counts only cash already banked, so nothing accrues in the price beforehand. In 16 passive worlds the average share beat the index on results day by 1.19% before dividends in the Present day (44,419 events, t 48) and by 1.45% After the flood (18,595 events). With real orders, shares only, bought the night before and sold the night after, larger companies only, tax and costs paid, two years a run, points a year over the index: Intern +159, +128, +83; Intern After the flood +142, +122; Associate +30, +39, +55; Partner at 1.5x gross and up to 12% of a day's volume +27, +26. Worst fall 8% to 16%. The reporting date is on the watchlist and in the calendar report. The project's own ceiling is 15 points.",
+    "repro": "DIFF=intern node (scratch) review2/finance/play.mjs resday modern 2 k1 k2 k3 (Associate: DIFF=associate PART=.08. Partner: DIFF=partner PART=.12 GROSS=1.5). Drift alone: node (scratch) review2/finance/resdrift.mjs (scratch) wt/rev/js 2 t1 t2. By hand: find who reports next day (Reports, Calendar, all companies), buy, advance one day, sell.",
+    "fix": "js/engine/valuation.js, capital(): V = Math.max(EV + co.cash + inv + unbooked(S, co) - (co.otherL || 0), .02 * EV). unbooked() is the free cash flow run-rate (estEbitda, less capex, interest and tax) times days since the last close / 260, plus co.ac.ci, and zero on the reporting day. Working code: (scratch) review2/finance/pjs/engine/valuation.js. With it the results-day return including the dividend falls from 1.99% to 0.32%, about the cost of a round trip. With quant-2's fix also in, the same Intern script loses 37% and 16% a year. Both fixes together pass 30 of 32 tests in derivs.test.mjs. One failure picks a different company (now solvent). The other is a calibration mean (bond plus protection) at -2.5% against a 1.5% tolerance and needs looking at. I did not rerun the balance games or refit the Lab.",
+    "confirmed": true,
+    "severityAfterCheck": "fatal",
+    "check": "My own event study, fresh seeds z1-z3, 6,171 results days: +2.22% over the index including dividends (t 24); the quarter's free cash flow explains 1.81 points; other days -0.01%. Their player on fresh seeds: Intern +99, +124 a year over the index; Partner, the default start, +17, +13. That is smaller than their +27, +26 but still near or over the 15-point ceiling. With the cash patch the excess falls to 0.20%. Not listed as known.",
+    "betterFix": "unbooked() in capital() is right but incomplete.\n1. eqVol (derivs.js:87) and fairPx (deals.js:99) build V themselves and need the same term.\n2. coSim in forecast.js (and the pro forma) still banks a full quarter at the first close, on a price that already holds part of it. Start from cash + unbooked and take it off at that close.\n3. Tests: balance.test passes 15 of 15. The cash patch alone fails derivs tests 28 and 31 and analytics test 19. The first two also fail with quant-4's patch alone, so they depend on which companies the seed produces.\n4. Analytics test 19 exposes a crash that is already in the release: lmt.docRead throws 'toFixed of undefined' for a chapter 11 company carrying 'Unpaid Interest Claims', because STUB in ch11.js:480 has docs {}. The Documents report throws too. Reproduced on the release by filing Shingle Creek Roofing directly with fileCh11 (seed a1, After the flood, day 261). None of 58 filings the engine made itself hit it. Skip stub tranches in docRead, or give STUB a full docs object."
+   },
+   {
+    "id": "quant-2",
+    "severity": "fatal",
+    "title": "Options ignore the results date, and the option screen says so",
+    "evidence": "surface() (js/engine/derivs.js:107) gives one flat volatility whether or not results fall before expiry. The mean absolute move on results day is 4.0%, against 1.8% implied for an ordinary day. Buying the at-the-money straddle at the ask the night before and selling at the bid the next night returned +8.8% on average over 22,393 events in five Present day worlds (t 47), or +15% with ten days or less to expiry. Real tickets, tax paid, points a year over the index: Associate +38, +34, +40 over three years and +48 over one, worst fall 4% to 6%; Intern +121, +89, +106 over three years and +134 over two. Partner is limited by open interest: +6, +6, -7 in the Present day and -1, -7 After the flood. js/ui/screens/options.js:69 tells the player: 'The desk charges nothing extra for the date.'",
+    "repro": "DIFF=associate node (scratch) review2/finance/play.mjs earn modern 3 k1 k2 k3. Edge alone: node (scratch) review2/finance/earncheck.mjs (scratch) wt/rev/js r1 2",
+    "fix": "js/engine/derivs.js, surface(), stock branch. Results move the shares by about .135 of a year's volatility, steady across all volatility bands. Let J = .135 ** 2 and seen = (x) => Math.floor((x - co.rd) / DAYS_QTR). Let n = seen(S.day + Math.round(t * DAYS_YR)) - seen(S.day), or 4 * t if a deal is pending or the company is not public. Replace atm with atm * Math.sqrt(1 - 4 * J + n * J / t). Variance over a year is unchanged. Tested alone: the straddle earns -0.3% at mid and -6.8% after the spread, against +18.0% and +9.8% as shipped on the same seed. Rewrite the sentence at options.js:69. Patched file: (scratch) review2/finance/pjs/engine/derivs.js.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Fresh seed z1, 1,402 events: at-the-money straddle +17.7% at mid, +9.4% after the spread (t 12.7); ordinary days -1.5%. With quant-1's patch alone it still earns 7.1%. Real tickets: Associate +54 a year over the index, but Partner, the default start, only -9.6 and +5.2, because open interest caps it. So major, not fatal. options.js:69 does tell the player that nothing is charged for the date.",
+    "betterFix": "The proposed surface() change is right. Alone it takes the straddle to +0.4% at mid and -6.3% after the spread, and derivs.test passes 32 of 32. With quant-1's patch as well: -1.8% at mid. Rewrite options.js:69. Follow-up: simBook in forecast.js holds each option's volatility at today's figure to expiry, so after this change the Lab keeps the results premium in the option once the date has passed."
+   },
+   {
+    "id": "quant-3",
+    "severity": "major",
+    "title": "After the flood, receiving two-year fixed pays 1.8% a year for almost no risk, at 1.35% margin",
+    "evidence": "yld() (js/engine/valuation.js:13) assumes the policy rate returns to neutral at 45% a year. The engine's own Fed rule keeps it near zero: it averaged 0.81% over five years against a neutral 2.6%. Over 114 quarters in six worlds, receiving fixed earned, over the floating leg: 2-year 1.76% a year with 0.7% volatility (Sharpe 2.4); 5-year 2.88% (1.3); 10-year 3.27% (0.6). In the Present day the same trade earns nothing (0.05% to 0.36%, Sharpe under 0.1, 230 quarters). Margin is n x .0075 x T^.85 (derivs.js:249), so 15 times net worth ties up a fifth of it. Played as Partner for four years, one order a quarter, points over the index: +15.9, +15.4, +10.0, -1.2, -2.7. Worst fall 5% to 22%, against 23% to 35% for the index.",
+    "repro": "node (scratch) review2/finance/play.mjs rec2 bust 4 k1 k2 k3 k4 k5. Curve study: anr.mjs and anr2.mjs in the same folder. By hand: Swaps, receive fixed, 2 years, 15 times net worth, renew each quarter.",
+    "fix": "js/engine/valuation.js, yld(): let the pull be towards where policy is heading. With E(k) = (1 - Math.exp(-k * T)) / (k * T) and tg = Math.min(n, Math.max(0, n + 1.5 * (m.infl - .02) + .9 * m.gap)), add (tg - n) * .45 / (.45 - .25) * (E(.25) - E(.45)). On recorded paths this cuts the 2-year excess to 0.71% and leaves the Present day at -0.04%. It also lowers the average ten-year yield After the flood from 3.99% to 3.37%, which moves share prices, so rebalance if you take it. Stopgap with no such effect: raise .0075 to .02 at derivs.js:249, so that 15 times net worth needs 54% margin. Neither was run in the engine.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Overstated. Twelve fresh five-year After the flood paths (rates only, 240 quarters): two-year excess 1.16% a year, Sharpe 1.3, not 1.76% and 2.4. Worst quarter -1.04%, about 16% of net worth at 15 times. Their script on fresh seeds: -2.4, +7.6, +5.9, -6.0 over the index, falls to 24%. All nine seeds: median +5.9, under the 15-point ceiling. 'Almost no risk' is wrong. Present day: nothing, confirmed.",
+    "betterFix": "Do not rush either fix. The curve change works on my paths (two-year excess 0.17%, ten-year yield 3.74% to 3.15%), but forecast.js has its own copy of the curve (EF, E10, TP10, yAt and the .303/.753 constants in coSim) that must change with it, and shares then need rebalancing. The stopgap margin of .02 puts a ten-year swap at about 14% of notional, which a professional would find absurd. 1.35% on a two-year is realistic. Leaving it and listing it in BALANCE.md is acceptable."
+   },
+   {
+    "id": "quant-4",
+    "severity": "major",
+    "title": "Sound companies' bonds are repriced once a week, and trade at the stale price in between",
+    "evidence": "priceCompany (js/engine/market.js:29) calls repriceDebt only on the company's weekday unless default odds exceed 12% or the player controls it. Treasuries move daily, so after a rate move a corporate bond keeps its old price and shows a wrong spread for up to four days. I bought fixed bonds whose curve move since the last refresh was worth over 0.7% the night before the refresh. They were marked up 0.88% and 0.57% the next day (t 13 and 18, 239 and 247 trades). Intern made 22.1% and 9.2% a year against 9.6% and 0.0% on the index, with a 3% worst fall. It does not scale: Associate at a 0.9% threshold trailed the index, and large tickets lose to the spread. A credit professional will notice the frozen prices before the profit.",
+    "repro": "node (scratch) review2/finance/stale.mjs modern intern 2 .007 s1 s2",
+    "fix": "js/engine/market.js:29: keep the weekly waterfall, and on other days run for (const i of co.debt) { D.px = debtPx(S, D, D.h, D.rec ?? .9); D.ytm = debtYield(S, D); }, with D.h set as repriceDebt sets it, skipping paper due within a year when co.liq < 1. Tested in (scratch) review2/finance/qjs/engine/market.js: the next-day jump becomes 0.00% (t 0.3) and the script loses 16% a year. It cost roughly 15% to 30% more time a day on a busy machine (17-19 ms to about 22 ms).",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Mechanism confirmed: 79% of sound fixed bonds over five years show an identical price from one day to the next (37,410 bond-days). But the stale error is small: median 0.10%, 95th percentile 0.74%. Names over 12% default odds are already repriced daily. Their script on fresh seeds, Intern: +4.6, +12.5, -4.9 over the index, and by their own account it does not scale. Not major.",
+    "betterFix": "The market.js change works: no bond is left unchanged and the stale error is 0.00%. market.test passes 22 of 22. The reviewer did not mention that derivs.test fails tests 28 and 31 with this patch alone (no suitable company in the seed; bond plus protection -2.4% against a 1.5% tolerance). Re-seed test 28, and widen the sample or re-centre test 31, when taking it."
+   },
+   {
+    "id": "quant-5",
+    "severity": "minor",
+    "title": "The Lab says a short variance book has no chance of ruin twelve days before it is ruined",
+    "evidence": "World k5, short variance at 2% of net worth a point, day 585: the Lab gave a three-month 99% loss of $122m on $396m and a chance of ruin of 0. The index then fell 4.3% and 10.0% in single days within twelve days, and net worth went to -$200m. Over 80 quarters in five worlds, per $1m a point: Lab median +4.9 against +3.3 actual, 5th percentile -0.7 against -4.4, and 20% of outcomes fell below its 10th percentile. Losses passed its 99% figure in 3.7% of quarters. The risk report's stress table is honest: it showed -$524m for an air pocket that day.",
+    "repro": "node (scratch) review2/finance/k5.mjs; then node mcvar.mjs modern 4 v1 v2 v3 v4 v5 and node anmv.mjs in the same folder",
+    "fix": "js/analytics/forecast.js:657 (simBook, kind 'var'). Realised variance is a smooth function of the VIX there. Give each month sampling noise, dv * M.dt * Math.max(0, 1 + Math.sqrt(2 / 21.7) * z), and add the squared index move when a path takes an air pocket, in place of the flat 1.12. Mark the unexpired part with the desk's own weight, (1 - Math.exp(-4 * left)) / (4 * left), in place of the fixed .5. Not tested.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Headline refuted. The Lab screen prints 'under 1%' for anything below 0.5% (lab.js:43), never 0, and offers one to three years, not three months. I re-ran the real engine 204 times from that day: one ruin, about 0.5%, so 'under 1%' is right. The 5% loss matches (39 against 41); 2% of runs lost more than its 99% figure. What stands is their pooled result: 20% of 80 quarters fell below the Lab's 10th percentile.",
+    "betterFix": "Do not apply the proposed change as described. My implementation of it (sampling noise, explicit air pockets, desk weighting) moved the 99% loss from $114m to $77m, the wrong way, and left the chance of ruin under 0.1%. simMacro also does not export its air pockets, so the change needs more than line 657. What the Lab misses is the mark inside the month: worst mark on the way was -$211m at 5% and -$338m at 1%, against -$39m and -$270m at the end. If anything is done before release, show the air-pocket stress loss beside the Lab's odds whenever the book is short variance."
+   },
+   {
+    "id": "quant-6",
+    "severity": "minor",
+    "title": "Commodity futures price 45% of every move as permanent, but the engine reverses all of it",
+    "evidence": "futPx (js/engine/macro.js:57) keeps .45 of a spot deviation for ever, while cmdDaily pulls all of it back. One-year contracts bought with spot more than 0.4 (log) below its cost curve settled 16% above the price paid; those bought more than 0.4 above it settled 15% below. Fading all fourteen markets each quarter has a Sharpe of 0.80 over 344 quarters (t 7.4). The commodity page and the Lab print the model's median beside the futures price, and the median is the better forecast. Traded for real on that signal by Partner over five years: -0.7, +4.6, +2.6, +8.6, +8.3 points over the index, worst fall 27% to 49%. So it is a bias, not a money machine.",
+    "repro": "node (scratch) review2/finance/play.mjs lab45 modern 5 k1 k2 k3 k4 k5; curve study: anf.mjs and anf2.mjs in the same folder",
+    "fix": "js/engine/macro.js:57: change .55 / .45 to .85 / .15 on the q.x terms. On the recorded worlds the Sharpe falls to 0.29, a plausible risk premium. Make the same change to a and b in surface() (js/engine/derivs.js, commodity branch) and to the copy inside fut() in simBook (js/analytics/forecast.js), or option volatility and the Lab will disagree with the curve. Not run in the engine.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Confirmed in code: cmdDaily pulls all of q.x back, futPx keeps 45%. On 24 fresh macro paths, one-year contracts bought with spot over 0.4 below its cost curve settled 12% (After the flood) and 20% (Present day) above the price paid; those bought over 0.4 above settled 5% and 8% below, less than their 15%. The code comment says half is seen as permanent, so it was a choice. Their own play shows no money machine.",
+    "betterFix": "The list of places is incomplete. AHEAD in valuation.js (perm .45, rate .15) follows the futures curve's reasoning by its own comment and sets how much of a commodity move share prices pay for. If futPx, surface() and fut() in simBook move to .85/.15, decide AHEAD.perm with them, then rerun the commodity table in BALANCE.md. Otherwise shares and futures disagree about the same barrel. Not urgent for release."
+   },
+   {
+    "id": "quant-7",
+    "severity": "minor",
+    "title": "Duration is the par-bond formula, so it is wrong for the discounted bonds this game is about",
+    "evidence": "duration() (js/engine/valuation.js:200) returns annuity(ytm, T), which is right only at par. For fixed bonds under 85 it is low by 12% on the median in the Present day (6 bonds) and 24% After the flood (17 bonds), 37% at worst. Examples: PLMC senior notes at 30 show 1.4 against a true 2.3; GRVP at 31 shows 2.8 against 3.9. Near par the error is nil. The figure appears on the bond ticket, in the credit holdings table (credit.js:195, its own copy) and in the risk report (risk.js:61).",
+    "repro": "node (scratch) review2/finance/dur.mjs",
+    "fix": "js/engine/valuation.js:200, fixed branch: with y = D.ytm, a = annuity(y, T), e = Math.exp(-y * T), return (D.cpn * (a - T * e) / y + T * e) / (D.cpn * a + e). I checked it against a numerical derivative to three decimals. Use the same function in durOf (js/analytics/risk.js:61) and credit.js:195.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Reproduced exactly: under 85, median error -12% in the Present day (6 bonds) and -24% After the flood (17), worst -37%. PLMC at 30 shows 1.4 against 2.3; GRVP at 31 shows 2.8 against 3.9. At par the error is nil. I checked the replacement formula against a numerical derivative over 75 combinations of coupon, yield and maturity: largest difference 3e-7.",
+    "betterFix": "The formula is right but divides by y, so guard it: if Math.abs(y) < 1e-6, return (D.cpn * T * T / 2 + T) / (D.cpn * T + 1). Use duration() in credit.js:195 in place of its own copy. risk.js:61 already calls duration() for corporate bonds, so those are fixed with it. Its Treasury half uses the par formula too, but the error there is mostly under 3%, so it can wait."
+   }
+  ]
+ },
+ {
+  "reviewer": "phone",
+  "verdict": "Yes, I would ship it, once the four wrong statements are fixed: 99% odds that ignore the live rival, a Draw button that issues notes, a capped collar with 'No limit', and an $8.7m break fee paid as nothing. Each is a small change, and this player would catch every one. The first minute, the tickets and running a company needed no manual, and the bidding war was the best part. The change that would help most is saying why a price moved: 54% of large moves had no news at all, so losses teach nothing. I have not seen it on a real phone. Check search there first, because the field appears to slide behind the keyboard.",
+  "heldUp": [
+   "Partner, Present day, played by touch from 5 Jan 2026 to April 2028 at 390 x 664: first trade, contested tender, control bought in the market, cost programme, chief executive replaced, company sold for $65.3m, collar opened, margin loan, forced sale.",
+   "Intern, After the flood, at 360 x 640 from 5 Jan 2009 to March 2010: bought a second-lien loan and ran the year. No text cut off and no sheet too long to use.",
+   "Speed on this machine: taps drew in 40 to 270 ms. A fast-forwarded quarter took about a second, and a new game about three seconds to start.",
+   "Leaving mid-game and returning: autosave held and Continue named the career, date and net worth.",
+   "Landscape at 844 x 390 is usable. Icons and manifest are correct, and the CSS sets safe areas for a notch. Neither was tried on a real phone.",
+   "The order ticket, the bond ticket with its four outcomes, the run-it plan with its projection, the sale sheet, the three-year projection and the portfolio report were clear without a manual.",
+   "No console error or warning appeared in either game.",
+   "Not covered: dark theme, offline play, Liability lab, Court, commodities, swaps, declaring a dividend directly, real Safari with its keyboard."
+  ],
+  "findings": [
+   {
+    "id": "phone-rival-odds",
+    "severity": "major",
+    "title": "Once a rival has bid, the odds quoted for raising leave that rival out: '99%' was topped within days, twice",
+    "evidence": "In play (Harrow Fertilizer, Partner, Present day, seed 952243656) I raised at quoted odds of 81%, 99% and 99%, and the same rival topped me 2 to 5 trading days later each time. Headless count over 54 worlds (rivalodds.mjs, difficulty Heir): 206 tenders topped by a rival and raised once to 4% above it, which is the price the letter suggests. Average odds quoted 91.9%, completed 74.3%. Where 90% or more was quoted: 148 cases, average 95.0%, completed 70.9%, and the rival topped again in 26.4%. My script withdrew on a second topping and counted it as a loss. Cause: crowd() calls gatecrash() (js/engine/ai.js:323), which skips anyone with a live deal (`dealBy(S, e.id)`). The standing rival answers by bidderReacts(..., 'topped') (js/engine/deals.js:726), which raises whenever its reserve d.cap allows, up to four times.",
+    "repro": "node (scratch) review2/phone/rivalodds.mjs 1 60 (stops itself after 7 minutes; my results are in rivalodds.jsonl beside it). By touch: Raiding, Hunt, Harrow Fertilizer, Tender offer, Just 51%, launch, run the clock, then tap 'Raise to ...' in each letter.",
+    "fix": "js/engine/deals.js, crowd(): when rival(S,d) is an AI bidder with fewer than four raises, multiply the odds by one minus its chance of answering. Estimate that from walkaway() against about 1.05 times the player's offer rather than from the hidden d.cap. Refit with rivalodds.mjs until the 90%+ band comes true. Add a line to chain() in js/ui/screens/deals.js: 'Kit Ashdown-Lim comes back: about 1 in 4'.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Own script, fresh seeds, Partner, raise once then leave it alone: 251 cases, quoted 88.7%, won 70.5%. Quoted 90%+: 140 cases, 96.4% quoted, 67.1% won, 33.6% topped again. Cause confirmed: where the rival's reserve was at least 3% above my raise it answered 95% of the time, otherwise about 10%. BALANCE.md admits about 5 points on scripts' own picks, not 29.",
+    "betterFix": "The cause is right, but walkaway() is the wrong yardstick: d.cap comes from reserve() in deals.js. In crowd(), for a live AI rival R with raises < 4 and the player's offer v: B = lerp(fairPx(S,co), R.p0, .4), k as in reserve(), hi = B*(1+k+.10), L = max(B*(1+k-.05), R's present price), pAns = clamp((hi - max(L, 1.05*v)) / (hi - L), 0, 1). Multiply the odds by (1 - pAns). Tested on 125 raises in fresh worlds without reading d.cap: estimate 0 was topped again 2% of the time (100 cases), estimate over .6 100% (18 cases). In the quoted 90%+ band the corrected odds average 75% against 76% won. Then add the 'rival comes back' line to chain()."
+   },
+   {
+    "id": "phone-draw-revolver",
+    "severity": "major",
+    "title": "'Draw' beside the revolver opens a sheet set to issue seven-year unsecured senior notes",
+    "evidence": "Pouchworks International, Money tab, 'Revolver due 2029, $0 of $10.6m', button 'Draw'. The sheet is titled 'Borrow for Pouchworks International' with 'Senior notes' already selected at $6.5m over 7 years, and the main button reads 'Borrow $6.5m'. The revolver is the seventh tile, below the fold. Screenshot s/102-draw.png. js/ui/screens/empire.js:471 calls borrowSheet(id) with nothing to say which debt was tapped, and borrowSheet picks NO40 or TL20.",
+    "repro": "Control any company that has a revolver, then Empire, the company, Money, scroll to 'Every loan and bond', tap 'Draw'.",
+    "fix": "js/ui/screens/empire.js: give borrowSheet(id, rep = [], pap) a third argument, start st.pap from it when present, and call borrowSheet(id, [], 'RCF') from the Draw button. Cap the opening amount at commit less face.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Reproduced in the browser on Hollis-Tarrant Oil: Draw beside 'Revolver due 2029, $0 of $67.9m' opens 'Borrow for Hollis-Tarrant Oil' with Senior notes selected and 'Borrow $51.3m' on the button. empire.js:471 passes no debt. Minor because the sheet names the paper and the button says Borrow, so nothing is hidden. The first review rated the same kind of misdirected shortcut minor (newcomer-13).",
+    "betterFix": "As proposed, plus: when the paper is RCF, set the slider maximum to commit less face as well (it is now at least 6x EBITDA). Do not round the opening amount up with sig(): revolver() refuses anything over the undrawn figure. Switch Draw off when nothing is undrawn."
+   },
+   {
+    "id": "phone-collar-no-limit",
+    "severity": "major",
+    "title": "A collar is said to have unlimited upside, directly under a payoff line that is flat",
+    "evidence": "Holding 860,930 Buckeye shares at $19.17, Options, 'Protect what I own', Collar: buy 8,609 $15 puts, sell 8,609 $22.50 calls. The card and the ticket both say 'Can make: No limit'. The chart caps at about $2.7m, which is what the short call allows. Screenshots s/136-prot.png and s/139-collar.png. Cause: 860,930 shares against 860,900 optioned leaves 30 shares uncovered, and optionPayoff() (js/analytics/forecast.js, eps = 1e-9 of the largest leg) calls any leftover slope unlimited. It affects any holding that is not an exact multiple of 100, which is nearly every stake bought by percentage. A covered call goes through the same test.",
+    "repro": "Buy 4.9% of any company, open its page, Options, 'Protect what I own', and read the Collar card.",
+    "fix": "js/analytics/forecast.js, optionPayoff(): use a tolerance of 1% of the largest leg, `eps = .01 * Math.max(...L.map(l => Math.abs(l.q * l.mult / 1e6)))`, and take the maximum at the strikes and the drawn range, not at hi*3. Use the same tolerance for `up` in previewOpt (js/engine/derivs.js:350-353). Add a test with 860,930 shares.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Ran optionPayoff on 860,930 shares with 8,609 puts and 8,609 short calls: maxGain null, 'Unlimited gain'. With 860,900 shares it is $4.2m. The covered call does the same. The proposed 1% tolerance is unsafe: 101 calls short against 100 long leaves a real naked call, and it would no longer be flagged as unlimited loss. It also misses small holdings (1,234 shares: 34 left over against a tolerance of 12).",
+    "betterFix": "js/analytics/forecast.js, optionPayoff(): leave eps and the loss test alone. Only when there is a long stock leg and a short call, treat a leftover long slope under one contract as capped: epsUp = 1e-4 (100 shares, in millions), maxGain: up > epsUp ? null : the maximum over xs (strikes and drawn range, not hi*3). Use epsUp in msg too. Do not touch previewOpt in derivs.js: it never sees the shares, so its test is right for the options alone. Test with 860,930 and 1,234 shares, and that 101 short against 100 long still shows unlimited loss."
+   },
+   {
+    "id": "phone-break-fee-unpaid",
+    "severity": "major",
+    "title": "A promised $8.7m break fee is paid as $0",
+    "evidence": "The letters said Harrow 'owes you a break fee of about $8.7m' if its board took the rival bid. The board did, and the letter reads '$0 in break fees has been wired' (screenshot s/113-desk.png). penalty() in js/engine/deals.js:643 cuts the fee to the target's cash on the day, and Harrow had none. Neither the agreement letter nor the topped letter mentions that limit. On opening day, 82 of 256 listed companies worth $40m to $450m (Present day, two seeds) could not pay a 3% fee in full; after the flood, 45 of 238.",
+    "repro": "Seed 952243656, Partner, Present day: tender for 51% of Harrow, raise until the board says yes, then let the rival top you and wait three trading days. Count: node (scratch) review2/phone/fee.mjs",
+    "fix": "js/engine/deals.js: in sign(), have the winning bidder pay whatever the target cannot, as the topping bidder does in practice, or draw the target's revolver and book the rest as a claim. If the limit stays, quote min(fee, cash and undrawn revolver) at lines 693 and 718 and say why.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "penalty() at deals.js:643 does cap the fee at the target's cash, and no letter says so. But $0 is rare. Over 51 signed agreements lost to a rival in my runs, 44 paid in full, 7 fell short and none paid nothing. fee.mjs reproduces 82 of 256 short, yet only 12 of 256 by more than half. A broken promise on paper, small in money.",
+    "betterFix": "In sign(), let penalty() take what the target has, then have the new bidder d.by pay the remainder if its purse allows (book it to d.by, credit x.by). Apply the same in the losers loop where a deal closes (deals.js:882). If the cap stays, quote min(fee, target's cash) in the topped letter (693) and the board-says-yes letter (713), and have the termination letter say why less arrived."
+   },
+   {
+    "id": "phone-most-possible",
+    "severity": "major",
+    "title": "'Most possible' picks 98% of a $3.3bn company for a player worth $294m, and the ticket never says the money is not there",
+    "evidence": "Voltaic Motor Works, net worth $294m: 'Most possible' sets 98%, 'about $4.22bn', and offers 'Buy 5.3m now, file for the rest'. It charges an $875k filing fee and leaves an order for 46.3m shares. The ticket says 'Cushion before a margin call $137m, a 58% fall', which counts only today's part. The resting order then took the holding from 5.3m to 8.1m shares and the margin loan from $116m to $244m. Margin calls came on 28 Dec 2027 and 3 Jan 2028. Screenshots s/154-most.png and s/155-most.png. Cause: max() in js/ui/parts.js:124 looks for the largest q where eq(q).ok, and past the antitrust line .ok tests only the part bought today.",
+    "repro": "As a Partner, open a company worth about ten times your net worth, Buy, 'Most possible'.",
+    "fix": "js/ui/parts.js:124: also require the whole order's cost to fit buying power, not just today's slice. In the ticket, when a resting part would cost more than buying power, warn 'You could pay for about X of this', and work out the cushion as if the resting part had filled to that limit.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Six fresh Partner worlds, a company worth about ten times net worth, bought the most previewEq allows: 57% to 98% of the company, $1.4bn to $2.6bn, against $490m of buying power, with an empty message. Margin calls followed within 170 days in all six, up to nine in one. The 'Over days' route warns that the order stops when the money does; the 'At once' route has no such line for the resting part.",
+    "betterFix": "As proposed, made concrete. In max() for route 'now', when p.hsr is set also require p.notional + p.fee + p.hsr.fee + workPath(S,c,1,p.hsr.held,.2).cost <= p.bp. In R.now(), when that sum exceeds p.bp at any size, not only 'Most possible', reuse the warning in work(): 'Buying power covers $X of about $Y. The order for the rest buys on margin until the money stops.' Show the cushion as if the resting part had filled to that limit."
+   },
+   {
+    "id": "phone-search-keyboard",
+    "severity": "major",
+    "title": "Search sinks to the bottom of the screen as you type, where the phone keyboard is",
+    "evidence": "Measured at 390 x 844 (home-screen size) while typing 'dry fork': the field's top edge goes 247, 144, 276, 670, 720, and the only result ends at y 778 to 826. An iPhone keyboard covers roughly the bottom 300 points, so the field and its results would sit behind it. The sheet is anchored to the bottom and shrinks with the list, and nothing in js or css listens to visualViewport. The geometry is measured; the overlap has not been tried on a real phone. Screenshot s/sm-016-kb.png.",
+    "repro": "Any game, tap the magnifier, type a company name, and watch the field move down.",
+    "fix": "Keep this sheet tall so the field stays at the top: add size:'tall' to the modal at js/ui/app.js:142, with `.dlg.tall{height:92%}` in the phone rules of css/app.css. In js/ui/kit.js, on visualViewport resize, set the #modal bottom inset to innerHeight - visualViewport.height - visualViewport.offsetTop, which also keeps the ticket buttons above the keyboard.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "Geometry reproduced exactly at 390 x 844: the field's top goes 247, 144, 276, 670, 720 as 'dry fork' is typed, with the only result at 778 to 826. Nothing listens to visualViewport. That the iPhone keyboard hides it is inferred, not shown: iOS may pan to keep the field in view. Kept at major because search is how a phone player reaches 270 companies, and the field moves 570 points in the good case.",
+    "betterFix": "As proposed. I tried height:92% on the sheet with the modal lifted 320 points: the field stayed at 118 and the first result at 176 throughout. Listen to visualViewport 'scroll' as well as 'resize', since offsetTop changes on a pan, and clear the inset when the sheet closes. Check on a real iPhone before calling it done."
+   },
+   {
+    "id": "phone-no-reason",
+    "severity": "major",
+    "title": "More than half of large price moves have no explanation anywhere, so a player cannot learn why they lost",
+    "evidence": "My first purchase, Buckeye Axle, fell 24% in two months while the index rose 7.5%. Results missed by 1.0%, 'In the news' said 'The wire is quiet', and the attribution report gives only the dollar loss. Over 3 worlds, for listed companies above $200m in 40-day windows, 199 moved 20% or more against the index, and 108 of those (54%) had no news item naming the company in that window. docs/BALANCE.md says most of a stock's own movement is news about expected growth; the player is never shown it.",
+    "repro": "node (scratch) review2/phone/why.mjs (about 35 s). In the game: seed 952243656, buy 4.9% of Buckeye Axle on 5 Jan 2026 and open its page on 3 Mar.",
+    "fix": "(1) js/engine/company.js, outlookDaily: when a company's growth news passes a threshold in a week, put an item on the wire ('Analysts trim growth forecasts for Buckeye'). (2) js/ui/screens/company.js, 'Your position': add 'Since you bought: market +7%, its trade -x%, the company itself -y%', computed from the price histories already kept.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Count reproduced: 201 moves of 20% against the index, 114 (57%) with no item naming the company. 'No explanation anywhere' is overstated: 37 of those moved with their trade and 10 had a results surprise in the same direction. That leaves 69 of 201, 34%, with nothing. BALANCE.md describes growth news as the intended driver, so this is a missing explanation, not a wrong figure.",
+    "betterFix": "Do part 2 first: in 'Your position', split the return since purchase into market, trade and company, which explains every case. For part 1, sum each company's outlookDaily changes over a week, and send an item only past a threshold and only for companies held or watched, or it will flood the wire. The wording must follow the sign of the real change."
+   },
+   {
+    "id": "phone-covered-double-count",
+    "severity": "major",
+    "title": "The bid wizard adds together ways of earning the premium back that cannot both happen",
+    "evidence": "Harrow, 51% at $60.93: premium $24.8m; overheads $14.2m; parts, if sold, $37.0m; a buyer for the whole, $26.6m; 'Covered 314%' in green. That is the sum of all three. Selling the parts and selling the whole are alternatives. The better single route is cuts plus parts: $51.2m, or 206%. The first step of the same wizard says 'not all of them at once'. A bid where only the sum passes 100% would show green when no single route covers the premium. Screenshot s/056-after.png.",
+    "repro": "Raiding, Hunt, Harrow Fertilizer, Tender offer, 'Just 51%', Find the money, See what you get.",
+    "fix": "js/ui/screens/deals.js:160-165, payback(): use best = cut + Math.max(bits, out) for the percentage, the colour and the second branch of `say`, and label the row 'Covered by the better route'.",
+    "confirmed": true,
+    "severityAfterCheck": "major",
+    "check": "payback() in deals.js:160-165 prints (cut + bits + out) / premium. I rebuilt it headless for 365 companies in two worlds at a 32% premium for 51%. 198 showed green, and 74 of those (37%) pass only because selling the parts and selling the whole are added together. Example: Kettle Moraine Propane 128% on screen, 66% by its best single route. The wizard's first step already says 'not all of them at once'."
+   },
+   {
+    "id": "phone-margin-call",
+    "severity": "minor",
+    "title": "The margin call does not say how much must be sold, and its main button does nothing about it",
+    "evidence": "The letter: 'Your account is $12.0m under its maintenance requirement', a small 'Your holdings' chip and one large button, 'Noted'. Tapping 'Noted' files the letter and the page says 'Nobody is waiting for you'. Three trading days later the broker sold 808k shares at $56.66, or $45.8m, 3.8 times the figure in the letter, and wrote that 'the call went unanswered'. I pushed the share price down through the console to get this call; two others came by themselves earlier in the game. Screenshots s/165-mc2.png and s/166-liq.png.",
+    "repro": "Buy to the limit of your margin, run until 'Margin call', open the letter, tap 'Noted', run three days.",
+    "fix": "js/engine/market.js:165: work out the sale that would clear the call and say it ('Pay in $12.0m, or sell about $45m of stock'). Add an action that opens the sell ticket for the largest holding at that size, and relabel 'Noted' as 'Let the broker choose'.",
+    "confirmed": false,
+    "severityAfterCheck": "minor",
+    "check": "The game does say it. The chip in the letter opens the Desk, whose top panel (marginNote, desk.js:28) read 'Margin call: $5.0m short... Sell 454k Corvanta would do it'. I tapped it, the ticket opened filled in at $26.0m, and selling left the account $0.5m clear. The reviewer missed that panel. Only the letter's own text lacks the figure.",
+    "betterFix": "Optional: show marginNote inside the letter, or rename the chip 'What to sell' and make it the main button in place of 'Noted'."
+   },
+   {
+    "id": "phone-below-the-bid",
+    "severity": "minor",
+    "title": "'Trades 22.3% below the bid' is the wrong percentage",
+    "evidence": "The Desk adviser prints offer / price - 1 and calls it 'below the bid'. Checked on Loom & Shuttle Mills: offer $61.05, price $52.13. The screen says 17.1% below; it is 14.6% below. The same line appeared on day one of my first game (Meriden, 22.3%, really 18.2%) and three times in all. This player will do the sum.",
+    "repro": "Start a game with an announced deal at a spread above 5% and read 'Word in your ear' on the Desk.",
+    "fix": "js/engine/career.js:302: print pct(1 - live.co.px / live.d.px), or write 'The bid for X is 22.3% above its price'.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "career.js:302 uses offer / price - 1 and prints 'below the bid'. In 4 of 12 fresh games the line is on the Desk on opening day. Dunning Payroll Systems reads 26.4% below and is 20.9% below; Hushwood Behavioral reads 8.8% and is 8.1%."
+   },
+   {
+    "id": "phone-desk-links",
+    "severity": "minor",
+    "title": "The Desk's 'Go' and 'Take me there' links are 14 pixels high, and 'Go' is 17 wide",
+    "evidence": "Measured at 360 x 640: 'Go' 17 x 14, 'Take me there' 78 x 14, 'All goals' 47 x 19. A tap 20 pixels to the right of 'Go', or 18 above it, did nothing. These links are how a new player is led to a first trade, and docs/UI.md sets a floor of 34.",
+    "repro": "New game, Desk, scroll to 'To do', tap just beside the word 'Go'.",
+    "fix": "js/ui/screens/desk.js:48 and 50: replace h('a.sm', ...) with btn('Go', ..., { c: 'xs' }), and the same for 'Take me there' and 'All goals'.",
+    "confirmed": true,
+    "severityAfterCheck": "minor",
+    "check": "Measured at 360 x 640: Go 17 x 14, Take me there 78 x 14, All goals 47 x 19, no padding and no enlarged hit area. Taps 20 pixels right of Go and 18 above it did nothing; 14 right and 10 above worked. docs/UI.md line 57 sets 34 as the floor. btn 'xs' is 38 high on a phone, so the fix meets it."
+   },
+   {
+    "id": "phone-intern-letters",
+    "severity": "minor",
+    "title": "As an Intern, almost every decision in the first year is still the same offer of illegal information",
+    "evidence": "Eight worlds, Intern, After the flood, four to six stocks held, one year: 32 letters, 27 of them from Mr. Umber. Of the 29 that asked for a decision, 27 were his. In seven worlds of eight nobody else asked for anything. My own Intern game to March 2010 had six letters, five of them his. This is exploits-12 in findings.json, listed as fixed. It holds for Partners, not for small accounts.",
+    "repro": "node (scratch) review2/phone/letters.mjs (about 100 s; my run is in letters.log)",
+    "fix": "js/engine/events.js, around line 375: limit Umber to one letter in 130 trading days while the player controls nothing. Fill the gap with letters that need no stake, such as a broker offering a block of a company already held, a place in a small rescue loan, or a vote on a plan for a bond the player owns.",
+    "confirmed": false,
+    "severityAfterCheck": "minor",
+    "check": "findings.json marks exploits-12 'refuted', not fixed: its skeptic called a quiet inbox reasonable for a player holding only tiny stakes. The reviewer's script tests just that player, idle and with no watchlist. I repeated it on four of the same seeds with 14 companies watched: after the flood 13 of 28 decisions were Umber's, present day 15 of 27. Nine or so rivals wrote the rest, so the watchlist route works.",
+    "betterFix": "No repair needed. If more is wanted, a line in the first missions saying that watching a company brings letters about it would do."
+   }
+  ]
+ }
+]

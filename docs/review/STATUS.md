@@ -35,3 +35,9 @@ engine items are in `needs-2.md`. All of it is merged on this branch. One item i
 - **Buyouts** pay no more than the index, and **a value screen with borrowed money** does nearly as well as raiding, for far less work. Merger arbitrage is short of deals. Details in `docs/BALANCE.md`.
 - Not measured: options, rates, start-ups, and running a listed group for its own sake.
 - Not tried: a real phone, real Safari, the share sheet.
+
+## Second review (25 December)
+
+Four fresh reviewers attacked the release and a skeptic checked each finding: 30 reported, 28 confirmed (`findings-2.json`). Being fixed now. The worst: a quarter's cash lands in the share price in one
+day, so buying before results pays; swaps and options sliced into small orders push a price almost free; a controlled company can tender for its owner's loan at a premium; old equity counts as accepting any plan
+that gives it a cent; a credit bid takes more than the lien secures; odds quoted after a rival bid leave the rival out.
