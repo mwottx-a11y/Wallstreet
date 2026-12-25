@@ -128,6 +128,7 @@ test('an ordinary round trip pays what it always paid, and rivals are none the w
   const W = still('t1'), { S, c, adv } = W, fresh = (q) => quoteEq(S, { ...c, mem: undefined }, q); W.buy(3); assert.equal(S.ents.P.port.eq[c.id].q, 3 * adv); assert.equal(c.tf, undefined);
   for (const d of [0, 1, 9, 55]) { W.days(d); assert.equal(quoteEq(S, c, -3 * adv).avg, fresh(-3 * adv).avg, 'getting out whole, or in part, costs what it did'); assert.equal(quoteEq(S, c, -adv).avg, fresh(-adv).avg); }
   assert.ok(quoteEq(S, c, adv).avg > fresh(adv).avg * .99); W.out(); assert.ok(S.ents.P.cash < 1e6);
+  const worked = (forget) => { const X = still('t2'), f = () => { if (forget) delete X.c.mem; }, go = (x) => { X.work(x, .5); while (X.S.orders.length) X.days(1, f); }; go(9); go(-9); return 1e6 - X.S.ents.P.cash; }, a = worked(false), b = worked(true); assert.ok(a > b * .97 && a < b * 1.12, `working in and out costs ${a.toFixed(2)}, and ${b.toFixed(2)} if the market forgot every night`);
   const T1 = game('t3', 40); assert.ok(T1.order.every((i) => !T1.cos[i].mem), 'only the player is remembered'); assert.ok(T1.order.some((i) => T1.cos[i].tf));
   const X = still('t1', 3).S, y = X.cos[c.id]; delete y.mem; y.tf = { d: X.day, b: 2 * adv, s: 0 }; const Z = JSON.parse(JSON.stringify(X)); assert.ok(tradeEq(Z, 'P', c.id, adv, { force: true }).ok); assert.ok(Z.cos[c.id].mem.b > 0); assert.equal(Z.cos[c.id].tf.b, 2 * adv, 'a save with a tally of today, from before there was a memory, still counts it');
 });

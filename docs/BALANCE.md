@@ -146,6 +146,30 @@ the push cheap: 38% of a front contract in 25 slices earned 88% of its margin in
 open interest, options included, and a trade pays for what it adds to everything the group holds (`walk` in derivs.js). The same 25 slices earn 2%, plus
 or minus 6; calls and futures together lose 1.7% of net worth a cycle, plus or minus 1.7, where they made 4.7%. Whoever cornered a market also takes no side in the way down.
 
+**Pushing up what you hold.** The second review found the same hole in shares. Swaps and options were priced as if each were the first trade of the day, so forty swaps moved a stock six times as far as one order for
+the lot; what the player bought was forgotten overnight, so a little every day for fifty days moved it by a tenth; and each block printed its whole premium, so forty blocks of ten shares lifted a price by two thirds.
+Shares held beside any of them were then sold into the lift. Now everything adds to one tally per stock, the player's own fades by a tenth a day instead of vanishing (other traders' is still the day's), and on the
+way out buyers look through what the group's later trading did for what it already held (`co.mem`, `depth`, `traded` and `printed` in market.js).
+
+Measured in a world without dice, where the price moves with order flow and nothing else: a stake of twenty days' volume, about a tenth of the company, sold in one order. What each trick adds to what the stake
+fetches, in per cent of it, over just selling (which costs 4.2). The median of six companies.
+
+| Trick | Before | Now |
+|---|---|---|
+| A market order for 15% of a day's volume every day for fifty days | +10.3 | -3.3 |
+| The same, each day's shares worked out again through a broker | +8.8 | -0.2 |
+| Twenty swaps on a fifth of the stake, delivered | +7.2 | -1.7 |
+| 300 one-lot calls, sold back in one order | +2.8 | 0.0 |
+| Forty blocks of ten shares, bought from a sponsor | +70 | -0.1 |
+| Puts bought on the last day and exercised, instead of selling | +2.1 | 0.0 |
+| Calls on fifteen days' volume, and four days' volume bought the day before they expire | +1.4 | -0.4 |
+| Buying 5% more just before selling it all | +0.5 | -0.4 |
+
+With dice, the reviewers' scripts against the same scripts without the trick: twenty swaps a round, six rounds, trail by 5 to 16 points in thirty days (nine seeds of nine, four of them fresh); one-lot calls trail
+by about 1 in fifteen days (four of four); the daily orders return a median 11.9 points under the index in fifty days, against 1.1 under without them (twelve seeds). Puts written before one's own bid,
+which made 2% to 5% in 66 days, return 0.4% on the median of nine seeds (-0.4 to +1.0), less than the 0.6% the same money earns doing nothing.
+A position bought in one order and sold in one costs what it did to the last cent, whatever its size and however long it is held; bought over five days and sold after a quarter, 4% more than it did.
+
 ## How prices answer to commodities and rates
 
 A price used to wait for the accounts. Crude up 40% did nothing to an explorer on the day and lifted it by a third over the next half year, so anybody who read the commodity page could buy the drift. Now the market
@@ -192,6 +216,10 @@ against the same world without the trader, fourteen companies at a time. Buying 
 4.4% of the money; at a fifth of the volume, 6.0%; buying 30% and working out, 9.7%. Dumping at the end instead costs 3.9%, and selling the block to a
 sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by one to three per cent and cannot get out at it. The figure can stay.
 
+Measured again now that the player's own trading is remembered overnight, on 38 to 56 companies in four worlds: 3.8% at half the volume (plus or minus 0.9), 5.3% at a fifth (1.6), and 9.0% for the 30% stake (2.7).
+Twins drift apart, hence the margins. A world without dice is a better ruler: there, buying 10% of a company at a fifth of the volume costs 2.9% of the money against 2.8% before, and working in and straight out of 4.5% to 30% costs 6% to 10%
+more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the same shares now split a day's volume between them; ten used to trade ten times it.
+
 ## Still off
 
 - **The figures are noisy.** Five to eight seeds put a median within about four points of the truth. Differences of two points between two versions mean nothing.
@@ -212,4 +240,14 @@ sponsor or a rival 5.4%, or 26% for the 30% stake. The buyer lifts the price by 
   Buyouts had been checked on 252 bids in young worlds and looked right, but 1,600 bids in worlds up to ten years old closed 5 points less often than quoted, and 12 points less around 45%. Nearly one agreed buyout in five was topped
   by a rival, and the odds allowed for one in sixteen. With that corrected, 336 buyouts in six fresh worlds, from two months to six years old: quoted 37% closed 35%, 51% closed 53%, 70% closed 73%, 87% closed 87%.
   Bids the scripts choose for themselves still close less often than quoted: raiders 62% against 67% over 207 bids on the fresh seeds, buyouts 49% against 55% over 193. They pick the companies where the quote is kindest. In 120 tenders for the cheapest companies in worlds three to four years old, 75% closed against 75%.
-- Not measured: options, commodities, rates, start-ups, and running a listed group for its own sake.
+- **After the flood, lending at a fixed rate for two years is paid a little too well.** The curve expects the central bank to go back to its neutral rate at 45% a year, and the bank's own rule keeps it near nothing for longer. Receiving two-year
+  fixed earned 1.2% a year over the floating leg on twelve fresh five-year paths (Sharpe 1.3, worst quarter -1.0%), and 1.8% on the six worlds first looked at. The margin is 1.35% of the notional, which is about right for the
+  contract, so it can be done in size. Played as Partner with fifteen times net worth, renewed every quarter for four years: a median +5.9 points a year over the index on nine seeds (-6.0 to +15.9), falling by up to 24%. In the Present
+  day it earns nothing (0.0% to 0.4% a year). Left alone, because the fix moves the ten-year yield by more than half a point, and with it every share price and the Lab's copy of the curve.
+- **Commodity futures believe too much of a move.** `futPx` keeps 45% of a deviation from the cost curve for ever, and the spot price gives all of it back. One-year contracts bought with the spot price more than 0.4 (log) under its curve
+  settled 12% (After the flood) and 20% (Present day) above what was paid, and those bought as far over it 5% and 8% below, on 24 fresh paths. The commodity page and the Lab show the model's median beside the futures price, and the median
+  is the better forecast. Played as Partner for five years on that signal: -0.7 to +8.6 points a year over the index on five seeds, median +4.6, falling by 27% to 49%. A bias, then, and not a money machine. Changing it means
+  changing `futPx`, the commodity branch of `surface()`, `fut()` in the Lab and `AHEAD.perm` together, or shares and futures will disagree about the same barrel.
+- **Two small discounts for the patient are left.** Selling a little of a stock just before buying a lot of it saves 0.7% of the price on a stake of twenty days' volume, and writing deep puts that settle in shares gets the same stake 1.1%
+  cheaper than one market order. Both were there before, and working the order saves as much.
+- Not measured: options beyond the tricks above, commodities and rates beyond the two signals above, start-ups, and running a listed group for its own sake.

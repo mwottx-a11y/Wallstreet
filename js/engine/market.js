@@ -69,10 +69,10 @@ function depth(S, co, q, m, Q, { done = 0, worked = false } = {}) {
   const own = m.u > 0 && Q * q < 0 ? Math.min(m.u / Math.abs(Q), Math.max(0, Math.sign(Q) * (m.pb - m.ps))) * Math.min(1, Math.abs(Q) / n) : 0;
   return { im, own, wait: Math.max(c(x) * .25, worked || m === NONE && !done ? 0 : c(x) - (c(t + y) - c(y)) * .75 - (b ? m.pb : m.ps)) };
 }
-const after = (m, q, push, Q) => ({ b: m.b + Math.max(0, q), s: m.s + Math.max(0, -q), pb: m.pb + Math.max(0, push), ps: m.ps + Math.max(0, -push), k: m.k, u: Q * q < 0 ? m.u * Math.max(0, 1 - Math.abs(q / Q)) : m.u + Math.max(0, push * Q) }); // Q: held before
+const after = (m, q, push, Q, begun = 0) => ({ b: m.b + Math.max(0, q), s: m.s + Math.max(0, -q), pb: m.pb + Math.max(0, push), ps: m.ps + Math.max(0, -push), k: m.k, u: Q * q < 0 ? m.u * Math.max(0, 1 - Math.abs(q / Q)) : m.u + Math.max(0, push * Math.sign(Q) * Math.max(0, Math.abs(Q) - begun)) }); // Q: held before. begun: how much of it this same order has bought on earlier days, which is one purchase and not a lift to an earlier one
 // Books q shares bought (or sold) on the tape, and the lasting move they made. Call it once the position and the price have changed.
-export function traded(S, co, q, push, eid, Q = null) { // Q: what the group held before, if more than this has changed since
-  if (!q) return; if (mine(S, eid)) { co.mem = { d: S.day, ...after(memory(S, co), q, push, Q ?? held(S, co) - q) }; return; }
+export function traded(S, co, q, push, eid, { Q = null, begun = 0 } = {}) { // Q: what the group held before, if more than this has changed since
+  if (!q) return; if (mine(S, eid)) { co.mem = { d: S.day, ...after(memory(S, co), q, push, Q ?? held(S, co) - q, begun) }; return; }
   if (co.tf?.d !== S.day) co.tf = { d: S.day, b: 0, s: 0 }; co.tf[q > 0 ? 'b' : 's'] += Math.abs(q);
 }
 // A block changes hands off the screen, so it is not in the way of the next order, but the print is news, once: a full one takes 1% of the company, and cutting a block up prints no more.
@@ -98,7 +98,7 @@ export function workPath(S, co, side, q, part = .2) {
   const day = Math.max(co.adv * part, 1e-9), n = Math.max(1, Math.ceil(q / day - 1e-9)), c = { ...co, tf: null }; let m = memory(S, co), Q = held(S, co), flow = co.flow, cost = 0;
   for (let d = 0; d < Math.min(n, 1040); d++) {
     m = older(m, 1); flow *= LAST; const z = side * (d === n - 1 ? q - (n - 1) * day : Math.min(day, q)), x = depth(S, c, z, m, Q, { worked: true }), px = co.px * Math.exp(flow - co.flow);
-    cost += Math.abs(z) * px * (1 + side * toll(S, c, x)); const push = side * impact(S, c, z, true) * WORKED; flow += push; m = after(m, z, push, Q); Q += z;
+    cost += Math.abs(z) * px * (1 + side * toll(S, c, x)); const push = side * impact(S, c, z, true) * WORKED; flow += push; m = after(m, z, push, Q, d * day); Q += z;
   }
   return { days: n, avg: cost / Math.min(q, day * 1040), cost, slice: Math.min(day, q) };
 }
@@ -113,7 +113,7 @@ export function tradeEq(S, eid, coId, q, opts = {}) { // q>0 buy, q<0 sell. Allo
   const cost = q * Q.avg, fee = Math.abs(cost) * COMM;
   if (q > 0 && !opts.force && cost + fee > buyingPower(S, eid, co) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost)}, have ${money(buyingPower(S, eid, co))}.` };
   const gain = moveShares(S, eid, co, q, Q.avg); cash(S, eid, -cost - fee, isCo(S, eid) ? 'inv' : 'trade');
-  const mv = moved(opts.worked ? impact(S, co, q, true) : Q.impact, q, opts.worked), push = Math.log1p(mv); co.flow += push; co.px *= 1 + mv; traded(S, co, q, push, eid);
+  const mv = moved(opts.worked ? impact(S, co, q, true) : Q.impact, q, opts.worked), push = Math.log1p(mv); co.flow += push; co.px *= 1 + mv; traded(S, co, q, push, eid, opts);
   refreshControl(S, co);
   return { ok: true, q, avg: Q.avg, impact: Q.impact, moved: mv, fee, gain };
 }
@@ -156,7 +156,7 @@ export function ordersDaily(S) {
     const w = mine(S, o.eid) ? `${o.co}${o.side}` : null; let q = Math.min(o.q - o.done, co.vol * o.part - (took[w] || 0)); if (w && took[w] && q < 1e-7) continue; if (o.side > 0 && publicFloat(co) < q * 1.02) q = publicFloat(co) * .5; if (o.side < 0 && !o.short) q = Math.min(q, Math.max(0, pos(S, o.eid, o.co)));
     if (o.side > 0 && q > 1e-7) { q = Math.min(q, (H.buyRoom?.(S, o.eid, co) ?? Infinity) + Math.max(0, -pos(S, o.eid, o.co))); if (q < 1e-7) continue; } // resting at the antitrust line until the waiting period ends
     if (q < 1e-7) { drop(o.done ? 'finished early' : 'cancelled'); continue; }
-    const r = tradeEq(S, o.eid, o.co, o.side * q, { worked: true }); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
+    const r = tradeEq(S, o.eid, o.co, o.side * q, { worked: true, begun: o.done }); if (!r.ok) { drop(`stopped (${r.msg})`); continue; }
     if (w) took[w] = (took[w] || 0) + Math.abs(r.q); o.done += Math.abs(r.q); o.cost += Math.abs(r.q) * r.avg; if (o.done >= o.q * .9999) drop('filled');
   }
 }

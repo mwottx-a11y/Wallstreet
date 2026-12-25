@@ -333,7 +333,7 @@ function postOpt(list, S, l) { // pure position update; returns [new list, reali
   if (l.v != null) p.v = l.v; return [out.filter((o) => o.q !== 0), gain, held, p];
 }
 // The dealer buys or sells dq shares, and the price moves by x (log). It is the group's trading all the same, and goes on the same tally.
-const hedgeStock = (S, eid, co, dq, x, Q) => { co.flow += x; co.px = Math.max(.01, co.px * Math.exp(x)); traded(S, co, dq, x, eid, Q); };
+const hedgeStock = (S, eid, co, dq, x, Q) => { co.flow += x; co.px = Math.max(.01, co.px * Math.exp(x)); traded(S, co, dq, x, eid, { Q }); };
 function fillOpts(S, eid, Q) {
   const e = ent(S, eid); let gain = 0, cost = 0; const ps = [];
   for (const l of Q) {
