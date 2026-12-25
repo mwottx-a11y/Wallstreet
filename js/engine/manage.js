@@ -9,7 +9,7 @@ import { CEO_TRAITS, FIRST, LAST } from '../data/people.js';
 import { rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, sum, mkRng, money, pct, mult, cents, shs, px as fpx, qtrIdx, fmtDate, fmtMY, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
-import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, paidTo, owedBy, payOwed } from './ledger.js';
+import { cash, income, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, paidTo, owedBy, payOwed } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
@@ -143,13 +143,14 @@ function documents(S, co, P, { rank = 0, amt = 0, rp = 0, junior = 0, skip = new
   }
   return out;
 }
-// Lenders waive covenants for a price: the value the transaction takes from them, and a little more.
+// Lenders waive covenants for a price: the value the transaction takes from them, and a little more. Whoever runs the company is not paid for consenting to his own idea.
+const ours = (S, D, k) => k !== 'ST' && !!S.cos[D.co].ctrl && root(S, k) === root(S, D.co), inHouse = (S, D) => sum(Object.keys(D.holders).filter((k) => ours(S, D, k)), (k) => D.holders[k]);
 function consentsFor(S, P, lines) {
   const hit = [...new Set(lines.filter((l) => !l.ok).map((l) => l.id))], px = (sn, id) => sn.tranches.find((t) => t.id === id)?.px ?? 1;
-  const L_ = hit.map((id) => { const D = S.debts[id], loss = Math.max(0, px(P.before, id) - px(P.after, id)), fee = .0025 + loss * 1.15; return { id, name: D.name, loss, fee, cost: fee * Math.max(D.face, D.commit * .5), ok: loss < .06 && P.after.h < .15 }; });
+  const L_ = hit.map((id) => { const D = S.debts[id], loss = Math.max(0, px(P.before, id) - px(P.after, id)), fee = .0025 + loss * 1.15; return { id, name: D.name, loss, fee, cost: fee * Math.max(D.face, D.commit * .5) * (1 - inHouse(S, D) / Math.max(D.face, 1e-9)), ok: loss < .06 && P.after.h < .15 }; });
   return { needed: hit.length > 0, ok: L_.every((x) => x.ok), cost: sum(L_, (x) => x.cost), list: L_ };
 }
-function payConsents(S, co, cs) { for (const x of cs.list) { const D = S.debts[x.id]; if (!D) continue; cash(S, co.id, -x.cost, 'fee'); co.qx.fee += x.cost; if (D.face > 0) payHolders(S, D, x.cost); } }
+function payConsents(S, co, cs) { for (const x of cs.list) { const D = S.debts[x.id], out = D ? D.face - inHouse(S, D) : 0; if (!D || x.cost <= 0) continue; cash(S, co.id, -x.cost, 'fee'); co.qx.fee += x.cost; if (out > 1e-9) for (const k in D.holders) if (S.ents[k] && !ours(S, D, k)) income(S, k, x.cost * D.holders[k] / out); } }
 const blockMsg = (lines) => { const b = lines.find((l) => !l.ok); return b.test === 'cov' ? `The ${b.name} caps leverage at ${mult(b.room)}; this takes it to ${mult(b.need)}.` : `The ${b.name} allows ${money(b.room)} under its ${b.term.charAt(0).toLowerCase() + b.term.slice(1)}. You want ${money(b.need)}.`; };
 
 // Asset-sale proceeds that must be reinvested or handed to the first lien. Until then they are not yours to distribute.
@@ -296,12 +297,12 @@ function finance(S, co, a, b, out, kind) {
   if (mfn.length) warn.push(`Most-favoured-nation clauses reprice ${plural(mfn.length, 'existing loan')}, at ${money(sum(mfn, (m) => m.cost))} a year.`);
   if (conv && conv.dilution > .2) warn.push(`Conversion would issue ${pct(conv.dilution, 0)} more stock.`);
   const hurt = P.before.tranches.filter((t) => !skip.has(t.id)).map((t) => ({ id: t.id, name: t.name, px0: t.px, px1: P.after.tranches.find((x) => x.id === t.id)?.px ?? t.px })), worst = hurt.filter((x) => x.px0 - x.px1 > .02).sort((x, y) => y.px0 - y.px1 - x.px0 + x.px1)[0]; if (worst) warn.push(`The ${worst.name} would trade from ${cents(worst.px0)} to ${cents(worst.px1)}. Their holders keep a list.`);
-  const pt = payTake(S, who, co, out);
+  const pt = payTake(S, who, co, out), gifts = red.filter((x) => !x.eq).map((x) => ({ D: x.D, dmg: favour(S, who, co, x.D, x.D.face, 1 + x.cc), dev: (1 + x.cc) / worth(S, x.D) - 1 })).filter((x) => x.dmg > .25); if (gifts.length) warn.push(favoured(sum(gifts, (x) => x.dmg)));
   return { ok: !why, why, msg: why, warn, kind, quote: q && { cpn: q.cpn, all: q.all, spread: q.spread, fee: q.fee, T: b.T, rank: b.rank, rankName: rankName(b.rank), fix: b.fix, lev: q.lev, secLev: q.secLev, h: q.h, rec: q.rec, straight: q.straight ?? null }, conv, amt: b?.amt || 0, proceeds: (b?.amt || 0) - fee, fees: fee, redeem, call, pay: out, dps: out / (co.shares + sum(red, (r) => r.shares)),
-    docs, consent: cs, mfn, legacy: hurt, solvency: sv, take: takeOf(S, who, co, P, pt), ...P, _: { b, q, red, repaper, R, mfn, cs, skip } };
+    docs, consent: cs, mfn, legacy: hurt, solvency: sv, take: takeOf(S, who, co, P, pt), ...P, _: { b, q, red, repaper, R, mfn, cs, skip, gifts } };
 }
 function runFinance(S, co, P, boss) { // carry out a plan that finance() has approved
-  const { b, q, red, repaper, R, mfn, cs } = P._; let D = null;
+  const { b, q, red, repaper, R, mfn, cs, gifts } = P._; let D = null; for (const x of gifts) selfDeal(S, boss, co, x.dmg, x.dev, `its ${x.D.name} repaid above the market`);
   if (cs.needed) payConsents(S, co, cs);
   for (const l of P.docs) if (l.test === 'debt' && l.room != null && S.debts[l.id]) S.debts[l.id].incrUsed = (S.debts[l.id].incrUsed || 0) + Math.min(l.need, l.room);
   if (b) {
@@ -368,22 +369,29 @@ function runRecap(S, a) {
 }
 
 // ---------- retiring debt ----------
+// Paper retired above the market moves money from the shares to the paper, so it matters who holds more of which. `worth` is the most a
+// stranger's borrower would pay: the market, but no more than it costs to repay, with five points of a hundred for argument. `favour` is what the
+// outside holders lose to a controller with the larger share of the paper. By tender that is refused; at the contract price it is his right, and their lawsuit.
+const worth = (S, D) => Math.max(Math.min(D.px, 1 + callCost(S, D)), Math.min(1, D.px * 1.05));
+const reach = (S, who, k) => (k === who ? 1 : S.cos[k] && root(S, k) === who ? interest(S, who, S.cos[k]) : 0); // how much of what k holds is his
+const favour = (S, who, co, D, face, price) => (root(S, co.id) !== who ? 0 : Math.max(0, price - worth(S, D)) * Math.max(0, sum(Object.keys(D.holders), (k) => D.holders[k] * reach(S, who, k)) * face / D.face - face * interest(S, who, co)));
+const favoured = (x) => `You hold more of that paper than of the shares, and the price is above the market. That is ${money(x)} from the other holders to you, and they are entitled to ask a judge about it.`;
 const myDebt = (S, co, id) => (has(S.debts, id) && S.debts[id].co === co.id ? S.debts[id] : null);
 const juniorTo = (S, co, D) => ((D.rank === 30 || D.rank >= 50) && debtsOf(S, co).some((x) => x.rank < D.rank && x.rank < 40 && x.face > 0)); // paying these early is a restricted payment
 export function previewRepay(S, co, a = {}) { // {debt, face}
   co = C(S, co); const err = shut(S, co); if (err) return no(err); const D = myDebt(S, co, a.debt); if (!D || D.face <= 0) return no('That tranche is not outstanding at this company.'); if (!good(a.face)) return no('Repay how much?');
   const face = Math.min(a.face, D.face), cc = D.kind === 'RCF' ? 0 : callCost(S, D), eq = inMoney(S, D, cc), cost = eq ? 0 : face * (1 + cc), who = root(S, a.as || 'P'), warn = []; if (eq && S.day < D.callDay) return no(`The convertible cannot be called until ${fmtDate(S, D.callDay)}.`);
   const P = pro(S, co, (c, X) => { owes(S, c, D, eq ? D.face : face); if (eq) { c.shares += D.face / D.conv.px; X.debts[D.id].face = 0; } else { X.debts[D.id].face -= face; c.cash -= cost; note(c, 'one', -face * cc); } }), docs = juniorTo(S, co, D) ? documents(S, co, P, { junior: cost, skip: new Set([D.id]) }) : [];
-  if (eq) warn.push(`The conversion option is in the money, so holders will take ${shs(D.face / D.conv.px)} new shares instead of cash.`); else if (D.px < .97) warn.push(`It trades at ${cents(D.px)}. A tender would be cheaper than par.`); if (cc > 0 && !eq) warn.push(`Early redemption costs a ${pct(cc)} premium.`);
+  if (eq) warn.push(`The conversion option is in the money, so holders will take ${shs(D.face / D.conv.px)} new shares instead of cash.`); else if (D.px < .97) warn.push(`It trades at ${cents(D.px)}. A tender would be cheaper than par.`); if (cc > 0 && !eq) warn.push(`Early redemption costs a ${pct(cc)} premium.`); const gift = eq ? 0 : favour(S, who, co, D, face, 1 + cc); if (gift > .25) warn.push(favoured(gift));
   const why = !eq && cost > co.cash - minCash(co) * .25 + 1e-6 ? `That takes ${money(cost)}; ${co.name} can spare ${money(Math.max(0, co.cash - minCash(co) * .25))}.` : docs.some((l) => !l.ok) ? blockMsg(docs) : null;
-  return { ok: !why, why, msg: why, warn, debt: D.id, face: eq ? D.face : face, cost, accr: eq ? 0 : face * accrued(S, D), call: cc, converts: eq, saving: face * effCpn(S, D), docs, take: takeOf(S, who, co, P), ...strip(P) };
+  return { ok: !why, why, msg: why, warn, debt: D.id, face: eq ? D.face : face, cost, accr: eq ? 0 : face * accrued(S, D), call: cc, converts: eq, gift, saving: face * effCpn(S, D), docs, take: takeOf(S, who, co, P), ...strip(P) };
 }
 const stub = (ai) => (ai > 5e-4 ? ` Interest to today, ${money(ai)}, follows with the quarter\u2019s coupons.` : ''); // retired paper is owed its interest to the day, and ledger.js pays it at the next close
 function useProceeds(S, co, x) { for (const w of sweepsOn(S, co)) { const u = Math.min(w.left, x); w.left -= u; x -= u; } S.flags.sweeps = (S.flags.sweeps || []).filter((w) => w.left > .01); }
 function runRepay(S, a) {
-  const { co, err } = seat(S, a); if (err) return no(err); const P = previewRepay(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name;
+  const { co, boss, err } = seat(S, a); if (err) return no(err); const P = previewRepay(S, co, a); if (!P.ok) return no(P.why); const D = S.debts[a.debt], nm = D.name;
   if (P.converts) { const n = convertNotes(S, D); mark(S, co); return { ok: true, msg: `${co.name} calls its convertible. Holders take ${shs(n)} shares rather than par.`, shares: n }; }
-  reduceDebt(S, D, P.face, 1 + P.call); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
+  const dev = (1 + P.call) / worth(S, D) - 1; reduceDebt(S, D, P.face, 1 + P.call); if (P.gift > .25) selfDeal(S, boss, co, P.gift, dev, `its ${nm} repaid above the market`); if (D.rank <= RANK.L1) useProceeds(S, co, P.face); mark(S, co); return { ok: true, msg: `${co.name} retires ${money(P.face)} of its ${nm}${P.call ? ` at ${cents(1 + P.call)}` : ''}, saving ${money(P.saving)} a year.${stub(P.accr)}`, cost: P.cost, accr: P.accr };
 }
 
 // A discounted cash tender. Each kind of holder has a price: what the paper would be worth to them if
@@ -399,7 +407,8 @@ export function previewTender(S, co, a = {}) { // {debt, px (fraction of par), m
   const P = pro(S, co, (c, X) => { owes(S, c, D, face); X.debts[D.id].face -= face; c.cash -= cost + cost * .0025; note(c, 'one', face - cost); note(c, 'fee', cost * .0025); }), docs = juniorTo(S, co, D) ? documents(S, co, P, { junior: cost, skip: new Set([D.id]) }) : [], warn = [], gain = face * (1 - a.px), tax = Math.max(0, gain - Math.min(co.nol, gain * .8)) * TAX;
   if (t1.px > D.px + .01) warn.push(`If it works, the bonds left behind are worth about ${cents(t1.px)}. Holders have done the same sum, which is why they want more than ${cents(D.px)}.`); if (a.px < .85 && co.h > .06) warn.push('The agencies will call this a distressed exchange and mark the rating accordingly.'); if (pr < 1) warn.push(`Oversubscribed: acceptances would be scaled back to ${pct(pr, 0)}.`);
   const lo = Math.max(.02, D.px * .94), hi = Math.max(fair * 1.12, lo + .05), curve = [...Array(9)].map((_, i) => { const px = lo + (hi - lo) * i / 8, f = Math.min(want, sum(at(px), (r) => r.face)); return { px, face: f, cost: f * px }; });
-  const why = cost * 1.0025 > co.cash - minCash(co) * .25 ? `Paying for that takes ${money(cost)}; ${co.name} can spare ${money(Math.max(0, co.cash - minCash(co) * .25))}.` : docs.some((l) => !l.ok) ? blockMsg(docs) : face < .01 ? 'At that price nobody would tender.' : null;
+  const lim = worth(S, D), rich = a.px > lim + 1e-9 && sum(resp, (r) => (a.tender ? r.face * reach(S, who, r.id) : 0)) > face * interest(S, who, co) + .01;
+  const why = rich ? `You hold more of that paper than of the shares, so the premium would go from the other holders to you. Pay no more than ${cents(lim)}, or leave your own out.` : cost * 1.0025 > co.cash - minCash(co) * .25 ? `Paying for that takes ${money(cost)}; ${co.name} can spare ${money(Math.max(0, co.cash - minCash(co) * .25))}.` : docs.some((l) => !l.ok) ? blockMsg(docs) : face < .01 ? 'At that price nobody would tender.' : null;
   return { ok: !why, why, msg: why, warn, debt: D.id, px: a.px, mkt: D.px, fair, want, face, cost, accr: face * accrued(S, D), gain, tax, saving: face * effCpn(S, D), prorate: pr, resp, curve, docs, take: takeOf(S, who, co, P), ...strip(P) };
 }
 function runTender(S, a) {
