@@ -7,7 +7,9 @@
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
 import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes } from '../engine/valuation.js';
-import { debtsOf, totalDebt, nameOf, root, pos, groupStake, accrued } from '../engine/ledger.js';
+import { debtsOf, totalDebt, nameOf, root, pos, groupStake, accrued, ent, isCo } from '../engine/ledger.js';
+import { account, eqReq, workPath } from '../engine/market.js';
+import { fillDays, working } from '../engine/trade.js';
 import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield, listingBill } from '../engine/company.js';
 import { segBook, pooled } from '../engine/corp.js';
 import { depLife } from '../engine/state.js';
@@ -497,4 +499,38 @@ export function futCurve(S, c) { // roll: annual return to a long if spot never 
   const y1 = rows.reduce((m, r) => (Math.abs(r.T - 1) < Math.abs(m.T - 1) ? r : m)), shape = y1.roll > .015 ? 'backwardation' : y1.roll < -.015 ? 'contango' : 'flat';
   return { ok: true, id: c, name: C.name, unit: C.unit, spot, rows, shape, roll1y: y1.roll, seasonal: !!C.seas,
       msg: `${C.name} is ${shape === 'flat' ? 'flat along the curve' : `in ${shape}`}: a year out it is ${fpx(y1.px)} against ${fpx(spot)} spot. ${shape === 'backwardation' ? `Holding a long earns ${pct(y1.roll)} a year if nothing happens.` : shape === 'contango' ? `Holding a long costs ${pct(-y1.roll)} a year if nothing happens, which it usually does.` : 'Time is, for once, free.'}` };
+}
+
+// ---------- a margin account, and the orders that will draw on it ----------
+// What an account's own orders have still to do: [{co, q (signed), v (dollars, at what working it should cost, or at its limit), n (shares held or short when it is done)}].
+const toDo = (S, eid) => S.orders.flatMap((o) => { const co = S.cos[o.co], left = o.q - o.done, n = pos(S, eid, o.co) + o.side * left; if (o.eid !== eid || !co || !['public', 'ch11'].includes(co.status) || !(left > 1e-9) || o.side < 0 && !o.short && n < 0) return [];
+  return [{ co, q: o.side * left, n, v: o.side > 0 ? Math.min(workPath(S, co, 1, left, o.part).cost, o.limit ? left * o.limit : Infinity) : left * co.px }]; });
+// What they will still want. cost: the buying. hold: the collateral that and any short selling will tie up. Buying back a short, and selling what is owned, free more than
+// they take. A company has no margin account, so for it both are cash. of(bp): how much of the buying power bp that leaves for something new.
+export function onOrder(S, eid) {
+  const R = { cost: 0, hold: 0, n: 0 }, firm = isCo(S, eid);
+  for (const { co, q, v, n } of toDo(S, eid)) { const x = v * clamp(n / q, 0, 1); if (!(x > 1e-9)) continue; R.n++; if (q > 0) R.cost += x; R.hold += x * (firm ? 1 : q > 0 ? Math.max(.5, eqReq(S, co, n)) : eqReq(S, co, n)); }
+  const had = !R.n ? 1 : firm ? Math.max(0, ent(S, eid).cash - (H.derivMargin?.(S, ent(S, eid)) || 0)) : account(S, eid).excess; R.of = (bp) => (R.n ? bp * clamp(1 - R.hold / Math.max(had, 1e-9), 0, 1) : bp); return R;
+}
+// How far things have to go wrong before the broker telephones a person who has just bought dq shares of co (sold, if negative) at px, paid the fee, and moved the
+// price to `to`; with `orders`, once everything he has working has filled as well. fall: everything he owns that can fall, shares and company bonds alike, all at once
+// and together with whatever he has on them by swap or option (all), and this share by itself (one). rise: the same upwards, for what he is short of. room: the
+// collateral to spare before anything moves. The account is worked out afresh at each price by the broker's own rules, so requirements that change with the price are
+// in it. Treasuries stay put: they do not fall with shares. null: no fall, or no rise short of fourfold, would do it.
+export function brink(S, eid, { co = null, dq = 0, px = co?.px, fee = 0, to = co?.px, orders = false } = {}) {
+  const e = ent(S, eid); if (!e?.port || isCo(S, eid) || e.kind === 'credit') return null; const eq = { ...e.port.eq }, P = e.port, put = (id, q) => { const n = (eq[id]?.q || 0) + q; if (Math.abs(n) > 1e-12) eq[id] = { cost: 0, day: S.day, ...eq[id], q: n }; else delete eq[id]; };
+  let cash = e.cash, ix = 0; if (co && dq) { put(co.id, dq); cash -= dq * px + fee; } if (orders) for (const o of toDo(S, eid)) { put(o.co.id, o.q); cash -= Math.sign(o.q) * o.v; }
+  const ents = { ...S.ents, [eid]: { ...e, cash, port: { ...P, eq } } }, side = { 1: new Set(), [-1]: new Set() }, add = (id, x) => { if (x && S.cos[id]) side[Math.sign(x)].add(id); }, swp = P.swp.filter((w) => w.kind === 'trs');
+  for (const k in eq) add(k, eq[k].q); for (const w of swp) if (!eq[w.co]) add(w.co, w.dir); for (const o of P.opt) { const d = o.q * (o.cp === 'C' ? 1 : -1); if (o.und.t === 'idx') ix += d * o.mult; else if (o.und.t === 'eq' && !eq[o.und.id] && !swp.some((w) => w.co === o.und.id)) add(o.und.id, d); }
+  const bonds = Object.keys(P.debt).filter((k) => S.debts[k] && P.debt[k].q > 0), left = (names, k, all) => { const X = { ...S, ents, cos: { ...S.cos }, debts: { ...S.debts } }; if (co) X.cos[co.id] = { ...co, px: to }; for (const id of names) X.cos[id] = { ...X.cos[id], px: X.cos[id].px * k };
+    if (all) { if (k < 1) for (const id of bonds) X.debts[id] = { ...S.debts[id], px: S.debts[id].px * k }; if (ix * (k - 1) < 0) X.idx = S.idx * k; } return account(X, eid).excess; };
+  const first = (names, s, all) => { const max = s < 0 ? .99 : 3, ok = (f) => left(names, 1 + s * f, all) >= 0; let lo = 0, hi = null; if (!ok(0)) return 0; for (const f of [.02, .05, .1, .15, .2, .3, .45, .7, 1]) { if (ok(f * max)) lo = f * max; else { hi = f * max; break; } } if (hi == null) return null; for (let i = 0; i < 12; i++) { const m = (lo + hi) / 2; if (ok(m)) lo = m; else hi = m; } return hi; };
+  const look = (s) => { const L = [...side[s]], more = s > 0 ? bonds.length : 0, q = co ? eq[co.id]?.q || 0 : 0; return { all: L.length + more ? first(L, -s, true) : null, one: q * s > 0 ? first([co.id], -s, false) : null, n: L.length + more, what: s < 0 ? 'everything you are short of' : more ? 'all your shares and bonds' : 'all your shares' }; };
+  return { room: left([], 1, false), fall: look(1), rise: look(-1) };
+}
+// An order worked over days, as workPath prices it, behind whatever the player's group already has working on the same side of the same shares: those come out of the same
+// day's volume, the earliest first, and have moved the price by the time this one gets its turn. ahead: the shares in front of it.
+export function orderPath(S, co, side, q, part) {
+  const L = working(S, co, side), ahead = sum(L, (x) => x.q), W = workPath(S, co, side, q, part); if (!L.length) return { ...W, ahead };
+  const cost = workPath(S, co, side, ahead + q, part).cost - workPath(S, co, side, ahead, part).cost; return { ...W, days: fillDays(co, [...L, { q, part }]).at(-1), cost, avg: cost / q, ahead };
 }
