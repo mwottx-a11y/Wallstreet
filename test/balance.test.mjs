@@ -126,7 +126,7 @@ test('what margins have taken in is bookkeeping: kept with the week, plain in th
 });
 
 test('a rate shock hurts the most sensitive trades and leaves the defensive ones standing', () => {
-  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
+  const S = startGame({ seed: 'balance4', difficulty: 'heir', years: 0 }), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
   for (const i of ['UTIL', 'REIT', 'BLDG', 'TELE']) { const r = Math.exp(at(up, i)) - 1; assert.ok(r < -.06 && r > -.17, `${i} ${r}`); } assert.ok(at(up, 'BANK') > 0 && at(up, 'BANK') < .10);
   const u = at({ mkt: -.2 }, 'UTIL'), all = mid(mark(S, { mkt: -.2 }, listed(S).map((c) => c.id))); assert.ok(u > all * .75, `utilities ${u} against ${all}`); assert.ok(at({ mkt: -.2 }, 'LEIS') < all);
 });
