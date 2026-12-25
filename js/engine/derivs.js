@@ -174,8 +174,8 @@ const track = (S, coId) => { const co = S.cos[coId], o = (S.flags.otc ||= {}); i
 // o.sq: how much of the price its holder's own squeeze has added (log); o.sqx: the part of that still to unwind once the squeeze is over. Such a call is worth, settles at and sells for what
 // it would without the squeeze, since everybody on the other side knows whose squeeze it is.
 const terms = (S, o) => { if (o.und.t !== 'eq') return o.sq ? { ...o, k: o.k * Math.exp(o.sq), mult: o.mult * Math.exp(-o.sq) } : o; const a = adj(S, o.und.id); return a.n === 1 && !a.special ? o : { ...o, k: (o.k - a.special) / a.n, mult: o.mult * a.n }; };
-function applyActions(S) {
-  if (!books(S).length) { delete S.flags.otc; return; } const seen = new Set(), A = {}, get = (id) => { seen.add(id); return (A[id] ||= adj(S, id)); };
+function applyActions(S, paid = null) { // paid: a company that has just paid a special dividend, which counts as one however small it is. Otherwise twenty small ones would do what a large one may not
+  if (!books(S).length) { delete S.flags.otc; return; } const seen = new Set(), A = {}, get = (id) => { seen.add(id); return (A[id] ||= id === paid ? { ...adj(S, id), special: adj(S, id).div } : adj(S, id)); };
   for (const [eid, e] of books(S)) {
     for (const o of e.port.opt) if (o.und.t === 'eq') { const a = get(o.und.id); if (a.n === 1 && !a.special) continue; o.k = sig((o.k - a.special) / a.n, 8); if (a.n > 1 && Number.isInteger(+a.n.toFixed(4))) o.q *= Math.round(a.n); else o.mult *= a.n; o.avg /= a.n; }
     for (const w of e.port.swp) if (w.kind === 'trs') { const a = get(w.co); if (a.div) { const x = w.dir * w.q * a.div * a.n; flow(S, eid, x); realize(S, eid, x, 0); w.divs = (w.divs || 0) + x; } if (a.n !== 1) { w.q *= a.n; w.px0 /= a.n; } } // manufactured dividends pass through at once
@@ -183,6 +183,13 @@ function applyActions(S) {
   for (const id of Object.keys(S.flags.otc || {})) if (!seen.has(id)) delete S.flags.otc[id];
   for (const id of seen) track(S, id);
 }
+
+// A rights issue below the market is part gift: holders of n shares after it are where holders of one were before. Those who hold a contract get no rights, so the contract is adjusted instead, or
+// a controller could halve the price with a deep discount, lose nothing on his shares and collect on his puts.
+H.onRights = (S, co, n) => {
+  if (!(n > 1 + 1e-6)) return; for (const [, e] of books(S)) { for (const o of e.port.opt) if (o.und.t === 'eq' && o.und.id === co.id) { o.k = sig(o.k / n, 8); o.mult *= n; o.avg /= n; } for (const w of e.port.swp) if (w.kind === 'trs' && w.co === co.id) { w.q *= n; w.px0 /= n; } }
+  if (S.flags.otc?.[co.id]) track(S, co.id);
+};
 
 // ---------- marks ----------
 export function optPx(S, o0) { // mid value per unit
@@ -280,7 +287,7 @@ export function derivMV(S, e) { // options and swaps at mid, plus futures variat
   for (const f of P.fut) v += (futMark(S, f.c, f.exp) - f.last) * f.q * f.mult / MM;
   return v;
 }
-H.derivMV = derivMV; H.derivMargin = derivMargin; setDerivMV(derivMV);
+H.derivMV = derivMV; H.derivMargin = derivMargin; setDerivMV(derivMV); H.adjust = applyActions; // a split on a day on which shares were also sold or retired would not look like one
 H.synthetic = (S, co) => sum(clan(S, 'P'), (e) => sum(e.port.swp.filter((w) => w.kind === 'trs' && w.co === co.id), (w) => w.dir * w.q * adj(S, co.id).n) + sum(e.port.opt.filter((o) => o.und.t === 'eq' && o.und.id === co.id), (o) => o.q * terms(S, o).mult * greeks(S, o).delta / MM)); // the player's group's stock by swap and by option, in shares
 // Free collateral before and after a hypothetical change. port: replacement opt/fut/swp arrays.
 function room(S, eid, port, dCash) {

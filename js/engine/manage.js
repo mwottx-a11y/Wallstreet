@@ -316,7 +316,7 @@ function runFinance(S, co, P, boss) { // carry out a plan that finance() has app
     if (repaper) { cash(S, co.id, -R.commit * .0025, 'fee'); co.qx.fee += R.commit * .0025; R.docs = { ...genDocs(S, co, 'RCF'), cov: { max: sig(Math.max(R.docs.cov?.max || 0, P.after.lev * 1.35 + .5), 2), spring: true } }; R.incrUsed = 0; }
     for (const m of mfn) S.debts[m.id].cpn = m.to;
   }
-  if (P.pay > 0) { if (P.solvency.grade !== 'sound') recordFT(S, co, P.pay, P.kind, boss, P.solvency.grade); payDividend(S, co, P.pay / co.shares); }
+  if (P.pay > 0) { if (P.solvency.grade !== 'sound') recordFT(S, co, P.pay, P.kind, boss, P.solvency.grade); H.adjust?.(S); payDividend(S, co, P.pay / co.shares); H.adjust?.(S, co.id); }
   mark(S, co); return D;
 }
 const privateLenders = (S, amt) => { const F = Object.values(S.ents).filter((e) => e.fk === 'private'), w = sum(F, (f) => f.size) || 1; return Object.fromEntries(F.map((f) => [f.id, amt * f.size / w])); };
@@ -494,10 +494,10 @@ export function previewIssue(S, co, a = {}) { co = C(S, co); const err = shut(S,
 function runIssue(S, a) {
   const { co, boss, err } = seat(S, a); if (err) return no(err); const P = issuePlan(S, co, a); if (!P.ok) return no(P.why);
   if (P.how === 'seo') { const r = seo(S, co, a.amt); mark(S, co); return { ok: true, msg: `${co.name} sells ${shs(r.q)} shares at ${fpx(r.p)} and banks ${money(a.amt)}. Existing holders own ${pct(P.dilution)} less of it.`, q: r.q, px: r.p }; }
-  const px0 = co.px; for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
+  H.adjust?.(S); const px0 = co.px; for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
   for (const r of P.rows) if (r.sub > 1e-9) issueShares(S, co, r.sub, P.px, r.id, .02); if (P.rump > 1e-9) issueShares(S, co, P.rump, P.px, boss, .02);
   if (P.bfee) { cash(S, co.id, -P.bfee, 'fee'); co.qx.fee += P.bfee; cash(S, boss, P.bfee, 'inc'); if (S.ents[boss]?.tax) S.ents[boss].tax.ord += P.bfee; }
-  co.px = P.terp; mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
+  co.px = P.terp; H.onRights?.(S, co, px0 / P.terp); mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
   if (a.backstop && P.disc > .35 && P.lost > .5) selfDeal(S, boss, co, P.lost, P.disc, 'a backstopped rights issue');
   return { ok: true, msg: `${co.name} raises ${money(P.amt)} by rights at ${fpx(P.px)}. Your group ends with ${pct(interest(S, boss, co))}.`, q: P.q, px: P.px };
 }
@@ -528,10 +528,10 @@ function runBuyback(S, a) {
 // n new shares for each old one; n < 1 consolidates. Moves nothing of value, so everything quoted per share
 // moves with it. The derivatives desk infers splits of 1.5 and up, in half steps, from shares and price, and adjusts its own contracts.
 export function splitShares(S, co, n) {
-  co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
+  H.adjust?.(S); co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
   for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
   for (const m of [S.ents, S.cos]) for (const k in m) { const s = m[k].port.eq[co.id]; if (s) s.q *= n; }
-  for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) if (d.stock?.co === co.id) d.stock.ratio *= n;
+  for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) if (d.stock?.co === co.id) d.stock.ratio *= n; H.adjust?.(S);
 }
 // Consolidations are read as bad news, once: what counts is whether the shares are fewer and dearer than they were a year ago, and not how often they were cut up and glued together.
 const reads = (S, co, n) => { const r = co.did?.split, k = (r && S.day - r.at < DAYS_YR ? r.k : 0) + Math.log(n); return sway(S, co, 'split', co.status === 'public' && k < -1e-6 ? -.01 : 0, { k, at: r && S.day - r.at < DAYS_YR ? r.at : S.day }); };

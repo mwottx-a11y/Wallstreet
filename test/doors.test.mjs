@@ -9,6 +9,7 @@ import * as M from '../js/engine/manage.js';
 import { cash, moveShares, refreshControl, debtsOf, totalDebt, publicFloat, pos } from '../js/engine/ledger.js';
 import { lean, TAPE, quoteEq } from '../js/engine/market.js';
 import { DAYS_YR } from '../js/engine/util.js';
+import { expiries, strikes, derivMV, previewClose, listed } from '../js/engine/derivs.js';
 
 const SEEDS = ['door1', 'door2', 'door3'], made = {}, copy = (x) => JSON.parse(JSON.stringify(x)), mc = (c) => c.px * c.shares, sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
 // A listed company the player controls with 62% of the shares, with money in the bank and no history of its own doings. want: what the case needs of it. own: how much he holds.
@@ -144,6 +145,18 @@ test('knocking the shares down and buying in, selling them short first, or lifti
     const made = (f, side) => { let c = 0; run(W, (S, co) => { const P = S.ents.P, c0 = P.cash; swap(S, co, side); f(S, co); close(S); c = P.cash - c0; }); return c; };
     const cut = (S, co) => dial(S, co, 0), up = (S, co) => { const p = co.mg.pay; for (let i = 0; i < 6; i++) { dial(S, co, p * .955); dial(S, co, p * .9); dial(S, co, p); } }, big = (S, co) => does(S, { type: 'mg.issue', co: co.id, amt: v * .12 }), back = (S, co) => does(S, { type: 'mg.buyback', co: co.id, amt: v * .04 });
     for (const [f, side, what] of [[paper, 'short', 'forty small issues'], [big, 'short', 'one large one, which costs the holders real money'], [cut, 'short', 'a cut in the dividend'], [up, 'long', 'the payout dial'], [back, 'long', 'a buyback']]) { const a = made(() => {}, side), b = made(f, side); assert.ok(b - a < v * (f === big ? .003 : .0015), `${t}, ${what}: ${b.toFixed(2)} against ${a.toFixed(2)} on ${v.toFixed(0)}`); }
+  }
+});
+
+test('contracts on the shares follow whatever the company does to the count and the price, however it is mixed or cut up', () => {
+  const put = (S, co) => { const u = { t: 'eq', id: co.id }, exp = expiries(S)[3], k = strikes(S, u, exp).reduce((a, b) => (Math.abs(b - co.px) < Math.abs(a - co.px) ? b : a)); does(S, { type: 'opt.trade', und: co.id, cp: 'P', k, exp, q: Math.floor(publicFloat(co) * .05 * 1e4) }); };
+  for (const seed of SEEDS) {
+    const W = start(seed, (c, S) => !listed(S, { t: 'eq', id: c.id }), .55), v = mc(W.S.cos[W.id]), t = `${seed} ${W.id}`, held = (f) => { let r; run(W, (S, co) => { swap(S, co, 'short'); put(S, co); const n = S.ents.P.port.swp[0].q * co.px; f(S, co); const o = S.ents.P.port.opt[0], w = previewClose(S, 'P', S.ents.P.port.swp[0].id).mv; r = { swp: w, opt: derivMV(S, S.ents.P) - w, n, k: o.k * o.mult }; }); return r; }, nil = held(() => {});
+    const same = (what, f, tol) => { const r = held(f); assert.ok(Math.abs(r.swp - nil.swp) < tol * nil.n, `${t}, ${what}: the swap went from ${nil.swp.toFixed(2)} to ${r.swp.toFixed(2)} on ${nil.n.toFixed(0)}`); assert.ok(Math.abs(r.opt - nil.opt) < tol * nil.n, `${t}, ${what}: the puts went from ${nil.opt.toFixed(2)} to ${r.opt.toFixed(2)}`); return r; };
+    same('a split', (S, co) => does(S, { type: 'mg.split', co: co.id, n: 2 }), .001);
+    same('a split and a small issue on one day', (S, co) => { does(S, { type: 'mg.issue', co: co.id, amt: v * .01 }); does(S, { type: 'mg.split', co: co.id, n: 2 }); does(S, { type: 'mg.issue', co: co.id, amt: v * .01 }); does(S, { type: 'mg.split', co: co.id, n: 1.5 }); }, .015);
+    same('a rights issue at seventy per cent off', (S, co) => does(S, { type: 'mg.issue', how: 'rights', disc: .7, co: co.id, amt: v * .8 }), .05); // the fees and the option value are real
+    const one = held((S, co) => does(S, { type: 'mg.dividend', co: co.id, amt: v * .15 })), many = held((S, co) => { for (let i = 0; i < 10; i++) { does(S, { type: 'mg.dividend', co: co.id, amt: v * .015 }); calmly(S, 0); } }); near(many.k, one.k, 1e-3, `${t}: the strike after a special dividend in ten parts`); assert.ok(one.k < nil.k * .9 && Math.abs(many.opt - one.opt) < .001 * nil.n);
   }
 });
 
