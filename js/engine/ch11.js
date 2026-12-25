@@ -1043,7 +1043,7 @@ function choosePath(S, c) {
     return;
   }
   const why = spent(S, c), q = sum(co.segs, (s) => s.q * s.rev) / coRev(co), doom = trueEbitda(co) > 0 ? .85 : clamp((.5 + (co.small ? .05 : 0) + (q < .3 ? .07 : 0) + (S.mac.cr > 1.8 ? .04 : 0) + (c.fails ? .05 : 0)) * (c.D0 > 400 ? .6 : 1), .3, .8); // a loss-maker may still find a buyer who thinks he knows better
-  const want = c.want || (c.owner === 'P' ? 'plan' : null) || (why && chance(S, doom) ? '7' : c.fails > 1 || chance(S, .2) ? '363' : 'plan');
+  const want = c.want || (c.owner === 'P' ? 'plan' : null) || (why && chance(S, doom) ? '7' : chance(S, c.fails > 1 ? .5 : .2) ? '363' : 'plan');
   if (want === '7') toSeven(S, c, `${why}. The debtor asks to convert, and the case goes to chapter 7.`, 'doomed');
   else if (want === '363') startSale(S, c, c.fails > 1 ? 'two plans have been refused' : 'the company chose a sale'); else at(S, c, 1, 'plan', 'Plan and disclosure statement due');
 }
