@@ -35,7 +35,7 @@ The two promised changes hold in the Present day, the second within a third of a
 
 ## Measured on the final engine
 
-- **Tests:** the files that touch the levers pass; the full run follows in the next commit.
+- **Tests:** all 420 pass, in fifteen files, each file run by itself on the final engine. The four new ones fail on the engine before. Eight that hung on one world were given another when the levers moved it; no assertion was changed.
 - **Old saves:** six from the last release, each with a company, contracts and a case or a bid open. All load, balance and play on for a year.
 - **Phone:** the changed panels (bid sheet, buyout model, Empire, buyout report, Lab) at 390 wide in both themes. No console error, no overflow.
 - **Breaking it:** creeping to control and selling (-5 a year against the index), the same without running the company (-7), and a value screen that borrows in earnest (+2), four worlds each. None comes near raiding.
@@ -57,7 +57,7 @@ Measured before the balance was set, on the same code but for those levers:
 - **A five-year projection of a large portfolio** takes 0.8 to 1.4 seconds here, and up to 1.8 the first time. The Lab offers one, two and three years for a book, so no screen asks for it.
 - **Airlines** fall 32% (plus or minus 4) by day 65 after crude jumps 40%, which is past the 25% aimed at. Without the dice the figure is 19%.
 - **The weakest names** (over 25% market-implied default odds) restructure in 64% of simulated first years, and in 56% of the engine's.
-- **In a harsh flood** the owner of a doubtful bond who also insures it loses 2% to 3% a year more than the toll explains. It did before.
+- **In a harsh flood** the owner of a doubtful bond who also insures it loses 1% to 2.5% a year more than the toll explains, in six worlds of six. It did before.
 - Rule 14e-5(b)(1), which lets a bidder exercise calls he owned before the announcement, was applied from memory and has not been checked against the text.
 
 ## Not done

@@ -235,9 +235,9 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
 ## Still off
 
 - **The figures are noisy.** Six seeds put a median within about three points of the truth, and four within about four. Differences of two points between two versions mean nothing.
-- **Small money does better in distress.** An Associate or an Intern has no trouble getting filled, and the distressed script beats the index by 12 to 14 points a year there, falling by half on
+- **Small money does better in distress,** or did on the engine of the last table above. An Associate or an Intern has no trouble getting filled, and the distressed script beats the index by 12 to 14 points a year there, falling by half on
   the way. That is how it works in life. It is close to the limit set for this exercise.
-- **A Heir's raider** beats the index by about 12 points over five years. Rivals are weaker at that setting and more companies are within reach.
+- **A Heir's raider** beat the index by about 12 points over five years, on the same engine. Rivals are weaker at that setting and more companies are within reach.
 - **After the flood, raiding and buyouts** beat the index by less than was wanted: see above. No fault in the engine is known to be behind it. Each bid costs the premium, about a third of the money it ties up, on the day it closes, and the
   most indebted of the small companies they buy fall twice as far as the index while the recession lasts. The first script, which looks at price and odds alone, trailed by 8 (six runs, an earlier engine). The sheet shows what net worth will
   be the day after, what could earn the premium back, and how far the shares fall when the index falls a fifth.
