@@ -36,8 +36,8 @@ if (!isMainThread) { // one ten-year autonomous game per worker
   });
 
   test('raiders agree with themselves about price', () => {
-    const S = G; let n = 0;
-    for (const id of RIDS) for (const co of Object.keys(S.ents[id].port.eq).slice(0, 4)) {
+    let n = 0; const X = JSON.parse(JSON.stringify(G)); for (const id of RIDS) X.ents[id].squeeze = X.day - 10; // the second time round every one of them has just met a margin call
+    for (const S of [G, X]) for (const id of RIDS) for (const co of Object.keys(S.ents[id].port.eq).slice(0, 4)) {
       const q = pos(S, id, co); if (q <= 0) continue; const ask = ai.consider(S, id, { kind: 'sell', co, q }); assert.equal(ask.ok, false); assert.ok(ask.line); if (ask.px == null) continue;
       assert.ok(ai.consider(S, id, { kind: 'sell', co, q, px: ask.px }).ok); assert.ok(!ai.consider(S, id, { kind: 'sell', co, q, px: ask.px * .9 }).ok); n++;
       const bid = ai.consider(S, id, { kind: 'buy', co, q: q * .1 }); if (bid.px != null) { assert.ok(ai.consider(S, id, { kind: 'buy', co, q: q * .1, px: bid.px }).ok); assert.ok(bid.px < ask.px * 1.02, `${id} would pay more for ${co} than it would sell at`); }

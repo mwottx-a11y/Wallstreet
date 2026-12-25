@@ -523,7 +523,7 @@ export function consider(S, rid, o = {}) {
   if (!e || e.kind !== 'raider' || !V) return no('There is nobody by that name in the market.');
   if (e.bust) return no(`${e.firm} is in administration. The administrator is not buying, and has nothing left to sell.`);
   if (!co || co.status === 'dead') return no('That company no longer exists, which limits the discussion.');
-  const given = o.px != null, px = +o.px, q = +o.q, have = pos(S, rid, co.id), mood = e.mood || 0, tgt = after(S, e, co), D = totalDebt(S, co);
+  const given = o.px != null, px = +o.px, q = +o.q, have = pos(S, rid, co.id), mood = e.mood || 0, tgt = after(S, e, co), D = totalDebt(S, co), hard = S.day - (e.squeeze ?? -999) < 60 ? .09 : 0; // a margin call within the quarter: he sells for less, and will not pay more than that for the same shares
   if (given && !(px > 0)) return no('That is not a price.');
   if (o.kind !== 'tender' && !(q > 0 && isFinite(q))) return no('That is not a number of shares.');
   const mc = co.px * co.shares, gear = clamp((co.v || mc + D) / Math.max(mc, 1e-6), 1, 3.5), cheap = clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -.4, .5), ctrl = co.ctrl === rid, d = S.deals.find((x) => x.id === (o.deal || co.deal) && inPlay(x));
@@ -531,12 +531,12 @@ export function consider(S, rid, o = {}) {
   if (o.kind === 'sell') {
     if (q > have + 1e-9) return no(have > 0 ? `${e.short} holds ${sig(have, 3)}m shares of ${co.name}, and you have asked for ${sig(q, 3)}m.` : `${e.short} does not own any ${co.name}.`);
     const loses = ctrl && have - q < co.shares * .5; if (loses && e.style === 'empire' || d && d.root === rid) return no(V.no);
-    const prem = Math.max(-.03, .03 + .3 * Math.max(0, cheap) + (loses ? .30 : have > co.shares * .05 ? .06 : 0) + .05 * e.ruth - .07 * mood + (tgt ? .12 : 0) - (S.day - (e.squeeze ?? -999) < 60 ? .09 : 0));
+    const prem = Math.max(-.03, .03 + .3 * Math.max(0, cheap) + (loses ? .30 : have > co.shares * .05 ? .06 : 0) + .05 * e.ruth - .07 * mood + (tgt ? .12 : 0) - hard);
     const ask = std ?? sig(Math.max(co.px * (1 + prem), d && d.kind !== 'proxy' ? bidPx(S, d) * .99 : 0), 4), ok = given && px >= ask * .9995; return { ok, px: ask, line: ok ? V.yes : V.ask };
   }
   if (o.kind === 'buy') {
     const s = (SCORE[e.style]({ co, mc, D, h: co.h, e: estEbitda(co), adv: co.adv * co.px, cheap, mom: 0, rich: co.cash / mc, brk: congDisc(co), lev: D / Math.max(estEbitda(co), 1e-6), ev: mc + D - co.cash }) || 0) + (e.likes.includes(co.ind) ? .1 : 0);
-    const disc = .03 + .4 * clamp(q / Math.max(co.adv * 80, 1e-9), 0, .4) - clamp(s, -.3, .3) * .2 - (tgt || ctrl ? .10 : 0) - mood * .03, bid = std ?? sig(co.px * (1 - clamp(disc, -.14, .3)), 4), cost = q * bid;
+    const disc = .03 + .4 * clamp(q / Math.max(co.adv * 80, 1e-9), 0, .4) - clamp(s, -.3, .3) * .2 - (tgt || ctrl ? .10 : 0) - mood * .03 + hard, bid = std ?? sig(co.px * (1 - clamp(disc, -.14, .3)), 4), cost = q * bid;
     if (co.def.pill && !ctrl && have + q >= co.shares * co.def.pill) return no(`${V.no} There is also a pill, and I would be the one swallowing it.`);
     if (co.status === 'private' || cost > buyingPower(S, rid, co) * .85 || cost > account(S, rid).nw * (tgt || ctrl ? .4 : .2)) return no(V.no);
     if (s < -.25 && !tgt && std == null) return no(V.no);

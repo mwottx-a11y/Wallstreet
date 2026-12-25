@@ -542,7 +542,7 @@ function oddsNow(S, d) { // as things stand, a rival's next move aside
     p *= tendered(S, co, d) * (1 - crowd(S, co, d));
   } else if (d.kind === 'tender') {
     const more = d.id && isAI(S, d) && (d.ext || 0) < 2 ? .15 : 0, at = (board) => { const t = tenderOdds(S, { ...d, board }).odds; return t + (1 - t) * more; }; // other bidders usually have another price in them. What you have in you is your business
-    const yes = () => at(d.board === 'own' ? 'own' : 'for') * (d.board === 'own' ? 1 : 1 - crowd(S, co, d)), no = () => { const t = at('against'), w = resist(S, co, d); return t * (1 - w + w * (.15 + .35 * t)) * (1 - crowd(S, co, d) - (d.hostile ? .3 : 0)); };
+    const yes = () => at(d.board === 'own' ? 'own' : 'for') * (d.board === 'own' ? 1 : 1 - crowd(S, co, d)), no = () => { const t = at('against'), w = resist(S, co, d); return t * (1 - w + w * (.5 + .3 * t)) * (1 - crowd(S, co, d) - (d.hostile ? .1 : 0)); }; // half of those refused pay what the board asks, and three in five get there
     p *= bv != null ? bv * yes() + (1 - bv) * no() : d.board === 'against' ? no() : yes();
   } else { if (d.root === 'P' && d.stage !== 'close') p *= 1 - crowd(S, co, d); p *= bv ?? (d.board === 'against' ? (d.root === 'P' ? .03 : .15) : 1); if (d.stage !== 'close' && needsVote(S, d)) p *= voteOdds(S, bv != null ? { ...d, board: 'for' } : d).odds; } // there is only a vote if the board has signed
   if (R && R.v > offerVal(S, d) * 1.005) p *= .3;

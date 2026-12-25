@@ -225,7 +225,7 @@ const among = (W, L) => {
   const all = [...Object.values(W.ents), ...L.map((i) => W.cos[i])]; for (const e of Object.values(W.ents)) if (e.kind === 'raider') e.bust = W.day;
   for (const i of W.order.filter((x) => !L.includes(x))) { for (const x of W.cos[i].debt) { delete W.debts[x]; for (const e of all) if (e.port) delete e.port.debt[x]; } for (const e of all) if (e.port) delete e.port.eq[i]; delete W.cos[i]; }
   W.order = [...L].sort(); W.suits = []; W.cases = []; W.news = []; for (const c of L.map((i) => W.cos[i])) for (const h of Object.keys(c.holders)) if (!W.ents[h] && !W.cos[h]) moveShares(W, h, c, -c.holders[h], c.px); W.ents.P.cash = 1e6; clean(W); return JSON.stringify(W); };
-const bidding = (js, lives, terms) => { let n = 0, said = 0, got = 0; for (let z = 0; z < lives; z++) { const S = JSON.parse(js), M = []; S.rng = (z * 104729 + 5) >>> 0; for (const id of S.order) { const sp = { kind: 'tender', by: 'P', tgt: id, pct: .51, ...terms }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); M.push(r.deal); said += p.odds; } for (let k = 0; k < 70 && M.some((d) => S.deals.includes(d)); k++) step(S); n += M.length; got += M.filter((d) => d.stage === 'done').length; } return { n, said: said / n, got: got / n }; };
+const bidding = (js, lives, terms, by = 'P') => { let n = 0, said = 0, got = 0; for (let z = 0; z < lives; z++) { const S = JSON.parse(js), M = []; S.rng = (z * 104729 + 5) >>> 0; for (const id of S.order) { const sp = { kind: 'tender', by, tgt: id, pct: .51, ...terms }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); M.push(r.deal); said += by === 'P' ? p.odds : r.deal.odds; } for (let k = 0; k < 70 && M.some((d) => S.deals.includes(d)); k++) step(S); n += M.length; got += M.filter((d) => d.stage === 'done').length; } return { n, said: said / n, got: got / n }; };
 test('a tender comes off as often as its odds say, extensions, pills and refusals included', () => {
   const W = world(), js = among(W, plain(W, 150, 2500).slice(0, 72).map((c) => c.id));
   for (const [premium, hostile, lo, hi] of [[.1, false, -.13, .13], [.18, false, -.12, .12], [.18, true, -.05, .32]]) { const { n, said, got } = bidding(js, 4, { premium, hostile }); // no knight comes here, so a hostile bid does better than its odds
@@ -235,6 +235,13 @@ test('a tender comes off as often as its odds say, extensions, pills and refusal
 test('a tender for a company one would pick is quoted for what the price may do before the count', () => {
   const W = world(), js = among(W, plain(W, 60, 2500).sort((a, b) => D.fairPx(W, b, false) / b.px - D.fairPx(W, a, false) / a.px).slice(0, 40).map((c) => c.id)), { n, said, got } = bidding(js, 8, { premium: .25, hostile: false });
   assert.ok(n > 250, String(n)); assert.ok(Math.abs(said - got) < .06, `said ${said.toFixed(3)}, got ${got.toFixed(3)} of ${n}`);
+});
+
+// Somebody else's hostile bid, which the merger page quotes and arbitrageurs buy on. A refused bidder pays what the board asks as often as not. Nobody is here to top it, so it does a little better than its odds.
+test('the odds on other people\'s hostile tenders know that a refused bidder usually has another price in him', () => {
+  const W = world(), js = among(W, plain(W, 150, 2500).slice(0, 72).map((c) => c.id)); let n = 0, said = 0, got = 0;
+  for (const by of ['R01', 'R03', 'R07']) { const w = JSON.parse(js); Object.assign(w.ents[by], { bust: null, cash: 1e6 }); const r = bidding(JSON.stringify(w), 1, { premium: .3, hostile: true, pct: 1 }, by); n += r.n; said += r.said * r.n; got += r.got * r.n; }
+  assert.ok(n > 150, String(n)); assert.ok(Math.abs(got - said) / n < .09, `said ${(said / n).toFixed(2)}, got ${(got / n).toFixed(2)} of ${n}`);
 });
 
 test('a buyout is quoted as the board times what follows a signature, and holders vote on what their board has signed', () => {
