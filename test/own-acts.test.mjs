@@ -9,6 +9,7 @@ import * as L from '../js/engine/ledger.js';
 import * as EV from '../js/engine/events.js';
 import deals from '../js/engine/deals.js';
 import { ownPush, LAST, quoteEq } from '../js/engine/market.js';
+import { killCompany } from '../js/engine/corp.js';
 
 const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
 const reprice = (W) => EV.reprice(W.S, [W.B, W.A].filter((c) => c.status === 'public').map((c) => c.id));
@@ -89,9 +90,23 @@ test('when his offer closes the bidder’s own contracts settle at the price bef
   }
 });
 
+test('whichever day a contract runs out between the offer and the last step, it is not paid for the offer', () => {
+  for (const [type, o] of [['deal.lbo', { debt: 0 }], ['deal.tender', { pct: 1 }], ['deal.merge', { as: 1 }], ['deal.tender', { pct: .6, as: 1 }]]) {
+    const stake = o.pct === .6 ? .2 : .52, w = world('own2', stake, true), W = load(w), { S, A, B } = W, q = B.shares * .0005, exp = D.expiries(S)[6], k = D.strikes(S, B.id, exp).reduce((a, b) => (Math.abs(b - B.px * .9) < Math.abs(a - B.px * .9) ? b : a)), r = act(S, { type, co: B.id, px: +(w.p0 * 1.35).toPrecision(5), ...o, ...(o.as ? { as: A.id } : {}) }); assert.ok(r.ok, r.msg); const d = open(W), p0 = d.p0;
+    for (let i = 1; i < 60; i++) { S.ents.P.port.swp.push({ id: `x${i}`, kind: 'trs', dir: 1, co: B.id, q, px0: p0, n: q * p0, T: .25, d0: S.day - 1, exp: S.day + i, spr: -S.mac.short, acc: 0, mv: 0 }); S.ents.P.port.opt.push({ id: `y${i}`, und: { t: 'eq', id: B.id }, cp: 'C', k, exp: S.day + i, q: 5, avg: 0, mult: 100, day: S.day }); }
+    let n = 0, over = 0; for (let i = 0; i < 60 && B.status === 'public' && S.deals.includes(d); i++) { const c0 = S.ents.P.cash, m = S.ents.P.port.swp.length; tick(W); const due = m - S.ents.P.port.swp.length; if (S.deals.includes(d) || B.status !== 'public') { n += due; if (d.stage === 'close' || B.status !== 'public') over += due; if (S.deals.includes(d)) assert.ok(S.ents.P.cash - c0 < due * (q * p0 * .02 + 5e-4 * (p0 - k) * 1.05 + 1e-9), `${type}, day ${i}: ${S.ents.P.cash - c0}`); } }
+    assert.ok(n >= 15, `${type}: ${n} ran out on the way`); const log = S.log.filter((x) => /^Total return swap|matured, receiving/.test(x.t) && /settled at|settled against/.test(x.t)); for (const x of log) { const s = +x.t.match(/settled (?:at|against) \$([\d.]+)/)[1]; assert.ok(s <= p0 * 1.012, x.t); } assert.deepEqual(audit(S), []);
+  }
+});
+
 test('a stranger who holds the same swap is paid the offer', () => {
   const w = world('own2', .52), cashOf = (who) => { const W = load(w), { S, B } = W, id = who === 'P' ? 'P' : Object.values(S.ents).find((e) => e.kind === 'raider').id, e = L.ent(S, id), q = L.publicFloat(B) * .01; e.port.swp.push({ id: 'sx', kind: 'trs', dir: 1, co: B.id, q, px0: B.px, n: q * B.px, T: 2, d0: S.day, exp: S.day + 520, spr: -S.mac.short, acc: 0, mv: 0 }); const r = act(S, { type: 'deal.lbo', co: B.id, px: +(w.p0 * 1.3).toPrecision(5), debt: 0 }); assert.ok(r.ok); let c = 0; while (B.status === 'public') { const c0 = e.cash; tick(W); if (B.status !== 'public' && id !== 'P') c = (e.cash - c0) / (q * w.p0); } return id === 'P' ? null : c; };
   near(cashOf('R'), .3, .02, 'the raider’s swap');
+});
+
+test('a controller who winds his company up is in the bidder’s place', () => {
+  const W = load(world('own2', .52)), { S, B } = W, R = Object.values(S.ents).find((e) => e.kind === 'raider'), px = B.px, q = B.shares * .01, was = {}; for (const e of [S.ents.P, R]) { e.port.swp.push({ id: `w${e.id}`, kind: 'trs', dir: 1, co: B.id, q, px0: px, n: q * px, T: 2, d0: S.day, exp: S.day + 520, spr: 0, acc: 0, mv: 0 }); was[e.id] = e.cash; }
+  L.cashOutEquity(S, B, px * 1.4); const c0 = S.ents.P.cash, r0 = R.cash; killCompany(S, B, { kind: 'liquidation', px: px * 1.4 }); near(S.ents.P.cash - c0, 0, .01 * q * px, 'nothing for what he has just decided'); near(R.cash - r0, .4 * q * px, 1e-6 * q * px, 'the stranger is paid what the shares were');
 });
 
 test('what a controller has his company do does not pay his contracts, and the desk says why', () => {

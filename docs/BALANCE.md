@@ -253,8 +253,8 @@ Points of volatility a contract, held to the end, on the daily record of twelve 
 A short swap is margined at what it can lose, which is 2.6 times the strike and not 0.6. One opened before this keeps the old terms.
 
 Shares had the same gap, the other way about for some. The old rule took a trade's volatility and geared it, which charged companies without debt 17% over what they did and indebted ones up to 13% under. The new one adds up what moves the
-share in the engine (the market, its trade, mood, news of growth, long rates, commodities and four sets of results) and gears that. Realised over implied, the median, quarter by quarter, for 12,600 quarters of listed companies in four worlds, by any cut (trade, debt, size, `m.vix`):
-0.86 to 0.93, where it was 0.68 to 0.96. On average the premium is about one point, more on ordinary shares, and paid back by accidents. Commodity options no longer rise and fall with the fear in the stock market, which does nothing to commodities: they charge 5% over what the contract does.
+share in the engine (the market, its trade, mood, news of growth, long rates, commodities and four sets of results) and gears that. Realised over implied, the median, over 12,600 quarters of listed companies in four worlds, by any cut of trade, debt or size:
+0.86 to 0.93, where it was 0.68 to 0.97. On average the premium is about one point, more on ordinary shares, and paid back by accidents. Commodity options no longer rise and fall with the fear in the stock market, which does nothing to commodities: they charge 5% over what the contract does.
 
 **Played** as Partner, Present day, five years, eight seeds nobody had used, over the index:
 
