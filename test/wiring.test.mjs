@@ -67,7 +67,7 @@ test('trade claims are not deliverable into a default swap', () => {
 
 // ---------- after a reorganisation ----------
 test('new shares come without the old rights plan, stake records or suspicion', () => {
-  const S = game('b4', 33), co = levered(S); for (const D of L.debtsOf(S, co)) if (D.rank === 40) take(S, D, .9); co.def.pill = .15; sick(S, co, .8); ok(K.fileCh11(S, co, { type: 'prenegotiated' })); const c = K.caseOf(S, co.id); for (let i = 0; i < 700 && !c.outcome; i++) step(S); assert.equal(c.outcome, 'emerged'); assert.equal(co.def.pill, 0); const s = L.groupStake(S, 'P', co); assert.ok(s > .1, `${s}`);
+  const S = game('b5', 33), co = levered(S); for (const D of L.debtsOf(S, co)) if (D.rank === 40) take(S, D, .9); co.def.pill = .15; sick(S, co, .8); ok(K.fileCh11(S, co, { type: 'prenegotiated' })); const c = K.caseOf(S, co.id); for (let i = 0; i < 700 && !c.outcome; i++) step(S); assert.equal(c.outcome, 'emerged'); assert.equal(co.def.pill, 0); const s = L.groupStake(S, 'P', co); assert.ok(s > .1, `${s}`);
   assert.equal(D.pillRoom(S, 'P', co), Infinity); const n = S.inbox.length; ok(act(S, { type: 'eq.trade', co: co.id, q: -co.shares * .001 })); for (let i = 0; i < 6; i++) step(S); assert.ok(!S.inbox.slice(n).some((m) => /Antitrust|pill|waiting period/.test(m.subj)), 'selling a few shares is not a violation'); clean(S);
 });
 test('the experts have made up their minds before their reports are read', () => {

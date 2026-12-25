@@ -1184,7 +1184,7 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // Selling the whole company. The controller hires a bank, the bank rings everybody who could want it and pay, and whoever is
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
-const SHOP = { wait: 130, prem: [.20, .38], seat: .25, ripe: 1.25 };
+const SHOP = { wait: 130, prem: [.26, .46], seat: .25, ripe: 1.25 };
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]
   const v = mcap(co), r = root(S, co.id), out = [];

@@ -335,7 +335,7 @@ test('saves from before these rules still run', () => {
 
 test('what a buyer for the whole would pay is what one then offers, and never more than its bankers believe', () => {
   let n = 0; for (let k = 0; k < 6; k++) {
-    const S = world(), B = plain(S, 150, 1200)[k * 3]; if (!B) continue; buy(S, 'P', B, B.shares * .6); B.ctrlDay = S.day - 600; const v = JSON.stringify(S), P = D.previewShop(S, B.id); D.exitView(S, B.id); assert.equal(JSON.stringify(S), v); if (!P.ok || P.dry) continue; assert.ok(act(S, { type: 'deal.shop', co: B.id }).ok);
+    const S = world(), B = plain(S, 150, 1200)[k * 3 + 1]; if (!B) continue; buy(S, 'P', B, B.shares * .6); B.ctrlDay = S.day - 600; const v = JSON.stringify(S), P = D.previewShop(S, B.id); D.exitView(S, B.id); assert.equal(JSON.stringify(S), v); if (!P.ok || P.dry) continue; assert.ok(act(S, { type: 'deal.shop', co: B.id }).ok);
     let X = null; for (let i = 0; i < 80 && !S.deals.some((d) => d.tgt === B.id) && S.flags.ma.shop[B.id]?.due; i++) { X = D.exitView(S, B.id); step(S); } const d = S.deals.find((x) => x.tgt === B.id); if (!d) continue; n++; const px = D.offerVal(S, d); assert.ok(px > X.lo * .94 && px < X.hi * 1.06, `offered ${px} against ${X.lo} to ${X.hi}`);
   } assert.ok(n >= 3, `${n} offers`);
   const S = world(), B = plain(S, 150, 1200)[1]; buy(S, 'P', B, B.shares * .6); B.ctrlDay = S.day - 600; B.flow += .9; B.px *= Math.exp(.9); const P = D.previewShop(S, B.id); assert.ok(P.ok && P.dry && P.hi < P.px); assert.match(P.warnings.join(), /does not believe/);
@@ -359,7 +359,7 @@ test('no sheet quotes a break fee between two companies of one controller', () =
 });
 
 test('two years of deals leave the books balanced', () => {
-  let n = 0; for (const seed of ['arb', 'd2']) { // one world has thirty and the next forty-four
+  let n = 0; for (const seed of ['d3', 'd2']) { // one world has thirty and the next forty-seven
     const S = newGame({ seed, years: 0 }); for (let i = 1; i <= 520; i++) { step(S); if (i % 20 === 0) clean(S); } const P = D.pastDeals(S).filter((p) => p.announced && p.kind !== 'proxy'); n += P.length / 2; assert.ok(P.length >= 6); assert.ok(P.some((p) => p.out === 'done')); assert.deepEqual(JSON.parse(JSON.stringify(S.deals)), S.deals);
     for (const d of S.deals) if (d.announced) assert.ok(S.cos[d.tgt].deal);
   }

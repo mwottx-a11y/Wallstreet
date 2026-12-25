@@ -31,7 +31,7 @@ export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * 
 // it in already. A company taken off the exchange stops paying as the contracts run out, and pays again from the day it is sold back to the public. It hardly depends on size, so it
 // weighs on small companies most.
 //   share   of the trade's normal margin, up to `rev` of revenue ($mm a year); from there on it falls with revenue to the power `pow`
-export const LISTED = { share: .05, rev: 200, pow: .6 };
+export const LISTED = { share: .03, rev: 200, pow: .6 };
 export const listing = (co) => LISTED.share * Math.min(1, (LISTED.rev / Math.max(coRev(co), 1)) ** LISTED.pow);
 export const listingBill = (co) => listing(co) * sum(co.segs, (s) => s.rev * IND[s.ind].mgn); // $mm a year
 export const borne = (co, fat = fatOf(co)) => fat - (co.status === 'private' ? listing(co) : 0); // what runMargin should count against it

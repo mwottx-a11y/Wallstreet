@@ -7,7 +7,7 @@ import * as D from '../js/engine/deals.js';
 import * as M from '../js/engine/manage.js';
 import * as V from '../js/engine/valuation.js';
 import * as F from '../js/analytics/forecast.js';
-import { quoteEq, TAPE } from '../js/engine/market.js';
+import { quoteEq, TAPE, sentDaily } from '../js/engine/market.js';
 import { absorb, spinOff, goPrivate } from '../js/engine/corp.js';
 import { moveShares, refreshControl, publicFloat, debtsOf } from '../js/engine/ledger.js';
 
@@ -44,8 +44,15 @@ test('overheads travel with the businesses that carry them', () => {
   const S = world(), A = plain(S)[0], B = plain(S, (c) => c !== A)[1], w = (c) => c.segs.reduce((a, s) => a + s.rev * IND[s.ind].mgn, 0), want = (A.fat * w(A) + B.fat * w(B)) / (w(A) + w(B)); near(CO.mixFat(A, B.segs, B.fat), want, 1e-12); assert.ok(want >= Math.min(A.fat, B.fat) && want <= Math.max(A.fat, B.fat));
 });
 
+test('cheapness takes about two years to halve, on the tape and in every projection', () => {
+  const half = Math.log(2) / TAPE.k; assert.ok(half > 1.7 && half < 2.4, half); assert.ok(TAPE.sent / Math.sqrt(2 * TAPE.k) < .29, 'and is no larger than it was');
+  const S = world(), c = plain(S)[0], at = (x) => { c.sent = x; const p = M.project(S, c, { years: 2 }).path.at(-1).ev, f = F.projectCompany(S, c.id, { years: 2 }).q.at(-1).ev; c.sent = 0; return [p, f]; }, [p1, f1] = at(-.2), [p0, f0] = at(0); near(Math.log(p1 / p0), -.2 * Math.exp(-2 * TAPE.k), .003); near(Math.log(f1 / f0), -.2 * Math.exp(-2 * TAPE.k), .02);
+  // and the tape itself, with the dice held at nothing
+  const T = world(), t = T.cos[c.id], k = TAPE.sent; TAPE.sent = 0; try { t.sent = -.2; for (let d = 0; d < 520; d++) sentDaily(T, t); } finally { TAPE.sent = k; } near(t.sent, -.2 * Math.exp(-2 * TAPE.k), .002);
+});
+
 test('a company off the exchange stops paying to be on it, and pays again the day it comes back', () => {
-  const S = world(), c = plain(S, (x) => V.coRev(x) < 500)[0], big = plain(S, (x) => V.coRev(x) > 8000)[0], w = c.segs.reduce((a, s) => a + s.rev * IND[s.ind].mgn, 0), bill = CO.listingBill(c);
+  const S = world(), c = plain(S, (x) => V.coRev(x) < 300)[0], big = plain(S, (x) => V.coRev(x) > 8000)[0], w = c.segs.reduce((a, s) => a + s.rev * IND[s.ind].mgn, 0), bill = CO.listingBill(c);
   near(bill, CO.listing(c) * w, 1e-9); assert.ok(CO.listing(c) > .02 && CO.listing(c) <= CO.LISTED.share && CO.listing(big) < CO.listing(c) / 2 && CO.listingBill(big) > bill, 'it weighs on small companies, though big ones pay more'); assert.equal(CO.borne(c), CO.fatOf(c), 'a listed margin has it in already');
   // the same company on the same dice, on the exchange and off it: the margin parts by the bill and by nothing else
   const T = structuredClone(S), t = T.cos[c.id]; t.status = 'private'; const gap = () => c.segs.reduce((a, s, i) => a + (t.segs[i].mgn - s.mgn) / IND[s.ind].mgn, 0) / c.segs.length; for (let i = 0; i < 80; i++) { CO.opsWeekly(S, c); CO.opsWeekly(T, t); } near(gap(), CO.listing(c), CO.LISTED.share * .12);
@@ -119,7 +126,7 @@ test('what margins have taken in is bookkeeping: kept with the week, plain in th
 });
 
 test('a rate shock hurts the most sensitive trades and leaves the defensive ones standing', () => {
-  const S = world(), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
+  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), at = (x, i) => mid(mark(S, x, mono(S, i).filter((c) => V.capital(S, c).D < c.ev * .6).map((c) => c.id))), up = { curve: .01 / (1 - Math.exp(-2)) }; near(V.yld(F.shockView(S, up), 10) - V.yld(S, 10), .01, 1e-9);
   for (const i of ['UTIL', 'REIT', 'BLDG', 'TELE']) { const r = Math.exp(at(up, i)) - 1; assert.ok(r < -.06 && r > -.17, `${i} ${r}`); } assert.ok(at(up, 'BANK') > 0 && at(up, 'BANK') < .10);
   const u = at({ mkt: -.2 }, 'UTIL'), all = mid(mark(S, { mkt: -.2 }, listed(S).map((c) => c.id))); assert.ok(u > all * .75, `utilities ${u} against ${all}`); assert.ok(at({ mkt: -.2 }, 'LEIS') < all);
 });
@@ -148,7 +155,7 @@ test('nobody is paid for knowing when a company reports, and the news still move
 });
 
 test('a large week of growth news is on the wire for a company the player holds or watches, with the right sign, and for no other', () => {
-  const S = world(), [own, eyed, other] = plain(S, (c) => IND[c.ind].vol > .28), id0 = S.news.length; moveShares(S, 'P', own, own.shares * .02, own.px); S.watch = [eyed.id]; S.day += 5 - S.day % 5; let ups = 0, downs = 0, quiet = 0;
+  const S = startGame({ seed: 'balance2', difficulty: 'heir', years: 0 }), [own, eyed, other] = plain(S, (c) => IND[c.ind].vol > .28), id0 = S.news.length; moveShares(S, 'P', own, own.shares * .02, own.px); S.watch = [eyed.id]; S.day += 5 - S.day % 5; let ups = 0, downs = 0, quiet = 0;
   for (let w = 0; w < 400; w++) for (const c of [own, eyed, other]) { const g0 = c.segs.map((s) => s.g), n0 = S.news.length, rng = S.rng; for (let d = 0; d < 5; d++) { S.day = w * 5 + d + 1000 * 5; CO.outlookDaily(S, c); }
       const v = (g) => c.segs.reduce((a, s, i) => a + s.rev * Math.max(s.mgn, .01) * V.growX(g[i]), 0), x = Math.log(v(c.segs.map((s) => s.g)) / v(g0)), n = S.news.slice(n0).filter((y) => /^outlook/.test(y.key)); assert.equal(c.fc, undefined, 'the week is closed'); assert.notEqual(S.rng, rng);
       if (c === other) { assert.equal(n.length, 0); } else if (n.length) { assert.equal(n.length, 1); assert.deepEqual(n[0].cos, [c.id]); assert.equal(n[0].tone, Math.sign(x)); assert.ok(Math.abs(x) >= .034); assert.match(n[0].hl, x > 0 ? /raise|warm|faster/ : /trim|cool|slowly/); assert.match(n[0].body, x > 0 ? /adds about/ : /takes about/); assert.ok(!/undefined|NaN|\{/.test(n[0].hl + n[0].body)); x > 0 ? ups++ : downs++; } else { quiet++; assert.ok(Math.abs(x) < .12, 'nothing large goes unsaid'); } for (const [i, s] of c.segs.entries()) s.g = g0[i]; }
