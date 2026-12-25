@@ -6,7 +6,7 @@ import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push } from './valuation.js';
+import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 
 export const TAX = .25;
@@ -56,7 +56,20 @@ export function opsWeekly(S, co) {
 
 // Contracts won and lost, products that catch on: what the market expects a business to grow by moves every day, the price
 // moves with it (valuation.js segMult), and the revenue follows over the next few years.
-export function outlookDaily(S, co) { for (const s of co.segs) s.g += OUTLOOK.sd * IND[s.ind].vol * Math.sqrt(1 / DAYS_YR) * rndn(S); }
+export function outlookDaily(S, co) {
+  const own = followed(S, co), v0 = own ? hoped(co) : 0; for (const s of co.segs) s.g += OUTLOOK.sd * IND[s.ind].vol * Math.sqrt(1 / DAYS_YR) * rndn(S);
+  if (!own) { if (co.fc) delete co.fc; return; } co.fc = (co.fc || 0) + Math.log(hoped(co) / v0); if (S.day % 5 !== 4) return; const x = co.fc; delete co.fc; if (Math.abs(x) >= NOTED(co)) forecasts(S, co, x);
+}
+// Most of what moves one company's shares is that, and until somebody says so a holder sees a price fall for no reason. So at the end of a week in which it
+// was large, the wire reports it, for the companies the player has a stake in or has asked to watch. Everybody else's would bury the page.
+const hoped = (co) => sum(co.segs, (s) => s.rev * Math.max(s.mgn, .01) * growX(s.g)); // what the business is worth, as far as expected growth goes
+const NOTED = (co) => Math.max(.035, .16 * IND[co.ind].vol); // a week in fifteen or so
+const followed = (S, co) => co.status === 'public' && (S.watch.includes(co.id) || !!S.ents.P.port.eq[co.id] || Object.keys(co.holders).some((k) => S.cos[k]?.ctrl === 'P'));
+const WIRE = { 1: [['Analysts raise growth forecasts for {co}', 'Orders are better than they had thought.'], ['Forecasters warm to {co}', 'Customers are staying, and bringing others.'], ['{co} is expected to grow faster', 'Several houses have moved their numbers in the same week, which they describe as independent work.']],
+  '-1': [['Analysts trim growth forecasts for {co}', 'Orders are softer than they had thought.'], ['Forecasters cool on {co}', 'Customers are taking longer to sign, and some are not signing.'], ['{co} is expected to grow more slowly', 'Several houses have cut their numbers in the same week, which they describe as independent work.']] };
+function forecasts(S, co, x) { // no templates and no draw: the world must not turn on whether the player is looking
+  const up = x > 0, [hl, why] = WIRE[up ? 1 : -1][(S.day + co.id.charCodeAt(0) + co.id.length) % 3]; news(S, up ? 'outlook_up' : 'outlook_down', {}, { hl: hl.replace('{co}', co.name), body: `${why} The change ${up ? 'adds' : 'takes'} about ${pct(Math.abs(Math.exp(x) - 1), 0)} ${up ? 'to' : 'off'} what the business is worth, and this week’s price has it already. The accounts will take a year or two to show it.`, cos: [co.id], imp: 1, tone: up ? 1 : -1 });
+}
 
 // ---------- borrowing ----------
 const swp = (S, T) => yld(S, T * .55) * .5 + yld(S, T) * .5;
