@@ -38,7 +38,7 @@ votes as one holder; silence is not a vote. An amended plan needs new ballots, t
 ## Confirmation
 | Test | In the engine |
 |---|---|
-| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()` (1.5 cents of tolerance) |
+| 1129(a)(7) best interests | every impaired class, accepting or not, does at least as well as under `liquidation()`, the trustee's lawsuits included (1.5 cents of tolerance) |
 | 1129(a)(10) | one impaired class accepts with insiders' votes removed |
 | 1129(a)(11) feasibility | leverage, interest cover of 1.2x, minimum cash, and exit money at a price someone would lend at |
 | 1129(b) secured | a dissenting secured class must receive cash, reinstatement or notes worth its *collateral*; shares will not do. Notes must carry at least the formula rate (*Till*), modelled as 400 bp over policy |
@@ -77,7 +77,7 @@ AI debtor goes back to choosing between a sale and chapter 7; three failures alw
 Prepack 30-50, after a week of balloting that ends before the petition. Section 363 sale 50-75. Prenegotiated 85-130. Free-fall 160-350. Exclusivity 87 days (120 calendar) with
 extensions, never past eighteen months. The committee has 55 days (75 calendar) to challenge the prepetition lenders' liens
 and claims, which is all the challenge period protects. Preferences and fraudulent transfers may be sued on for two years
-from the petition (546(a)), or until a plan releases them. At 560 days the court orders
+from the petition (546(a)), while the case is open. At 560 days the court orders
 a sale; at 760 it converts. No case waits for ever.
 
 ## Prepackaged cases
@@ -120,6 +120,15 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
   is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
   paid in cash by the defendant, who may be the player.
+- **Claims the case overtakes.** A cause of action survives a sale unless it is sold or settled, and a plan may settle or keep it
+  (1123(b)(3)). Neither a closing nor a confirmation hearing waits for a trial, so what is still in litigation that day is settled there at
+  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money, or the
+  slice of the defendants' collateral, goes to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
+  (`passDown`), and so does anything a lawsuit brought in after the plan was struck. Best interests, entitlements, previews and odds count
+  it beforehand (`expecting`). A claim for cash against the player is not settled without him: it passes to a litigation trust, whose funder
+  advances unsecured creditors the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
+  is later than the closing. Claims never filed are released. A prepackaged case has no committee, so nobody sues in one; the creditors who
+  vote weigh the plan, and the court tests best interests, against a case in which an insider's repayment would be pursued.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
 - **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. A credit bid is an offset of the debt

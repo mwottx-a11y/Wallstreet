@@ -32,7 +32,7 @@ const party = (S, id) => PARTY[id] || nameOf(S, id);
 // Who is on that side of this case. PUB pays and collects for everybody without an account of their own, a supplier as well as the shareholders, so
 // a suit brought by somebody in particular says so in s.who. Saves from before that carry it in the title.
 const inSuit = (S, s, seat) => (seat === 'plf' && ['PUB', 'ST'].includes(s.plf) ? s.who || (s.kind === 'claim' && s.title.includes(' v. ') ? s.title.split(' v. ')[0] : 0) || party(S, s.plf) : party(S, s[seat]));
-const wants = (S, s) => `${inSuit(S, s, 'plf')} ${!['PUB', 'ST'].includes(s.plf) || /^An? /.test(inSuit(S, s, 'plf')) ? 'wants' : 'want'}`;
+const wants = (S, s) => `${inSuit(S, s, 'plf')} ${!['PUB', 'ST'].includes(s.plf) || /^An? |Trust$/.test(inSuit(S, s, 'plf')) ? 'wants' : 'want'}`;
 const ours = (S, id) => id === 'P' || S.cos[id]?.ctrl === 'P';
 const leads = (S, s) => (ours(S, s.dft) ? 'dft' : ours(S, s.plf) ? 'plf' : null); // which table the player speaks for
 // ...and which one the player sits at. s.also names those who joined a side without leading it: co-plaintiffs, and lenders sued with their borrower.
