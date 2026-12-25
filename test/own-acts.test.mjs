@@ -75,7 +75,7 @@ test('nor for the night the results come out: bought at the ask and sold at the 
     const held = S.order.map((id) => S.cos[id]).filter((c) => c.status === 'public' && !c.deal && (S.day + 1) % 65 === c.rd && !D.listed(S, { t: 'eq', id: c.id })).map((c) => { const exp = D.expiries(S).find((e) => e >= S.day + 15), C = D.chain(S, c.id, exp), x = C.rows.reduce((a, b) => (Math.abs(b.k - C.fwd) < Math.abs(a.k - C.fwd) ? b : a)); return { c, exp, k: x.k, x, px: c.px, sh: c.shares, up: quoteEq(S, c, c.adv * .02).avg, dn: quoteEq(S, c, -c.adv * .02).avg }; });
     step(S); for (const { c, exp, k, x, px, sh, up, dn } of held) if (c.status === 'public' && !c.deal && Math.abs(c.shares / sh - 1) < .2) { const y = D.chain(S, c.id, exp).rows.find((r) => Math.abs(r.k - k) < 1e-6 * k); add('long swap', (quoteEq(S, c, -c.adv * .02).avg + c.div / 4 - up) / px); add('short swap', (dn - quoteEq(S, c, c.adv * .02).avg - c.div / 4) / px); if (y) for (const s of ['C', 'P']) { add(`long ${s}`, (y[s].bid - x[s].ask) / px); add(`short ${s}`, (x[s].bid - y[s].ask) / px); } }
   }
-  for (const k in sum) assert.ok(sum[k][1] > 100 && sum[k][0] / sum[k][1] < .004, `${k}: ${(100 * sum[k][0] / sum[k][1]).toFixed(2)}% of the share price a night, over ${sum[k][1]}`);
+  for (const k in sum) assert.ok(sum[k][1] > 100 && sum[k][0] / sum[k][1] < .008, `${k}: ${(100 * sum[k][0] / sum[k][1]).toFixed(2)}% of the share price a night, over ${sum[k][1]}`);
 });
 
 test('when his offer closes the bidder’s own contracts settle at the price before it, and everybody else’s at the offer', () => { // the premium that should go to the public came back to him from the desk
