@@ -14,7 +14,7 @@ import { rnd, rndn, rrange, rint, chance, pickW, shuffle, clamp, lerp, hash, sig
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, retireShares, addDebt, reduceDebt, removeDebt, cashOutEquity, publicFloat, heldLong, pos, root, groupStake, controls, refreshControl, debtsOf } from './ledger.js';
-import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV } from './valuation.js';
+import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV, unbooked } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder } from './market.js';
 import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, TAX } from './company.js';
 import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment } from './corp.js';
@@ -96,7 +96,7 @@ export function standalone(S, co) { // where the stock would trade if the teleph
 const specFlow = (S, co) => { const T = peek(S, 'stk')[co.id]; let b = 0; for (const r in T) if (T[r].bump) b += T[r].bump * Math.exp(-(S.day - T[r].filed) / 55); return b; };
 export const unaffected = (S, co) => (co.deal || co.status === 'private' ? standalone(S, co) : co.px) * Math.exp(-specFlow(S, co)); // strips out takeover speculation
 export function fairPx(S, co, truth = true) { // the insiders' view: true run-rate, and only half of the market's mood. truth = false: what an outsider's bankers would say
-  const k = capital(S, co), EV = fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + k.inv - co.otherL, .02 * EV);
+  const k = capital(S, co), EV = fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt), V = Math.max(EV + co.cash + unbooked(S, co, truth) + k.inv - co.otherL, .02 * EV);
   return Math.max(equityValue(V, k.D, k.vol), V * .0015) / co.shares;
 }
 const hi52 = (S, co, d) => { const old = d.announced, n = co.pd.length - (old ? S.day - d.d0 : 0); let h = old ? d.p0 : co.px; for (let i = 0; i < n; i++) if (co.pd[i] > h) h = co.pd[i]; return h; }; // the high before this offer: a price it made itself is no yardstick

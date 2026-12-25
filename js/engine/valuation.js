@@ -4,8 +4,8 @@
 //   segment cash flow -> enterprise value -> equity (a call on EV) and default risk -> debt prices
 //   recoveries come from waterfall(): the same function the bankruptcy court and the LMT lab use.
 import { IND, CMD } from '../data/industries.js';
-import { ncdf, clamp, DAYS_YR } from './util.js';
-import { accrued } from './ledger.js';
+import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
+import { accrued, cpnOf, paidTo, owedBy } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -210,11 +210,29 @@ export function shadowNotch(S, co) { // where the rating "should" be; agencies m
   return clamp(Math.round(.5 * hn + .35 * ln + sizeP * .8), 0, 19);
 }
 
+// ---------- the quarter in progress ----------
+const LIFE = { REIT: 24, UTIL: 20, PIPE: 14, LEIS: 14, TELE: 11, OILG: 8, HOSP: 10 }; // PP&E carried / annual D&A
+export const depLife = (ind) => LIFE[ind] || 8;
+// closeQuarter (company.js) banks a quarter's cash in one day. Buyers of shares do not wait for it: they pay for what the company
+// has earned since its last close, less what it owes on it, and this is that sum by closeQuarter's own arithmetic. It is nothing on
+// the day the books close, when the cash is in the bank, so what moves the shares on results day is what nobody knew. truth: the
+// earnings as they are, and not as the market believes them to be. Tax on a division sold is in co.otherL already (co.taxDue).
+export function unbooked(S, co, truth = false) {
+  const t = (((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR; if (!t || !co.segs.length) return 0;
+  const A = co.ac, x = co.qx, st = co.status === 'ch11', f = t / DAYS_QTR, w = t / DAYS_YR - A.wk / 52, m = A.ebitda + trueEbitda(co) * w, e = truth ? m : m - Math.abs(m) * (Math.exp(co.hid) - 1), ci = A.ci || 0;
+  let int = owedBy(co), cx = 0, da = 0, nw = 0;
+  for (const i of co.debt) { const D = S.debts[i]; if (D && !(st && D.rank >= 10)) int += D.face * cpnOf(S, D) * clamp(S.day - paidTo(S, D, t), 0, t) / DAYS_YR + (D.kind === 'RCF' ? Math.max(0, D.commit - D.face) * .00125 * f : 0); } // the stay stops all but the DIP
+  for (const s of co.segs) { const I = IND[s.ind]; cx += s.rev * I.cap; da += s.rev * I.da; nw += s.rev * I.nwc; }
+  const inc = ci + x.int, wear = Math.min(co.ppe, da * .1 + co.ppe / depLife(co.ind) * .15) + co.intang * .004, base = e - wear * f - Math.min(int, Math.max(0, e) * .3 + inc) + inc + x.div * .5 + x.inv + x.one - x.fee;
+  const tax = base > 0 ? (base - Math.min(co.nol, base * .8)) * .25 : 0, late = st ? 0 : co.dis?.arr || 0; // late: coupons missed at earlier closes
+  return e + ci - int - late - tax + (co.taxDue || 0) - (nw - co.nwc) * .5 * f - (A.cx != null ? A.cx + cx * co.mg.capex * w : cx * .25 * co.mg.capex * f) * (co.liq < .8 ? .6 : 1);
+}
+
 // ---------- one-stop refresh ----------
-export function capital(S, co) { // everything a pricing pass needs
-  const D = co.debt.reduce((a, i) => a + (S.debts[i]?.face || 0), 0), inv = portMV(S, co) + (H_deriv(S, co));
-  const EV = marketEV(S, co), V = Math.max(EV + co.cash + inv - (co.otherL || 0), .02 * EV);
-  return { D, inv, EV, V, vol: assetVol(S, co) };
+export function capital(S, co) { // everything a pricing pass needs. ub: earned since the last close and not in the bank yet
+  const D = co.debt.reduce((a, i) => a + (S.debts[i]?.face || 0), 0), inv = portMV(S, co) + (H_deriv(S, co)), ub = unbooked(S, co);
+  const EV = marketEV(S, co), V = Math.max(EV + co.cash + ub + inv - (co.otherL || 0), .02 * EV);
+  return { D, inv, ub, EV, V, vol: assetVol(S, co) };
 }
 let H_deriv = () => 0; export const setDerivMV = (f) => { H_deriv = f; };
 export function defaultEV(EV, D, V) { return Math.min(EV * .88, Math.max(.70 * D, EV * .22)); } // expected EV at the moment of default
@@ -222,7 +240,7 @@ export function repriceDebt(S, co, k = null) {
   k ||= capital(S, co);
   if (k.D <= 0) return;
   const st = co.status === 'ch11', dead = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V);
-  const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash : Math.min(co.cash, dead * .04), admin: dead * .05 });
+  const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash + (k.ub || 0) : Math.min(co.cash, dead * .04), admin: dead * .05 });
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
     const R = wf.rec[i] ?? .9; D.rec = R;

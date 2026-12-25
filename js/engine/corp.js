@@ -52,7 +52,7 @@ export function absorb(S, A, B, paid) {
   for (const k of Object.keys(B.port.debt)) { const D = S.debts[k], q = B.port.debt[k].q; if (D.co === A.id) { moveDebt(S, B.id, null, D, q, D.px, { noTax: true, flat: true }); D.face -= q; if (D.face < 1e-6 && D.kind !== 'RCF') removeDebt(S, D); } else moveDebt(S, B.id, A.id, D, q, D.px, { noTax: true, flat: true }); }
   for (const k in B.port.gov) { const p = B.port.gov[k], t = A.port.gov[k]; if (t) { t.q += p.q; t.cost += p.cost; } else A.port.gov[k] = p; }
   for (const k of ['fut', 'opt', 'swp']) A.port[k].push(...B.port[k]); B.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
-  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda; A.ac.ci = (A.ac.ci || 0) + (B.ac.ci || 0);
+  B.cf = {}; for (const kk in B.qx) A.qx[kk] = (A.qx[kk] || 0) + B.qx[kk]; A.ac.rev += B.ac.rev; A.ac.ebitda += B.ac.ebitda; if (A.ac.cx != null && B.ac.cx != null) A.ac.cx += B.ac.cx; A.ac.ci = (A.ac.ci || 0) + (B.ac.ci || 0); if (B.taxDue) { A.taxDue = (A.taxDue || 0) + B.taxDue; B.taxDue = 0; } // the quarter B was part-way through closes with A's
   for (const id of S.order) { const c = S.cos[id], x = c.owed?.[B.id]; if (x) { const { [B.id]: _, ...o } = c.owed; c.owed = { ...o, [A.id]: (o[A.id] || 0) + x }; } } // interest due to B is now due to A, and what B owed A owes
   if (B.owed) { const o = { ...A.owed }; for (const k in B.owed) o[k] = (o[k] || 0) + B.owed[k]; A.owed = o; delete B.owed; } if (A.owed?.[A.id]) { const { [A.id]: _, ...o } = A.owed; A.owed = o; }
 }

@@ -34,7 +34,7 @@ export const runGrowth = (mg, ceo) => { const cx = mg.capex - 1; return cx * (cx
 
 // ---------- weekly operations ----------
 export function opsWeekly(S, co) {
-  const m = S.mac, g = co.mg, ceo = co.ceo; let rev = 0, e = 0;
+  const m = S.mac, g = co.mg, ceo = co.ceo; let rev = 0, e = 0, cx = 0;
   const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, bill = cutBill(co.segs, g, W, fatOf(co)), fat = co.fat = fatStep(co, g, W), lift = runGrowth(g, ceo);
   for (const s of co.segs) {
     const I = IND[s.ind], x = S.ind[s.ind], z = rndn(S), z2 = rndn(S), idio = (.10 + I.vol * .26 + (1 - s.q) * .05) * Math.sqrt(W);
@@ -45,13 +45,13 @@ export function opsWeekly(S, co) {
     const dn = I.mgn * .30 * idio * z2;
     s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82);
     s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
-    co.hid += (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co)));
-    rev += s.rev * W; e += s.rev * s.mgn * W;
+    const kept = (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co))); co.hid += kept - kept * kept; // less its own square, which leaves the market right on average: earnings are a ratio to the estimate, and ratios favour the upside
+    rev += s.rev * W; e += s.rev * s.mgn * W; cx += s.rev * I.cap * W;
   }
   if (bill > 0) { cash(S, co.id, -bill, 'ops'); co.qx.one -= bill; }
   co.hid = clamp(co.hid * .985, -.45, .45);
   e -= rev * hqCost(co);
-  co.ac.rev += rev; co.ac.ebitda += e; co.ac.wk++;
+  co.ac.cx = (co.ac.cx ?? cx * g.capex * co.ac.wk) + cx * g.capex; co.ac.rev += rev; co.ac.ebitda += e; co.ac.wk++; // cx: capital spending is owed by the week it was ordered in, not by the policy on the day the books close
 }
 
 // Contracts won and lost, products that catch on: what the market expects a business to grow by moves every day, the price
@@ -129,8 +129,9 @@ export function closeQuarter(S, co) {
   const tax = Math.max(0, taxable) * TAX, ni = ebt - tax;
   // cash
   const nwT = sum(co.segs, (s) => s.rev * IND[s.ind].nwc), dn = (nwT - co.nwc) * .5; co.nwc += dn;
-  const capex = sum(co.segs, (s) => s.rev * IND[s.ind].cap) * .25 * co.mg.capex * (co.liq < .8 ? .6 : 1);
+  const capex = (A.cx != null ? A.cx * k : sum(co.segs, (s) => s.rev * IND[s.ind].cap) * .25 * co.mg.capex) * (co.liq < .8 ? .6 : 1);
   cash(S, co.id, ebitda - dn + intInc, 'ops'); cash(S, co.id, -tax, 'tax'); cash(S, co.id, -capex, 'capex');
+  if (co.taxDue) { co.otherL -= Math.min(co.taxDue, co.otherL); co.taxDue = 0; } // the tax on divisions sold since the last close, which the line above has just paid
   co.ppe += capex - Math.min(co.ppe, da - co.intang * .004); co.intang *= .996;
   let missed = 0;
   if (stub > 0) { if (co.cash < stub) for (const R of ds) if (R.kind === 'RCF' && !st && co.cash < stub + minCash(co)) drawDebt(S, R, stub + minCash(co) - co.cash); const f = clamp(co.cash / stub, 0, 1); missed += stub * (1 - f); payOwed(S, co, f); }
@@ -155,7 +156,7 @@ export function closeQuarter(S, co) {
   Object.assign(rec, { cash: co.cash, nwc: co.nwc + pre, ppe: co.ppe, intang: co.intang, invst: iv, debt: D1, otherL: co.otherL, eq: co.cash + co.nwc + pre + co.ppe + co.intang + iv - D1 - co.otherL, px: co.px, rat: co.rat });
   for (const kk in rec) if (typeof rec[kk] === 'number' && kk !== 'd' && kk !== 'rat') rec[kk] = sig(rec[kk], 6);
   co.q.push(rec); if (co.q.length > 44) co.q.shift();
-  co.cf = {}; co.qx = next; co.ac = { rev: 0, ebitda: 0, wk: 0, ci: 0 };
+  co.cf = {}; co.qx = next; co.ac = { rev: 0, ebitda: 0, cx: 0, wk: 0, ci: 0 };
   // ratings move a notch at a time
   if (co.status !== 'ch11') {
     const t = shadowNotch(S, co), was = co.rat, mv = Math.abs(t - was) > 1 || chance(S, .35) ? Math.sign(t - was) * (Math.abs(t - was) > 5 ? 2 : 1) : 0;
@@ -217,18 +218,20 @@ export function financing(S, co, missed = 0) {
   const e = Math.max(estEbitda(co), .01), lev = totalDebt(S, co) / e, spare = co.cash - reserve * 1.3 - due;
   if (spare > coRev(co) * .01) {
     if (lev > co.mg.lev * 1.1 || co.h > .03) { let x = spare * .7; for (const D of debtsOf(S, co).filter((d) => d.kind === 'TL' && S.day >= d.callDay).sort((a, b) => effCpn(S, b) - effCpn(S, a))) { if (x <= 0) break; const p = 1 + callCost(S, D); x -= reduceDebt(S, D, x / p, p) * p; } }
-    else if (co.mg.bb > .05 && co.status === 'public' && !co.deal) { const amt = Math.min(spare * co.mg.bb, co.px * publicFloat(co) * .025); buyback(S, co, amt); }
+    else if (co.mg.bb > .05 && co.status === 'public' && !co.deal) { const amt = Math.min(spare * co.mg.bb, co.px * publicFloat(co) * .025); buyback(S, co, amt, true); }
   }
   const lbo = co.tag === 'lbo';
   if (lev < co.mg.lev * (lbo ? .9 : .78) && co.h < (lbo ? .06 : .025) && S.mac.cr < 1.5 && e > 5 && !co.deal && chance(S, (lbo ? .3 : .2) * clamp(1.6 - S.mac.cr * .6, .2, 1.2))) { // recapitalise back up to target: this is where future distress comes from
     const amt = Math.min((co.mg.lev * 1.05 - lev) * e, co.px * co.shares * (lbo ? .4 : .2)); const sp = { kind: ig || co.small ? 'NOTE' : 'TL', fix: ig || co.small, rank: ig ? RANK.UN : RANK.L1, amt, T: rrange(S, 6, 10) };
     if (co.small && amt < 60) { sp.kind = 'TL'; sp.fix = false; } const q = quoteDebt(S, co, sp);
-    if (amt > 3 && q.ok && q.all < (lbo ? .12 : .095)) { issueDebt(S, co, sp, q); if (amt > 700) news(S, 'debt_issue', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1, facts: { notes: sp.kind === 'NOTE' } }); if (lbo && chance(S, .6)) payDividend(S, co, amt * .85 / co.shares); else if (co.status === 'public') buyback(S, co, Math.min(amt * .7, co.px * publicFloat(co) * .08)); }
+    if (amt > 3 && q.ok && q.all < (lbo ? .12 : .095)) { issueDebt(S, co, sp, q); if (amt > 700) news(S, 'debt_issue', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1, facts: { notes: sp.kind === 'NOTE' } }); if (lbo && chance(S, .6)) payDividend(S, co, amt * .85 / co.shares); else if (co.status === 'public') buyback(S, co, Math.min(amt * .7, co.px * publicFloat(co) * .08), true); }
   }
 }
-export function buyback(S, co, amt) {
+// routine: what management does with the surplus every quarter. It is worked through the quarter and expected, so it does not push the
+// shares on the day the books close: a price that rose whenever a company reported would only pay whoever knew the date.
+export function buyback(S, co, amt, routine = false) {
   const p = co.px * 1.006, q = Math.min(amt / p, publicFloat(co) * .12); if (q <= 0) return 0;
-  retireShares(S, co, q, p); co.flow += Math.min(.03, .35 * q / co.shares); if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
+  retireShares(S, co, q, p); if (!routine) co.flow += Math.min(.03, .35 * q / co.shares); if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
 }
 export const hasPaid = (co) => !!co.paid || co.q.some((q) => q.div < 0); // has it ever paid a dividend? The quarters reach back eleven years, co.paid further
 export function payDividend(S, co, dps) {

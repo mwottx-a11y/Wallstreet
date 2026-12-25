@@ -45,7 +45,7 @@ test('hostile input is refused, politely', () => {
 
 test('analytics never read the hidden phase, scripts or earnings gap', () => {
   const X = structuredClone(S), id = big[3].id; X.mac.phase = 'rec'; X.script = { crash: true, inflShock: .05 }; for (const c in X.cmd) X.cmd[c].shock = .7;
-  const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
+  const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.ac.ebitda *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
   assert.deepEqual(F.nowcast(X), F.nowcast(S)); assert.deepEqual(F.macroPath(X, 'consensus', 2).rows, F.macroPath(S, 'consensus', 2).rows);
   const a = F.projectCompany(S, id, { years: 2 }), b = F.projectCompany(X, id, { years: 2 }); near(a.sum.px1 / b.sum.px1, 1, 1e-6, 'projected price'); near(F.monteCarlo(S, id, { n: 200, seed: 3 }).median / F.monteCarlo(X, id, { n: 200, seed: 3 }).median, 1, 1e-6, 'median');
 });
@@ -111,7 +111,9 @@ test('the central case and the median future let the same mood fade', () => { //
 });
 
 test('doubtful names restructure in the simulation about as often as they do in the engine', () => { // measured: 18% a year between 6% and 12% market-implied, 33% between 12% and 25%. It used to say 29% and 58%
-  const w = pub().filter((c) => c.h > .06 && c.h < .25 && !c.dis), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8); const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
+  const doubt = (X) => X.order.map((i) => X.cos[i]).filter((c) => c.status === 'public' && !c.deal && c.h > .06 && c.h < .25 && !c.dis), w = doubt(S), x = w.map((c) => F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 })); assert.ok(w.length >= 8);
+  for (const seed of ['fr1', 'fr2']) { const X = newGame({ seed, scenario: 'modern', years: 0 }); for (let i = 0; i < 90; i++) step(X); for (const c of doubt(X)) x.push(F.monteCarlo(X, c.id, { years: 1, n: 200, seed: 5 })); } // a dozen names from one world say more about the world than about the odds
+  const any = x.reduce((a, r) => a + r.pDistress, 0) / x.length, court = x.reduce((a, r) => a + r.pDefault, 0) / x.length;
   assert.ok(any > .09 && any < .225, `any ${any}`); assert.ok(court < any * .6, 'most of it out of court'); const deep = structuredClone(S), c = w.sort((a, b) => a.h - b.h).at(-1), D = deep.cos[c.id]; for (const s of D.segs) s.mgn *= .5; const r = F.monteCarlo(deep, c.id, { years: 1, n: 300, seed: 5 }), r0 = F.monteCarlo(S, c.id, { years: 1, n: 300, seed: 5 }); assert.ok(r.pDefault > r0.pDefault, 'a worse business reaches court more often');
 });
 
