@@ -655,7 +655,7 @@ function related(S, d, v, fair) {
   if (d.stock && d.signed) v = d.px; // paper is judged at what it was worth on the day of the agreement
   const co = S.cos[d.tgt], A = S.cos[d.by], r = d.root, own = pos(S, d.by, co.id), ours = Object.keys(co.holders).filter((k) => k !== d.by && (k === r || root(S, k) === r)), held = sum(ours, (k) => co.holders[k]); if (!(held > 0) || A && r === A.id) return null;
   // holders outside the group are paid the same price, and it takes a premium to buy them out. Where there are none, or next to none, a premium is only a present
-  const fv = d.fv ?? kinPx(S, d) ?? d.p0, free = Math.max(0, 1 - (held + own) / co.shares), arm = co.ctrl === r && free < .1 ? fv * (1 + (CTRL - 1) * free / .1) : Math.max(fair, d.p0) * CTRL, gap = v > arm ? v - arm : v < fv && co.ctrl === r ? v - fv : 0; if (!gap) return null;
+  const fv = d.fv ?? kinPx(S, d) ?? d.p0, free = Math.max(0, 1 - (held + own) / co.shares), arm = co.ctrl === r && free < .1 ? fv * (1 + (CTRL - 1) * free / .1) : Math.max(fair, d.p0) * CTRL, gap = v > arm ? v - arm : v < fv && co.ctrl === r ? v - fv : 0; if (Math.abs(gap) <= 5e-6 * v) return null; // a price is written to six figures
   const all = d.pct === 1 ? co.shares - own : d.pct * co.shares - own, g = { [d.by]: -gap * all, ['@' + co.id]: gap * Math.max(0, all - held) }; for (const k of ours) g[k] = (g[k] || 0) + gap * co.holders[k];
   const base = gap > 0 ? arm : fv, K = dealing(S, r, g, gap / base, true), rows = K.rows.filter((x) => x.co !== co.id || gap > 0); return { ...K, rows, warn: rows.length ? K.warn : [], g, arm: base, under: gap < 0 };
 }

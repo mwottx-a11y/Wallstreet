@@ -112,7 +112,11 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   leaves behind is `WORKED` of a fresh order of its size, as before
 - `lean(S,co)`: how far the group's own recent trading holds the price up (+) or down (-), log. `held(S,co)`: the group's position in shares, synthetic ones included
 - `printed(S,co,q,off,eid)`: a block's print. Up to 3% for a block of 1% of the company, less in proportion below that, once, however many blocks it comes in
-- `ownPush(S,co)`, `nudge(S,co,x)`, `undone(S,eid,co,side,a0)`: the passing push on a price from what the player had a company do (`co.own` {d,x}, log, fading as `co.flow` does). `act()` reports it through `H.before` and `H.after`, trades excepted. A contract remembers the push it was opened at (`a0`)
+- `lean` counts what companies the player runs have done to their own price too: `stirred(S,co)` is that part (`co.mem.c`, written by `stir` from sway.js; `mem.n` is the news in it, which sits in `co.sent`). `quoteEq` adds it to
+  `own` when it stands the trader's way
+- `doings(S,co)`, `undone(S,eid,co,side,a0)`, `since0(S,co,side)`: what the player's decisions have in the price (log): `stirred`, and whatever else they moved in `co.flow` (`co.own` {d,x}, which `act()` reports through `H.before` and
+  `H.after` from `untold`). A contract remembers what it was opened at (`a0`, from `since0`); what has gone its way since is taken off when it is closed, settled or taken out by a bid (`acts` in the quotes, `actWhy` for the sentence). Contracts
+  are therefore closed with `{desk: true}`, which leaves the company's part out of `own`: it is counted once
 - `bidSays(S,eid,coId)` in derivs.js: the sentence for a ticket while the group's own bid is open, or null
 - `unlifted(S,eid,co,side,px?,ago?)`: what a cash-settled contract is settled against, once the group's own lift is out. Options at expiry and swaps at maturity use it, and the settlement letter says so
 - `ownBid(S,eid,coId)`: the group's open, announced offer for a company, or null (also null once a rival has bid more)

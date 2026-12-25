@@ -221,9 +221,9 @@ test('the odds on the screen are the odds in the engine', () => {
 });
 
 test('a tender comes off as often as its odds say, extensions, pills and refusals included', () => {
-  const W = world(); for (const k in W.ents) if (W.ents[k].kind === 'raider') W.ents[k].bust = true; const T = plain(W, 150, 2500).slice(0, 24), js = JSON.stringify(W); // rivals and knights are mostly financiers, whose part ai.js plays and this test leaves out
+  const W = world(); for (const k in W.ents) if (W.ents[k].kind === 'raider') W.ents[k].bust = true; const T = plain(W, 150, 2500).slice(0, 72), js = JSON.stringify(W); // rivals and knights are mostly financiers, whose part ai.js plays and this test leaves out
   for (const [premium, hostile, lo, hi] of [[.1, false, -.13, .13], [.18, false, -.12, .12], [.18, true, -.05, .32]]) { let n = 0, said = 0, got = 0; // no knight comes here, so a hostile bid does better than its odds
-    T.forEach((B, i) => { for (let z = 0; z < 4; z++) { const S = JSON.parse(js); S.rng = (i * 7919 + z * 104729 + 5) >>> 0; const sp = { kind: 'tender', by: 'P', tgt: B.id, premium, pct: .51, hostile }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); for (let g = 0; g < 80 && S.deals.includes(r.deal); g++) tick(S); n++; said += p.odds; got += S.cos[B.id].ctrl === 'P' ? 1 : 0; } });
+    T.forEach((B, i) => { for (let z = 0; z < 2; z++) { const S = JSON.parse(js); S.rng = (i * 7919 + z * 104729 + 5) >>> 0; const sp = { kind: 'tender', by: 'P', tgt: B.id, premium, pct: .51, hostile }, p = D.previewDeal(S, sp); if (!p.ok) continue; const r = D.startDeal(S, sp); assert.ok(r.ok, r.msg); for (let g = 0; g < 80 && S.deals.includes(r.deal); g++) tick(S); n++; said += p.odds; got += S.cos[B.id].ctrl === 'P' ? 1 : 0; } });
     assert.ok(n > 80, String(n)); const gap = (got - said) / n; assert.ok(gap > lo && gap < hi, `${premium} ${hostile ? 'hostile' : 'friendly'}: said ${(said / n).toFixed(2)}, got ${(got / n).toFixed(2)}`); }
 });
 

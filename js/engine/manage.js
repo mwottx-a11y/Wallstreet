@@ -313,7 +313,7 @@ function finance(S, co, a, b, out, kind) {
   else if (cs.needed && !cs.ok) why = `${blockMsg(docs)} Its holders would lose too much to waive that.`; else if (cs.needed && !a.consent) why = `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.`;
   else if (out > 0 && sv.grade === 'insolvent') why = FTWARN.insolvent;
   if (out > 0 && FTWARN[sv.grade]) warn.push(FTWARN[sv.grade]);
-  if (out > 0 && S.deals.some((d) => d.tgt === co.id && d.kind !== 'proxy')) warn.push('There is an offer for the company. Its price falls by whatever is paid out before it closes.');
+  if (out > 0 && S.deals.some((d) => d.tgt === co.id && d.kind !== 'proxy' && (d.announced || co.ctrl === 'P'))) warn.push('There is an offer for the company. Its price falls by whatever is paid out before it closes.');
   if (isIG(P.before.rat) && !isIG(P.after.rat)) warn.push('This would cost the company its investment-grade rating.');
   if (mfn.length) warn.push(`Most-favoured-nation clauses reprice ${plural(mfn.length, 'existing loan')}, at ${money(sum(mfn, (m) => m.cost))} a year.`);
   if (conv && conv.dilution > .2) warn.push(`Conversion would issue ${pct(conv.dilution, 0)} more stock.`);

@@ -8,7 +8,7 @@ import * as D from '../js/engine/derivs.js';
 import * as L from '../js/engine/ledger.js';
 import * as EV from '../js/engine/events.js';
 import deals from '../js/engine/deals.js';
-import { ownPush, LAST, quoteEq } from '../js/engine/market.js';
+import { doings, LAST, quoteEq } from '../js/engine/market.js';
 import { killCompany } from '../js/engine/corp.js';
 
 const near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} vs ${b} (tol ${tol})`);
@@ -52,7 +52,7 @@ const ACTS = {
   'a payout policy': [.52, mg('mg.policy', () => ({ payout: .9 })), { fair: true }],
   'a split': [.52, mg('mg.split', () => ({ n: 2 })), { fair: true }],
 };
-const quiet = (doit) => (W) => { const f = [W.A.flow, W.B.flow], r = doit(W); [W.A.flow, W.B.flow] = f; delete W.A.own; delete W.B.own; reprice(W); return r; }; // the act, without the push that will wear off
+const quiet = (doit) => (W) => { const f = [W.A, W.B].map((c) => [c.flow, c.mem]), r = doit(W); [W.A, W.B].forEach((c, i) => { c.flow = f[i][0]; c.mem = f[i][1]; delete c.own; }); reprice(W); return r; }; // the act, without the push that will wear off
 export function check(seed, names = Object.keys(ACTS)) { // [[act, kind, how it ended, what it was paid for the act, share of the value it covers]]
   const out = [], W = {}, calm = {};
   for (const a of names) {
@@ -110,8 +110,8 @@ test('a controller who winds his company up is in the bidder’s place', () => {
 });
 
 test('what a controller has his company do does not pay his contracts, and the desk says why', () => {
-  const w = world('own3', .52), W = load(w), { S, B } = W; assert.ok(act(S, { type: 'swp.open', kind: 'trs', side: 'short', co: B.id, q: L.publicFloat(B) * .02, T: .25 }).ok); const s = S.ents.P.port.swp[0], c0 = D.previewClose(S, 'P', s.id).pays; assert.ok(act(S, { type: 'mg.issue', co: B.id, amt: w.mc * .15 }).ok); const C = D.previewClose(S, 'P', s.id); assert.ok(C.acts < -.02, `${C.acts}`); assert.ok(ownPush(S, B) < -.02);
+  const w = world('own3', .52), W = load(w), { S, B } = W; assert.ok(act(S, { type: 'swp.open', kind: 'trs', side: 'short', co: B.id, q: L.publicFloat(B) * .02, T: .25 }).ok); const s = S.ents.P.port.swp[0], c0 = D.previewClose(S, 'P', s.id).pays; assert.ok(act(S, { type: 'mg.issue', co: B.id, amt: w.mc * .15 }).ok); const C = D.previewClose(S, 'P', s.id); assert.ok(C.acts < -.02, `${C.acts}`); assert.ok(doings(S, B) < -.02);
   const fair = s.q * (s.px0 - B.px * Math.exp(-C.acts)); near(C.mv - s.q * B.px * (Math.exp(-C.acts) - 1), fair + s.acc, .02 * s.q * s.px0, 'without the push'); assert.ok(C.pays - c0 < s.q * (s.px0 - B.px)); // the part that is dilution it does pay
-  const T = load(w), b = T.B; T.S.flags.otc = {}; assert.ok(act(T.S, { type: 'swp.open', kind: 'trs', side: 'short', co: b.id, q: L.publicFloat(b) * .02, T: .25 }).ok); const p0 = b.px, r = act(T.S, { type: 'mg.issue', co: b.id, how: 'rights', amt: w.mc * .1, disc: .5, backstop: false, take: 0 }); assert.ok(r.ok, r.msg); const v = T.S.flags.otc[b.id].rt; assert.ok(v > p0 * .02, `each share gave up ${v}`); T.S.day++; D.default.daily(T.S); near(T.S.ents.P.port.swp[0].divs, -T.S.ents.P.port.swp[0].q * v, 1e-6, 'whoever is short by swap owes the rights, as he would owe a dividend'); assert.deepEqual(audit(T.S), []);
-  const Z = load(w), z = Z.B; assert.ok(act(Z.S, { type: 'swp.open', kind: 'cds', side: 'buy', co: z.id, n: L.totalDebt(Z.S, z) * .3, T: 5 }).ok); const q = Z.S.ents.P.port.swp[0], m0 = D.swpMV(Z.S, q); assert.ok(act(Z.S, { type: 'mg.recap', co: z.id, kind: 'NOTE', amt: w.mc * .3, consent: true }).ok); const P = D.previewClose(Z.S, 'P', q.id); assert.ok(P.mv > m0 + .02 && P.acts > .02, `${P.mv} ${m0} ${P.acts}`); assert.ok(P.pays <= 0, 'protection on his own company does not pay him for borrowing');
+  const T = load(w), b = T.B; assert.ok(act(T.S, { type: 'swp.open', kind: 'trs', side: 'short', co: b.id, q: L.publicFloat(b) * .02, T: .25 }).ok); const p0 = b.px, sw = T.S.ents.P.port.swp[0], v0 = sw.q * p0, m0 = D.swpMV(T.S, sw), r = act(T.S, { type: 'mg.issue', co: b.id, how: 'rights', amt: w.mc * .1, disc: .5, backstop: false, take: 0 }); assert.ok(r.ok, r.msg); assert.ok(b.px < p0 * .98, `each share gave up ${p0 - b.px}`); near(sw.q * b.px, v0, .005 * v0, 'the swap is on as many more shares as the old ones are worth less'); near(D.swpMV(T.S, sw), m0, .005 * v0, 'so whoever is short by swap does not collect the value of the rights'); T.S.day++; D.default.daily(T.S); near(D.swpMV(T.S, sw), m0, .03 * v0); assert.ok(!sw.divs); assert.deepEqual(audit(T.S), []);
+  const Z = load(w), z = Z.B; assert.ok(act(Z.S, { type: 'swp.open', kind: 'cds', side: 'buy', co: z.id, n: L.totalDebt(Z.S, z) * .3, T: 5 }).ok); const q = Z.S.ents.P.port.swp[0], c0_ = D.swpMV(Z.S, q); assert.ok(act(Z.S, { type: 'mg.recap', co: z.id, kind: 'NOTE', amt: w.mc * .3, consent: true }).ok); const P = D.previewClose(Z.S, 'P', q.id); assert.ok(P.mv > c0_ + .02 && P.acts > .02, `${P.mv} ${c0_} ${P.acts}`); assert.ok(P.pays <= 0, 'protection on his own company does not pay him for borrowing');
 });

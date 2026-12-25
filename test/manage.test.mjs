@@ -210,7 +210,7 @@ test('a company does not tender for its controller\'s own loan above what it cou
   assert.ok(Math.abs(netWorth(S, 'P') - w0) < .02 * w0 && co.px * co.shares > e0 * .97);
 });
 test('an ordinary discounted tender stays open to a controller who owns less of the paper than of the shares', () => {
-  let n = 0; const S0 = world(); for (const id of S0.order) { if (n > 5) break; const S = world(), co = S.cos[id], D = co.status === 'public' && !co.ctrl && !co.deal ? debtsOf(S, co).find((d) => d.kind !== 'RCF' && d.face > 10 && d.px < .93 && d.docs.buy !== 'none' && d.holders.ST > d.face * .1) : null; if (!D || publicFloat(co) < co.shares * .6) continue;
+  let n = 0; const S0 = world(); for (const id of S0.order) { if (n > 5) break; const S = world(), co = S.cos[id], D = co.status === 'public' && !co.ctrl && !co.deal ? debtsOf(S, co).find((d) => d.kind !== 'RCF' && d.face > 10 && d.px < .95 && d.docs.buy !== 'none' && d.holders.ST > d.face * .1) : null; if (!D || publicFloat(co) < co.shares * .6) continue;
     take(S, co, .55); cash(S, id, D.face, 'other'); moveDebt(S, 'ST', 'P', D, D.face * .1, D.px); const px = Math.min(1, D.px * 1.12), P = M.previewTender(S, co, { debt: D.id, px, max: D.face * .5, tender: true }); if (/spare|allows|tender\.$/.test(P.why || '')) continue; n++; assert.ok(P.ok, `${id}: ${P.why}`); assert.ok(P.resp.find((r) => r.id === 'P').face > 0); } assert.ok(n > 2, `${n} of them`);
 });
 test('nobody is paid for consenting to his own idea', () => { // a penny of dividend beyond the basket used to earn the controller a quarter of a point on his own loan, as often as he liked
