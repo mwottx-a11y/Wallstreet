@@ -157,7 +157,7 @@ function draft(S, spec) {
   let mn = spec.min ?? .501; if (mn > 1) mn /= 100; d.min = clamp(mn, .501, d.pct < 1 ? d.pct : .95);
   if (spec.debt != null && (!num(spec.debt) || spec.debt < 0)) return no('That is not an amount of debt.');
   d.debt = spec.debt ?? null; d.px = px; d.cash = px * d.mixc;
-  if (d.mixc < 1) d.stock = { co: by, ratio: px * (1 - d.mixc) / A.px };
+  if (d.mixc < 1) d.stock = { co: by, ratio: px * (1 - d.mixc) / (co.ctrl === r ? Math.max(A.px, fairIn(S, r, A, A.id, r).px) : A.px) }; // new shares for its own controller are not sold at what recent selling has made of them
   if (co.ctrl === r) d.board = 'own';
   d.fv = kinPx(S, d); d.freeze = grp > .5; // a controller buying out the minority: no auction, and a duty of entire fairness
   d.short = d.freeze && own >= co.shares * RULES.shortForm;

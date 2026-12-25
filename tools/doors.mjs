@@ -10,6 +10,7 @@ import deals, * as D from '../js/engine/deals.js';
 import { goPrivate } from '../js/engine/corp.js';
 import { fresh } from '../js/engine/group.js';
 import { previewLoan } from '../js/engine/trade.js';
+import lmt from '../js/engine/lmt.js';
 import { refreshLiquidity, minCash } from '../js/engine/company.js';
 import { mkRng, rnd, clamp, sum, sig } from '../js/engine/util.js';
 import { pathToFileURL } from 'node:url';
@@ -76,12 +77,13 @@ export const OPS = {
   rights: (S, r) => { const k = firm(S, r), c = S.cos[k]; return { type: 'mg.issue', co: k, how: 'rights', amt: c.px * c.shares * span(r, .05, 1.45), disc: span(r, .05, .7), take: of(r, [0, .5, 1]), backstop: odd(r, .7) }; },
   issue: (S, r) => { const k = firm(S, r), c = S.cos[k]; return { type: 'mg.issue', co: k, how: 'seo', amt: c.px * c.shares * span(r, .02, .3) }; },
   buyback: (S, r) => { const k = firm(S, r), c = S.cos[k]; return { type: 'mg.buyback', co: k, how: 'dutch', amt: cash(S, k) * span(r, .1, .8), px: c.px * span(r, 1, 1.5), tender: odd(r, .5), consent: true }; },
+  rescue: (S, r) => ({ type: 'lmt.launch', co: firm(S, r), kind: of(r, ['doubledip', 'dropdown', 'uptier']), lead: ['P'], newMoney: Math.round(span(r, 10, 200)), oid: span(r, .6, 1), get commit() { return { P: this.newMoney }; } }),
   fold: (S, r) => ({ type: 'mg.fold', co: firm(S, r), consent: true }),
   spin: (S, r) => { const l = group(S).filter((k) => S.cos[k].segs.length > 1); if (!l.length) return null; const c = S.cos[of(r, l)]; return { type: 'mg.spin', co: c.id, segs: [of(r, c.segs).id], debt: 0, consent: true }; },
   float: (S, r) => { const k = firm(S, r); return { type: 'mg.ipo', co: k, amt: S.cos[k].px * S.cos[k].shares * .2, sec: odd(r, .5) ? .2 : 0 }; },
   windup: (S, r) => ({ type: 'mg.liquidate', co: firm(S, r) }),
 };
-const WEIGHT = { startup: 1, contribute: 3, loan: 3, repay: 1, retire: 1, bidback: 1, bonds: 1, dividend: 1, recap: .5, borrow: 1, block: 4, division: 3, merge: 3, rights: 3, issue: .7, buyback: .7, fold: .3, spin: .3, float: .3, windup: .2 }, KEYS = Object.keys(WEIGHT), HEAVY = sum(KEYS, (k) => WEIGHT[k]);
+const WEIGHT = { startup: 1, contribute: 3, loan: 3, repay: 1, retire: 1, bidback: 1, bonds: 1, dividend: 1, recap: .5, borrow: 1, block: 4, division: 3, merge: 3, rights: 3, issue: .7, buyback: .7, rescue: 1.2, fold: .3, spin: .3, float: .3, windup: .2 }, KEYS = Object.keys(WEIGHT), HEAVY = sum(KEYS, (k) => WEIGHT[k]);
 const draw = (r) => { let x = rnd(r) * HEAVY; for (const k of KEYS) if ((x -= WEIGHT[k]) <= 0) return k; return KEYS[0]; };
 // What the outside holders of each company put in or were paid in a dealing, which the engine tells nobody because the public has no account
 function flows(S, a, out0, pv, res, b) {
@@ -96,13 +98,15 @@ export const LAWFUL = { // gains at other holders' expense that the law allows, 
   vote: 'A freeze-out approved by a majority of the minority: the burden shifts and the suit seldom comes (Kahn v. M&F Worldwide). It says nothing for the holders of a parent.',
   premium: 'A company buying one its controller runs may pay up to 15% over value when outside holders of the target are paid the same: that is what it takes to buy them out.',
   offer: 'An offer by a company for its own shares, open to everybody at one price. Whoever keeps his has chosen to.',
+  rescue: 'New money in a liability-management deal may be worth up to 15% more than it costs on the day it closes. Strangers want that too, and past it the engine calls it a gift.',
   costs: 'The 1.2% the bankers take for selling a division, which the seller pays and nobody in the group receives.',
   par: 'A borrower may repay at par what is worth more, whoever holds it. That is the contract. Paper under par but within five points of it may be repaid at par as well: the engine gives that much for argument. And in a winding-up creditors are paid in full before anybody else, whoever they are.',
   market: 'A quarter of one per cent of what changed hands, and one of a loan at a stranger\'s rate: the width of a price, and the concession any new lender gets.',
   mixture: 'The market likes some businesses together and others apart. A division sold at a stranger\'s price may lift the seller and weigh on the buyer; the same would follow a sale to a stranger. Divisions are counted at the sum of the parts.',
 };
 export function deal(S, a, Z = still(S)) { // carries one out, closing included unless a.wait, and says who paid whom: {ok, taken, ans, law, gain, rows, msg}
-  const mode = /seg$/.test(a.type) ? 'parts' : a.type === 'cap.loan' ? 'loans' : a.debt ? 'paper' : '', D0 = a.debt && S.debts[a.debt], dear = D0?.px > 1, sure = a.type === 'mg.liquidate' ? sum(L.debtsOf(S, S.cos[a.co]), (d) => Math.max(0, 1 - d.px) * sum(Object.keys(d.holders).filter((h) => insider(S, h)), (h) => d.holders[h])) : 0, cent = D0 && !dear ? .05 * Math.min(a.face ?? D0.face, D0.face) : 0; let c0 = count(S, Z, [], mode), a0 = answered(S), law = 0, size = 0; const out0 = Object.fromEntries(Object.keys(c0.cos).map((k) => [k, c0.cos[k].out])), pv = a.type === 'mg.issue' ? M.previewAct(S, a) : null, f0 = moods(S), ids = group(S), res = act(S, a); if (!res.ok) return { ok: false, msg: res.msg };
+  const mode = /seg$/.test(a.type) ? 'parts' : a.type === 'cap.loan' ? 'loans' : a.debt || a.type === 'lmt.launch' ? 'paper' : '', D0 = a.debt && S.debts[a.debt], dear = D0?.px > 1, sure = a.type === 'mg.liquidate' ? sum(L.debtsOf(S, S.cos[a.co]), (d) => Math.max(0, 1 - d.px) * sum(Object.keys(d.holders).filter((h) => insider(S, h)), (h) => d.holders[h])) : 0, cent = D0 && !dear ? .05 * Math.min(a.face ?? D0.face, D0.face) : 0; let c0 = count(S, Z, [], mode), a0 = answered(S), law = 0, size = 0; const out0 = Object.fromEntries(Object.keys(c0.cos).map((k) => [k, c0.cos[k].out])), pv = a.type === 'mg.issue' ? M.previewAct(S, a) : null, f0 = moods(S), ids = group(S), res = act(S, a); if (!res.ok) return { ok: false, msg: res.msg };
+  if (a.type === 'lmt.launch') { const l = S.lmts.at(-1); for (const k in l.tbl) l.signed[k] = S.day; l.exp = S.day; for (let i = 0; i < 2 && l.stage === 'soliciting'; i++) lmt.daily(S); law += .15 * a.newMoney * a.oid; } // everybody asked says yes, today
   calm(S, f0); let T;
   if (res.id && a.type.startsWith('deal.')) return a.wait ? { ok: true, taken: 0, ans: 0, law: 0, rows: [], gain: 0, msg: res.msg, open: { id: res.id, a, Z, a0 } } : close(S, a, res.id, Z);
   else { const b = count(S, Z, ids, mode); size = a.amt || (a.q || 0) * (res.px || 0) || 0; T = toll(c0, b, flows(S, a, out0, pv, res, b), a.co); law += dear || a.type === 'mg.buyback' ? T.taken : cent + sure; if (mode === 'parts') law += .013 * (res.px || 0); }
