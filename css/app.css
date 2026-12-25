@@ -143,6 +143,17 @@ div.lg{display:flex;gap:4px 14px;flex-wrap:wrap;font-size:13px;color:var(--ink2)
 button,a,input,select,label,.card,.term{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 #top{padding-top:max(8px,env(safe-area-inset-top))}
 
+/* On the home screen of an iPhone the page runs under the status bar. Two things go wrong there (iOS 26):
+   - 100% and 100dvh leave out the height of the status bar, so the page ends that far above the foot of the glass, and fixed
+     boxes are cut off at the same line. 100vh is the whole screen. Only for the installed app: in a browser tab 100vh is too tall.
+   - iOS blurs the top of the page unless it finds a fixed box there, opaque and as wide as the screen, to take a colour from. #cap is it.
+     It has no height where nothing lies under the status bar.
+   .homeapp is set in js/ui/app.js, for the versions of iOS that do not match the media query. */
+#cap{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);background:var(--board);z-index:70}
+.titlepage{padding-top:env(safe-area-inset-top,0px)}
+.homeapp,.homeapp body{height:100vh}.homeapp body{position:relative}.homeapp #modal,.homeapp #toasts{position:absolute}
+@supports(-webkit-touch-callout:none){@media(display-mode:standalone){html,body{height:100vh}body{position:relative}#modal,#toasts{position:absolute}}}
+
 /* narrow desktop */
 @media(max-width:1180px){#rail{width:calc(58px + env(safe-area-inset-left));padding:8px 7px 8px calc(7px + env(safe-area-inset-left))}#rail button{justify-content:center;padding:10px 0;position:relative}#rail button span,#rail .grp{display:none}#rail button .n{position:absolute;top:2px;right:1px;display:block}}
 

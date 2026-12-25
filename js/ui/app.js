@@ -13,6 +13,7 @@ import { snd, play } from './sound.js';
 import { sealHtml } from './parts.js';
 import { SCREENS, NAV } from './screens/index.js';
 
+if (navigator.standalone) document.documentElement.classList.add('homeapp'); // opened from an iPhone's home screen, see css/app.css
 const $ = (id) => document.getElementById(id), app = $('app'), live = () => G.S && V.id !== 'title' && V.id !== 'loading'; // live: a game is on screen
 const V = (G.view = { id: 'title', p: null, x: null }), T = { speed: 0, acc: 0, last: 0, draw: 0, skip: null, dirtySave: false, saved: 0, known: new Set(), due: 0 };
 G.time = T; G.play = play; G.snd = snd;
