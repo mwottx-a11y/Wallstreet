@@ -28,10 +28,11 @@ const book = (S, as) => { const p = L.ent(S, as).port; return p.opt.length + p.s
 const unwind = (S, as) => { const p = L.ent(S, as).port; for (const o of [...p.opt]) act(S, { type: 'opt.close', as, id: o.id }); for (const w of [...p.swp]) act(S, { type: 'swp.close', as, id: w.id }); };
 // The holder's cash by day, with a contract or without. trip: unwound as soon as he is let; otherwise it runs off, default swaps for a quarter.
 function life(w, { kind, as = 'P', on = 'B', before, doit, after = 0, trip }) {
-  const W = load(w), { S } = W, day = {}, note = () => { day[S.day] = L.ent(S, as).cash; }, go = () => { tick(W); note(); }; before?.(W); let r = null; if (kind) { r = KINDS[kind](S, as, W[on]); if (!r.ok) return null; } note(); go();
+  const W = load(w), { S } = W, day = {}, note = () => { day[S.day] = L.ent(S, as).cash + (as === 'P' ? W.put || 0 : 0); }, go = () => { tick(W); note(); }; before?.(W); let r = null; if (kind) { r = KINDS[kind](S, as, W[on]); if (!r.ok) return null; } note(); go();
   if (doit) { r = doit(W); assert.ok(r.ok, r.msg); note(); } for (let i = 0; i < after; i++) go(); if (kind && trip) { unwind(S, as); note(); } for (let i = 0; i < (kind ? 75 : 170) && (!kind || book(S, as)); i++) go(); if (kind && book(S, as)) { unwind(S, as); note(); } assert.equal(kind ? book(S, as) : 0, 0, kind); assert.deepEqual(audit(S), []); return { day, last: S.day };
 }
 const bid = (type, o = {}, k = 1.3) => (W) => act(W.S, { type, co: W.w.B, px: +(W.w.p0 * k).toPrecision(5), ...o, ...(o.as ? { as: W.w.A } : {}) }), open = (W) => W.S.deals.find((d) => d.tgt === W.w.B && d.root === 'P'), mg = (type, f) => (W) => act(W.S, { type, co: W.w.B, ...f(W.w.mc, W.B) });
+const rights = (disc) => (W) => { const c = W.S.ents.P.cash, r = mg('mg.issue', (mc) => ({ how: 'rights', amt: mc * .15, disc, backstop: true }))(W); W.put = c - W.S.ents.P.cash; return r; }; // put: what he pays for the shares and for other holders' rights, which is no part of a contract's result
 // [stake to begin with, what he does, {before: what he has done already, after: days until it is over, fair: what a company act should be judged by}]
 const ACTS = {
   'a tender for everything': [.2, bid('deal.tender', { pct: 1, hostile: true }), {}],
@@ -45,7 +46,7 @@ const ACTS = {
   'a bid and its withdrawal': [.52, (W) => { const r = bid('deal.lbo', { debt: 0 })(W); if (!r.ok) return r; tick(W, 3); return act(W.S, { type: 'deal.drop', deal: open(W).id }); }, {}],
   'an issue of shares': [.52, mg('mg.issue', (mc) => ({ amt: mc * .15 })), { fair: true }],
   'ten small issues': [.6, (W) => { let r; for (let i = 0; i < 10; i++) r = act(W.S, { type: 'mg.issue', co: W.w.B, amt: W.w.mc * .004 }); return r; }, { fair: true }],
-  'a rights issue': [.52, mg('mg.issue', (mc) => ({ how: 'rights', amt: mc * .15, disc: .4, backstop: true })), { fair: mg('mg.issue', (mc) => ({ how: 'rights', amt: mc * .15, disc: .05, backstop: true })) }],
+  'a rights issue': [.52, rights(.4), { fair: rights(.05) }],
   'a convertible': [.52, mg('mg.borrow', (mc) => ({ kind: 'CONV', amt: mc * .06 })), { fair: true }],
   'a buyback': [.52, mg('mg.buyback', (mc, B) => ({ amt: Math.min(mc * .03, B.cash * .25) })), { fair: true }],
   'a special dividend': [.52, mg('mg.dividend', (mc, B) => ({ amt: B.cash * .4 })), { fair: true }],
