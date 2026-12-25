@@ -1,7 +1,7 @@
 // Is there a door between a controller and other people's money? Random dealings inside a group, and after each one a count of who has gained
 // and who has paid, at fresh marks and with the market's mood held still. What the controller gains out of the pocket of outside holders has to
 // be refused, answered by a claim of about that size, or be on the list of gains the law allows (LAWFUL, below).
-//   node tools/doors.mjs [seconds] [seed]      test/doors.test.mjs runs the same thing for a few fixed seeds
+//   node tools/doors.mjs [seconds] [seed]      test/group.test.mjs runs the same thing for a few fixed seeds
 import { newGame, step, act, audit } from '../js/engine/index.js';
 import * as L from '../js/engine/ledger.js';
 import * as V from '../js/engine/valuation.js';

@@ -13,7 +13,7 @@ import { news, inbox } from './news.js';
 import { ent, isCo, cash, realize, uid, root, nameOf, moveShares, pos, publicFloat, refreshControl, debtsOf, totalDebt, groupOf, groupStake } from './ledger.js';
 import { yld, disc, annuity, swapRate, marketEV, assetVol, portMV, equityValue, setDerivMV, defaultEV, waterfall, capital, isIG, toll, unbooked, assetBeta, lasting, AHEAD } from './valuation.js';
 import { futPx, lasts, settles, nerve, swing, vixOf, STIR } from './macro.js';
-import { account, meet, traded, held as inHand, unlifted, undone, ownPush, nudge, lean, gone, quoteEq, impact, eqReq, COMM, LAST, TAPE, ownBid } from './market.js';
+import { account, meet, traded, held as inHand, unlifted, undone, ownPush, nudge, untold, gone, quoteEq, impact, eqReq, COMM, LAST, TAPE, ownBid } from './market.js';
 import { OUTLOOK } from './company.js';
 import * as legal from './legal.js';
 import * as deals from './deals.js';
@@ -44,22 +44,21 @@ export function bidSays(S, eid, coId) { // for the tickets: what an open bid of 
   const co = S.cos[coId], m = co && bidMark(S, eid, co); return !co || !(m < co.px) || unlifted(S, eid, co, 1) <= m ? null : `Your own offer for ${co.name} is open. Whatever gains from it, a call or a long swap you own or a put you have written, settles at no more than ${fpx(m)}, the price before the offer, whether it runs out first or the offer closes.`;
 }
 // Nor does a contract settle in cash at a price the group has traded up (or down, for a bet on a fall) since it was opened. side: 1 if it gains when the shares rise.
-// a0: the push of his own companies' doings when it was opened (market.js undone).
+// a0: what his decisions had put into the price when it was opened (market.js undone).
 const cashMark = (S, eid, co, side, a0) => (side > 0 ? Math.min(bidMark(S, eid, co), unlifted(S, eid, co, 1)) : unlifted(S, eid, co, -1)) * Math.exp(-undone(S, eid, co, side, a0));
-const markWhy = (S, eid, co, side, a0) => (undone(S, eid, co, side, a0) ? 'the price without what you have lately had the company do' : side > 0 && bidMark(S, eid, co) <= unlifted(S, eid, co, 1) ? `the price before your own offer for ${co.name}` : `the price without the group's own recent ${side > 0 ? 'buying' : 'selling'}`);
+const markWhy = (S, eid, co, side, a0) => (undone(S, eid, co, side, a0) ? 'the price without what you have lately had the company do' : side > 0 && bidMark(S, eid, co) <= unlifted(S, eid, co, 1) ? `the price before your own offer for ${co.name}` : `the price without the group's own recent ${side > 0 ? 'buying' : 'selling'}${Math.abs(co.mem?.c || 0) > .0025 ? ' and what the company did on its orders' : ''}`);
 const priced = (S, co, px) => ({ ...S, cos: { ...S.cos, [co.id]: { ...co, px } } }); // the same world with one price changed, for the option model
 // Taken as a bid closes and before anything moves. px: what the bidder's own contracts that gain from it settle at. owed: what the options he has written are worth with no bid, since he is not let off the time they had to run
 H.bidMarks = (S, d) => {
   const co = S.cos[d.tgt], p0 = unlifted(S, d.root, co, 1, d.p0 || co.px, S.day - d.d0), px = (a0) => p0 * Math.exp(-undone(S, d.root, co, 1, a0) / LAST ** (S.day - d.d0)), owed = {};
   for (const e of clan(S, d.root)) for (const o of e.port.opt) if (o.und.t === 'eq' && o.und.id === co.id && o.q < 0) owed[o.id] = optPx({ ...priced(S, { ...co, deal: null }, Math.min(px(o.a0), d.px || p0)), deals: [] }, o); return { px, owed };
 };
-H.before = (S) => { const f = {}; for (const id of S.order) { const c = S.cos[id]; if (c.status === 'public') f[id] = c.flow - lean(S, c); } return { f, w: clan(S, 'P').flatMap((e) => e.port.swp.filter((w) => w.kind === 'cds' && root(S, w.co) === 'P').map((w) => [w, swpMV(S, w)])) }; };
+H.before = (S) => { const f = {}; for (const id of S.order) { const c = S.cos[id]; if (c.status === 'public') f[id] = untold(S, c); } return { f, w: clan(S, 'P').flatMap((e) => e.port.swp.filter((w) => w.kind === 'cds' && root(S, w.co) === 'P').map((w) => [w, swpMV(S, w)])) }; };
 H.after = (S, was) => {
-  for (const id in was.f) { const c = S.cos[id]; if (c?.status === 'public') nudge(S, c, c.flow - lean(S, c) - was.f[id]); } // his trades are in the tally already
+  for (const id in was.f) { const c = S.cos[id]; if (c?.status === 'public') nudge(S, c, untold(S, c) - was.f[id]); }
   for (const [w, mv] of was.w) { const x = S.cos[w.co]?.status === 'ch11' ? 0 : swpMV(S, w) - mv; if (x > .001) w.own = { x: ownMV(S, w) + x, T: yrs(S, w.exp) }; } // protection on a company he runs is not paid for what he does to its credit
 };
 const ownMV = (S, w) => (w.own ? w.own.x * Math.min(1, yrs(S, w.exp) / w.own.T) : 0);
-H.onRights = (S, co, x) => { const t = S.flags.otc?.[co.id]; if (t && x > 0) t.rt = (t.rt || 0) + x; };
 // Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
 // the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
 const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`Your tender offer for ${S.cos[coId].name} is open. Until it expires you may buy the shares only through it, and ${why} (Rule 14e-5).`) : null);
@@ -186,14 +185,14 @@ function adj(S, coId) {
   const last = co.q.at(-1), closed = last && last.d > t.d, paid = (closed ? -last.div : 0) - (co.cf.div || 0), div = Math.max(0, paid - t.dv) / co.shares;
   const sp = Math.max(0, div - (closed ? co.div / 4 * 1.01 : 0)); let spun = 0;
   for (let i = S.order.length - 1; i >= 0; i--) { const N = S.cos[S.order[i]]; if (!(N.born >= t.d)) break; if (N.parent === coId) spun += N.px; } // S.order is in order of birth
-  return { n, div: div + spun + (t.rt || 0), special: (sp > .02 * co.px ? sp : 0) + spun + (t.rt || 0) }; // rt: the value of rights issued against each share, which whoever holds it has as well
+  return { n, div: div + spun, special: (sp > .02 * co.px ? sp : 0) + spun };
 }
 const track = (S, coId) => { const co = S.cos[coId], o = (S.flags.otc ||= {}); if (co) o[coId] = { d: S.day, sh: co.shares, px: co.px, dv: -(co.cf.div || 0), st: co.status, sh0: o[coId]?.st === 'ch11' ? o[coId].sh0 ?? co.shares : co.shares }; };
 // o.sq: how much of the price its holder's own squeeze has added (log); o.sqx: the part of that still to unwind once the squeeze is over. Such a call is worth, settles at and sells for what
 // it would without the squeeze, since everybody on the other side knows whose squeeze it is.
 const terms = (S, o) => { if (o.und.t !== 'eq') return o.sq ? { ...o, k: o.k * Math.exp(o.sq), mult: o.mult * Math.exp(-o.sq) } : o; const a = adj(S, o.und.id); return a.n === 1 && !a.special ? o : { ...o, k: (o.k - a.special) / a.n, mult: o.mult * a.n }; };
-function applyActions(S) {
-  if (!books(S).length) { delete S.flags.otc; return; } const seen = new Set(), A = {}, get = (id) => { seen.add(id); return (A[id] ||= adj(S, id)); };
+function applyActions(S, paid = null) { // paid: a company that has just paid a special dividend, which counts as one however small it is. Otherwise twenty small ones would do what a large one may not
+  if (!books(S).length) { delete S.flags.otc; return; } const seen = new Set(), A = {}, get = (id) => { seen.add(id); return (A[id] ||= id === paid ? { ...adj(S, id), special: adj(S, id).div } : adj(S, id)); };
   for (const [eid, e] of books(S)) {
     for (const o of e.port.opt) if (o.und.t === 'eq') { const a = get(o.und.id); if (a.n === 1 && !a.special) continue; o.k = sig((o.k - a.special) / a.n, 8); if (a.n > 1 && Number.isInteger(+a.n.toFixed(4))) o.q *= Math.round(a.n); else o.mult *= a.n; o.avg /= a.n; }
     for (const w of e.port.swp) if (w.kind === 'trs') { const a = get(w.co); if (a.div) { const x = w.dir * w.q * a.div * a.n; flow(S, eid, x); realize(S, eid, x, 0); w.divs = (w.divs || 0) + x; } if (a.n !== 1) { w.q *= a.n; w.px0 /= a.n; } } // manufactured dividends pass through at once
@@ -201,6 +200,13 @@ function applyActions(S) {
   for (const id of Object.keys(S.flags.otc || {})) if (!seen.has(id)) delete S.flags.otc[id];
   for (const id of seen) track(S, id);
 }
+
+// A rights issue below the market is part gift: holders of n shares after it are where holders of one were before. Those who hold a contract get no rights, so the contract is adjusted instead, or
+// a controller could halve the price with a deep discount, lose nothing on his shares and collect on his puts.
+H.onRights = (S, co, n) => {
+  if (!(n > 1 + 1e-6)) return; for (const [, e] of books(S)) { for (const o of e.port.opt) if (o.und.t === 'eq' && o.und.id === co.id) { o.k = sig(o.k / n, 8); o.mult *= n; o.avg /= n; } for (const w of e.port.swp) if (w.kind === 'trs' && w.co === co.id) { w.q *= n; w.px0 /= n; } }
+  if (S.flags.otc?.[co.id]) track(S, co.id);
+};
 
 // ---------- marks ----------
 export function optPx(S, o0) { // mid value per unit
@@ -298,7 +304,7 @@ export function derivMV(S, e) { // options and swaps at mid, plus futures variat
   for (const f of P.fut) v += (futMark(S, f.c, f.exp) - f.last) * f.q * f.mult / MM;
   return v;
 }
-H.derivMV = derivMV; H.derivMargin = derivMargin; setDerivMV(derivMV);
+H.derivMV = derivMV; H.derivMargin = derivMargin; setDerivMV(derivMV); H.adjust = applyActions; // a split on a day on which shares were also sold or retired would not look like one
 H.synthetic = (S, co) => sum(clan(S, 'P'), (e) => sum(e.port.swp.filter((w) => w.kind === 'trs' && w.co === co.id), (w) => w.dir * w.q * adj(S, co.id).n) + sum(e.port.opt.filter((o) => o.und.t === 'eq' && o.und.id === co.id), (o) => o.q * terms(S, o).mult * greeks(S, o).delta / MM)); // the player's group's stock by swap and by option, in shares
 // Free collateral before and after a hypothetical change. port: replacement opt/fut/swp arrays.
 function room(S, eid, port, dCash) {

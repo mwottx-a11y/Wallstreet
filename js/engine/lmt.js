@@ -11,6 +11,7 @@ import { ent, isCo, cash, income, realize, moveShares, addDebt, moveDebt, reduce
 import { RANK, rankName, yld, estEbitda, marketEV, segWorth, capital, hazard, equityValue, repriceDebt, waterfall, fulcrum } from './valuation.js';
 import { effCpn, refreshLiquidity, minCash, fcfRun, liquidity } from './company.js';
 import { buyingPower } from './market.js';
+import { sway } from './sway.js';
 import * as Legal from './legal.js';
 import * as Manage from './manage.js';
 
@@ -812,7 +813,7 @@ function finish(S, L, part, late, d = design(S, L.spec)) {
   co.coops = coopsOf(co).filter((p) => classesOf(S, co).some((c) => c.id === p.cls));
   for (const s in part) if (S.ents[s]?.kind === 'credit' && (sp.by === 'P' || root(S, co.id) === 'P') && part[s] > 0) S.ents[s].rel = clamp((S.ents[s].rel || 0) + .05, -1, 1);
   if (sp.by === 'P' || root(S, co.id) === 'P') for (const a of vt.angry) if (a.loss > .5) S.ents[a.eid].rel = clamp((S.ents[a.eid].rel || 0) - .15, -1, 1);
-  if (['uptier', 'dropdown', 'doubledip', 'pariplus'].includes(L.kind)) co.sent -= .008; // customers and suppliers read the financial press too
+  if (['uptier', 'dropdown', 'doubledip', 'pariplus'].includes(L.kind)) sway(S, co, 'lmt', -.008); // customers and suppliers read the financial press too
   const F = sum(T, (c) => c.face), F0 = sum(T, (c) => termFace(q, c)), tok = { co: co.name, who: who(S, L), amt: money(MONEY[L.kind] && R.raised > 0 ? R.raised : F), pct: pct(clamp(R.rolled / Math.max(1e-9, F0), 0, 1), 0), ip: SILO[L.kind] ? siloName(co, sp) : '' };
   const key = { uptier: 'uptier', dropdown: 'dropdown', doubledip: 'doubledip', pariplus: 'pariplus', ae: 'ae_prorata', exchange: 'exchange_offer' }[L.kind], hot = holdsAny(S, co) || root(S, co.id) === 'P' ? 1 : 0;
   if (key) news(S, key, tok, { cos: [co.id], imp: imp(S, co, hot), facts: { ...facts(S, L), left: R.rolled < F0 * .999, stack: !!d.stack, loan: !!T[0]?.loan } });

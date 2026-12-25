@@ -8,6 +8,7 @@ import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
 import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
+import { done, sway, dealt, placing, soldBack, takeBack, unknocked, BACK } from './sway.js';
 
 export const TAX = .25;
 // Shared with the forecasting code so that projections and the engine cannot drift apart.
@@ -230,8 +231,8 @@ export function financing(S, co, missed = 0) {
   const held = co.dis || co.sol; if (!held && rcf && S.debts[rcf.id] && rcf.face > 0 && co.cash > reserve) reduceDebt(S, rcf, Math.min(rcf.face, co.cash - reserve), 1);
   // 5. dividends: smoothed toward a payout target, protected until they cannot be
   const last = co.q.slice(-3), niA = (sum(last, (x) => x.ni)) * (4 / Math.max(1, last.length)), tgt = Math.max(0, niA) * co.mg.pay / co.shares;
-  if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12 || held)) { const cut = co.h > .12 || run < 0 || held ? co.div : co.div * .5; co.div = sig(co.div - cut, 3); co.sent -= .02; if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
-  else if (!held && last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; co.div = nd; if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
+  if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12 || held)) { const cut = co.h > .12 || run < 0 || held ? co.div : co.div * .5; declare(S, co, sig(co.div - cut, 3), { x: HEARD.cut }); if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
+  else if (!held && last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; declare(S, co, nd, { quiet: true }); if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
   if (held) return; if (co.div > 0) payDividend(S, co, co.div / 4);
   // 6. surplus: paydown when over target, buybacks when under. Healthy, under-levered companies re-lever.
   // Loans inside their call protection are left alone, and a stressed company keeps cash against what falls due within
@@ -249,12 +250,26 @@ export function financing(S, co, missed = 0) {
     if (amt > 3 && q.ok && q.all < (lbo ? .12 : .095)) { issueDebt(S, co, sp, q); if (amt > 700) news(S, 'debt_issue', { co: co.name, amt: money(amt), val: pct(q.all) }, { cos: [co.id], imp: 1, facts: { notes: sp.kind === 'NOTE' } }); if (lbo && chance(S, .6)) payDividend(S, co, amt * .85 / co.shares); else if (co.status === 'public') buyback(S, co, Math.min(amt * .7, co.px * publicFloat(co) * .08), true); }
   }
 }
+// ---------- the regular dividend ----------
+// Shareholders judge a change against the dividend they were last told of, and not against the last position of somebody's dial. One announcement a quarter counts: what is said later in the same
+// quarter replaces it, so a cut taken back is no cut, and a cut made in steps too small to notice is noticed when they add up.
+//   co.did.div = { at: day of the announcement that counts, or of the first small change towards one, ref: the dividend before it, pay: the payout ratio before it, told: the dividend they expect now, x (see sway.js) }
+export const HEARD = { cut: -.02, rise: .005, part: .05, cents: .005 };
+export function heard(S, co, div) { // {ref, x (what it is to the value of the business, in all), told, fresh (an earlier announcement of this quarter is being replaced)}. Pure
+  const r = co.did?.div, fresh = !!r && S.day - r.at < DAYS_QTR, ref = r ? (fresh ? r.ref : r.told) : co.div, x = co.status !== 'public' || Math.abs(div - ref) <= ref * HEARD.part + HEARD.cents ? 0 : div < ref ? HEARD.cut : HEARD.rise; return { ref, x, told: x ? div : ref, fresh };
+}
+// Sets it. pay: the payout ratio in force before. quiet: a rise nobody was surprised by. x: what the market makes of it, when management says more than the figure does. Returns how far it moved the business
+export function declare(S, co, div, { pay = co.mg.pay, quiet = false, x = null } = {}) {
+  const h = heard(S, co, div), r = co.did?.div, y = x ?? (quiet ? Math.min(0, h.fresh ? h.x : 0) : h.x), said = quiet || x != null; if (r && !h.fresh) co.did = { ...co.did, div: { ...r, x: 0 } }; const x0 = done(S, co, 'div').x; co.div = div;
+  if (y || said || h.fresh || !r) sway(S, co, 'div', y, { at: h.fresh && !(y && !r.x) ? r.at : said && !y ? -DAYS_YR : S.day, ref: h.ref, pay: h.fresh ? r.pay : pay, told: said ? div : h.told }); return y - x0;
+}
 // routine: what management does with the surplus every quarter. It is worked through the quarter and expected, so it does not push the
 // shares on the day the books close: a price that rose whenever a company reported would only pay whoever knew the date.
 export function buyback(S, co, amt, routine = false) {
-  const p = co.px * 1.006, q = Math.min(amt / p, publicFloat(co) * .12); if (q <= 0) return 0;
-  retireShares(S, co, q, p); if (!routine) co.flow += Math.min(.03, .35 * q / co.shares); if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
+  if (S.day - (co.did?.auction?.d ?? -999) < BACK.rest) return 0; const p = unknocked(S, co) * 1.006, fl = publicFloat(co), n0 = co.shares, q = Math.min(amt / p, fl * (routine ? BACK.most : onOffer(S, co))); if (q <= 0) return 0;
+  retireShares(S, co, q, p); if (!routine) { dealt(S, co, Math.log(co.shares / n0)); takeBack(S, co, q / fl); } if (amt > 1500 || amt > co.px * co.shares * .04) news(S, 'buyback', { co: co.name, amt: money(amt) }, { cos: [co.id], imp: 1 }); return q;
 }
+export const onOffer = (S, co) => Math.max(0, 1 - (1 - BACK.most) / (1 - soldBack(S, co))); // the part of the float the open market will still supply. Holders who have sold to the company lately have sold
 export const hasPaid = (co) => !!co.paid || co.q.some((q) => q.div < 0); // has it ever paid a dividend? The quarters reach back eleven years, co.paid further
 export function payDividend(S, co, dps) {
   const tot = dps * co.shares; if (tot <= 0) return 0; co.paid = true;
@@ -273,15 +288,14 @@ export function raiseEmergency(S, co, need) {
 // New shares can cost a controller control, so where there is one who reads letters, the bank asks. Until it is answered the company is short.
 function askOwner(S, co, need) {
   if (S.inbox.some((m) => m.tag === 'shares' && m.co === co.id && S.day - m.d < 30)) return;
-  const amt = sig(need * 1.2, 3), { p, q } = seoTerms(co, amt), g = groupStake(S, 'P', co), after = g * co.shares / (co.shares + q);
+  const amt = sig(need * 1.2, 3), { p, q } = placing(S, co, amt), g = groupStake(S, 'P', co), after = g * co.shares / (co.shares + q);
   inbox(S, { from: `The treasurer of ${co.name}`, subj: `${co.name} needs ${money(need)}`, kind: 'event', tag: 'shares', co: co.id, cos: [co.id], exp: S.day + 20,
     body: `${co.name} is ${money(need)} short and no lender will quote. A bank would place ${money(amt)} of new shares at about ${fpx(p)}, against ${fpx(co.px)} on the screen. Your group owns ${pct(g)} and would own ${pct(after)} afterwards${g > .5 && after <= .5 ? ', which is no longer control' : ''}.\n\nNothing is sold unless you say so. If the money does not come from there it has to come from somewhere else, or the bill goes unpaid.`,
     acts: [{ label: `Sell ${money(amt)} of new shares`, act: { type: 'mg.issue', co: co.id, how: 'seo', amt } }, { label: 'See what else can be done', act: { type: 'ui.go', to: ['empire', co.id] } }] });
 }
-const seoTerms = (co, amt, disc = null) => { const d = disc ?? clamp(.03 + .35 * amt / (co.px * co.shares), .03, .28), p = co.px * (1 - d); return { d, p, q: amt / (p * (1 - .045)) }; };
 export function seo(S, co, amt, disc = null) { // follow-on offering to the public
-  const { d, p, q } = seoTerms(co, amt, disc);
-  issueShares(S, co, q, p, 'PUB', .045); co.flow -= d * .55; co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
+  const { d, p, q, dn } = placing(S, co, amt, disc), who = root(S, co.id); // who ordered it, since it may cost him control
+  issueShares(S, co, q, p, 'PUB', .045); dealt(S, co, dn, who); co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
 }
 // Last resort if no restructuring module is loaded: lenders swap into equity.
 export function fallbackRestructure(S, co) {

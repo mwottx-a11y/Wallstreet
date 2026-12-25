@@ -145,7 +145,7 @@ function repay(S, a) { // {debt, face?}. Early repayment of an affiliate loan, a
 // lifts the price with a little buying and hands the lot to a company he half owns. group.js says what the market is worth trusting for.
 const AFF = 'An affiliate transfer', inGroup = (S, co, from, to) => {
   const F = fairIn(S, root(S, to), co, from, to), x = Math.log(F.px / F.mkt), y = pct(Math.abs(Math.expm1(x)), 1), far = Math.abs(F.px / (F.mkt * Math.exp(-F.own)) - 1) > 1e-9;
-  return { px: F.px, aff: true, line: Math.abs(x) < .0025 ? `${AFF}. Fair value, please, and a file note.` : far ? `${AFF}, at what ${co.name} is worth without the ${y} recent orders have ${x < 0 ? 'put into' : 'taken off'} the price. ${nameOf(S, F.side > 0 ? from : to)} has outside holders, and they are owed the better of the two.` : `${AFF}, at the market without the ${y} the group's own recent ${x < 0 ? 'buying put into' : 'selling took off'} it.` };
+  return { px: F.px, aff: true, line: Math.abs(x) < .0025 ? `${AFF}. Fair value, please, and a file note.` : far ? `${AFF}, at what ${co.name} is worth without the ${y} recent orders have ${x < 0 ? 'put into' : 'taken off'} the price. ${nameOf(S, F.side > 0 ? from : to)} has outside holders, and they are owed the better of the two.` : `${AFF}, at the market without the ${y} the group's own recent ${x < 0 ? 'buying put into' : 'selling took off'} it${Math.abs(co.mem?.c || 0) > .0025 ? ', the company\'s own doings included' : ''}.` };
 };
 const mood = (S, k) => { const r = mkRng(hash(`${S.seed}|${k}|${Math.floor(S.day / 65)}`)); return [rnd(r), rnd(r)]; };
 function sellerAsk(S, co, id, q, eid) { // least this holder would take: {px, line} or {no}
