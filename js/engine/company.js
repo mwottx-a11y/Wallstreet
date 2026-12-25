@@ -294,8 +294,8 @@ function askOwner(S, co, need) {
     acts: [{ label: `Sell ${money(amt)} of new shares`, act: { type: 'mg.issue', co: co.id, how: 'seo', amt } }, { label: 'See what else can be done', act: { type: 'ui.go', to: ['empire', co.id] } }] });
 }
 export function seo(S, co, amt, disc = null) { // follow-on offering to the public
-  const { d, p, q, dn } = placing(S, co, amt, disc);
-  issueShares(S, co, q, p, 'PUB', .045); dealt(S, co, dn); co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
+  const { d, p, q, dn } = placing(S, co, amt, disc), who = root(S, co.id); // who ordered it, since it may cost him control
+  issueShares(S, co, q, p, 'PUB', .045); dealt(S, co, dn, who); co.px = p; news(S, 'offering', { co: co.name, amt: money(amt), px: fpx(p), pct: pct(d, 0) }, { cos: [co.id], imp: amt > 150 ? 2 : 1, facts: { how: 'placing' } }); return { q, p };
 }
 // Last resort if no restructuring module is loaded: lenders swap into equity.
 export function fallbackRestructure(S, co) {
