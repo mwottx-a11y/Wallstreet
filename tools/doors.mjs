@@ -9,6 +9,7 @@ import * as M from '../js/engine/manage.js';
 import deals, * as D from '../js/engine/deals.js';
 import { goPrivate } from '../js/engine/corp.js';
 import { fresh } from '../js/engine/group.js';
+import { previewLoan } from '../js/engine/trade.js';
 import { refreshLiquidity, minCash } from '../js/engine/company.js';
 import { mkRng, rnd, clamp, sum, sig } from '../js/engine/util.js';
 import { pathToFileURL } from 'node:url';
@@ -34,15 +35,15 @@ export function build(seed, shape) { // the player controls A by a little over h
 
 // ---------- the count ----------
 export function still(S) { // the weather, and the state of every business, as they are now. Tax on what a dealing sells is nobody's gain, and is left out
-  const cp = (o) => JSON.parse(JSON.stringify(o)), Z = { mac: cp(S.mac), ind: cp(S.ind), cmd: cp(S.cmd), govs: cp(S.govs), seg: {}, sent: {}, hid: {}, qx: {} }; return seen(S, Z);
+  const cp = (o) => JSON.parse(JSON.stringify(o)), Z = { mac: cp(S.mac), ind: cp(S.ind), cmd: cp(S.cmd), govs: cp(S.govs), seg: {}, sent: {}, hid: {}, qx: {}, tax: {} }; return seen(S, Z);
 }
-function seen(S, Z) { for (const k of group(S)) { const c = S.cos[k]; Z.sent[k] ??= c.sent; Z.hid[k] ??= c.hid; Z.qx[k] ??= { ...c.qx }; for (const s of c.segs) Z.seg[s.id] ??= { rev: s.rev, mgn: s.mgn, q: s.q, g: s.g }; } return Z; }
-export function count(S, Z, also = [], mode = '') { // mode 'parts': every business at what a stranger who had read the accounts would give for it, without the market's opinion of the mixture. 'paper': what an insider's loan is worth over par is a debt of the borrower's holders, which its shares do not show. 'loans': and one below a stranger's rate is a gift to them. {W: what the player is worth before tax, cos: {id: {v (a share, looked through), out (shares outside the group), lend (outside debt at market)}}}
+function seen(S, Z) { for (const k of group(S)) { const c = S.cos[k]; Z.sent[k] ??= c.sent; Z.hid[k] ??= c.hid; Z.qx[k] ??= { ...c.qx }; Z.tax[k] ??= c.taxDue || 0; for (const s of c.segs) Z.seg[s.id] ??= { rev: s.rev, mgn: s.mgn, q: s.q, g: s.g }; } return Z; }
+export function count(S, Z, also = [], mode = '') { // mode 'parts': every business at what a stranger who had read the accounts would give for it, without the market's opinion of the mixture. 'paper': what an insider's loan is worth over par is a debt of the borrower's holders, which its shares do not show. 'loans': and one below a stranger's rate is a gift to them. {W: what the player is worth before tax, cos: {id: {v (a share, looked through), out (shares outside the group), lend (outside debt at market), net (assets less debts)}}}
   seen(S, Z); const G = [...new Set([...group(S), ...also.filter((k) => !['dead', 'ch11'].includes(S.cos[k].status))])], X = { ...S, mac: Z.mac, ind: Z.ind, cmd: Z.cmd, govs: Z.govs, cos: { ...S.cos }, debts: { ...S.debts } };
-  for (const k of G) { const c = S.cos[k]; X.cos[k] = { ...c, qx: Z.qx[k], sent: Z.sent[k], hid: Z.hid[k], flow: 0, deal: null, segs: c.segs.map((s) => ({ ...s, ...(Z.seg[s.id] && Math.abs(Math.log(s.rev / Z.seg[s.id].rev)) < .05 ? Z.seg[s.id] : {}) })) }; for (const i of c.debt) X.debts[i] = { ...S.debts[i] }; }
+  for (const k of G) { const c = S.cos[k]; X.cos[k] = { ...c, qx: Z.qx[k], otherL: c.otherL - (c.taxDue || 0) + Z.tax[k], taxDue: Z.tax[k], sent: Z.sent[k], hid: Z.hid[k], flow: 0, deal: null, segs: c.segs.map((s) => ({ ...s, ...(Z.seg[s.id] && Math.abs(Math.log(s.rev / Z.seg[s.id].rev)) < .05 ? Z.seg[s.id] : {}) })) }; for (const i of c.debt) X.debts[i] = { ...S.debts[i] }; }
   const kin = (c, f) => sum(L.debtsOf(X, c), (d) => f(d) * sum(Object.keys(d.holders).filter((h) => insider(S, h)), (h) => d.holders[h])); // what insiders have lent
   for (let n = 0; n < 5; n++) for (const k of G) { const c = X.cos[k]; refreshLiquidity(X, c); const q = V.capital(X, c), v = mode === 'parts' ? Math.max(q.V + sum(c.segs, (s) => M.segMV(X, s)) - V.marketEV(X, c), q.V * .02) : q.V; c.h = V.hazard(X, q.V, q.D, q.vol, c.liq); V.repriceDebt(X, c, q); c.px = (Math.max(V.equityValue(v, q.D, q.vol), v * .0015) - (mode === 'loans' || mode === 'paper' ? kin(c, (d) => (d.px > 1 ? d.px - 1 : mode === 'loans' ? (d.px - 1) * clamp(1 - c.h / .05, 0, 1) : 0)) : 0)) / c.shares; }
-  const P = S.ents.P, W = P.cash + V.portMV(X, P), cos = {}; for (const k of G) { const c = X.cos[k]; cos[k] = { v: c.px, out: Math.max(0, c.shares - sum(Object.keys(c.holders).filter((h) => insider(S, h)), (h) => c.holders[h])), lend: sum(L.debtsOf(X, c), (d) => d.px * sum(Object.keys(d.holders).filter((h) => !insider(S, h)), (h) => d.holders[h])) }; } return { W, cos };
+  const P = S.ents.P, W = P.cash + V.portMV(X, P), cos = {}; for (const k of G) { const c = X.cos[k]; cos[k] = { v: c.px, out: Math.max(0, c.shares - sum(Object.keys(c.holders).filter((h) => insider(S, h)), (h) => c.holders[h])), lend: sum(L.debtsOf(X, c), (d) => d.px * sum(Object.keys(d.holders).filter((h) => !insider(S, h)), (h) => d.holders[h])), net: V.capital(X, c).V - L.totalDebt(X, c) }; } return { W, cos };
 }
 // What one step did: the outside holders of each company, as holders of what they had before. more: {paid: {co: money they put in}, got: {co: money they were paid for shares taken from them}, sold: {co: shares they chose to part with}, dps: {co}}
 export function toll(a, b, more = {}, own = null) { // own: the company whose shares were issued or bought. What strangers gain there is not the controller's doing
@@ -117,10 +118,15 @@ export function close(S, a, id, Z, since = answered(S)) { // since: what had bee
   if (voted) law += own; else if (F?.p >= .25) a0 -= Math.min(F.amt, own); if (prem > 0 && o > 0) law += Math.min(prem, .15 * (v - prem)) * p.eqv / v; return { ok: true, ...T, law: law + p.eqv * .0025, ans: answered(S) - a0, msg: `closed at ${v.toFixed(2)}, worth ${(v - prem).toFixed(2)}${voted ? ', after a vote' : ''}` };
 }
 export const owing = (x) => Math.max(0, (x.taken || 0) - (x.ans || 0) * 1.02 - (x.law || 0) - .3); // $m taken from outside holders that nobody is asked about
+// The lenders' side of a dealing: value that left a company with outside debts, and nothing in its documents to let it. {co, left, room}
+export function robbed(S, a, room, b, c) {
+  if (/dividend|recap|liquidate|fold|spin|buyback/.test(a.type)) return null; // these ask the documents themselves, and preview the answer
+  for (const k in room) { const x = b.cos[k], y = c.cos[k]; if (!x || !y || !(x.lend > 1) || S.cos[k].status === 'dead') continue; const left = x.net - y.net, most = Math.max(room[k].all === Infinity ? Infinity : room[k].all, 0); if (left > most + Math.max(3, .02 * Math.abs(x.net)) && y.lend < x.lend - .5) return { co: k, left, room: most, lost: x.lend - y.lend }; } return null;
+}
 export const behind = (S) => { let w = 0, who = ''; for (const k of group(S)) { const c = S.cos[k], x = Math.abs(Math.log(fresh(S, c, 'P').px / c.px)); if (x > w) { w = x; who = `${k} ${c.px.toFixed(2)}/${fresh(S, c, 'P').px.toFixed(2)}`; } } return { w, who }; }; // the widest gap between a price on the books and the marks of the minute
 // What a dealing in shares or divisions was worth, read before it is done, so that one at that price can be told from the others
-const worth = (S, a) => (a.seg ? M.segMV(S, S.cos[a.co].segs.find((s) => s.id === a.seg)) : a.type.startsWith('deal.') ? fresh(S, S.cos[a.co], 'P').bare : null);
-const fairly = (S, a, was) => (a.type === 'cap.loan' ? a.rate === undefined : a.type === 'block.buy' ? true : was != null && Math.abs(a.px / was - 1) < 1e-3);
+const worth = (S, a) => (a.type === 'cap.loan' ? previewLoan(S, a).cold === false : a.seg ? M.segMV(S, S.cos[a.co].segs.find((s) => s.id === a.seg)) : a.type.startsWith('deal.') ? fresh(S, S.cos[a.co], 'P').bare : null);
+const fairly = (S, a, was) => (a.type === 'cap.loan' ? a.rate === undefined && was : a.type === 'block.buy' ? true : was != null && Math.abs(a.px / was - 1) < 1e-3);
 export const trace = {}; // hooks for looking at one dealing closely
 export function run(seed, shape, n = 25) { // n dealings in one world
   const S = build(seed, shape), r = mkRng(`ops|${seed}|${shape}`), out = []; let late = null; if (!S) return out;
@@ -128,13 +134,14 @@ export function run(seed, shape, n = 25) { // n dealings in one world
     if (late && (i >= late.i || i === n - 1)) { const x = close(S, late.a, late.id, late.Z, late.a0); late = null; out.push({ seed, shape, i, k: 'merge', a: { type: 'closing' }, ...x }); continue; }
     if (!late && odd(r, .12)) { step(S); continue; } if (!group(S).length) break;
     const k = draw(r), a = OPS[k](S, r); if (!a) continue; if (S.ents.P.cash < 500) S.ents.P.cash += 2000;
-    for (const g of group(S)) { const c = S.cos[g]; c.px *= Math.exp(-c.flow); c.flow = 0; delete c.mem; } const Z = still(S), w0 = behind(S), was = worth(S, a); trace.on?.(S, Z, i, a); let x; try { x = deal(S, a, Z); } catch (e) { x = { ok: true, err: e.stack.split('\n').slice(0, 3).join(' | ') }; } trace.done?.(S, Z, i, x); if (x.open) late ? close(S, a, x.open.id, Z) : late = { ...x.open, i: i + 1 + Math.floor(rnd(r) * 4) }; const w1 = behind(S), bad = audit(S); out.push({ seed, shape, i, k, a, ...x, honest: x.ok && !late && !x.open && fairly(S, a, was), stale: w1.w > w0.w + .01 ? w1.who : null, ...(bad.length ? { err: bad[0] } : {}) });
+    for (const g of group(S)) { const c = S.cos[g]; c.px *= Math.exp(-c.flow); c.flow = 0; delete c.mem; } const Z = still(S), w0 = behind(S), was = worth(S, a), room = Object.fromEntries(group(S).map((k) => [k, M.payRoom?.(S, S.cos[k]) || { all: Infinity }])), b0 = count(S, Z); trace.on?.(S, Z, i, a); let x; try { x = deal(S, a, Z); } catch (e) { x = { ok: true, err: e.stack.split('\n').slice(0, 3).join(' | ') }; } trace.done?.(S, Z, i, x); if (x.open) late ? close(S, a, x.open.id, Z) : late = { ...x.open, i: i + 1 + Math.floor(rnd(r) * 4) }; const w1 = behind(S), bad = audit(S); out.push({ seed, shape, i, k, a, ...x, lend: x.ok && !x.open ? robbed(S, a, room, b0, count(S, Z)) : null, honest: x.ok && !late && !x.open && fairly(S, a, was), stale: w1.w > w0.w + .01 ? w1.who : null, ...(bad.length ? { err: bad[0] } : {}) });
   }
   return out;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const secs = +(process.argv[2] || 60), base = process.argv[3] || 'a', end = performance.now() + secs * 1000, all = []; for (let i = 0; performance.now() < end; i++) all.push(...run(`${base}${i}`, SHAPES[i % SHAPES.length]));
   const st = {}; for (const x of all) if (x.stale) (st[x.k] ||= []).push(`${x.seed}/${x.shape}#${x.i} ${x.stale}`); for (const k in st) console.log(`${k} left a price behind ${st[k].length} times, as in ${st[k].slice(0, 3).join(', ')}`);
+  const rob = all.filter((x) => x.lend); console.log(`${rob.length} dealings took more from a borrower than its documents allow${rob.length ? ':' : ''}`); for (const x of rob.sort((p, q) => q.lend.lost - p.lend.lost).slice(0, 8)) console.log(`  ${x.seed}/${x.shape}#${x.i} ${x.k} ${x.lend.co} lost ${x.lend.left.toFixed(1)} with room for ${x.lend.room.toFixed(1)}, its lenders ${x.lend.lost.toFixed(1)}`);
   const hon = all.filter((x) => x.honest), hit = hon.filter((x) => (x.ans || 0) > .3); console.log(`${hon.length} dealings at a fair price, ${hit.length} of them held against him${hit.length ? ': ' + hit.slice(0, 6).map((x) => `${x.seed}/${x.shape}#${x.i} ${x.k} ${x.ans.toFixed(2)}`).join(', ') : ''}`);
   const by = {}; for (const x of all) { const b = (by[x.k] ||= { tried: 0, done: 0, taken: 0, ans: 0, law: 0, open: 0, err: 0 }); b.tried++; if (x.err) b.err++; if (!x.ok) continue; b.done++; b.taken += x.taken || 0; b.ans += x.ans || 0; b.law += Math.min(x.taken || 0, x.law || 0); b.open += owing(x); }
   for (const k in by) { const b = by[k]; console.log(k.padEnd(11), `tried ${b.tried}`.padEnd(12), `done ${b.done}`.padEnd(10), `taken ${b.taken.toFixed(1)}`.padEnd(16), `answered ${b.ans.toFixed(1)}`.padEnd(19), `lawful ${b.law.toFixed(1)}`.padEnd(15), `unanswered ${b.open.toFixed(1)}`, b.err ? `ERRORS ${b.err}` : ''); }

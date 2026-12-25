@@ -22,7 +22,7 @@ import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
 import * as LMT from './lmt.js';
-import { interest as through, markAll, selfDeal } from './manage.js';
+import { interest as through, markAll, payRoom, selfDeal } from './manage.js';
 import { dealing, answer, drained, fairIn, risk } from './group.js';
 
 // ---------- the rulebook ----------
@@ -421,14 +421,16 @@ export function finPlan(S, x, o = {}) {
   const B = S.cos[d.tgt], A = isCo(S, d.by) ? S.cos[d.by] : null, full = d.pct === 1, own = pos(S, d.by, B.id), grp = groupStake(S, d.root, B) * B.shares, v = offerVal(S, d), sep = !A || d.keep || !full;
   const Q = full ? B.shares - own : d.pct * B.shares - grp, eqv = Q * v, eqCash = Q * d.cash, issued = d.stock ? Q * d.stock.ratio : 0, refi = changeOfControl(S, B, d, sep), called = sum(refi, (r) => r.cost), taken = B.ctrl !== d.root;
   const adv = advisory(eqv) * .8, chute = taken ? chuteCost(B, v) : 0, spareB = Math.max(0, B.cash - minCash(B) * 1.5), gone = new Set(refi.filter((r) => r.cost > 0 && r.how !== 'amend').map((r) => r.id)), keepB = B.debt.filter((i) => !gone.has(i)), soft = o.soft ? d.fin?.cpn : null;
-  let at = B.id, pack, packB = null, tcash = 0, cheque = 0, bridge = 0, why = null, maxDebt = null, debt = d.debt;
+  let at = B.id, pack, packB = null, tcash = 0, cheque = 0, bridge = 0, why = null, maxDebt = null, debt = d.debt, held = null;
   const X = { ...S, debts: Object.create(S.debts) }; for (const r of refi) if (r.how === 'amend') X.debts[r.id] = { ...S.debts[r.id], face: 0 }; // lenders look at the revolver after it is cleaned up
   const fees = (L) => sum(L, (t) => t.amt * t.q.fee);
   const best = (try_, hi) => { let a = 0, b = hi; if (try_(hi)) return hi; for (let i = 0; i < 9; i++) { const m = (a + b) / 2; if (try_(m)) a = m; else b = m; } return a; };
   if (!A && full) {
-    tcash = spareB; const e = estEbitda(B), need = eqCash + called + adv + chute, post = { cash: B.cash - tcash }, run = (x2) => quotePack(X, B, lboStack(x2, e), keepB, post, soft), floor = .08 * eqCash; // the buyer must put up something
+    // Where control changes hands the old lenders are paid off, or agreed beforehand not to be. Where it does not, their documents still stand, and a target buying in its own shares is paying its holders.
+    const RP = taken ? null : payRoom(S, B); tcash = Math.min(spareB, RP?.cash ?? Infinity); const e = estEbitda(B), need = eqCash + called + adv + chute, post = { cash: B.cash - tcash }, run = (x2) => quotePack(X, B, lboStack(x2, e), keepB, post, soft), floor = .08 * eqCash; // the buyer must put up something
     if (debt == null || o.max) maxDebt = best((m) => run(m).ok, Math.max(1, Math.min((B.ev ?? capital(S, B).EV) * .95, need * 1.1)));
     if (debt == null) debt = Math.min(maxDebt * .92, d.kind === 'lbo' ? need * .72 : Math.max(called * 1.05, need * .3));
+    const asked = debt; if (RP) { const m = Math.max(0, Math.min(RP.debt, RP.all - tcash)); debt = Math.min(debt, m); if (maxDebt != null) maxDebt = Math.min(maxDebt, m); } if (RP && (debt < asked - 1 || tcash < spareB - 1)) held = { name: RP.name, debt, cash: tcash };
     debt = clamp(debt, 0, Math.max(0, need - tcash - floor)); if (debt < 1) debt = 0;
     pack = run(debt); why = pack.why; cheque = need + fees(pack.list) - debt - tcash;
     if (cheque < floor) { tcash = Math.max(0, tcash - (floor - cheque)); cheque = need + fees(pack.list) - debt - tcash; }
@@ -454,7 +456,7 @@ export function finPlan(S, x, o = {}) {
   // pro forma: the target alone when a person owns it, otherwise both companies together
   const one = A && full ? together(S, X, A, B, keepB, tr, cheque - bridge + tcash) : !A && packB ? [packB.W, packB.c] : pack.c ? [pack.W, pack.c] : null;
   const before = vitals(S, A || B), after = one ? vitals(...one) : before, who = A ? A.id : B.id;
-  const ok = !why, out = { ok, dent, why: why && `Financing: ${why}`, msg: why ? `Financing: ${why}` : 'Funded.', Q, v, eqv, eqCash, uses, sources: src, total: sum(uses, (u) => u.amt), tranches: tr, refi, called, debt, maxDebt, chute, adv, finFee: fin, tcash, bridge, cheque, equity: cheque, issued, sep, at, purse: can, topup, gap: Math.max(0, cheque + topup - can), launch: advisory(eqv) * .2 + filingFee(eqv),
+  const ok = !why, out = { ok, dent, why: why && `Financing: ${why}`, msg: why ? `Financing: ${why}` : 'Funded.', Q, v, eqv, eqCash, uses, sources: src, total: sum(uses, (u) => u.amt), tranches: tr, refi, called, debt, maxDebt, chute, adv, finFee: fin, tcash, bridge, cheque, equity: cheque, issued, sep, at, held, purse: can, topup, gap: Math.max(0, cheque + topup - can), launch: advisory(eqv) * .2 + filingFee(eqv),
     pf: { who, lev0: before.lev, lev1: after.lev, cov0: before.cov, cov1: after.cov, debt0: before.debt, debt1: after.debt, h0: before.h, h1: after.h, ebitda1: after.ebitda, int1: after.int, ltv1: after.ltv } };
   Object.defineProperty(out, 'bench', { value: { X, one, pack, packB, keepB, over } }); return out; // not enumerable: copies of whole companies, for dayAfter alone
 }
@@ -587,6 +589,7 @@ export function previewDeal(S, spec) {
   if (P.why) W.push(`${P.why}${P.maxDebt ? ` Lenders stop at about ${money(P.maxDebt)}.` : ''}`);
   if (P.gap > 0) W.push(`${nameOf(S, d.by)} can find ${money(P.purse)} and needs ${money(P.cheque + P.topup)}. The difference is ${money(P.gap)}.`);
   if (P.topup > .0005) { const x = jilted(S, d)[0]; W.push(`${co.name} has signed with ${nameOf(S, x.by)}, and leaving costs it a break fee of ${money(feeDue(S, x))}. It has ${money(Math.max(0, co.cash))}. ${d.by === 'P' ? 'You' : nameOf(S, d.by)} would pay the other ${money(P.topup)} on the day it signs with ${d.by === 'P' ? 'you' : 'it'}, or closes.`); }
+  if (P.held) W.push(`${co.name} already has lenders, and they stay. The ${P.held.name} limits what the company may pay its own holders, so it can put up only ${money(P.held.cash)} of its cash${P.held.debt > 1 ? ` and ${money(P.held.debt)} of new borrowing` : ' and borrow nothing'} toward buying in its shares. The rest is yours to find.`);
   if (P.dent > .5) W.push(`Control is worth a premium to you and nothing to your prime broker. Expect about ${money(P.dent)} to disappear from your account when the remaining shares fall back.`);
   if (P.bridge > 0) W.push(`Nobody will refinance ${co.name}'s called debt, so ${money(P.bridge)} of the cheque is a loan from you to it.`);
   const put = sum(P.refi, (r) => (['put', 'repay', 'cancel', 'amend', 'convert'].includes(r.how) ? r.cost : 0)); if (put > .01 * eqAll) W.push(`Change of control: ${money(put)} of existing debt has to be repaid, bonds at 101.${sum(P.sources, (x) => (x.k === 'debt' ? x.amt : 0)) > put * .5 ? ` New loans at ${co.name} pay for it.` : ''}`);
