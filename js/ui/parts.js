@@ -187,7 +187,7 @@ export function stockTicket(coId, side = 1, o = {}) {
           h('div.eqv', `${shs(st.q)} shares, ${pct(st.q / c.shares, 2)} of the company, about ${money(val)}`), bigRange(st.q, max(), setQ, 'Size'), chipRow(sizes()), !r.ok && r.why && note(r.why, 'down'),
           !(short() && g0() < 1e-6) && h('div', h('div.row', { style: { justifyContent: 'space-between' } }, h('span.sm.mut', 'Your group’s stake'), h('span.b', r.a === r.b || r.b == null ? pct(r.a ?? g0(), 1) : `${pct(r.a, 1)} to ${pct(r.b, 1)}`)), stakeTrack(r.a ?? g0(), r.b ?? g0(), ownMarks(c), { name: 'Group stake' }))),
         h('div.side', routes().length > 1 && h('div.rt', { role: 'group', 'aria-label': 'How to trade' }, routes().map(tile)), r.ctl, r.rows.length > 0 && kv(r.rows), notes(r.w), r.end))); },
-    foot: (close) => { const r = R[st.route](); return [btn('Cancel', close), btn(r.go, () => { const x = G.act(r.act); if (x.ok) close(); }, { c: st.side > 0 ? 'buy' : 'sell', off: !r.ok || !(st.q > 0) })]; } });
+    foot: (close) => { const r = R[st.route](); return [btn('Cancel', close), btn(r.go, () => { const sh = short(), q0 = Math.max(0, -held()), at = st.route === 'swap' ? swap(st.q).px0 : st.route === 'now' ? eq(st.q).avg : null, x = G.act(r.act); if (!x.ok) return; close(); if (!sh) return; if (st.route === 'work') (S.flags.capAsk ||= {})[x.id] = { as: st.as, co: coId, q0 }; else G.afterShort?.({ as: st.as, u: { t: 'eq', id: coId }, q: st.route === 'swap' ? st.q : -held() - q0, px: at }); }, { c: st.side > 0 ? 'buy' : 'sell', off: !r.ok || !(st.q > 0) })]; } });
 }
 
 // ---------- orders being worked ----------

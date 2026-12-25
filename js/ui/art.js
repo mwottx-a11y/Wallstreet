@@ -1301,6 +1301,7 @@ const ICONS = {
   'arrow-down': 'M12 4.5v15M6 13.5l6 6 6-6',
   'chevron-right': 'M9 5l7 7-7 7',
   back: 'M15 4.5L7.5 12l7.5 7.5',
+  shield: 'M12 3.2l7.5 2.8v5.6c0 4.7-3.1 7.7-7.5 9.2-4.4-1.5-7.5-4.5-7.5-9.2V6z',
   'chevron-down': 'M5 9l7 7 7-7',
   external: 'M14 4h6v6M20 4l-9 9M17.5 13.5V20H4V6.5h6.5',
   copy: 'M8.5 8.5H20V20H8.5zM15.5 8.5V4H4v11.5h4.5',

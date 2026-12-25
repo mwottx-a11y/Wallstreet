@@ -75,6 +75,8 @@ The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir
 - **Everything named is a link** (`links.js`). After a screen or sheet is built, `linkify()` finds companies (dead ones too), chief executives, rivals, funds, industries and commodities in its text, and the first mention of a codex term in prose.
   Screens write plain names and do nothing. It leaves alone buttons, `h1`, table heads, charts, art, and the first cell or heading of a row or card that itself opens something. `related()` ends every page with ways to the others about the same thing;
   a new screen needs a line in `NEXT` or a case in `subject()`. `kpi(..., {go})` makes a figure a link. `test/links.test.mjs` walks them.
+- **Hedges** (`options.js`): `owned()` says what is held of an underlying, swaps included; `hedge()` prices the one option nearest to answering for it; `hedgeSheet()` offers it. The options page shows the first two on every view. `G.afterShort()` makes the offer after a short;
+  one worked over days is remembered in `S.flags.capAsk` and offered by the clock when the order is gone (`filled()`).
 - **The trail**: `G.go` records each page with how far down it was, `G.back()` returns to it. History entries carry `{n, k}`: which stop, and how many of ours lie behind it. Same address, same stop.
 - **Colours** are tokens in `:root`, written twice: plain light values for browsers without `light-dark()` (before Safari 17.5 and Chrome 123), then the pairs inside
   `@supports`. Rules and screens use `var(--…)` only, never `light-dark()` directly. Text tokens keep 4.5:1 on every background; `test/shell.test.mjs` checks both.

@@ -13,6 +13,7 @@ import { snd, play } from './sound.js';
 import { sealHtml } from './parts.js';
 import { SCREENS, NAV } from './screens/index.js';
 import { linkify, related, selfKey } from './links.js';
+import { filled } from './screens/options.js';
 
 if (navigator.standalone) document.documentElement.classList.add('homeapp'); // opened from an iPhone's home screen, see css/app.css
 const $ = (id) => document.getElementById(id), app = $('app'), live = () => G.S && V.id !== 'title' && V.id !== 'loading'; // live: a game is on screen
@@ -53,7 +54,7 @@ const ended = () => { if (!G.S.over) return false; T.speed = 0; T.skip = null; i
 G.setSpeed = (n) => { if (n && ended()) return; T.speed = n; T.skip = null; T.acc = 0; render(); };
 G.skip = (kind) => { if (ended()) return; const S = G.S, d = S.day; T.skip = kind === 'week' ? d - (d % 5) + 5 : kind === 'qtr' ? d - (d % DAYS_QTR) + DAYS_QTR : d + 260; T.speed = 0; render(); };
 const letters = () => G.S.inbox.filter((m) => !m.read && !m.done).length;
-function day() { const S = G.S, n0 = S.inbox.length, last = S.inbox[n0 - 1]?.id; step(S); const i = S.inbox.findIndex((m) => m.id === last), fresh = S.inbox.slice(i + 1); T.dirtySave = true; if (S.day % 5 === 0) missions();
+function day() { const S = G.S, n0 = S.inbox.length, last = S.inbox[n0 - 1]?.id; step(S); const i = S.inbox.findIndex((m) => m.id === last), fresh = S.inbox.slice(i + 1); T.dirtySave = true; if (S.day % 5 === 0) missions(); if (S.flags.capAsk && !S.over && !fresh.some((m) => m.pause !== false) && filled(S)) { T.speed = 0; T.skip = null; return false; }
   if (S.over && !T.overSeen) { T.overSeen = true; T.speed = 0; T.skip = null; play('bell'); G.go('over'); return false; }
   if (fresh.length) { const p = fresh.find((m) => m.pause !== false); play('letter'); if (p) { T.speed = 0; T.skip = null; toastLetter(p); return false; } } return true; }
 const toastLetter = (m) => toast(m.subj, true, { from: m.from, more: 'Clock stopped. Open letter', go: () => G.openLetter(m.id), ms: 6000 });
