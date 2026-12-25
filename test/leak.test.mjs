@@ -9,7 +9,7 @@ const read = (S, where) => new Promise((done, fail) => { const w = new Worker(ne
 const NUM = /(-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)/i, same = (a, b) => { // to the letter, but for the last bit of a long sum
   if (a === b) return true; const x = a.split(NUM), y = b.split(NUM); if (x.length !== y.length) return false; for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) { const p = +x[i], q = +y[i]; if (!(i & 1) || !/\.\d{5}|e/.test(x[i] + y[i]) || !(Math.abs(p - q) <= 1e-9 + 1e-6 * Math.max(Math.abs(p), Math.abs(q)))) return false; } return true; };
 const apart = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; const cut = (s) => s.slice(Math.max(0, i - 90), i + 70).replace(/<\/?[a-z]*( class=[^ >]*)?>?/g, ' ').replace(/\s+/g, ' '); return `\n    ${cut(a)}\n    ${cut(b)}`; };
-let made; const both = () => (made ||= (() => { const { S, where } = world(); return { S, where, T: twist(S) }; })());
+let made; const both = () => (made ||= (() => { const { S, where } = world(process.env.SEED ? { seeds: [process.env.SEED] } : {}); return { S, where, T: twist(S) }; })());
 for (const part of (process.env.PART || 'pages,desks,deals,lab,sums').split(',')) test(`${part}: nothing hidden can be read off them`, async () => {
   const { S, T, where } = both(), t0 = Date.now(), [a, b] = await Promise.all([read(S, { ...where, part }), read(T, { ...where, part })]), bad = [];
   const by = (l) => { const m = new Map(); for (const [k, v] of l) (m.get(k) || m.set(k, []).get(k)).push(v); return m; }, A = by(a), B = by(b);

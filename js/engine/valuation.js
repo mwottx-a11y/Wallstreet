@@ -102,7 +102,7 @@ export function street(S, ...ids) {
 }
 export const usual = (co) => chief(co).skill; // what shareholders, who have never met the chief executive, take him to be worth
 export const segWorth = (S, co, s) => segEV(S, s, s.mgn + belief(co)); // a division at what the market believes it earns
-const chief = (co) => { const t = CEO_TRAITS.find((x) => x.id === co.ceo.trait); return co.ceo.interim || !t ? co.ceo : { ...co.ceo, skill: t.skill * .7 }; }; // what is usual for the type: state.js newCeo draws around it
+const chief = (co) => ({ ...co.ceo, skill: co.ceo.interim ? 0 : (CEO_TRAITS.find((x) => x.id === co.ceo.trait)?.skill || 0) * .7 }); // what is usual for the type: state.js newCeo draws around it
 export function sotp(S, co, useTrue = false) { // sum of the parts, before any discount
   const d = useTrue ? 0 : belief(co); let v = 0;
   for (const s of co.segs) v += segEV(S, s, s.mgn + d);
