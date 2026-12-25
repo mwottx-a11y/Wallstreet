@@ -3,7 +3,7 @@ import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
 import { root, groupStake, controls, debtsOf, publicFloat, nameOf, pos } from '../../engine/ledger.js';
-import { segEV, segMult, segsSeen, congDisc, waterfall, fulcrum, rankName } from '../../engine/valuation.js';
+import { segEV, segMult, segsSeen, unfiled, congDisc, waterfall, fulcrum, rankName } from '../../engine/valuation.js';
 import { liquidity } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
@@ -70,7 +70,8 @@ const T = {
   },
   holders(c) { return h('div.grid', panel('Shareholders', ownTable(c, 99), { w: 7 }), panel('Votes', h('div.col', kv([['Shares outstanding', shs(c.shares)], ['Public float', `${shs(publicFloat(c))} (${pct(publicFloat(c) / c.shares, 0)})`], ['Sold short', c.short > 1e-4 ? shs(c.short) : 'none'], ['Your group', pct(groupStake(G.S, 'P', c), 2)], ['Controlled by', c.ctrl ? nameOf(G.S, c.ctrl) : 'Nobody in particular']]), c.def.pill > 0 && note(h('span', 'The rights plan triggers at ', h('b', pct(c.def.pill, 0)), '. Buy past it and everyone but you gets half-price shares.'), 'warn')), { w: 5 })); },
 };
-function ownTable(c, n) { const S = G.S, r = Object.entries(c.holders).map(([k, q]) => ({ k, q, p: q / c.shares })).sort((a, b) => b.q - a.q); r.push({ k: 'PUB', q: publicFloat(c), p: publicFloat(c) / c.shares }); return table([{ k: 'k', label: 'Holder', cell: (x) => who(x.k) }, { k: 'q', label: 'Shares', fmt: 'shs' }, { k: 'p', label: 'Stake', fmt: 'pct' }], r.slice(0, n), { id: 'own' + n, nosort: true }); }
+function ownTable(c, n) { const S = G.S, all = Object.entries(c.holders).map(([k, q]) => ({ k, q, p: q / c.shares })), r = all.filter((x) => !unfiled(S, c.id, x.k)).sort((a, b) => b.q - a.q), q = publicFloat(c) + sum(all.filter((x) => !r.includes(x)), (x) => x.q); r.push({ k: 'PUB', q, p: q / c.shares }); // a stake inside its filing window is still one of the crowd
+  return table([{ k: 'k', label: 'Holder', cell: (x) => who(x.k) }, { k: 'q', label: 'Shares', fmt: 'shs' }, { k: 'p', label: 'Stake', fmt: 'pct' }], r.slice(0, n), { id: 'own' + n, nosort: true }); }
 
 export default {
   id: 'company', nav: 'Company', icon: 'chart',

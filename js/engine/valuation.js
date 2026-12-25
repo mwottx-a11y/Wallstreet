@@ -6,7 +6,7 @@
 import { IND, CMD } from '../data/industries.js';
 import { CEO_TRAITS } from '../data/people.js';
 import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
-import { accrued, cpnOf, paidTo, owedBy, controls } from './ledger.js';
+import { accrued, cpnOf, paidTo, owedBy, controls, root } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -91,10 +91,14 @@ export function asKnown(S, co) {
   if (controls(S, 'P', co.id)) return { ...co, hid: 0 }; const c = asSeen(S, co), d = eyes(S, co).pts - belief(co);
   return Math.abs(d) < 1e-12 ? c : { ...c, segs: c.segs.map((s) => ({ ...s, mgn: s.mgn + d })), ac: { ...c.ac, ebitda: c.ac.ebitda + d * c.ac.rev } };
 }
-// The world as it looks from outside, for a preview to work in: the companies named as the market believes them to be, and without the approaches nobody has announced.
+// A stake over five per cent is nobody's business until the 13D goes in, five trading days later, or he bids.
+export const unfiled = (S, coId, eid) => { const r = root(S, eid), x = S.flags.ma?.stk?.[coId]?.[r]; return r !== 'P' && !!x && x.filed == null && !S.deals.some((d) => d.root === r && d.tgt === coId && d.announced); };
+// The world as it looks from outside, for a preview to work in: the companies named as the market believes them to be, with nobody on the register who has yet to say so, and
+// without the approaches nobody has announced. Asking again for the same companies hands back the same view.
 export function street(S, ...ids) {
-  const X = { ...S, cos: { ...S.cos } }, hush = S.deals.filter((d) => d.announced === false && d.root !== 'P' && S.cos[d.tgt]?.ctrl !== 'P'); for (const i of ids) if (X.cos[i]) X.cos[i] = asSeen(S, X.cos[i]); if (!hush.length) return X;
-  X.deals = S.deals.filter((d) => !hush.includes(d)); for (const d of hush) { const c = X.cos[d.tgt]; if (c?.deal === d.id) X.cos[d.tgt] = { ...c, deal: null }; } return X;
+  ids = ids.filter((i) => S.cos[i] && !S.view?.has(i)); if (S.view && !ids.length) return S; const X = { ...S, cos: { ...S.cos }, view: new Set([...(S.view || []), ...ids]) };
+  for (const i of ids) { let c = asSeen(S, S.cos[i]); const L = Object.keys(c.holders || {}).filter((k) => unfiled(S, i, k)); if (L.length) { c = { ...c, holders: { ...c.holders } }; for (const k of L) delete c.holders[k]; } X.cos[i] = c; }
+  const hush = S.view ? [] : S.deals.filter((d) => d.announced === false && d.root !== 'P' && S.cos[d.tgt]?.ctrl !== 'P'); if (hush.length) { X.deals = S.deals.filter((d) => !hush.includes(d)); for (const d of hush) { const c = X.cos[d.tgt]; if (c?.deal === d.id) X.cos[d.tgt] = { ...c, deal: null }; } } return X;
 }
 export const usual = (co) => chief(co).skill; // what shareholders, who have never met the chief executive, take him to be worth
 export const segWorth = (S, co, s) => segEV(S, s, s.mgn + belief(co)); // a division at what the market believes it earns

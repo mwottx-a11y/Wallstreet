@@ -197,7 +197,7 @@ const filingFee = (x) => (x < RULES.hsrSize ? 0 : x < 189.6 ? .035 : x < 586.9 ?
 // Who has to be persuaded, how likely they are to say yes, and the price at which they probably would.
 // The odds are what anybody outside could work out. The directors know the accounts, and it is they who answer: truth is for the day they do, and for a company the player runs.
 export function boardView(S, x, truth = null) {
-  const q = asDeal(S, x); if (!q.ok) return { who: null, odds: 0, ask: null, stance: 'n/a', parts: [], why: q.why };
+  if (truth == null) S = street(S, x?.tgt); const q = asDeal(S, x); if (!q.ok) return { who: null, odds: 0, ask: null, stance: 'n/a', parts: [], why: q.why };
   const d = q.d, co = S.cos[d.tgt], v0 = offerVal(S, d), boss = co.ctrl;
   if (boss === d.root) return { who: boss, name: nameOf(S, boss), odds: 1, ask: 0, stance: 'own', parts: [], why: 'The bidder already controls the board.' };
   const ref = d.announced ? d.p0 * clamp(standalone(S, co) / (d.sa0 || d.p0), .8, 1.25) : d.p0, fair = fairPx(S, co, truth ?? co.ctrl === 'P'), P = [], add = (k, label, v) => { if (Math.abs(v) > .02) P.push({ k, label, v }); return v; };
@@ -268,11 +268,11 @@ function edge(f, need) { // the z at which f(z) reaches need, for f increasing i
 const reach = (f, need, w) => clamp(1 - ncdf(edge(f, need) / w), .001, .999); // P(f(z) >= need), z normal with standard deviation w
 const rows = (L, sh) => L.map((b) => ({ id: b.id, name: b.name, stake: b.sh / sh, p: says(b, 0), own: !!b.own, note: b.note }));
 export function tenderOdds(S, x) { // {odds, need, own, exp, groups:[{id,name,stake,p,own,note}]}
-  const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
+  S = street(S, x?.tgt); const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
   const d = q.d, co = S.cos[d.tgt], L = blocs(S, d, 'tender'); return { odds: reach((z) => tally(L, z), d.min * co.shares, drift(S, d)), need: d.min, own: groupStake(S, d.root, co), exp: tally(L, 0) / co.shares, groups: rows(L, co.shares) };
 }
 export function voteOdds(S, x) { // mergers need a majority of all shares outstanding; elections only of votes cast
-  const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
+  S = street(S, x?.tgt); const q = asDeal(S, x); if (!q.ok) return { odds: 0, need: 0, own: 0, exp: 0, groups: [], why: q.why };
   const d = q.d, co = S.cos[d.tgt], own = groupStake(S, d.root, co);
   if (d.kind === 'proxy') { const L = electorate(S, d); return { odds: reach((z) => ballot(L, z), .5, drift(S, d)), need: .5, own, exp: ballot(L, 0), groups: rows(L, co.shares) }; }
   let L = blocs(S, d, 'vote'), base = co.shares; if (d.mom) { L = L.filter((b) => !b.own); base = co.shares * (1 - own); } // majority of the minority: the bidder's own shares sit out
@@ -493,7 +493,7 @@ function crowd(S, co, d) {
 // works from how one is drawn: somewhere between the least it can be and the most. A bidder that has raised once has shown it can go at least that far; an opening bid shows nothing.
 const ANSWER = .45, HEEDS = .5, LEFT = .03; // the chance in a week that a topped bidder makes up its mind; that a tender's bidder meets its board's price at once; and that a bid topped again gets there even so, because the higher one breaks (counted)
 export function comeback(S, x) { // the best standing rival the player's price is not below: {by, name, v (its offer), p (the chance it is back on top by the count), gone (the chance it has given up by then), stuck (the board has signed with it, and the player's price is no reason to change its mind), d}, or null
-  const q = asDeal(S, x), d = q.ok && q.d, R = d && d.root === 'P' && d.kind !== 'proxy' && rival(S, d); if (!R || R.v > offerVal(S, d) * 1.005) return null; const r = R.d, v = offerVal(S, d);
+  S = street(S, x?.tgt); const q = asDeal(S, x), d = q.ok && q.d, R = d && d.root === 'P' && d.kind !== 'proxy' && rival(S, d); if (!R || R.v > offerVal(S, d) * 1.005) return null; const r = R.d, v = offerVal(S, d);
   const [b, k] = means(S, r), hi = b * (k + SPREAD[1]), lo = r.raises ? Math.max(b * (k + SPREAD[0]), R.v) : b * (k + SPREAD[0]), can = (px) => ((r.raises || 0) >= 4 ? 0 : clamp((hi - Math.max(lo, px)) / Math.max(hi - lo, 1e-9), 0, 1));
   const stuck = !!r.signed && v < R.v * BETTER && d.board !== 'own', end = d.kind === 'tender' ? closeBy(S, d) + (stuck ? Math.max(0, (d.extMax || 3) - (d.ext || 0)) * RULES.extendDays : 0) : ['vote', 'close'].includes(d.stage) ? closeBy(S, d) : S.day + 50, week = 1 - (1 - ANSWER) ** Math.max(0, Math.floor((end - 2) / 5) - Math.floor(S.day / 5)), over = can(1.05 * v);
   const heeds = r.kind === 'tender' && r.board === 'pending' && r.bd < end ? HEEDS : 0, meets = heeds && can(1.004 * Math.max(boardView(S, r).ask, 1.005 * v)); return { by: r.by, name: nameOf(S, r.by), v: R.v, p: heeds * meets + week * (over - heeds * Math.min(meets, over)), gone: week * (1 - over - heeds * Math.max(0, meets - over)), stuck, d: r };
@@ -513,7 +513,7 @@ function refused(S, co, d, bv) {
 }
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
 export function dealOdds(S, x) { // the player's, with a rival standing below: it answers, or gives up and frees the board to listen, or has not made up its mind by the count
-  const q = asDeal(S, x); if (!q.ok) return 0; const d = q.d, C = comeback(S, d), p = oddsNow(S, d); if (!C) return p; let free = p;
+  S = street(S, x?.tgt); const q = asDeal(S, x); if (!q.ok) return 0; const d = q.d, C = comeback(S, d), p = oddsNow(S, d); if (!C) return p; let free = p;
   if (C.gone > 0 && C.stuck) { // the board answers in a few days. Unless the rival leaves first it says no, and has to be brought round
     const alone = { ...S, deals: S.deals.filter((y) => y !== C.d) }, no = oddsNow(alone, { ...d, board: 'against' }), bd = d.bd > S.day ? d.bd : S.day + 3, first = d.board === 'pending' && Math.floor((bd - 1) / 5) > Math.floor(S.day / 5) ? ANSWER : 0; free = first ? first * oddsNow(alone, d) + (1 - first) * no : no;
   }
@@ -550,7 +550,7 @@ function anchored(S, co, d, base) {
 }
 H.dealPx = (S, co, px) => { if (!co.deal || co.status !== 'public') return px; const d = lead(S, co.id); return d && d.kind !== 'proxy' ? anchored(S, co, d, px) : px; };
 export function dealSpread(S, x) { // {offer, win, px, gross, days, ann, odds, implied, fall, down, ev, raise}
-  const d = typeof x === 'string' ? S.deals.find((y) => y.id === x) : x, co = d && S.cos[d.tgt]; if (!co || d.kind === 'proxy') return null;
+  S = street(S, x?.tgt); const d = typeof x === 'string' ? S.deals.find((y) => y.id === x) : x, co = d && S.cos[d.tgt]; if (!co || d.kind === 'proxy') return null;
   const base = standalone(S, co), v = ifDone(S, co, d, base), days = closeBy(S, d) - S.day, fall = base * .985, gross = v / co.px - 1, down = fall / co.px - 1;
   return { offer: offerVal(S, d), win: v, px: co.px, gross, days, ann: gross * DAYS_YR / days, odds: d.odds, implied: v > fall ? clamp((co.px - fall) / (v - fall), 0, 1) : null, fall, down, ev: d.odds * gross + (1 - d.odds) * down, raise: d.odds * hope(d) * offerVal(S, d) / co.px }; // raise: what the chance of a better offer is worth on top of ev. The price already includes it
 }

@@ -9,7 +9,7 @@ import { rnd, chance, pick, rrange, clamp, lerp, sig, sum, mkRng, money, pct, px
 import { news, inbox } from './news.js';
 import { act, actionNames } from './sim.js';
 import { cash, pos, controls, groupOf, groupStake, root, totalDebt, debtsOf, publicFloat, transferShares, retireShares, moveDebt, reduceDebt } from './ledger.js';
-import { assetBeta, estEbitda, coRev, waterfall, fulcrum, defaultEV, segEV, congDisc, usual, RANK } from './valuation.js';
+import { assetBeta, estEbitda, coRev, waterfall, fulcrum, defaultEV, segEV, congDisc, usual, unfiled, RANK } from './valuation.js';
 import { account, netWorth, buyingPower, tradeEq, tradeDebt, tradeGov, placeOrder, liquidate } from './market.js';
 import { quoteDebt, issueDebt, payDividend, buyback, minCash, fatOf } from './company.js';
 import { sellSegment, goPublic, asListed } from './corp.js';
@@ -577,7 +577,7 @@ export function leaderboard(S) { // pure. chg1: change in net worth over a year 
 // What the street believes a raider is up to: visible stakes, live bids and mood. No secrets. Pure.
 export function dossier(S, rid) {
   const e = S.ents[rid], c = CAST[rid]; if (!e || !c) return null; const a = account(S, rid);
-  const stakes = Object.keys(e.port.eq).map((k) => ({ co: k, name: S.cos[k].name, q: e.port.eq[k].q, v: e.port.eq[k].q * S.cos[k].px, stake: e.port.eq[k].q / S.cos[k].shares })).filter((x) => x.stake >= .05 || x.v > a.nw * .04).sort((x, y) => y.v - x.v);
+  const stakes = Object.keys(e.port.eq).filter((k) => !unfiled(S, k, rid)).map((k) => ({ co: k, name: S.cos[k].name, q: e.port.eq[k].q, v: e.port.eq[k].q * S.cos[k].px, stake: e.port.eq[k].q / S.cos[k].shares })).filter((x) => x.stake >= .05 || x.v > a.nw * .04).sort((x, y) => y.v - x.v);
   return { id: rid, name: e.name, firm: e.firm, bio: c.bio, style: e.style, likes: e.likes, risk: e.risk, ruth: e.ruth, pat: e.pat, mood: e.mood || 0, bust: !!e.bust, truce: truced(S, e) ? e.truce.until : null, rel: e.rel || [], nw: e.bust ? 0 : a.nw, loan: a.loan, cash: Math.max(0, e.cash), stakes, ctrl: groupOf(S, rid), debts: Object.keys(e.port.debt).map((k) => ({ id: k, co: S.debts[k].co, name: S.debts[k].name, q: e.port.debt[k].q, share: e.port.debt[k].q / S.debts[k].face })).filter((x) => x.share > .1), deal: S.deals.find((d) => (d.root === rid || d.by === rid) && (d.announced || S.cos[d.tgt]?.ctrl === 'P'))?.id || null, line: raiderQuip(S, rid, (e.mood || 0) > .35 ? 'respect' : 'taunt') };
 }
 

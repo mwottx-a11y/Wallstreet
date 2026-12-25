@@ -3,7 +3,7 @@
 // and what a block holder, a sponsor or a rival would take.
 import { clamp, sig, sum, hash, mkRng, rnd, money, pct, num, px as fpx, cents, shs, fmtDate, DAYS_YR } from './util.js';
 import { ent, isCo, cash, root, nameOf, transferShares, issueShares, reduceDebt, pos, publicFloat, groupStake, controls, debtsOf, accrued, groupOf, noteInsider } from './ledger.js';
-import { estEbitda, debtYield, annuity, RANK, rankName } from './valuation.js';
+import { estEbitda, debtYield, annuity, RANK, rankName, unfiled } from './valuation.js';
 import { tradeEq, tradeDebt, tradeGov, quoteEq, eqReq, buyingPower, account, placeOrder, moved, ownBid, printed, lean } from './market.js';
 import { quoteDebt, issueDebt, minCash } from './company.js';
 import { derivMargin, numOf } from './derivs.js';
@@ -188,7 +188,7 @@ export function quoteBlock(S, a) {
   if (r.no) return no(r.no, { ...out, line: r.no, px: null }); const px = sig(r.px, 5), hs = buy && !r.aff ? deals.previewHsr(S, eid, co, q) : null; if (hs?.held) return no(`${hs.text} A block is not sold by halves: file first, or ask for less.`, { ...out, px, prem: px / co.px - 1, total: q * px, haggle: r.haggle || r.line, hsr: hs }); return { ...out, ok: true, msg: '', px, prem: px / co.px - 1, total: q * px, line: r.line, haggle: r.haggle || r.line, room: buy ? stockRoom(S, eid, co, q, px) : null };
 }
 export function blockHolders(S, coId) { // who could be telephoned about shares in this company, largest first
-  const co = has(S.cos, coId) ? S.cos[coId] : null; return co ? Object.keys(co.holders).map((id) => ({ id, name: nameOf(S, id), q: co.holders[id], pct: co.holders[id] / co.shares, kind: isCo(S, id) ? 'company' : ent(S, id).kind, mine: root(S, id) === 'P' })).sort((x, y) => y.q - x.q) : [];
+  const co = has(S.cos, coId) ? S.cos[coId] : null; return co ? Object.keys(co.holders).filter((id) => !unfiled(S, coId, id)).map((id) => ({ id, name: nameOf(S, id), q: co.holders[id], pct: co.holders[id] / co.shares, kind: isCo(S, id) ? 'company' : ent(S, id).kind, mine: root(S, id) === 'P' })).sort((x, y) => y.q - x.q) : [];
 }
 function block(S, a, buy) {
   const Q = quoteBlock(S, { ...a, from: buy ? a.from : undefined, to: buy ? undefined : a.to, eid: a.as }); if (!Q.ok) return no(Q.line || Q.msg, Q.hsr ? { hsr: Q.hsr } : {}); const co = S.cos[a.co], px = a.px == null || a.px === '' ? Q.px : numOf(a.px); if (!(px > 0) || !Number.isFinite(px)) return no('That is not a price.');

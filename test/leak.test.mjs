@@ -14,5 +14,5 @@ for (const part of (process.env.PART || 'pages,desks,deals,lab,sums').split(',')
   const { S, T, where } = both(), t0 = Date.now(), [a, b] = await Promise.all([read(S, { ...where, part }), read(T, { ...where, part })]), bad = [];
   for (let i = 0; i < Math.max(a.length, b.length); i++) { const x = a[i] || ['', ''], y = b[i] || ['', '']; if (x[0] !== y[0]) { bad.push(`the round parts at ${x[0]} and ${y[0]}`); break; } if (!same(x[1], y[1])) bad.push(x[0] + apart(x[1], y[1])); }
   if (process.env.LEAK) console.log(`${part}: ${a.length} readings, ${bad.length} differ, ${((Date.now() - t0) / 1000).toFixed(0)}s, ${a.reduce((s, x) => s + x[1].length, 0)} characters`);
-  assert.ok(a.length > 100, 'something was read'); const last = a.at(-1); assert.equal(last[0], 'the console'); assert.equal(last[1], '', 'and nothing broke while reading'); assert.deepEqual(bad.slice(0, +process.env.LEAK || 12), []);
+  const broke = a.find((x) => x[0] === 'the round broke down'); assert.ok(!broke, broke?.[1]); assert.ok(a.length > 100, 'something was read'); const last = a.at(-1); assert.equal(last[0], 'the console'); assert.equal(last[1], '', 'and nothing broke while reading'); assert.deepEqual(bad.slice(0, +process.env.LEAK || 12), []);
 });

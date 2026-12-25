@@ -3,7 +3,7 @@
 // on management accounts, because the player has them.
 import { IND, SECTORS } from '../data/industries.js';
 import { clamp, sum, by, median, pct, mult, num, money, bps, cents, px as fpx, DAYS_YR } from '../engine/util.js';
-import { segEV, RATINGS, isIG, spreadOf } from '../engine/valuation.js';
+import { segEV, RATINGS, isIG, spreadOf, unfiled } from '../engine/valuation.js';
 import { debtsOf, publicFloat, root, nameOf, groupStake, groupOf } from '../engine/ledger.js';
 import { TAX } from '../engine/company.js';
 import * as DV from '../engine/derivs.js';
@@ -35,9 +35,9 @@ export function filed(S, coId) { // 13D filings on record: [{id, stake, day}]. A
   const T = S.flags.ma?.stk?.[coId] || {}; return Object.keys(T).filter((r) => T[r].filed != null).map((r) => ({ id: r, name: nameOf(S, r), stake: groupStake(S, r, S.cos[coId]),
           day: T[r].filed })).sort(by((x) => -x.stake));
 }
-export const undisclosed = (S, coId, eid) => { const r = root(S, eid), x = S.flags.ma?.stk?.[coId]?.[r]; return r !== 'P' && !!x && x.filed == null; };
+export { unfiled as undisclosed };
 export function topHolder(S, co) { // the largest holder anybody admits to
-  const g = {}; for (const k in co.holders) { const r = root(S, k); if (!undisclosed(S, co.id, k)) g[r] = (g[r] || 0) + co.holders[k]; } let id = null, q = 0;
+  const g = {}; for (const k in co.holders) { const r = root(S, k); if (!unfiled(S, co.id, k)) g[r] = (g[r] || 0) + co.holders[k]; } let id = null, q = 0;
   for (const k in g) if (g[k] > q) { q = g[k]; id = k; } return id && { id, name: nameOf(S, id), stake: q / co.shares };
 }
 // Industry medians for "against its peers". Rebuilt whenever the day changes; keyed to the state object, never stored in it.

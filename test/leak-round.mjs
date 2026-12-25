@@ -21,7 +21,7 @@ export default async function round({ S, W, E, A, G, put, ask, page, sheet, shut
     for (const id of W.debts) for (const side of [1, -1]) { debtTicket(id, side); await sheet(`bond ticket ${id} ${side}`); shut(); }
   }
   if (part === 'deals') {
-    for (const tab of ['play', 'hunt', 'mine', 'done']) await page('deals', undefined, { tab }, { as: 'deals' + tab }); for (const d of S.deals) await page('deals', d.id); for (const c of W.visit) await page('deals', c);
+    for (const tab of ['play', 'hunt', 'mine', 'done']) await page('deals', undefined, { tab }, { as: 'deals' + tab }); for (const d of S.deals) if (d.announced !== false || d.root === 'P') await page('deals', d.id); for (const c of W.visit) await page('deals', c);
     const STEPS = { tender: ['target', 'way', 'price', 'money', 'after', 'launch'], merger: ['price', 'money', 'after', 'launch'], lbo: ['price', 'money', 'after', 'launch'], proxy: ['votes', 'launch'], quiet: ['size', 'launch'], mail: ['demand', 'launch'] };
     for (const id of W.bids) for (const as of ['P', W.mine[0]]) for (const way in STEPS) { if (as !== 'P' && ['lbo', 'mail'].includes(way)) continue; for (const step of STEPS[way]) { const c = S.cos[id]; Object.assign(local('room:' + id), { seed: S.seed, co: id, as, way, step, px: c.px * 1.3, pct: way === 'tender' ? .51 : 1, min: .501, cash: 1, debt: null, keep: false, mom: false, view: 'returns', a: { exit: null, yr: 5, g: null, save: 0 }, syn: null, ask: .1, part: .2 }); openRoom(id); await sheet(`room ${id} ${as} ${way} ${step}`, 8); shut(); } }
   }
