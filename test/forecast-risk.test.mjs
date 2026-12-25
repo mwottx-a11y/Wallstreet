@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { newGame, step, act, audit } from '../js/engine/index.js';
 import { macroDaily, macroWeekly, futPx } from '../js/engine/macro.js';
 import { tradeEq, tradeDebt, tradeGov, account, buyingPower } from '../js/engine/market.js';
-import { yld, estEbitda, coRev, duration, durAt, debtYield, annuity } from '../js/engine/valuation.js';
+import { yld, estEbitda, trueEbitda, coRev, duration, durAt, debtYield, annuity } from '../js/engine/valuation.js';
 import { totalDebt, moveDebt } from '../js/engine/ledger.js';
 import { IND } from '../js/data/industries.js';
 import * as DV from '../js/engine/derivs.js';
 import * as F from '../js/analytics/forecast.js';
 import * as R from '../js/analytics/risk.js';
+import { disguise } from './leak-world.mjs';
 
 // ---------- fixtures ----------
 const S = newGame({ seed: 'forecast', scenario: 'modern', difficulty: 'heir', years: 0 }); for (let i = 0; i < 150; i++) step(S);
@@ -45,7 +46,7 @@ test('hostile input is refused, politely', () => {
 
 test('analytics never read the hidden phase, scripts or earnings gap', () => {
   const X = structuredClone(S), id = big[3].id; X.mac.phase = 'rec'; X.script = { crash: true, inflShock: .05 };
-  const c = X.cos[id], k0 = 2 - Math.exp(c.hid), hid = .25, k1 = 2 - Math.exp(hid); for (const s of c.segs) s.mgn *= k0 / k1; c.ac.ebitda *= k0 / k1; c.hid = hid; // very different truth, identical Street estimate
+  disguise(X, X.cos[id], .25); near(estEbitda(X.cos[id]) / estEbitda(S.cos[id]), 1, 1e-9); assert.ok(Math.abs(trueEbitda(X.cos[id]) / trueEbitda(S.cos[id]) - 1) > .1); // very different truth, identical Street estimate
   assert.deepEqual(F.nowcast(X), F.nowcast(S)); assert.deepEqual(F.macroPath(X, 'consensus', 2).rows, F.macroPath(S, 'consensus', 2).rows);
   const a = F.projectCompany(S, id, { years: 2 }), b = F.projectCompany(X, id, { years: 2 }); near(a.sum.px1 / b.sum.px1, 1, 1e-6, 'projected price'); near(F.monteCarlo(S, id, { n: 200, seed: 3 }).median / F.monteCarlo(X, id, { n: 200, seed: 3 }).median, 1, 1e-6, 'median');
   const Z = structuredClone(S); Z.cmd.NG.shock = (Z.cmd.NG.shock || 0) + .4; const up = (f) => f(Z) / f(S); assert.ok(up((x) => futPx(x, 'NG', .5)) > 1.05, 'a shortage in the news is no secret: the futures say so'); near(up((x) => F.cmdFan(x, 'NG', { years: .5 }).px.mean.at(-1)) / up((x) => futPx(x, 'NG', .5)), 1, .02, 'and the Lab says what they say');
@@ -151,7 +152,8 @@ test('DCF adds up and is in the same city as the market', () => {
 });
 
 test('goal seeking', () => {
-  near(F.solve((x) => x * x, 2, 0, 5).x, Math.SQRT2, 1e-6); near(F.solve((x) => Math.exp(-x), .5, 0, 9).x, Math.LN2, 1e-6); assert.equal(F.solve((x) => x, 10, 0, 1).ok, false); assert.equal(F.solve(() => { throw new Error(); }, 1, 0, 1).ok, false);
+  const cid = big[3].id; near(F.solve((x) => x * x, 2, 0, 5).x, Math.SQRT2, 1e-6); // one whose leverage falls when its margins rise: the largest has a maturity it either repays or rolls
+  near(F.solve((x) => Math.exp(-x), .5, 0, 9).x, Math.LN2, 1e-6); assert.equal(F.solve((x) => x, 10, 0, 1).ok, false); assert.equal(F.solve(() => { throw new Error(); }, 1, 0, 1).ok, false);
   const a = F.priceForIrr(S, cid, { irr: .1 }), b = F.priceForIrr(S, cid, { irr: .2 }); assert.ok(a.price > b.price); if (a.irrAtMarket != null) assert.equal(a.irrAtMarket > .1, a.price > S.cos[cid].px); const l = F.ebitdaForLev(S, cid, { lev: Math.max(.5, F.projectCompany(S, cid, { years: 3, policy: { relever: false } }).q.at(-1).lev * .7), years: 3 }); if (l.ok) { assert.ok(l.margin > 0 && l.ebitda > l.base.ebitda); if (!l.jump) near(l.debt / l.ebitda, l.lev, .02); }
   const c = F.debtCapacity(S, cid, { maxLev: 4 }); assert.ok(c.amt >= 0 && (c.lev == null || c.lev <= 4.001));
 });

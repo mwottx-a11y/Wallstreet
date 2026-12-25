@@ -14,7 +14,7 @@
 // Nothing here mutates S or draws S.rng, and nothing reads co.hid.
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, coRev, spreadOf, isIG, RATINGS, rankName } from '../engine/valuation.js';
+import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen } from '../engine/valuation.js';
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
@@ -171,17 +171,17 @@ function research(S, { co: id }) {
         table('What happens next', ['d|Date|date', 'what|Event|text|main'], catalysts(S, co)),
         text('Disclosure', `The research department has no position, no bonus and no window. ${f.src === 'Street estimates' ? 'Its estimates use only what has been published.' : `Its estimates rest on ${f.src}, which the public has not seen.`}`)], act: todo };
 }
-const divisions = (S, co) => { const k = eyes(S, co).kSeg, R = coRev(co); return table('Divisions',
+const divisions = (S, co) => { const R = coRev(co); return table('Divisions',
       ['name|Division', 'ind|Industry|text|hide', 'rev|Revenue|money|sub', 'ebitda|EBITDA|money|main', 'margin|Margin|pct|sub', 'share|Of revenue|pct|sub'],
-      [...co.segs].sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn * k, margin: s.mgn * k, share: s.rev / R }))); };
+      segsSeen(S, co).sort(by((s) => -s.rev)).map((s) => ({ name: s.name, ind: IND[s.ind].name, rev: s.rev, ebitda: s.rev * s.mgn, margin: s.mgn, share: s.rev / R }))); };
 export function ownersOf(S, co) { // disclosed holders, largest first; the rest is one line. A raider still inside the filing window is not named
-  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = []; let secret = 0;
+  const f = Object.fromEntries(Q.filed(S, co.id).map((x) => [x.id, x])), rows = [];
   for (const k in co.holders) { const s = co.holders[k] / co.shares, r = root(S, k);
-    if (Q.undisclosed(S, co.id, k)) { secret += s; continue; } rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
+    if (Q.undisclosed(S, co.id, k)) continue; rows.push({ id: k, name: nameOf(S, k), co: isCo(S, k) ? k : null, stake: s, v: co.holders[k] * co.px,
           note: r === co.ctrl ? (r === 'P' ? 'You, in control' : 'In control') : f[r] ? `13D, ${fmtDate(S, f[r].day)}` : k === 'FAM' ? 'Founders' : k === 'SPN' ? 'Sponsor' : r === 'P' ? 'You' : 'Below 5%' }); }
-  rows.sort(by((r) => -r.stake)); const rest = publicFloat(co) / co.shares + secret;
+  rows.sort(by((r) => -r.stake)); const rest = Q.crowd(S, co) / co.shares;
   rows.push({ id: null, name: 'Public shareholders', stake: rest, v: rest * cap(co),
-        note: co.short > 1e-6 ? `${pct(co.short / Math.max(publicFloat(co), 1e-9))} of the float is sold short` : '' }); return rows;
+        note: co.short > 1e-6 ? `${pct(co.short / Math.max(Q.crowd(S, co), 1e-9))} of the float is sold short` : '' }); return rows;
 }
 
 // ---------- financial statements ----------
@@ -515,8 +515,8 @@ function calendar(S, { days, who }) {
 function industry(S, { ind }) {
   const I = IND[ind], MS = DEALS.marketShares?.(S, ind), h0 = DEALS.hhi?.(S, ind), cos = alive(S).filter((c) => c.segs.some((s) => s.ind === ind)),
     tot = MS?.total || I.tam + sum(cos, (c) => sum(c.segs, (s) => (s.ind === ind ? s.rev : 0))),
-    R = cos.map((co) => { const f = facts(S, co), k = eyes(S, co).kSeg, r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
-        e = sum(co.segs, (s) => (s.ind === ind ? s.rev * s.mgn * k : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
+    R = cos.map((co) => { const f = facts(S, co), r = sum(co.segs, (s) => (s.ind === ind ? s.rev : 0)),
+        e = sum(segsSeen(S, co), (s) => (s.ind === ind ? s.rev * s.mgn : 0)); return { id: co.id, name: co.name, rev: r, share: r / tot, margin: e / Math.max(r, 1e-9), ebitda: e,
           evx: co.ind === ind ? f.evx : null, growth: co.ind === ind ? f.growth : null, lev: f.lev, r1y: Q.ret(co.pw, 52), pure: co.ind === ind ? 'Core' : 'Division', mcap: f.mcap };
       }).sort(by((r) => -r.rev)), pure = R.filter((r) => r.pure === 'Core'), md = (k, xs = pure) => { const v = xs.map((r) => r[k]).filter((x) => x != null && x > -9 && x < 90);
     return v.length ? median(v) : null; }, evx = md('evx'), mg = sum(R, (r) => r.ebitda) / Math.max(sum(R, (r) => r.rev), 1e-9), h = S.ind[ind].h, gr = md('growth');
@@ -766,14 +766,14 @@ function league(S) {
 }
 function rival(S, { rid }) {
   const D = AI.dossier?.(S, rid), e = S.ents[rid]; if (!D || !e) refuse('No file exists on that person.');
-  const A = account(S, rid), nw = e.nw || [], st = D.stakes.filter((x) => !Q.undisclosed(S, x.co, rid)), ds = past(S).filter((d) => d.root === rid),
-    won = ds.filter((d) => d.out === 'done' || d.out === 'won').length, lev = D.nw > 0 ? A.loan / D.nw : 0, live = S.deals.find((d) => d.root === rid && d.announced),
+  const nw = e.nw || [], st = D.stakes.filter((x) => !Q.undisclosed(S, x.co, rid)), ds = past(S).filter((d) => d.root === rid),
+    won = ds.filter((d) => d.out === 'done' || d.out === 'won').length, lev = D.nw > 0 ? D.loan / D.nw : 0, live = S.deals.find((d) => d.root === rid && d.announced),
     g = nw.length > 4 && nw.at(-5) > 0 ? nw.at(-1) / nw.at(-5) - 1 : null, mood = D.mood > .3 ? 'Warm' : D.mood < -.3 ? 'Hostile' : 'Watchful',
     weak = [lev > .5 && 'borrows heavily and can be squeezed', st[0] && st[0].v > D.nw * .4 && `has ${pct(st[0].v / D.nw, 0)} of net worth in ${st[0].name}`,
       D.pat < .4 && 'runs out of patience', D.risk > .7 && 'overreaches', !D.ctrl.length && 'controls nothing'].filter(Boolean);
   return { title: `Dossier: ${D.name}`,
       summary: D.bust ? `${D.name} is bankrupt and is said to be writing a book.` : `${D.name} of ${D.firm} is worth ${money(D.nw)}${g == null ? '' : `, ${spct(g, 0)} on the year`}, and controls ${s1(D.ctrl.length, 'company', 'companies')}. ${weak.length ? `Known weaknesses: ${list(weak)}.` : 'No weaknesses are known, which is not the same as none.'} ${live ? `Currently bidding for ${S.cos[live.tgt].name}.` : ds.length ? `Has won ${num(won)} of ${s1(ds.length, 'contest')} on record.` : 'Has not made a public bid on record.'}`,
-    kpis: [kpi('Net worth', money(D.nw), g == null ? null : spct(g, 0), dir(g)), kpi('Borrowed', money(A.loan), `${pct(lev, 0)} of net worth`, lev > .5 ? 'down' : null),
+    kpis: [kpi('Net worth', money(D.nw), g == null ? null : spct(g, 0), dir(g)), kpi('Borrowed', money(D.loan), `${pct(lev, 0)} of net worth`, lev > .5 ? 'down' : null),
         kpi('Cash', money(D.cash)), kpi('Controls', num(D.ctrl.length)), kpi('Toward you', mood, null, dir(D.mood, .3)), kpi('Contests won', ds.length ? `${won} of ${ds.length}` : 'n/a')],
     sections: [text('Who this is', D.bio, D.line && `“${D.line}”`, `Style: ${D.style}. Likes ${list(D.likes.map((i) => IND[i]?.name.toLowerCase() || i))}.`),
         nw.length > 3 && line('Net worth', nw.map((_, i) => fmtQtr(S, S.day - (nw.length - 1 - i) * DAYS_QTR)), [{ name: 'Net worth', y: nw }], { yf: 'money' }),

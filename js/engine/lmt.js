@@ -8,7 +8,7 @@ import { FUNDS } from '../data/people.js';
 import { chance, rrange, clamp, sum, sig, by, hash, money, pct, cents, fmtDate, DAYS_YR } from './util.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, income, realize, moveShares, addDebt, moveDebt, reduceDebt, removeDebt, debtsOf, totalDebt, root, controls, refreshControl, uid, nameOf, groupOf } from './ledger.js';
-import { RANK, rankName, yld, estEbitda, marketEV, segEV, capital, hazard, equityValue, repriceDebt, waterfall, fulcrum } from './valuation.js';
+import { RANK, rankName, yld, estEbitda, marketEV, segWorth, capital, hazard, equityValue, repriceDebt, waterfall, fulcrum } from './valuation.js';
 import { effCpn, refreshLiquidity, minCash, fcfRun, liquidity } from './company.js';
 import { buyingPower } from './market.js';
 import * as Legal from './legal.js';
@@ -93,8 +93,8 @@ const siloTitle = (co, seg) => { // what the new subsidiary is called. Divisions
 const siloName = (co, sp) => (sp.ipPart > 0 ? co.ip.name : `the ${co.segs.find((s) => sp.segs.includes(s.id))?.name || 'transferred'} business`);
 const ipLeft = (co) => clamp(1 - sum(Object.values(co.silos || {}), (z) => z.ipPart || 0), 0, 1);
 function assetValue(S, co, ipPart, segs) { // what the market would say left the building
-  const EV = marketEV(S, co), t = sum(co.segs, (s) => segEV(S, s)) || 1;
-  return EV * (co.ip.share * ipPart + sum(co.segs.filter((s) => segs.includes(s.id)), (s) => segEV(S, s)) / t);
+  const EV = marketEV(S, co), t = sum(co.segs, (s) => segWorth(S, co, s)) || 1;
+  return EV * (co.ip.share * ipPart + sum(co.segs.filter((s) => segs.includes(s.id)), (s) => segWorth(S, co, s)) / t);
 }
 
 // Per-tranche reading, clause by clause, for the document viewer.
@@ -169,7 +169,7 @@ const summary = (S, co, m, old) => ({ rows: rows(S, co, m, old), debt: m.D, cash
 // Fills in whatever the caller left out with terms a sensible banker would propose, checks the numbers,
 // and reads the documents. `bad` holds input errors; `blocks` holds things the documents or arithmetic forbid.
 function needs(S, co) {
-  const ds = debtsOf(S, co), burn = Math.max(0, -fcfRun(S, co)), wall = sum(ds, (D) => (main(D) && D.mat - S.day < 400 ? D.face : 0));
+  const ds = debtsOf(S, co), burn = Math.max(0, -fcfRun(S, co, co.ctrl === 'P' ? undefined : estEbitda(co))), wall = sum(ds, (D) => (main(D) && D.mat - S.day < 400 ? D.face : 0));
   return { burn, wall, gap: Math.max(0, burn * 1.25 + minCash(co) * 3 - co.cash), D: totalDebt(S, co) };
 }
 const traits = (S, k) => {
@@ -243,7 +243,7 @@ function design(S, raw = {}, bare = false) {
     if (sp.segs.some((id) => !co.segs.some((s) => s.id === id && !s.silo))) bad.push('That division is not available to transfer.');
     sp.ipPart = n('ipPart', asked || jc || left <= .01 ? 0 : sig(clamp(Math.min(left, soft / Math.max(all, 1e-6)), 0, left), 3), 0, 1, 'An undivided interest in the IP is between zero and all of it.');
     if (!asked && sp.ipPart < .1) { // no useful IP to move: send the biggest division that fits
-      sp.ipPart = 0; const s = co.segs.length > 1 && co.segs.filter((x) => !x.silo && assetValue(S, co, 0, [x.id]) <= un.cap).sort(by((x) => segEV(S, x), -1))[0];
+      sp.ipPart = 0; const s = co.segs.length > 1 && co.segs.filter((x) => !x.silo && assetValue(S, co, 0, [x.id]) <= un.cap).sort(by((x) => segWorth(S, co, x), -1))[0];
       if (s) sp.segs = [s.id]; else blocks.push(jc ? `The ${jc.doc} has an IP blocker, and no division fits the baskets.` : left <= .01 ? 'The intellectual property has already left, and nothing else fits the baskets.' : `Unrestricted-subsidiary capacity of ${money(soft)} would not move enough to lend against.`);
     }
     out.moved = assetValue(S, co, sp.ipPart, sp.segs);

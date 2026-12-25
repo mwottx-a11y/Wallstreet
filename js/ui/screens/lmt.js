@@ -6,7 +6,7 @@ import { line, waterfallChart } from '../charts.js';
 import { sealHtml, asPicker, statusChip, rating } from '../parts.js';
 import { portrait } from '../art.js';
 import { LMT_KINDS, docCheck, docRead, classesOf, previewLmt, bestLmt, lmtActive, coopStatus, tally, liveOdds, previewSweeten, seatCheck, worseOff, remedies, previewLmtSuit } from '../../engine/lmt.js';
-import { waterfall, siloShare, estEbitda, capital, hazard } from '../../engine/valuation.js';
+import { waterfall, siloShare, estEbitda, eyes, capital, hazard } from '../../engine/valuation.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf } from '../../engine/ledger.js';
 import { liquidity, fcfRun } from '../../engine/company.js';
 import { buyingPower } from '../../engine/market.js';
@@ -377,7 +377,7 @@ function picker(x) { // the invitation list
   return h('div', h('div.fl2', up ? term('steering-committee', 'Who is in the room') : 'Who writes the cheque', up && p.votes.classes[0] && h('span.v', `${pct(p.votes.classes[0].max, 0)} invited`)), h('div.inv', ks.map((e) => h('button', { type: 'button', key: e, 'aria-pressed': String(lead.includes(e)), onclick: () => flip(e) }, who(e), up && h('small', pct(seen[e], 0)), cp.has(e) && h('small.warn', 'pact')))), h('div.sm.mut.hint', up ? 'Invite enough to pass and no more. Every extra guest shares the winnings, and everyone else pays for them.' : 'These funds lend the new money. The old lenders are not consulted.'));
 }
 function company(x) { // the borrower before and after
-  const { S, co, p } = x, b = p.before, a = p.after, burn = (s) => { const f = fcfRun(S, co) - (s.cashInt - b.cashInt); const m = s.liquidity / -f * 12; return f >= 0 ? 'pays its way' : m > 60 ? 'over five years' : `${num(m)} months`; }, row = (l, f, o = {}) => h('tr', h('td', o.t ? term(o.t, l) : l), h('td.n', f(b)), a && h('td.n', { class: o.up != null && f(a) !== f(b) ? tone((o.v(a) - o.v(b)) * o.up) : '' }, h('b', f(a))));
+  const { S, co, p } = x, b = p.before, a = p.after, burn = (s) => { const f = fcfRun(S, co, eyes(S, co).ebitda) - (s.cashInt - b.cashInt); const m = s.liquidity / -f * 12; return f >= 0 ? 'pays its way' : m > 60 ? 'over five years' : `${num(m)} months`; }, row = (l, f, o = {}) => h('tr', h('td', o.t ? term(o.t, l) : l), h('td.n', f(b)), a && h('td.n', { class: o.up != null && f(a) !== f(b) ? tone((o.v(a) - o.v(b)) * o.up) : '' }, h('b', f(a))));
   return h('table.ba', h('thead', h('tr', h('th', ''), h('th.n', 'Now'), a && h('th.n', 'After'))), h('tbody', row('Liquidity', (s) => money(s.liquidity), { t: 'liquidity', v: (s) => s.liquidity, up: 1 }), row('Cash lasts, maturities aside', burn), row('Next maturity', (s) => (s.nextMaturity ? fmtMY(S, s.nextMaturity.d) : 'none'), { v: (s) => s.nextMaturity?.d ?? 1e9, up: 1 }), row('Falling due then', (s) => (s.nextMaturity ? money(s.nextMaturity.face) : '0'), { v: (s) => s.nextMaturity?.face ?? 0, up: -1 }), row('Total debt', (s) => money(s.debt), { v: (s) => s.debt, up: -1 }), row('Debt / EBITDA', (s) => (s.lev < 99 && s.lev > 0 ? mult(s.lev) : 'n/a'), { v: (s) => s.lev, up: -1 }), row('Cash interest a year', (s) => money(s.cashInt), { v: (s) => s.cashInt, up: -1 }), row('Market-implied default, a year', (s) => pct(oneYr(s.h), 0), { v: (s) => s.h, up: -1, t: 'probability-of-default' }), row('Value of the shares', (s) => money(s === a ? s.equity * (1 - (p.eqPct || 0)) : s.equity), { v: (s) => (s === a ? s.equity * (1 - (p.eqPct || 0)) : s.equity), up: 1 })));
 }
 function courtBox(p) {

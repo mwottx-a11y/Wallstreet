@@ -3,7 +3,7 @@
 // on management accounts, because the player has them.
 import { IND, SECTORS } from '../data/industries.js';
 import { clamp, sum, by, median, pct, mult, num, money, bps, cents, px as fpx, DAYS_YR } from '../engine/util.js';
-import { segEV, RATINGS, isIG, spreadOf } from '../engine/valuation.js';
+import { segEV, RATINGS, isIG, spreadOf, unfiled } from '../engine/valuation.js';
 import { debtsOf, publicFloat, root, nameOf, groupStake, groupOf } from '../engine/ledger.js';
 import { TAX } from '../engine/company.js';
 import * as DV from '../engine/derivs.js';
@@ -35,9 +35,10 @@ export function filed(S, coId) { // 13D filings on record: [{id, stake, day}]. A
   const T = S.flags.ma?.stk?.[coId] || {}; return Object.keys(T).filter((r) => T[r].filed != null).map((r) => ({ id: r, name: nameOf(S, r), stake: groupStake(S, r, S.cos[coId]),
           day: T[r].filed })).sort(by((x) => -x.stake));
 }
-export const undisclosed = (S, coId, eid) => { const r = root(S, eid), x = S.flags.ma?.stk?.[coId]?.[r]; return r !== 'P' && !!x && x.filed == null; };
+export { unfiled as undisclosed };
+export const crowd = (S, co) => publicFloat(co) + sum(Object.keys(co.holders).filter((k) => unfiled(S, co.id, k)), (k) => co.holders[k]); // the public's shares as far as anybody can tell: a stake inside its filing window is still in them
 export function topHolder(S, co) { // the largest holder anybody admits to
-  const g = {}; for (const k in co.holders) { const r = root(S, k); if (!undisclosed(S, co.id, k)) g[r] = (g[r] || 0) + co.holders[k]; } let id = null, q = 0;
+  const g = {}; for (const k in co.holders) { const r = root(S, k); if (!unfiled(S, co.id, k)) g[r] = (g[r] || 0) + co.holders[k]; } let id = null, q = 0;
   for (const k in g) if (g[k] > q) { q = g[k]; id = k; } return id && { id, name: nameOf(S, id), stake: q / co.shares };
 }
 // Industry medians for "against its peers". Rebuilt whenever the day changes; keyed to the state object, never stored in it.
@@ -70,7 +71,7 @@ export const FIELDS = [
   F('fcfy', 'Valuation', 'Free cash flow yield', 'pct', (S, co, x) => x.f.fcfy), F('divy', 'Valuation', 'Dividend yield', 'pct', (S, co, x) => x.f.divy),
     F('rel', 'Valuation', 'Multiple against industry', 'pct', (S, co, x) => { const m = industryStats(S)[co.ind]?.evx; return m && x.f.evx > 0 ? x.f.evx / m - 1 : null; },
       'EV / EBITDA relative to the industry median'),
-  F('parts', 'Valuation', 'Discount to parts', 'pct', (S, co, x) => { const k = x.v.kSeg, v = sum(co.segs, (s) => segEV(S, s, s.mgn * k) * Math.exp(IND[s.ind].beta * S.mac.mkt));
+  F('parts', 'Valuation', 'Discount to parts', 'pct', (S, co, x) => { const v = sum(co.segs, (s) => segEV(S, s, s.mgn + x.v.pts) * Math.exp(IND[s.ind].beta * S.mac.mkt));
       return v > 0 ? 1 - x.f.ev / v : null; }, 'How far the enterprise trades below its divisions valued one at a time'),
     F('ncav', 'Valuation', 'Net current assets / price', 'pct', (S, co) => (co.cash + (co.q.at(-1)?.invst || 0) + co.nwc - sum(live(S, co),
           (d) => d.face) - co.otherL) / Math.max(co.px * co.shares, 1e-9), 'Graham’s test: above 100% and the business is free'),
@@ -100,11 +101,11 @@ export const FIELDS = [
     F('minpx', 'Credit', 'Cheapest debt, price', 'cents', (S, co) => { const d = live(S, co); return d.length ? Math.min(...d.map((z) => z.px)) : null; }),
   F('loose', 'Credit', 'Document looseness', 'n1', (S, co) => docScore(leadDoc(S, co)), '0 to 10. Ten means the borrower’s counsel typed it'),
     F('head', 'Credit', 'Covenant headroom', 'pct', (S, co, x) => covenant(S, co, x.v.ebitda)?.fall ?? null, 'How far EBITDA may fall before the leverage test fails'),
-  F('float', 'Ownership', 'Free float', 'pct', (S, co) => publicFloat(co) / Math.max(co.shares, 1e-9)),
+  F('float', 'Ownership', 'Free float', 'pct', (S, co) => crowd(S, co) / Math.max(co.shares, 1e-9)),
     F('top', 'Ownership', 'Largest holder', 'pct', (S, co) => topHolder(S, co)?.stake ?? 0), F('fam', 'Ownership', 'Family stake', 'pct', (S, co) => groupStake(S, 'FAM', co)),
     F('raid', 'Ownership', 'Disclosed raider stake', 'pct', (S, co) => Math.max(0, ...filed(S, co.id).filter((r) => S.ents[r.id]?.kind === 'raider').map((r) => r.stake))),
     F('open', 'Ownership', 'Nobody in control', 'yes', (S, co) => bool(!co.ctrl)),
-    F('short', 'Ownership', 'Short interest', 'pct', (S, co) => (co.short || 0) / Math.max(publicFloat(co), 1e-9), 'Share of the float'),
+    F('short', 'Ownership', 'Short interest', 'pct', (S, co) => (co.short || 0) / Math.max(crowd(S, co), 1e-9), 'Share of the float'),
     F('pill', 'Ownership', 'Poison pill at', 'pct', (S, co) => co.def.pill || 0), F('stag', 'Ownership', 'Staggered board', 'yes', (S, co) => bool(co.def.stag)),
     F('you', 'Ownership', 'Your stake', 'pct', (S, co) => groupStake(S, 'P', co)),
   F('r1m', 'Tape', 'One month', 'pct', (S, co) => ret(co.pd, 21)), F('r3m', 'Tape', 'Three months', 'pct', (S, co) => ret(co.pd, 65)),

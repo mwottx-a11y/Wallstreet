@@ -1,10 +1,10 @@
 // Credit: broken paper first, then the whole market, the Treasury desk, what you own, and a page for every tranche.
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, modal, drawModal } from '../kit.js';
 import { line, fan, bars, scatter, capStack } from '../charts.js';
-import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth } from '../parts.js';
+import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth, ordersNote } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
-import { yld, fwdShort, rankName, RATINGS, estEbitda, duration, capital, defaultEV } from '../../engine/valuation.js';
+import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV } from '../../engine/valuation.js';
 import { effCpn, liquidity, fcfRun, callCost } from '../../engine/company.js';
 import { buyingPower, account } from '../../engine/market.js';
 import { previewDebt } from '../../engine/trade.js';
@@ -12,7 +12,7 @@ import { cdsSpread } from '../../engine/derivs.js';
 import * as lmt from '../../engine/lmt.js';
 import * as court from '../../engine/ch11.js';
 import { previewInsider } from '../../engine/legal.js';
-import { bondMath, capTable, trancheRating, pd1 } from '../../analytics/dealmath.js';
+import { bondMath, capTable, trancheRating, pd1, onOrder } from '../../analytics/dealmath.js';
 import { docScore, covenant } from '../../analytics/screener.js';
 import { rateFan, scenarioList } from '../../analytics/forecast.js';
 import { IND, IND_IDS } from '../../data/industries.js';
@@ -46,7 +46,7 @@ function signals(S, c) {
   if (failing(S, c)) put({ 'Cannot refinance': 'Cannot refinance a maturity', 'About to file': 'Preparing to file' }[failing(S, c)[0]] || failing(S, c)[0], failing(S, c)[2]);
   const nx = ds.filter((d) => d.face > .5).sort((a, b) => a.mat - b.mat)[0], yrs = nx ? (nx.mat - S.day) / DAYS_YR : 99;
   if (nx && yrs < 1.6 && nx.face > liq) put(`${money(nx.face)} due ${fmtMY(S, nx.mat)}, ${money(liq)} to pay it with`, 'down');
-  const f = fcfRun(S, c); if (f < 0 && liq / -f < 2.5) put(`Burning ${money(-f)} a year: cash and revolver last ${num(Math.max(0, liq / -f * 4), 0)} quarters`, liq / -f < 1.2 ? 'down' : 'warn');
+  const f = fcfRun(S, c, eyes(S, c).ebitda); if (f < 0 && liq / -f < 2.5) put(`Burning ${money(-f)} a year: cash and revolver last ${num(Math.max(0, liq / -f * 4), 0)} quarters`, liq / -f < 1.2 ? 'down' : 'warn');
   const cv = covenant(S, c); if (cv?.on && cv.room < .12) put(cv.room < 0 ? 'Through its leverage covenant' : `${pct(cv.room, 0)} from tripping its covenant`, 'warn');
   if (nx && yrs < 2 && nx.face <= liq) put(`${money(nx.face)} due ${fmtMY(S, nx.mat)}, covered by ${money(liq)} of liquidity`);
   if (c.deal && S.deals.find((d) => d.id === c.deal)?.announced !== false) put('A bid for the company is pending', 'warn');
@@ -70,6 +70,7 @@ const lifePd = (S, D) => (S.cos[D.co].status === 'ch11' ? 1 : pd1(D.h * T(S, D))
 const accounts = (S, not) => [['P', 'Yourself'], ...groupOf(S, 'P').filter((c) => c !== not).map((c) => [c, S.cos[c].name])];
 const asField = (S, st, not, on) => { const a = accounts(S, not); return a.length > 1 ? field('Trade as', select(a, st.as, on, { id: 'cr-as' })) : null; };
 const scale = (v, mx) => Math.round(Math.sqrt(clamp(v / Math.max(mx, 1e-9), 0, 1)) * 1000), unscale = (r, mx) => sig(mx * (r / 1000) ** 2, 3);
+const ordered = (S) => { const m = {}; return (as) => (m[as] ??= onOrder(S, as)); }; // what an account's working orders have first call on, worked out once a sheet
 function financed(S, eid, cost) { // how much of a purchase would be borrowed, and at what rate
   const c0 = ent(S, eid).cash; if (isCo(S, eid)) return null; const b = Math.max(0, cost - Math.max(0, c0)); return b > .01 ? { b: Math.min(b, cost), r: S.mac.short + (c0 - cost < -500 ? .0125 : .02) } : null;
 }
@@ -77,8 +78,8 @@ export function tradeSheet(id, side = 1, o = {}) {
   const S = G.S, D = S.debts[id], c = D && S.cos[D.co]; if (!D) return;
   const st = { as: o.as || G.as(), side, face: 0 }; if (st.as === c.id) st.as = 'P';
   const have = () => D.holders[st.as] || 0, cls = () => lmt.docRead(S, c.id).find((x) => x.ids.includes(id));
-  const look = (f) => previewDebt(S, { as: st.as, debt: id, face: f });
-  const maxBuy = () => { const a = look(1e9), av = a.avail || 0, bp = Math.max(0, a.bp || 0); let f = Math.min(av, bp / D.px); for (let i = 0; i < 6; i++) { const q = look(Math.max(f, 1e-4)); f = Math.min(av, q.avg ? bp / (q.cost / q.face) : bp / D.px); } return Math.max(0, f * .998); };
+  const look = (f) => previewDebt(S, { as: st.as, debt: id, face: f }), busy = ordered(S);
+  const maxBuy = () => { const a = look(1e9), av = a.avail || 0, bp = Math.max(0, busy(st.as).of(a.bp || 0)); let f = Math.min(av, bp / D.px); for (let i = 0; i < 6; i++) { const q = look(Math.max(f, 1e-4)); f = Math.min(av, q.avg ? bp / (q.cost / q.face) : bp / D.px); } return Math.max(0, f * .998); };
   const max = () => (st.side > 0 ? maxBuy() : have()), init = () => (st.side < 0 ? have() : Math.min(maxBuy(), o.face ?? tenth(S, st.as, D, .1))); st.face = init();
   const set = (v) => { st.face = Math.max(0, v); drawModal(); };
   modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} ${c.name} ${D.name}`, body: () => {
@@ -91,7 +92,7 @@ export function tradeSheet(id, side = 1, o = {}) {
         h('input', { type: 'range', 'aria-label': 'Face amount', min: 0, max: 1000, step: 1, value: scale(st.face, mx), oninput: (e) => set(unscale(+e.target.value, mx)) }),
         h('div.row.gap6', st.side > 0 ? [btn('10%', () => set(Math.min(mx, D.face * .1)), { c: 'xs' }), ...goal.map((x) => btn(x.l, () => set(x.f), { c: 'xs', off: x.f > mx, tip: `Takes ${money(x.f)} more face` })), btn('Max', () => set(mx), { c: 'xs' })] : [btn('Half', () => set(have() / 2), { c: 'xs' }), btn('All of it', () => set(have()), { c: 'xs' })]),
         st.side > 0 && far && h('p.sm.mut', `${far.l} of the class takes ${money(far.f)} more face. ${look(1e9).avail < far.f ? `Only ${money(look(1e9).avail)} is for sale.` : `You can pay for ${money(mx)}.`}`)],
-      st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with. ${st.as === 'P' ? 'Sell something, or trade as a company you control.' : 'Only cash counts: companies have no margin account.'}`, 'warn'), p && !p.ok && note(p.msg, 'down'), p?.crosses?.map((x) => note(x.t, x.tone === 'good' ? 'up' : 'warn')),
+      st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with. ${st.as === 'P' ? 'Sell something, or trade as a company you control.' : 'Only cash counts: companies have no margin account.'}`, 'warn'), p && !p.ok && note(p.msg, 'down'), st.side > 0 && p?.ok && [ordersNote(S, st.as, busy(st.as), p.bp, p.cost > busy(st.as).of(p.bp) + 1e-6)].filter(Boolean).map(([t, x]) => note(x, t)), p?.crosses?.map((x) => note(x.t, x.tone === 'good' ? 'up' : 'warn')),
       st.side > 0 && aff && note('You control the borrower. Paper you hold is disregarded in votes, though it is still paid.', 'warn'),
       c.status === 'ch11' && note('This is a claim in a bankruptcy. It pays no interest while the case runs, and is not marginable for much.', 'warn'), failing(S, c) && note(`${failing(S, c)[1]} Bring a lawyer.`, 'warn'), ins?.insider && note(ins.msg, 'warn')),
     h('div.w6.col', p?.avg && kv([['Fill price', `${cents(p.avg)}`], [st.side > 0 ? 'Yield at that price' : 'Yield given up', yp(p.ytm), 'yield-to-worst'], [st.side > 0 ? 'Cost' : 'Proceeds', h('b', money(Math.abs(p.cost)))], ...accrRow(p), fin && ['Of which borrowed on margin', `${money(fin.b)} at ${pct(fin.r)}`, 'margin-account'], st.side > 0 && [st.as === 'P' ? 'The most you could pay, on margin' : 'Free cash', money(p.bp)], ['Your share of the class', aff ? 'disregarded' : `${pct(y0 / tot)} to ${pct(clamp((y0 + f) / tot, 0, 1))}`, 'required-lenders']]),
@@ -101,16 +102,16 @@ export function tradeSheet(id, side = 1, o = {}) {
 }
 const govPx = (g, S, dy = 0) => { const t = Math.max((g.mat - S.day) / DAYS_YR, .001), y = Math.max(g.y + dy, .00001); return g.cpn * (1 - Math.exp(-y * t)) / y + Math.exp(-y * t); };
 export function govSheet(id, side = 1, o = {}) {
-  const S = G.S, g = S.govs[id]; if (!g) return; const st = { as: o.as || G.as(), side, face: 0 }, have = () => ent(S, st.as).port.gov[id]?.q || 0, avg = () => g.px * (1 + st.side * .00015);
-  const max = () => (st.side > 0 ? buyingPower(S, st.as, g) / avg() * .999 : have()), init = () => (st.side < 0 ? have() : sig(Math.min(max(), Math.max(0, ent(S, st.as).cash) / avg() * .5), 2)); st.face = init(); const set = (v) => { st.face = Math.max(0, v); drawModal(); };
-  modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} the ${g.name}`, body: () => { const cost = st.face * avg(), t = (g.mat - S.day) / DAYS_YR, mx = max(), fin = st.side > 0 && financed(S, st.as, cost), cash = Math.max(0, ent(S, st.as).cash), big = st.face > mx * 1.002, mv = [-.02, -.01, .01, .02].filter((d) => g.y + d > 0);
+  const S = G.S, g = S.govs[id]; if (!g) return; const st = { as: o.as || G.as(), side, face: 0 }, have = () => ent(S, st.as).port.gov[id]?.q || 0, avg = () => g.px * (1 + st.side * .00015), busy = ordered(S), able = () => buyingPower(S, st.as, g) / avg() * .999;
+  const max = () => (st.side > 0 ? busy(st.as).of(able()) : have()), init = () => (st.side < 0 ? have() : sig(Math.min(max(), Math.max(0, ent(S, st.as).cash) / avg() * .5), 2)); st.face = init(); const set = (v) => { st.face = Math.max(0, v); drawModal(); };
+  modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} the ${g.name}`, body: () => { const cost = st.face * avg(), t = (g.mat - S.day) / DAYS_YR, mx = max(), fin = st.side > 0 && financed(S, st.as, cost), cash = Math.max(0, ent(S, st.as).cash), big = st.face > able() * 1.002, mv = [-.02, -.01, .01, .02].filter((d) => g.y + d > 0);
     return h('div.grid', h('div.w6.col', h('div.row', seg([[1, 'Buy'], [-1, 'Sell']], st.side, (v) => { st.side = v; st.face = init(); drawModal(); }, { label: 'Side' })), asField(S, st, null, (v) => { st.as = v; st.face = init(); drawModal(); }),
       st.side < 0 && !(have() > 0) ? note('You own none of these.') : [field('Face amount, $ millions', number(sig(st.face, 5), set, { min: 0, id: 'cr-gface' })), h('input', { type: 'range', 'aria-label': 'Face amount', min: 0, max: 1000, value: scale(st.face, mx), oninput: (e) => set(unscale(+e.target.value, mx)) }),
         h('div.row.gap6', st.side > 0 ? [btn('Half your cash', () => set(cash / avg() * .5), { c: 'xs', off: !cash }), btn('All your cash', () => set(cash / avg() * .999), { c: 'xs', off: !cash })] : [btn('Half', () => set(have() / 2), { c: 'xs' }), btn('All of it', () => set(have()), { c: 'xs' })])],
-      st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with.`, 'warn'), big && note(`${money(cost)} is more than the ${money(mx * avg())} ${st.as === 'P' ? 'your account' : S.cos[st.as].name} can carry.`, 'down'), fin && !big && note(`${money(fin.b)} of this is borrowed at ${pct(fin.r)} to earn ${pct(g.y)}. That loses money unless yields fall.`, fin.r > g.y ? 'warn' : '')),
+      st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with.`, 'warn'), st.side > 0 && !big && st.face > 0 && [ordersNote(S, st.as, busy(st.as), able() * avg(), st.face > mx * 1.002)].filter(Boolean).map(([t, x]) => note(x, t)), big && note(`${money(cost)} is more than the ${money(able() * avg())} ${st.as === 'P' ? 'your account' : S.cos[st.as].name} can carry.`, 'down'), fin && !big && note(`${money(fin.b)} of this is borrowed at ${pct(fin.r)} to earn ${pct(g.y)}. That loses money unless yields fall.`, fin.r > g.y ? 'warn' : '')),
     h('div.w6.col', kv([['Price', cents(g.px)], ['Yield', pct(g.y, 2), 'yield-curve'], [st.side > 0 ? 'Cost' : 'Proceeds', h('b', money(cost))], ['Pays back', `${money(st.face)} on ${fmtDate(S, g.mat)}`], g.cpn > 0 && ['Interest a year', money(st.face * g.cpn)], ['Owned now', money(have())]]),
       t > .6 && st.face > 0 && h('div', h('h4.mb', 'What a move in yields does to it'), bars({ cats: mv.map((d) => `${d > 0 ? 'Up' : 'Down'} ${Math.abs(d * 100)} pt`), series: [{ name: 'Gain or loss', v: mv.map((d) => (st.side > 0 ? st.face : -st.face) * (govPx(g, S, d) - g.px)) }], horiz: true, signed: true, yf: 'money', h: mv.length * 28 + 6, label: 'Gain or loss if yields move' })))); },
-  foot: (close) => [btn('Cancel', close), btn(`${st.side > 0 ? 'Buy' : 'Sell'} ${money(st.face)} face`, () => { const r = G.act({ type: 'gov.trade', as: st.as, gov: id, face: st.side * st.face }); if (r.ok) close(); }, { c: st.side > 0 ? 'buy' : 'sell', off: !(st.face > 0) || st.face > max() * 1.002 })] });
+  foot: (close) => [btn('Cancel', close), btn(`${st.side > 0 ? 'Buy' : 'Sell'} ${money(st.face)} face`, () => { const r = G.act({ type: 'gov.trade', as: st.as, gov: id, face: st.side * st.face }); if (r.ok) close(); }, { c: st.side > 0 ? 'buy' : 'sell', off: !(st.face > 0) || st.face > (st.side > 0 ? able() : have()) * 1.002 })] });
 }
 
 // ---------- the market, tranche by tranche ----------

@@ -120,12 +120,12 @@ export function callCost(S, D) { const c = S.day < D.callDay ? D.callPrem + (D.c
 export const liquidity = (S, co) => co.cash + sum(debtsOf(S, co), (d) => (d.kind === 'RCF' ? Math.max(0, d.commit - d.face) : 0));
 export const minCash = (co) => coRev(co) * .012 + .3;
 
-export function fcfRun(S, co) { // annualised free cash flow at the current run rate, after interest
-  const e = trueEbitda(co), cx = sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(S, d))), da = co.ppe / depLife(co.ind);
+export function fcfRun(S, co, e = trueEbitda(co)) { // annualised free cash flow at the current run rate, after interest. e: that run rate, if it is not the company itself that asks
+  const cx = sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, it = sum(debtsOf(S, co), (d) => (d.pik ? 0 : d.face * effCpn(S, d))), da = co.ppe / depLife(co.ind);
   return e - cx - it - Math.max(0, (e - da - it) * TAX);
 }
 export function refreshLiquidity(S, co) { // coverage of the next year's needs by available cash
-  const need = sum(debtsOf(S, co), (d) => (d.mat - S.day < DAYS_YR ? d.face : d.face * d.amort)) + Math.max(0, -fcfRun(S, co));
+  const need = sum(debtsOf(S, co), (d) => (d.mat - S.day < DAYS_YR ? d.face : d.face * d.amort)) + Math.max(0, -fcfRun(S, co, estEbitda(co))); // creditors go by what they believe it earns, and so does the price
   let have = Math.max(0, co.cash) + sum(debtsOf(S, co), (d) => (d.kind === 'RCF' && d.mat - S.day > 130 ? Math.max(0, d.commit - d.face) : 0));
   if (need > 0 && co.h < .05) have += need * .9 * clamp(1.4 - S.mac.cr * .25, .3, 1); // decent credits are expected to roll
   co.liq = need > .01 ? clamp(have / need, 0, 5) : 5;

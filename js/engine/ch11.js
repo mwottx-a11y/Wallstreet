@@ -11,7 +11,7 @@ import { rnd, rndn, rrange, rint, chance, pick, clamp, lerp, sig, sum, money, pc
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent as entity, isCo, nameOf, cash, income, uid, root, debtsOf, totalDebt, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, moveShares, wipeEquity, cashOutEquity, refreshControl, publicFloat, groupStake, pos, owedBy } from './ledger.js';
-import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue, bsCall0, rankName, segEV, fundEV, portMV } from './valuation.js';
+import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue, bsCall0, rankName, segEV, segWorth, asSeen, street, fundEV, portMV } from './valuation.js';
 import { genDocs, assignLenders, newCeo } from './state.js';
 import { TAX, minCash, effCpn, quoteDebt, issueDebt } from './company.js';
 import { account, priceCompany, tradeEq, tradeDebt, tradeGov } from './market.js';
@@ -153,7 +153,7 @@ export function viewEV(S, c, who = 'court') { // what each side's expert says th
 }
 // Chapter 7 value: hard assets and receivables at auction-room prices plus a little for the brand.
 export function liquidation(S, co) {
-  const rows = co.segs.map((s) => { const b = segBook(co, s), ev = Math.max(0, segEV(S, s)); return { seg: s.name, ev, v: clamp(.16 * ev + .34 * b.ppe + .45 * Math.max(0, b.nwc), .10 * ev, .68 * ev) }; });
+  const rows = co.segs.map((s) => { const b = segBook(co, s), ev = Math.max(0, segWorth(S, co, s)); return { seg: s.name, ev, v: clamp(.16 * ev + .34 * b.ppe + .45 * Math.max(0, b.nwc), .10 * ev, .68 * ev) }; });
   const ev = marketEV(S, co), gross = Math.min(.7 * ev, sum(rows, (r) => r.v) * clamp(1.05 - .06 * S.mac.cr, .75, 1.02) * Math.pow(clamp(ev / Math.max(fundEV(S, co), 1e-6), .2, 1.2), .7)); // when nobody wants the business, few want its forklifts
   return { gross, trustee: gross * .06 + .1, net: gross * .94, rows };
 }
@@ -486,7 +486,7 @@ function quarter(co, e, it, nwc) { // [cash, working capital] one close brings: 
   const dn = (sum(co.segs, (s) => s.rev * IND[s.ind].nwc) - nwc) * .5, tx = Math.max(0, e - it - co.ppe * .02); return [e - it - dn - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * .25 * co.mg.capex * (co.liq < .8 ? .6 : 1) - tx * TAX * (co.nol > tx ? .2 : 1), dn];
 }
 export function ahead(S, c, days, m = 1) { // the estate that many days on, if nothing surprising happens and value moves by a factor m. A shallow copy, for looking at
-  const co = S.cos[c.co]; let cash = co.cash, nwc = co.nwc; const sent = co.sent, e = estEbitda(co) / 4, wk = Math.floor(days / 5), it = sum(debtsOf(S, co), (D) => (D.kind === 'DIP' ? D.face * effCpn(S, D) / 4 : 0));
+  const co = asSeen(S, S.cos[c.co]); let cash = co.cash, nwc = co.nwc; const sent = co.sent, e = estEbitda(co) / 4, wk = Math.floor(days / 5), it = sum(debtsOf(S, co), (D) => (D.kind === 'DIP' ? D.face * effCpn(S, D) / 4 : 0));
   for (let d = S.day + 1; d <= S.day + days; d++) if (d % 65 === co.rd) { // a quarter closes: earnings arrive, and so does what vendors were holding
     const [x, dn] = quarter(co, e, it, nwc); nwc += dn; cash += x;
   }
@@ -498,7 +498,7 @@ export function ahead(S, c, days, m = 1) { // the estate that many days on, if n
 // over what a week does to a company in this state: its value moves either way, some of its gloom lifts, and, if a quarter closes in
 // between, the coupons are paid and results move the price by another 5%. Measured over some 700 weeks; the odds, over 3,000 counts.
 function carryOdds(S, c, p) {
-  const co = S.cos[c.co], n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = drift(S) ** 2 * n;
+  const co = asSeen(S, S.cos[c.co]), n = Math.max(0, (co.sol?.due ?? S.day + SOLICIT) - S.day); let q = co, v = drift(S) ** 2 * n;
   for (let d = S.day + 1; d <= S.day + n; d++) if (d % 65 === co.rd) { const [x, dn] = quarter(co, estEbitda(co) / 4, sum(debtsOf(S, co), (D) => (D.pik ? 0 : D.face * effCpn(S, D) / 4)), co.nwc); q = { ...co, cash: co.cash + x, nwc: co.nwc + dn }; v += RESULTS; }
   return Math.min(.97, sum(QN, (z) => { const m = Math.exp(z * Math.sqrt(v) - .002 * n * co.sent); return passes(withCo(S, { ...q, segs: q.segs.map((g) => ({ ...g, mgn: g.mgn > 0 ? g.mgn * m : g.mgn })) }), c, p, []).ok; }) / QN.length);
 }
@@ -537,7 +537,7 @@ function dipNeed(S, c) { // new money for thirteen weeks and change: vendors on 
   return n < .012 * ev ? 0 : sig(Math.min(n, .14 * ev), 3);
 }
 export function previewFile(S, coId, type = 'free-fall', plan = null) { // plan: a draft of the player's own to ballot, for a prepack
-  const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
+  S = street(S, coId); const co = S.cos[coId]; if (!co || co.status === 'dead') return { ok: false, why: 'No such company.' };
   if (co.status === 'ch11') return { ok: false, why: `${co.name} is already in chapter 11. Once is usually enough.` };
   const D = totalDebt(S, co), k = capital(S, co), sol = type === 'prepack' ? co.sol : null; if (type !== 'prepack') { const x = vendorPull(co), o = owedBy(co), more = o > .01; S = { ...S, cos: { ...S.cos, [co.id]: { ...co, cash: co.cash - x, nwc: co.nwc + x, owed: null, ...(more ? { debt: [...co.debt, '_stub'] } : {}) } }, ...(more ? { debts: { ...S.debts, _stub: { ...STUB, id: '_stub', co: co.id, face: o, commit: o, issued: S.day, mat: S.day + 1300, holders: { ST: o }, claimX: 1, h: 1, rec: .4 } } } : {}) }; } // the estate as it will stand on the evening of the petition
   const c = blankCase(S, S.cos[coId], type), cs = classesOf(S, c), V = base(S, c), d = dist(S, c, V, { cs }), l7 = dist7(S, c, cs), r = recs(cs, d);
@@ -871,7 +871,7 @@ const secHolder = (S, c) => { const l = secGroup(S, c).flatMap((k) => k.debts), 
 const defends = (S, c, it) => (it.def ? mine(S, it.def) : it.ids ? sum(it.ids, (i) => (S.debts[i] ? heldBy(S, S.debts[i], 'P') : 0)) > .25 * sum(it.ids, (i) => S.debts[i]?.face || 0) + 1e-6 : it.kind === 'lien' && secHolder(S, c) > .25);
 const lastDay = (S, c, i) => (i.kind === 'lien' || i.kind === 'lmt' ? pending(c, 'chal')?.day ?? null : i.kind === 'insider' ? c.d0 + 760 : c.d0 + LOOKBACK); // the challenge period protects prepetition lenders; avoidance claims have section 546(a)'s two years
 const cantSue = (S, c, i) => (i.st !== 'open' ? 'That one is already filed, settled or lost.' : !(lastDay(S, c, i) >= S.day) ? (i.kind === 'lien' || i.kind === 'lmt' ? 'The challenge period for the lenders’ liens has closed.' : 'Section 546 gives the estate two years, and they are up.') : null);
-const fairDeal = (it) => it.p * .75 + it.merit * .25;                                   // where rational parties meet
+const fairDeal = (it) => it.merit;                                                      // where rational parties meet: nobody at the table knows more about it than counsel does
 // What the other side would really sign at is theirs to know: anywhere from 12% under the fair figure to 12% over it, fixed for the life of
 // the claim except that every refusal hardens them by a tenth. An offer narrows the range and so does a refusal: i.span is what the letters
 // so far have given away, in units of the fair figure.
@@ -1030,7 +1030,7 @@ function endExclusivity(S, c, why) {
 // whose plan was refused and whose auction drew nobody: about what section 1112(b) calls cause. Everyone else tries a plan, then an auction. Returns
 // the ground, which is the one that is printed, or null. The bench wants the same one from a creditor who moves to convert.
 export function spent(S, c) {
-  const co = S.cos[c.co], e = trueEbitda(co), V = base(S, c), net = liquidation(S, co).net, run = e - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, stay = 3 * feeRun(c, V) + succFee(c) + Math.max(0, -run) / 4; // three months, about what is left of a case when it has to choose
+  const co = S.cos[c.co], e = estEbitda(co), V = base(S, c), net = liquidation(S, co).net, run = e - sum(co.segs, (s) => s.rev * IND[s.ind].cap) * co.mg.capex, stay = 3 * feeRun(c, V) + succFee(c) + Math.max(0, -run) / 4; // three months, about what is left of a case when it has to choose
   return e <= 0 ? 'The business loses money before anyone is paid interest' : V - stay <= net ? `The business is worth ${money(V)} and another three months in court would cost ${money(stay)}, which leaves no more than the ${money(net)} the pieces would bring` : c.fails > 0 && c.tries.naked > 0 ? 'The court has refused a plan and an auction has closed without a bid' : null;
 }
 function choosePath(S, c) {
@@ -1547,7 +1547,7 @@ export function previewConvert(S, caseId, to = '7') {
   else if (to === 'plan' && !x.owner) why = 'Only the debtor can choose that. Creditors file plans.'; else if (to === 'plan' && c.sale?.cur) why = 'There is a bid on the table. The buyer has rights and a lawyer.';
   if (!why && !x.owner) {
     cost = sig(clamp(.001 * c.D0, .1, 5), 2); const late = c.dip && S.day > c.dip.mile && x.dip > 0;
-    odds = clamp((to === '363' ? .22 : .10) + (S.day - c.d0) / 1300 + c.fails * .2 + (trueEbitda(co) <= 0 ? .25 : 0) + (co.cash < minCash(co) ? .15 : 0) + (late ? .5 : 0) + Math.min(.15, x.face / Math.max(c.D0, 1) * .4), .03, .95);
+    odds = clamp((to === '363' ? .22 : .10) + (S.day - c.d0) / 1300 + c.fails * .2 + (estEbitda(co) <= 0 ? .25 : 0) + (co.cash < minCash(co) ? .15 : 0) + (late ? .5 : 0) + Math.min(.15, x.face / Math.max(c.D0, 1) * .4), .03, .95);
     if (x.face + x.dip < .05 * c.D0) why = 'The court hears motions from creditors with something at stake. Five percent of the debt would do.'; else if (to === '7' && !spent(S, c)) { why = `Section 1112(b) wants cause, and there is none: ${c.name} makes money before interest and is worth ${money(base(S, c))} alive against ${money(liquidation(S, co).net)} in pieces.`; odds = 0; }
     else if (S.day - (c.tries.conv ?? -99) < 45) why = 'You asked recently. The answer has not aged.'; else if (avail(S, 'P') < cost) why = `The motion costs ${money(cost)}.`;
   }
