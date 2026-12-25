@@ -43,6 +43,7 @@ export const RULES = {
   memory: 2 * DAYS_YR,   // how long the market remembers an offer that was withdrawn for no good reason
 };
 const CTRL = 1.15;       // boards expect this much over intrinsic value for handing over the keys
+const BETTER = 1.025;    // what it takes to be a superior proposal: a board that has signed does not look at less
 const SD = .45;          // how far one shared shock moves holders' log-odds
 const FRINGE = .35;      // agencies draw markets narrower than industries: the fragmented rest of the world counts for this much
 const FIRMS_N = 40;      // and is split among this many small firms
@@ -210,7 +211,7 @@ export function boardView(S, x) {
   }
   base += add('hostile', 'Nobody was asked first', d.hostile ? -1.3 : 0) + add('cred', 'This bidder has walked away before', -1.8 * (1 - credence(S, d.root))) + add('sour', 'There is history between them', -.5 * Math.min(2, peek(S, 'sour')[`${d.root}:${co.id}`] || 0)) + add('paper', 'Paid partly in paper', -.35 * (1 - d.mixc))
     + add('stress', 'The alternatives are worse', 1.8 * clamp((co.h - .03) / .1, 0, 1)) + add('press', 'Shareholders have made themselves clear', d.press || 0) + add('met', 'They named this number themselves', d.ask && v0 >= d.ask * .999 && d.named ? 1.6 : 0);
-  const R = rival(S, d), score = (v) => slope * (Math.log(v / ref) - need) + wv * clamp(Math.log(v / (fair * CTRL)), -.6, .6) + base - (R && v < R.v * (R.d.signed ? 1.025 : 1.005) ? 8 : 0);
+  const R = rival(S, d), score = (v) => slope * (Math.log(v / ref) - need) + wv * clamp(Math.log(v / (fair * CTRL)), -.6, .6) + base - (R && v < R.v * (R.d.signed ? BETTER : 1.005) ? 8 : 0);
   add('prem', `Premium of ${fpct(v0 / ref - 1, 0)}`, slope * (Math.log(v0 / ref) - need)); add('value', v0 >= fair * CTRL ? 'More than the board thinks control is worth' : 'Less than the board thinks control is worth', wv * clamp(Math.log(v0 / (fair * CTRL)), -.6, .6));
   if (R) add('rival', `${nameOf(S, R.d.by)} is offering ${fpx(R.v)}`, v0 < R.v * 1.005 ? -8 : 0);
   let lo = Math.log(ref * .5), hi = Math.log(ref * 8); for (let i = 0; i < 26; i++) { const m = (lo + hi) / 2; if (score(Math.exp(m)) < .5) lo = m; else hi = m; }
@@ -483,6 +484,17 @@ function crowd(S, co, d) {
   if (co.status !== 'public' || d.freeze) return 0; const own = d.root === 'P', v = Math.max(offerVal(S, d), 1e-6), weeks = Math.max(0, (d.kind === 'tender' ? 24 : 50) - (d.announced ? S.day - d.d0 : 0)) / 5, trade = 1 - Math.exp(-.13 * clamp(fairPx(S, co) * 1.3 / v - 1, 0, .5) * (d.hostile ? 1.4 : .8) * S.diff.ai * weeks * (own ? .25 : .55));
   return 1 - (1 - trade) * (1 - (own && AI.gatecrash?.(S, co, v, d.p0, d) || 0) * (d.kind === 'tender' ? 1 : .85));
 }
+// The bidder already standing there is not in that count: gatecrash() leaves out anyone with an offer of its own. Topped, it has two chances to answer before the
+// player's count. If its own board has yet to speak, the board says no and names a price, and half the time it pays that (boardSays). And once a week it may make up
+// its mind (auctions): it goes some five per cent over the player if its reserve allows, up to four times, and leaves if not. The reserve is told to nobody, so this
+// works from how one is drawn: somewhere between the least it can be, given what the bidder has offered already, and the most.
+const ANSWER = .45, HEEDS = .5; // the chance in a week that a topped bidder makes up its mind; and that a tender's bidder meets its board's price at once
+export function comeback(S, x) { // the best standing rival the player's price is not below: {by, name, v (its offer), p (the chance it is back on top by the count), gone (the chance it has given up by then), stuck (the board has signed with it, and the player's price is no reason to change its mind), d}, or null
+  const q = asDeal(S, x), d = q.ok && q.d, R = d && d.root === 'P' && d.kind !== 'proxy' && rival(S, d); if (!R || R.v > offerVal(S, d) * 1.005) return null; const r = R.d, v = offerVal(S, d);
+  const [b, k] = means(S, r), hi = b * (k + SPREAD[1]), lo = Math.max(b * (k + SPREAD[0]), R.v), can = (px) => ((r.raises || 0) >= 4 ? 0 : clamp((hi - Math.max(lo, px)) / Math.max(hi - lo, 1e-9), 0, 1));
+  const stuck = !!r.signed && v < R.v * BETTER && d.board !== 'own', end = d.kind === 'tender' ? closeBy(S, d) + (stuck ? Math.max(0, (d.extMax || 3) - (d.ext || 0)) * RULES.extendDays : 0) : ['vote', 'close'].includes(d.stage) ? closeBy(S, d) : S.day + 50, week = 1 - (1 - ANSWER) ** Math.max(0, Math.floor((end - 2) / 5) - Math.floor(S.day / 5)), over = can(1.05 * v);
+  const heeds = r.kind === 'tender' && r.board === 'pending' && r.bd < end ? HEEDS : 0, meets = heeds && can(1.004 * Math.max(boardView(S, r).ask, 1.005 * v)); return { by: r.by, name: nameOf(S, r.by), v: R.v, p: heeds * meets + week * (over - heeds * Math.min(meets, over)), gone: week * (1 - over - heeds * Math.max(0, meets - over)), stuck, d: r };
+}
 // The player's tender is counted up to four times, because it is extended until it has been (expiry). Each count draws the holders' mood afresh, on top of
 // wherever the price has drifted to. give(n): the chance that nothing but the shares stands in the way at the nth count from here.
 const MOODS = [-2.2, -1.4, -.7, 0, .7, 1.4, 2.2].map((u, i, a) => [u, Math.exp(-u * u / 2) / sum(a, (y) => Math.exp(-y * y / 2))]), sure = () => 1;
@@ -497,8 +509,11 @@ function refused(S, co, d, bv) {
   return (1 - (d.hostile && !k?.done ? .2 : 0)) * ((1 - w) * counts(S, d, 'against') + w * counts(S, d, 'against', (i) => lgt(s + .6 * i)));
 }
 function finOdds(S, d) { const x = S.mac.cr, lev = d.fin?.lev || 0; return d.debt > 0 || d.fin?.debt > 0 ? clamp(.99 - .035 * Math.max(0, x - 1.2) - (x > 2.8 ? .25 : 0) - .015 * Math.max(0, lev - 5), .4, .99) : .99; }
-export function dealOdds(S, x) {
-  const q = asDeal(S, x); if (!q.ok) return 0; const d = q.d, co = S.cos[d.tgt]; if (d.kind === 'proxy') return voteOdds(S, d).odds;
+export function dealOdds(S, x) { // the player's, with a rival standing below: it answers, or gives up and frees the board to listen, or has not made up its mind by the count
+  const q = asDeal(S, x); if (!q.ok) return 0; const d = q.d, C = comeback(S, d), p = oddsNow(S, d); if (!C) return p; const free = C.gone > 0 && C.stuck ? oddsNow({ ...S, deals: S.deals.filter((y) => y !== C.d) }, d) : p; return clamp((1 - C.p - C.gone) * p + C.gone * free, .003, .985);
+}
+function oddsNow(S, d) { // as things stand, a rival's next move aside
+  const co = S.cos[d.tgt]; if (d.kind === 'proxy') return voteOdds(S, d).odds;
   const bv = d.board === 'pending' ? boardView(S, d).odds : null, R = rival(S, d); let p = (1 - reviewRisk(d.hsr ? d : { ...d, anti: d.anti || antitrustRisk(S, d.by, d.tgt), hsr: { status: 'waiting' } })) * finOdds(S, d);
   if (d.kind === 'tender' && d.root === 'P') {
     p *= (d.board === 'own' ? counts(S, d, 'own') : bv != null ? bv * counts(S, d, 'for') + (1 - bv) * refused(S, co, d, bv) : d.board === 'against' ? refused(S, co, d, boardView(S, d).odds ?? .05) : counts(S, d, 'for')) * (1 - crowd(S, co, d));
@@ -576,11 +591,11 @@ export function previewDeal(S, spec) {
   const R = rival(S, d); if (R) W.push(`${nameOf(S, R.d.by)} is already offering ${fpx(R.v)}.`);
   if (d.kind === 'tender' && !live && S.orders.some((o) => o.co === co.id && o.side > 0 && root(S, o.eid) === d.root)) W.push(`Your order for ${co.name} shares in the market stops while the offer is open. A bidder may buy only through the offer (Rule 14e-5).`);
   if (!live && credence(S, d.root) < .98) { const n = walkouts(S, d.root).length; W.push(`${d.root === 'P' ? 'You have' : `${nameOf(S, d.root)} has`} walked away from ${n === 1 ? 'an announced offer' : `${n} announced offers`} in the last two years. The price will move about ${fpct(credence(S, d.root), 0)} as far on this one, and the board wants more to be convinced.`); }
-  d.anti = a; const N = dayAfter(S, d, P); if (N?.margin?.fall != null && N.margin.fall < .3) W.push(`You would owe your broker ${money(N.margin.loan)}. A fall of ${fpct(N.margin.fall, 0)} in what you own would bring a margin call, and a broker sells a control block like anything else: quickly, to whoever is there.`); const odds = dealOdds(S, live ? d : { ...d, hsr: null }), sour = d.p0 > 0 ? v / d.p0 - 1 : 0, ok = P.ok && P.gap <= 1e-6 && purse(S, d.by) >= P.launch;
+  d.anti = a; const N = dayAfter(S, d, P); if (N?.margin?.fall != null && N.margin.fall < .3) W.push(`You would owe your broker ${money(N.margin.loan)}. A fall of ${fpct(N.margin.fall, 0)} in what you own would bring a margin call, and a broker sells a control block like anything else: quickly, to whoever is there.`); const asked = live ? d : { ...d, hsr: null }, odds = dealOdds(S, asked), C = comeback(S, asked), sour = d.p0 > 0 ? v / d.p0 - 1 : 0, ok = P.ok && P.gap <= 1e-6 && purse(S, d.by) >= P.launch;
   if (P.ok && P.gap <= 1e-6 && !ok) W.unshift(`Launching costs ${money(P.launch)}, payable today, and ${d.by === 'P' ? 'you do' : `${nameOf(S, d.by)} does`} not have it.`);
   return { ok, why: ok ? null : W[0], msg: ok ? `${fpct(odds, 0)} to complete.` : W[0], kind: d.kind, by: d.by, byName: nameOf(S, d.by), tgt: co.id, tgtName: co.name, px: v, cash: d.cash, stock: d.stock, pct: d.pct, min: d.min, hostile: d.hostile, freeze: d.freeze, unaffected: d.p0, fair, hi52: hi52(S, co, d), premium: sour, premFair: v / fair - 1, premHi: v / hi52(S, co, d) - 1, last: co.px,
     eqv: eqAll, ev, evEbitda: e > 0 ? ev / e : null, own, buy: P.Q, equity: P.cheque, cashNow: P.launch, cashClose: P.cheque, cashNeed: P.launch + P.cheque + P.topup, purse: P.purse, gap: P.gap, su: { uses: P.uses, sources: P.sources, total: P.total }, quotes: P.tranches.map((t) => ({ label: t.label, at: t.at, kind: t.kind, rank: t.rank, amt: t.amt, T: t.T, fix: t.fix, cpn: t.q.cpn, all: t.q.all, fee: t.q.fee, rec: t.q.rec, ok: t.q.ok, why: t.q.why })), debt: P.debt, maxDebt: P.maxDebt, refi: P.refi, pf: P.pf, fin: P,
-    board: bv, holders: H0, anti: { ...a, hsr: big }, defences: hurdles(S, d), timeline: schedule(S, d, a), accretion: acc, breakFee: eqAll * RULES.breakFee, reverseFee: P.eqv * RULES.reverseFee, odds, belief: credence(S, d.root), fairness: F, nw0: N?.nw0 ?? null, nw1: N?.nw1 ?? null, nwText: N?.text ?? null, margin: N?.margin ?? null, warnings: W };
+    board: bv, holders: H0, anti: { ...a, hsr: big }, defences: hurdles(S, d), timeline: schedule(S, d, a), accretion: acc, breakFee: eqAll * RULES.breakFee, reverseFee: P.eqv * RULES.reverseFee, odds, comeback: C && { by: C.by, name: C.name, v: C.v, p: C.p, gone: C.gone, stuck: C.stuck }, belief: credence(S, d.root), fairness: F, nw0: N?.nw0 ?? null, nw1: N?.nw1 ?? null, nwText: N?.text ?? null, margin: N?.margin ?? null, warnings: W };
 }
 // A live offer as it would stand with a new price: the same steps raiseOffer takes, so the preview is of the raise and
 // not of some other offer made from scratch.
@@ -679,9 +694,9 @@ export function startDeal(S, spec) {
   d.stage = 'board'; d.bd = S.day + (co.ctrl === 'P' ? 10 : 5); d.odds = dealOdds(S, d); note(S, d, `Private proposal at ${fpx(d.px)}.`); askOwner(S, d);
   return { ok: true, id: d.id, deal: d, msg: `Your letter to ${co.ctrl ? nameOf(S, co.ctrl) : `the board of ${co.name}`} proposes ${fpx(d.px)} a share. Expect an answer within a week.` };
 }
+const SPREAD = [-.05, .10], means = (S, d) => { const e = S.ents[d.root]; return [lerp(fairPx(S, S.cos[d.tgt]), d.p0, .4), 1 + (e ? .16 + .30 * (e.risk ?? .5) + (e.style === 'heir' ? .3 : 0) : .22)]; };
 function reserve(S, d) { // the most an AI bidder will ever pay, fixed on the day it starts and told to nobody
-  const co = S.cos[d.tgt], e = S.ents[d.root], fair = fairPx(S, co), k = e ? .16 + .30 * (e.risk ?? .5) + (e.style === 'heir' ? .3 : 0) : .22;
-  return Math.max(offerVal(S, d) * 1.01, lerp(fair, d.p0, .4) * (1 + k + rrange(S, -.05, .10)));
+  const [b, k] = means(S, d); return Math.max(offerVal(S, d) * 1.01, b * (k + rrange(S, ...SPREAD)));
 }
 function askOwner(S, d) { // the player runs the target: nobody else can answer this one
   const co = S.cos[d.tgt]; if (co.ctrl !== 'P' || mine(d)) return; const v = offerVal(S, d), fair = fairPx(S, co);
@@ -735,7 +750,7 @@ function boardSays(S, d, yes) {
 // AI bidders: raise if the reserve allows it, go over the board's head if they are the type, else leave.
 function bidderReacts(S, d, why, ask) {
   const v = offerVal(S, d), R = rival(S, d), want = why === 'topped' && R ? R.v * rrange(S, 1.03, 1.07) : why === 'rejected' && ask ? ask * 1.004 : v * rrange(S, 1.03, 1.08), e = S.ents[d.root];
-  if (why === 'rejected' && d.kind === 'tender' && (!ask || chance(S, .5))) return true; // let the shareholders speak first
+  if (why === 'rejected' && d.kind === 'tender' && (!ask || chance(S, 1 - HEEDS))) return true; // let the shareholders speak first
   if (want <= d.cap && (d.raises || 0) < 4 && raiseOffer(S, d.id, want * d.px / v, { ai: true }).ok) return true;
   if (why === 'topped') { drop(S, d, 'outbid', { fee: 'break' }); return false; }
   if (d.kind === 'tender') return true; // the offer stands; the clock decides
@@ -1209,7 +1224,7 @@ function auctions(S) { // weekly: interlopers, knights, second thoughts
   for (const d of [...S.deals]) {
     if (!live(S, d) || d.kind === 'proxy') continue; const co = S.cos[d.tgt], R = rival(S, d), v = offerVal(S, d);
     if (!mine(d)) {
-      if (d.announced && R && R.v > v * 1.005 && chance(S, .45) && !bidderReacts(S, d, 'topped')) continue;
+      if (d.announced && R && R.v > v * 1.005 && chance(S, ANSWER) && !bidderReacts(S, d, 'topped')) continue;
       const A = S.cos[d.by]; if (A && A.h > .12 || S.ents[d.by]?.bust) { drop(S, d, 'the bidder ran out of money', { fee: 'reverse' }); continue; }
       if (d.announced && mac(S, d) && chance(S, .3)) { if (chance(S, .45)) { Object.assign(d, { px: sig(d.px * .85, 6), cash: d.cash * .85, stock: d.stock && { ...d.stock, ratio: d.stock.ratio * .85 }, free: true }); d.cap = Math.min(d.cap, d.px * 1.02); note(S, d, `Cut to ${fpx(d.px)} after the numbers changed.`); const holder = refresh(S, d, `The offer has been cut to ${fpx(offerVal(S, d))}.`); reprice(S, co); if (holder) holderLetter(S, d); news(S, 'recut', {}, { hl: `${who(S, d)} cuts its price for ${co.name} to ${fpx(offerVal(S, d))}`, body: 'The buyer cited a material adverse change. The seller cited the agreement. Both then cited the share price, and signed.', cos: [co.id], imp: 2, tone: -1 }); } else { drop(S, d, 'material adverse change'); continue; } }
     }
