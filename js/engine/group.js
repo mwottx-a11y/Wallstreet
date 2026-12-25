@@ -71,7 +71,7 @@ export function risk(S, co, dmg, dev, size = null) { // what one more dealing ad
 }
 export function dealing(S, boss, gains, dev, full = false) { // dev: how far the price was from a fair one, as a fraction of it
   const rows = harm(S, boss, gains, full).map((x) => ({ ...x, dev: Math.abs(dev), ...risk(S, S.cos[x.co], x.dmg, dev, x.size) })), drains = leaks(S, boss, gains), bars = [...drains.map((x) => promised(S, boss, x)), ...drains.map((x) => payable(S, S.cos[x.co], x.amt))].filter(Boolean);
-  return { rows, dmg: sum(rows, (x) => x.dmg), heat: sum(rows, (x) => x.heat), dev: Math.abs(dev), why: bars[0] || null, warn: rows.length && sum(rows, (x) => x.sum) >= NOTICE ? [warning(rows)] : [] };
+  const heat = sum(rows, (x) => x.heat), text = rows.length && sum(rows, (x) => x.sum) >= NOTICE ? warning(rows) : null; return { rows, dmg: sum(rows, (x) => x.dmg), heat, dev: Math.abs(dev), why: bars[0] || null, text, warn: text ? [`${text}${heat >= .5 ? ` It would also cost about ${heat.toFixed(0)} point${heat.toFixed(0) === '1' ? '' : 's'} of the Commission's attention.` : ''}`] : [] };
 }
 const warning = (rows) => `You are on both sides of this. ${rows.filter((x) => x.sum >= NOTICE).map((x) => `Outside holders of ${x.name}, who own ${pct(x.minority, 0)} of it, are out ${money(x.dmg)}${x.sum > x.dmg * 1.01 ? `, and ${money(x.sum)} with what they have lost to you this year` : ''}. ${x.p < .01 ? 'That is too little for a suit yet.' : `The chance that they sue you is ${pct(x.p, 0)}, for ${money(x.amt)}, and a court would find for them about ${pct(x.merit, 0)} of the time.`}`).join(' ')}`;
 export const selfDealRisk = (dmg, dev, S = null, co = null) => (S && co ? risk(S, co, dmg, dev) : odds(dmg, dev));
