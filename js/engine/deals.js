@@ -554,6 +554,10 @@ export function dealSpread(S, x) { // {offer, win, px, gross, days, ann, odds, i
   const base = standalone(S, co), v = ifDone(S, co, d, base), days = closeBy(S, d) - S.day, fall = base * .985, gross = v / co.px - 1, down = fall / co.px - 1;
   return { offer: offerVal(S, d), win: v, px: co.px, gross, days, ann: gross * DAYS_YR / days, odds: d.odds, implied: v > fall ? clamp((co.px - fall) / (v - fall), 0, 1) : null, fall, down, ev: d.odds * gross + (1 - d.odds) * down, raise: d.odds * hope(d) * offerVal(S, d) / co.px }; // raise: what the chance of a better offer is worth on top of ev. The price already includes it
 }
+// Every agreement says what happens to money paid out between signing and closing: the price falls by it. Otherwise a seller strips the company he has just sold.
+H.onPayout = (S, co, dps) => {
+  for (const d of dealsOn(S, co.id)) if (d.kind !== 'proxy') { const v = offerVal(S, d), k = Math.max(.01, 1 - dps / v), less = (x) => Math.max(.01, x - dps); Object.assign(d, { px: sig(d.px * k, 6), cash: d.cash * k, stock: d.stock && { ...d.stock, ratio: d.stock.ratio * k }, p0: less(d.p0) }); for (const f of ['fv', 'sa0', 'cap']) if (d[f] != null) d[f] = less(d[f]); note(S, d, `Price cut to ${fpx(offerVal(S, d))} for a dividend of ${fpx(dps)} paid before closing.`); }
+};
 function reprice(S, co) { for (let i = 0; i < 2; i++) { for (const x of dealsOn(S, co.id)) if (x.announced) x.odds = dealOdds(S, x); remark(S, co); } } // one bid changes the chances of all the others, on the day and not the day after. Twice, because the odds read the price as well
 function remark(S, co) { if (co.status !== 'public') return; const d = lead(S, co.id); co.deal = d?.id || null; co.dealV = d && d.kind !== 'proxy' ? 1.3 : 0; co.px = H.dealPx(S, co, standalone(S, co)); }
 
@@ -702,7 +706,7 @@ export function startDeal(S, spec) {
   spent(S, d.by, P.launch); S.deals.push(d);
   if (d.kind === 'tender') {
     d.bd = S.day + (d.hostile ? RULES.replyDays : 5); note(S, d, `Tender offer launched at ${fpx(d.px)}.`); if (co.ctrl === d.root) d.board = 'own';
-    announce(S, d); startReview(S, d); askOwner(S, d);
+    announce(S, d); startReview(S, d); askOwner(S, d); if (mine(d)) markAll(S, Object.keys(co.holders));
     return { ok: true, id: d.id, deal: d, msg: `Offer launched for ${co.name} at ${fpx(d.px)}. It stays open until at least day ${RULES.tenderDays}; the board has ten days to say something regrettable.` };
   }
   if (d.board === 'own') { sign(S, d); return { ok: true, id: d.id, deal: d, msg: d.short ? `Short-form merger filed. The minority of ${co.name} will be paid ${fpx(offerVal(S, d))} and thanked.` : `${co.name}'s special committee has been told the price is ${fpx(offerVal(S, d))}, and that it is special.` }; }

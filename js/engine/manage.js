@@ -67,6 +67,7 @@ export function mark(S, co, depth = 0) {
   refreshLiquidity(S, co); const k = capital(S, co); co.ev = k.EV; co.v = k.V; co.h = hazard(S, k.V, k.D, k.vol, co.liq);
   let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
   co.px = Math.max(.01, p); repriceDebt(S, co, k); if (depth < 5) for (const id in co.holders) { const A = S.cos[id]; if (A && A !== co && A.ctrl === 'P') mark(S, A, depth + 1); }
+  if (depth < 2) for (const D of debtsOf(S, co)) for (const k in D.holders) if (k !== co.id && S.cos[k]?.ctrl === 'P') mark(S, S.cos[k], depth + 3);
 }
 export const markAll = (S, ids) => { for (const k of new Set(ids)) if (S.cos[k]?.ctrl === 'P') mark(S, S.cos[k]); }; // and his companies on the other side of a dealing
 
@@ -302,6 +303,7 @@ function finance(S, co, a, b, out, kind) {
   else if (cs.needed && !cs.ok) why = `${blockMsg(docs)} Its holders would lose too much to waive that.`; else if (cs.needed && !a.consent) why = `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.`;
   else if (out > 0 && sv.grade === 'insolvent') why = FTWARN.insolvent;
   if (out > 0 && FTWARN[sv.grade]) warn.push(FTWARN[sv.grade]);
+  if (out > 0 && S.deals.some((d) => d.tgt === co.id && d.kind !== 'proxy')) warn.push('There is an offer for the company. Its price falls by whatever is paid out before it closes.');
   if (isIG(P.before.rat) && !isIG(P.after.rat)) warn.push('This would cost the company its investment-grade rating.');
   if (mfn.length) warn.push(`Most-favoured-nation clauses reprice ${plural(mfn.length, 'existing loan')}, at ${money(sum(mfn, (m) => m.cost))} a year.`);
   if (conv && conv.dilution > .2) warn.push(`Conversion would issue ${pct(conv.dilution, 0)} more stock.`);
@@ -321,7 +323,7 @@ function runFinance(S, co, P, boss) { // carry out a plan that finance() has app
     if (repaper) { cash(S, co.id, -R.commit * .0025, 'fee'); co.qx.fee += R.commit * .0025; R.docs = { ...genDocs(S, co, 'RCF'), cov: { max: sig(Math.max(R.docs.cov?.max || 0, P.after.lev * 1.35 + .5), 2), spring: true } }; R.incrUsed = 0; }
     for (const m of mfn) S.debts[m.id].cpn = m.to;
   }
-  if (P.pay > 0) { if (P.solvency.grade !== 'sound') recordFT(S, co, P.pay, P.kind, boss, P.solvency.grade); payDividend(S, co, P.pay / co.shares); }
+  if (P.pay > 0) { if (P.solvency.grade !== 'sound') recordFT(S, co, P.pay, P.kind, boss, P.solvency.grade); payDividend(S, co, P.pay / co.shares); H.onPayout?.(S, co, P.pay / co.shares); }
   mark(S, co); return D;
 }
 const privateLenders = (S, amt) => { const F = Object.values(S.ents).filter((e) => e.fk === 'private'), w = sum(F, (f) => f.size) || 1; return Object.fromEntries(F.map((f) => [f.id, amt * f.size / w])); };
@@ -853,10 +855,16 @@ export function previewFold(S, co, a = {}) {
   co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const ks = Object.keys(co.holders), A = ks.length === 1 ? S.cos[ks[0]] : null; if (!A || co.holders[A.id] < co.shares * (1 - 1e-6)) return no(`Only a wholly owned subsidiary can be folded in. Somebody else owns part of ${co.name}, or you own it personally.`); const e2 = shut(S, A, { deal: true, lmt: true }); if (e2) return no(e2);
   const who = root(S, a.as || 'P'), P = pro(S, A, (c, X) => { for (const s of co.segs) { c.segs.push({ ...s, silo: null }); tuckIn(c); } for (const D of debtsOf(S, co)) { X.debts[D.id] = { ...D, co: A.id, silo: null }; c.debt.push(D.id); } c.cash += co.cash; c.otherL += co.otherL; Object.assign(c, pooled(A, co)); const pt = { ...c.port, eq: { ...c.port.eq } }; delete pt.eq[co.id]; for (const k in co.port.eq) pt.eq[k] = { q: (pt.eq[k]?.q || 0) + co.port.eq[k].q }; c.port = pt; });
   const sec = sum(debtsOf(S, co).filter((d) => d.rank < 40), (d) => d.face), docs = sec > 0 ? documents(S, A, P, { rank: RANK.L1, amt: sec }) : [], cs = consentsFor(S, P, docs), warn = []; if (totalDebt(S, co) > 0) warn.push(`${A.name} takes on ${money(totalDebt(S, co))} of ${co.name}\u2019s debt. Until now that was the subsidiary\u2019s problem alone.`); if (debtsOf(S, co).some((d) => d.conv)) warn.push('The conversion right on its convertible lapses.');
-  const why = cs.needed && !cs.ok ? `${blockMsg(docs)} Its holders would lose too much to waive that.` : cs.needed && !a.consent ? `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.` : cs.needed && cs.cost > A.cash + co.cash ? 'There is no cash to pay for the consents.' : null; return { ok: !why, why, msg: why, warn, parent: A.id, docs, consent: cs, take: takeOf(S, who, A, P), ...strip(P) };
+  const loans = foldLoans(S, who, A, co, P); if (loans) warn.push(...loans.warn);
+  const why = cs.needed && !cs.ok ? `${blockMsg(docs)} Its holders would lose too much to waive that.` : cs.needed && !a.consent ? `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.` : cs.needed && cs.cost > A.cash + co.cash ? 'There is no cash to pay for the consents.' : null; return { ok: !why, why, msg: why, warn, loans, parent: A.id, docs, consent: cs, take: takeOf(S, who, A, P), ...strip(P) };
+}
+// The parent takes on what the subsidiary owes. Where that is the controller's own doubtful loan, the parent's other holders have just guaranteed it.
+function foldLoans(S, who, A, co, P) {
+  const g = {}; let T = 0; for (const D of debtsOf(S, co)) { const d = Math.max(0, (P.after.tranches.find((t) => t.id === D.id)?.px ?? D.px) - D.px); if (d > .002) for (const k in D.holders) if (reach(S, who, k)) { g[k] = (g[k] || 0) + d * D.holders[k]; T += d * D.holders[k]; } }
+  if (!(T > 0) || root(S, A.id) !== who) return null; g[A.id] = (g[A.id] || 0) - T; const K = dealing(S, who, g, Math.min(1, T / Math.max(totalDebt(S, co), 1e-6))); return K.rows.length ? { ...K, warn: K.warn.length ? [`${A.name} would be standing behind your own loans to ${co.name}, which makes them worth ${money(T)} more. ${K.warn[0]}`] : [] } : null;
 }
 function runFold(S, a) {
-  const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewFold(S, co, a); if (!P.ok) return no(P.why); const A = S.cos[P.parent], h = A.port.eq[co.id], nm = co.name;
+  const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewFold(S, co, a); if (!P.ok) return no(P.why); const A = S.cos[P.parent]; if (P.loans) answer(S, root(S, a.as), P.loans, `${co.name} folded into it with his own loans`); const h = A.port.eq[co.id], nm = co.name;
   const bv = co.cash + co.nwc + co.ppe + co.intang + portMV(S, co) - totalDebt(S, co) - co.otherL; moveShares(S, A.id, co, -h.q, h.cost / h.q, { noTax: true }); const spare = debtsOf(S, co).find((d) => d.kind === 'RCF'); if (spare && spare.face < 1e-6 && debtsOf(S, A).some((d) => d.kind === 'RCF')) removeDebt(S, spare); // one revolver is enough
   absorb(S, A, co, bv); if (P.consent.needed) payConsents(S, A, P.consent); killCompany(S, co, { kind: 'merged', px: co.px }); refreshControl(S, A); mark(S, A); return { ok: true, msg: `${nm} is folded into ${A.name}. The letterhead is recycled.`, parent: A.id };
 }

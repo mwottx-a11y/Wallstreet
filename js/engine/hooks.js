@@ -7,6 +7,7 @@ export const H = {
   // onCreditEvent(S, co, kind)  'bankruptcy' | 'failure-to-pay' | 'restructuring'
   // onDelist(S, co, info)       company stops trading: settle derivatives. info {kind, px, conv:{co, ratio}}
   // onStake(S, co, eid)         a holding in co changed by trade
+  // onPayout(S, co, dps)        a special dividend: the price of a pending offer for co falls by it
   // derivMV(S, e)               market value of options + swaps for an entity
   // derivMargin(S, e)           margin requirement for options + futures + swaps
   // dealPx(S, co, px)           price anchored to a pending deal (returns adjusted px)
