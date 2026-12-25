@@ -118,7 +118,7 @@ function cards(cols, rows, shown, st, o, isN) {
 // ---------- dialogs, toasts, tooltips ----------
 const stack = []; const $ = (id) => document.getElementById(id);
 export const modalOpen = () => stack.length > 0;
-// modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim', onclose?}) — body re-renders with the game
+// modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim'|'tall', onclose?}) — body re-renders with the game. 'tall' keeps a phone's sheet at full height, for a list that changes as one types
 // Each open sheet owns one history entry, so the phone's back gesture closes it instead of leaving the screen.
 // One traversal at a time: browsers finish history.go() later, and a second call before then would walk out of the game.
 let swallow = 0, late = 0, owed = false; export const backPending = () => swallow > 0 || owed; const settle = () => { owed = true; setTimeout(square, 0); }; const hs = () => history.state?.sheet || 0;
@@ -130,11 +130,21 @@ const hold = () => $('modal').querySelector('.dlg')?.focus({ preventScroll: true
 export function modal(m) { if (phone()) $('toasts').replaceChildren(); const me = { ...m, prev: document.activeElement }; stack.push(me); try { if (!swallow) hs() >= stack.length ? history.replaceState({ sheet: stack.length }, '') : history.pushState({ sheet: stack.length }, ''); } catch { /* sandboxed frame */ } drawModal(true); $('modal').scrollTop = 0; setTimeout(() => { if (stack[stack.length - 1] !== me) return; if (touch() && !m.keyboard) return hold(); const q = (x) => $('modal').querySelector(x); (q('[autofocus]') || q('.dlg .body input:not([type=file])') || q('.dlg>footer .btn:last-child') || q('.x'))?.focus({ preventScroll: true }); }, 30); }
 export function closeModal(all = false, fromBack = false) { const m = stack.pop(); m?.onclose?.(); if (all) while (stack.length) stack.pop()?.onclose?.(); if (!fromBack) settle(); drawModal(true); m?.prev?.focus?.({ preventScroll: true }); if (stack.length && !$('modal').contains(document.activeElement)) hold(); G.rerender(); }
 export function drawModal(fresh = false) {
-  const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); $('app').inert = !!m; if (!m) { el.replaceChildren(); return; }
+  const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); $('app').inert = !!m; if (!m) { el.replaceChildren(); fit(); return; }
   const made = (f, or) => { try { return f(); } catch (e) { console.error(e); return or(); } };
   const d = h('div.dlg', { class: m.size, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', made(() => m.body(() => closeModal()), () => empty('This sheet failed to print', 'Close it and open it again. Whatever you last confirmed stands.'))), m.foot && h('footer', made(() => m.foot(() => closeModal()), () => btn('Close', () => closeModal()))));
-  if (fresh || !el.firstChild) { el.replaceChildren(d); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
+  if (fresh || !el.firstChild) { el.replaceChildren(d); fit(); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
 }
+// A phone's keyboard lies over the page and leaves its size alone; only the visual viewport knows what is left. While a sheet is open the box it stands in is
+// cut to that: --kb is how much of the foot is covered, --pan how far the browser has pushed the head out of sight to show the field. Less than 100 px is no
+// keyboard: the installed app on iOS 26 reports a page shorter than the glass by the status bar. A page zoomed with two fingers is left alone.
+const vv = globalThis.visualViewport; let kb = 0;
+function fit() {
+  const el = $('modal'), r = el.getBoundingClientRect(), was = kb, up = vv && stack.length && vv.scale < 1.01 ? Math.round(r.bottom + was - vv.offsetTop - vv.height) : 0; kb = up > 100 ? up : 0;
+  el.classList.toggle('kb', kb > 0); el.style.setProperty('--kb', kb + 'px'); el.style.setProperty('--pan', (kb ? Math.max(0, Math.round(vv.offsetTop - r.top)) : 0) + 'px');
+  if (kb && !was && el.contains(document.activeElement)) document.activeElement.scrollIntoView?.({ block: 'nearest' });
+}
+for (const t of ['resize', 'scroll']) vv?.addEventListener(t, fit);
 export function confirmBox(title, text, label, fn, c = 'pri') { modal({ title, size: 'slim', body: () => (typeof text === 'string' ? h('p', text) : text()), foot: (close) => [btn('Cancel', close), btn(label, () => { close(); fn(); }, { c })] }); }
 // toast(msg, ok, {go, more, from, ms}): says one thing and gets out of the way. On a phone it holds three lines for six seconds at most; a tap
 // shows the rest and holds it, another closes it. With `go` the tap follows it instead.

@@ -3,6 +3,7 @@ import test from 'node:test'; import assert from 'node:assert/strict'; import fs
 import { install, fakeIDB } from './fake-dom.mjs';
 const root = fileURLToPath(new URL('..', import.meta.url)), read = (f) => fs.readFileSync(root + f, 'utf8'), nap = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const DOM = install({ phone: true }), idb = fakeIDB(); globalThis.indexedDB = idb.indexedDB;
+const glass = { height: 700, offsetTop: 0, scale: 1, L: {}, addEventListener(t, f) { (this.L[t] ||= []).push(f); }, say(t, o) { Object.assign(this, o); (this.L[t] || []).forEach((f) => f()); } }; globalThis.visualViewport = glass; // what a phone leaves visible, keyboard and all
 const store = await import('../js/ui/store.js'), kit = await import('../js/ui/kit.js'); await import('../js/ui/app.js'); const { newGame, step } = await import('../js/engine/index.js'); 
 const { G } = kit, $ = (s) => document.querySelector(s), all = (s) => document.querySelectorAll(s);
 const until = async (f, why) => { for (let i = 0; i < 2000; i++) { DOM.crank(); if (f()) return; await nap(2); } assert.fail('never happened: ' + why); }, settle = async () => { for (let i = 0; i < 12; i++) { DOM.crank(); await nap(3); } };
@@ -80,6 +81,18 @@ test('links, rows and column heads that act on a click can be reached and presse
 });
 test('an open sheet holds the focus and the page behind it is inert', async () => {
   const from = $('#dock .go'); from.focus(); kit.modal({ title: 'One', body: () => kit.h('input', { id: 'q' }) }); await nap(40); assert.equal($('#app').inert, true); assert.equal(document.activeElement, sheet(), 'on a touch screen the sheet itself, so no keyboard pops up'); kit.modal({ title: 'Two', body: () => 'x' }); await nap(40); kit.closeModal(); assert.equal(document.activeElement, sheet()); kit.closeModal(); assert.equal($('#app').inert, false); assert.equal(document.activeElement, from); await settle(); assert.equal(history.state?.sheet || 0, 0);
+});
+test('a sheet stands on the keyboard, follows a page pushed up under it, and comes down with it', async () => {
+  // the fake lays nothing out, so the box is worked out here the way the style sheet does it: the foot rises by --kb
+  const el = $('#modal'), at = (k) => parseFloat(el.style[k] || 0), box = el.getBoundingClientRect; let glassFoot = 700; el.getBoundingClientRect = () => (el.classList.contains('on') ? { top: 0, bottom: glassFoot - at('--kb') } : { top: 0, bottom: 0 });
+  try {
+    glass.say('resize', { height: 400 }); assert.equal(at('--kb'), 0, 'nothing is open'); glass.say('resize', { height: 700 }); G.palette(); await settle(); assert.ok(sheet().classList.contains('tall'), 'the list under the field changes as one types, so the sheet keeps its height'); assert.equal(at('--kb'), 0);
+    glass.say('resize', { height: 380 }); assert.deepEqual([at('--kb'), at('--pan')], [320, 0]); glass.say('scroll', { offsetTop: 150 }); assert.deepEqual([at('--kb'), at('--pan')], [170, 150], 'the browser has pushed the page up by 150 to show the field'); const i = $('#pal'); i.value = 'x'; i.fire('input'); assert.deepEqual([at('--kb'), at('--pan')], [170, 150]); assert.ok(el.classList.contains('kb'));
+    glass.say('resize', { height: 700, offsetTop: 0 }); assert.deepEqual([at('--kb'), at('--pan')], [0, 0]); glass.say('resize', { height: 380 }); assert.equal(at('--kb'), 320); await shut(); assert.deepEqual([at('--kb'), at('--pan'), el.classList.contains('kb')], [0, 0, false], 'a closed sheet leaves nothing behind');
+    // the installed app: the box is 59 taller than the page iOS admits to, which is no keyboard. And two fingers are no keyboard either
+    glassFoot = 759; glass.say('resize', { height: 700 }); G.palette(); await settle(); glass.say('scroll', {}); assert.equal(at('--kb'), 0); glass.say('resize', { height: 380 }); assert.equal(at('--kb'), 379); glass.say('resize', { height: 350, scale: 2 }); assert.equal(at('--kb'), 0);
+  } finally { el.getBoundingClientRect = box; glass.say('resize', { height: 700, offsetTop: 0, scale: 1 }); await shut(); }
+  const css = read('css/app.css').replace(/\/\*[\s\S]*?\*\//g, ''), phone = css.slice(css.indexOf('@media(max-width:820px),(max-height:480px)')); assert.match(css, /#modal\{position:fixed;inset:0 0 var\(--kb,0px\);/); assert.match(phone, /#modal\{padding:var\(--pan,0px\) 0 0;/); assert.match(phone, /\.dlg\.tall\{height:92%\}/);
 });
 test('a toast is gone in six seconds on a phone, whatever it has to say', (t) => { t.mock.timers.enable({ apis: ['setTimeout'] }); $('#toasts').replaceChildren(); kit.toast('A very long account. '.repeat(30)); kit.toast('Short.'); t.mock.timers.tick(5900); assert.equal(all('.toast').length, 1); t.mock.timers.tick(200); assert.equal(all('.toast').length, 0); });
 
