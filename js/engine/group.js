@@ -11,12 +11,12 @@
 // what his lenders' documents forbid: value that leaves a borrower for less than it is worth is a payment to its owner, and has to fit the basket for those.
 import { chance, rint, clamp, sum, money, pct, DAYS_YR } from './util.js';
 import { H } from './hooks.js';
-import { root, nameOf, totalDebt } from './ledger.js';
+import { root, nameOf, debtsOf } from './ledger.js';
 import { capital, equityValue } from './valuation.js';
 import { lean, ownBid } from './market.js';
 import { refreshLiquidity } from './company.js';
 import * as L from './legal.js';
-import { interest, payable, undervalue } from './manage.js';
+import { interest, payable, undervalue, weaker } from './manage.js';
 
 const inside = (S, boss, id) => id === boss || !!S.cos[id] && root(S, id) === boss;
 // How much of what `id` gains or loses ends with people outside the group.
@@ -70,7 +70,7 @@ export function risk(S, co, dmg, dev, size = null) { // what one more dealing ad
   return { ...b, sum: D, heat: Math.max(0, b.heat - a.heat), p: b.p > a.p ? 1 - (1 - b.p) / (1 - a.p) : 0 };
 }
 export function dealing(S, boss, gains, dev, full = false) { // dev: how far the price was from a fair one, as a fraction of it
-  const rows = harm(S, boss, gains, full).map((x) => ({ ...x, dev: Math.abs(dev), ...risk(S, S.cos[x.co], x.dmg, dev, x.size) })), drains = leaks(S, boss, gains), bars = [...drains.map((x) => promised(S, boss, x)), ...drains.map((x) => payable(S, S.cos[x.co], x.amt))].filter(Boolean);
+  const drains = leaks(S, boss, gains), all = lent(S, boss, gains, drains), rows = harm(S, boss, all, full).map((x) => ({ ...x, dev: Math.abs(dev), ...risk(S, S.cos[x.co], x.dmg, dev, x.size) })), bars = [...drains.map((x) => promised(S, boss, x)), ...drains.map((x) => payable(S, S.cos[x.co], x.amt))].filter(Boolean);
   const heat = sum(rows, (x) => x.heat), text = rows.length && sum(rows, (x) => x.sum) >= NOTICE ? warning(rows) : null; return { rows, dmg: sum(rows, (x) => x.dmg), heat, dev: Math.abs(dev), why: bars[0] || null, text, warn: text ? [`${text}${heat >= .5 ? ` It would also cost about ${heat.toFixed(0)} point${heat.toFixed(0) === '1' ? '' : 's'} of the Commission's attention.` : ''}`] : [] };
 }
 const warning = (rows) => `You are on both sides of this. ${rows.filter((x) => x.sum >= NOTICE).map((x) => `Outside holders of ${x.name}, who own ${pct(x.minority, 0)} of it, are out ${money(x.dmg)}${x.sum > x.dmg * 1.01 ? `, and ${money(x.sum)} with what they have lost to you this year` : ''}. ${x.p < .01 ? 'That is too little for a suit yet.' : `The chance that they sue you is ${pct(x.p, 0)}, for ${money(x.amt)}, and a court would find for them about ${pct(x.merit, 0)} of the time.`}`).join(' ')}`;
@@ -86,6 +86,10 @@ export function answer(S, boss, K, what, to = {}) { for (const x of K.rows) { co
 // Value that leaves a company for less than it is worth, net of what stays with companies it owns.
 export function leaks(S, boss, gains) { // [{co, amt}]
   const out = []; for (const id of S.order) { const X = S.cos[id]; if (!(X.ctrl === boss) || X.status === 'dead') continue; let x = 0; for (const k in gains) if (k === id) x += gains[k]; else if (k[0] !== '@' && S.cos[k] && gains[k]) x += gains[k] * interest(S, id, S.cos[k]); if (x < -NOTICE) out.push({ co: id, amt: -x }); } return out;
+}
+// Another company of his may be the lender. What he takes out of the borrower makes its loan worth less, and its outside holders pay for that.
+function lent(S, boss, gains, drains) {
+  const g = { ...gains }; for (const x of drains) { const X = S.cos[x.co], D = debtsOf(S, X).filter((d) => d.face > .01 && Object.keys(d.holders).some((k) => k !== X.id && S.cos[k]?.ctrl === boss)); if (!D.length) continue; const fall = weaker(S, X, x.amt); for (const d of D) for (const k in d.holders) if (k !== X.id && S.cos[k]?.ctrl === boss) { const y = (fall[d.id] || 0) * d.holders[k]; g[k] = (g[k] || 0) - y; g[boss] = (g[boss] || 0) + y; } } return g;
 }
 // A company that has signed to be sold to somebody else has promised to stay as it was until then.
 const promised = (S, boss, x) => { const d = sold(S, x.co); return d && d.root !== boss ? `${S.cos[x.co].name} has signed to be sold to ${nameOf(S, d.by)}, and until that closes nothing may leave it for less than it is worth. This would take out ${money(x.amt)}.` : null; };

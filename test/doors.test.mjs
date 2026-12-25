@@ -98,6 +98,10 @@ test('a half-owned lender does not waive for nothing what a stranger would have 
   const a = { type: 'mg.dividend', co: X.id, amt: X.cash * .4, consent: true }, P = pure(S, () => M.previewAct(S, a)); assert.ok(P.ok, P.why); assert.ok(P.consent.needed && P.consent.list.some((x) => x.id === D1.id)); assert.equal(P.consent.cost, 0, 'nobody is paid for it'); const K = P.consent.kin, fee = P.consent.list.find((x) => x.id === D1.id).fee * D1.face, out = 1 - M.interest(S, 'P', A); near(K.dmg, fee * out, 1e-6); assert.equal(K.rows[0].co, A.id); go(S, a); near(S.flags.kin[A.id].all, K.dmg, 1e-9, 'and its holders are owed what it would have cost');
 });
 
+test('emptying a company that owes money to a half-owned one is paid for by the holders of the lender', () => {
+  const S = world('x1', 'sister'), [A] = chain(S), X = L.groupOf(S, 'P').map((k) => S.cos[k]).find((c) => c.status === 'private' && c.holders.P >= c.shares * .999), v = X.v * .5; X.rat = 3; assert.equal(G.dealing(S, 'P', { [X.id]: -v, P: v }, .8).rows.length, 0, 'his own company, and strangers have their documents'); L.cash(S, A.id, 400, 'other'); go(S, { type: 'cap.loan', from: A.id, to: X.id, amt: X.v * .4, T: 6 }); const D1 = L.debtsOf(S, X).at(-1), y = M.snapshot(S, X).v * .75, K = pure(S, () => G.dealing(S, 'P', { [X.id]: -y, P: y }, .8)), f = M.weaker(S, X, y)[D1.id]; assert.ok(f > .02); assert.deepEqual(K.rows.map((x) => x.co), [A.id]); near(K.dmg, f * D1.face * (1 - M.interest(S, 'P', A)), 1e-6);
+});
+
 test('shares issued to the controller for his own company are not priced at the bottom of a sell-off', () => {
   const S = world('x1', 'sister'), [A] = chain(S), X = L.groupOf(S, 'P').map((k) => S.cos[k]).find((c) => c.status === 'private' && c.holders.P >= c.shares * .999), spec = { kind: 'merger', by: A.id, tgt: X.id, px: X.px, mix: { cash: 0 } }, r0 = D.previewDeal(S, spec).stock.ratio; A.flow = -.25; M.mark(S, A); near(D.previewDeal(S, spec).stock.ratio, r0, .02); near(T.previewContribute(S, { co: A.id, amt: 50 }).px, A.px * Math.exp(.25), .01, 'nor sold to him for cash at that'); assert.ok(A.px * 1.2 < T.previewContribute(S, { co: A.id, amt: 50 }).px);
 });
