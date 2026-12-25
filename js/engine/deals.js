@@ -259,9 +259,9 @@ const says = (b, z) => (b.own ? 1 : b.fix != null ? b.fix : b.cap * lgt(b.x + z 
 const tally = (L, z) => sum(L, (b) => b.sh * says(b, z));
 // Until the count, the undisturbed price can drift away from (or past) the offer, and the bankers' value goes four fifths of
 // the way with it, which moves everyone by about PULL log-odds per unit of log price. The shock is stretched to cover it. A price
-// under what bankers call fair is also on its way up, slowly, except while a recession lasts. Both measured over 35,000 stretches of 20 and 50 days (docs/BALANCE.md).
+// under what bankers call fair is also on its way up, slowly, except while the economy shrinks. Both measured over 35,000 stretches of 20 and 50 days (docs/BALANCE.md).
 const PULL = 12, wander = (S, co) => { const k = capital(S, co); return 1.15 * k.vol * clamp(k.V / Math.max(standalone(S, co) * co.shares, k.V * .2), 1, 3.5) / Math.sqrt(DAYS_YR); }; // how far the price strays in a day, as a log
-const uphill = (S, co) => (S.mac.phase === 'rec' ? 0 : .03 + .8 * clamp(Math.log(fairPx(S, co, false) / standalone(S, co)), -.5, .7)) / DAYS_YR; // and which way it is expected to go
+const uphill = (S, co) => (S.mac.gdp < 0 ? 0 : .03 + .8 * clamp(Math.log(fairPx(S, co, false) / standalone(S, co)), -.5, .7)) / DAYS_YR; // and which way it is expected to go
 const wait = (S, d) => Math.max(0, (d.kind === 'proxy' ? d.vote ?? S.day + 52 : d.vote ?? (d.kind === 'tender' ? d.exp ?? S.day + 20 : S.day + 50)) - S.day);
 const drift = (S, d) => Math.sqrt(1 + ((d.kind === 'proxy' ? 1.8 : PULL) * wander(S, S.cos[d.tgt]) * Math.sqrt(wait(S, d)) / SD) ** 2), climb = (S, d) => PULL * uphill(S, S.cos[d.tgt]) * wait(S, d) / SD;
 function edge(f, need) { // the z at which f(z) reaches need, for f increasing in z
