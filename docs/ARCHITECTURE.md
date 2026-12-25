@@ -22,6 +22,7 @@ engine/trade      player-facing trading actions + capital movements
 engine/derivs     options, futures, swaps
 engine/deals      tenders, mergers, LBOs, proxy fights, greenmail, defences, antitrust, 13D
 engine/manage     running a company you control; divestitures, spin-offs, IPOs, start-ups
+engine/group      dealings between a controller and his companies: the fair price, who pays for the difference, the suit
 engine/lmt        documents and liability-management transactions
 engine/ch11       bankruptcy court
 engine/legal      suits, SEC, inside information
@@ -153,7 +154,11 @@ Actions: `deal.tender`, `deal.merge`, `deal.lbo`, `deal.raise`, `deal.drop`, `de
 **manage.js** actions (all `as` a controlled company or on one via `co`): `mg.policy {co,capex,cost,rnd,pay,bb,lev,auto}` · `mg.dividend {co,amt}` (special) · `mg.recap {co,...}` ·
 `mg.borrow {co,...quoteDebt spec}` · `mg.repay {co,debt,face}` · `mg.tenderdebt {co,debt,px,max}` (discounted cash tender to all holders) · `mg.issue {co,amt}` · `mg.buyback {co,amt}` ·
 `mg.ceo {co}` (search; returns candidates) / `mg.hire {co,i}` · `mg.sellseg {co,seg,...}` / `mg.auction` · `mg.buyseg` · `mg.spin {co,segs,debt,...}` · `mg.ipo {co,...}` · `mg.startup {ind,amt,name}` ·
-`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews, `selfDeal` (records a controller's gain at the minority's cost) and its pure half `selfDealRisk`.
+`mg.liquidate {co}` · `mg.split {co,n}` · `mg.fold {co}` (absorb a 100% subsidiary into its parent). Exports `segBids(S,co,segId)`, `previewPolicy(S,co,policy)` and other previews, `selfDeal` (records a controller's gain at the minority's cost) and its pure half `selfDealRisk`, both from group.js.
+
+**group.js** answers for every dealing with the same controller on both sides (docs/api/group.md). An action that moves value between him and his companies, or between two of them, says who came out ahead
+and behind of a fair price, `dealing(S, boss, {id: $m}, dev)`, prints its `warn`, refuses on its `why`, and afterwards calls `answer`. Prices come from `fairIn` or `fresh`, never from `co.px`, which may be from before
+today's dealings; whatever changes a company's value calls `mark` before it returns. `tools/doors.mjs` checks the rule on random dealings.
 
 **lmt.js** exports `docCheck(S,co)`, `previewLmt(S,spec)`, `launchLmt(S,spec)`, `voteTable(S,spec)`, `aiLmt(S,co)` (try to find and launch a deal for a non-player
 company; returns true if launched), `lmtActive(S,coId)`, `coopStatus(S,coId)`, `tally(S,L)` and `liveOdds(S,L)` (the count and the chance from here; letters, screens and the closing all use these),

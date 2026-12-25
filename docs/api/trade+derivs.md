@@ -92,8 +92,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 ## trade.js exports
 - `previewEq(S,{as?,co,q})` -> {ok,msg,q,avg,impact,own,moved (signed change left on the screen; quote this, not impact),notional,fee,days,own0,own1,short,bp,room,crosses:[{at,tone,t}],capped,swing}
 - `previewDebt(S,{as?,debt,face})` -> {ok,msg,face,avg (clean),ytm,cost (all the cash, accrued interest included),accr (the accrued part, signed like cost),avail,share0,share1,bp,rank,crosses}
-- `previewContribute(S,{as?,co,amt})` -> {ok,msg,whole,q,px,own0,own1,cash1,room}
-- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`).
+- `previewContribute(S,{as?,co,amt})` -> {ok,msg,warn,whole,q,px,mkt,own0,own1,cash1,room,kin,loans}. `px` is the market, or what the company is worth without recent selling where that is more than 4% higher; `mkt` is the screen. `kin`: money put into a company whose price is already agreed. `loans`: money that makes the controller's own loans to it good. Both are group.js dealings
+- `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`). `kin` is the group.js dealing with its `warn`. What a parent lends its own subsidiary harms nobody. A loan that gives away more than the lender's own lenders allow is refused.
 - `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,haggle (what they say to a worse price),name,avail,own0,own1,aff,crosses,room}
 - `blockHolders(S,coId)` -> [{id,name,q,pct,kind,mine}]
 - `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
