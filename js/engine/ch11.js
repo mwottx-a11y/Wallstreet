@@ -15,7 +15,7 @@ import { waterfall, marketEV, estEbitda, trueEbitda, coRev, capital, equityValue
 import { genDocs, assignLenders, newCeo } from './state.js';
 import { TAX, minCash, effCpn, quoteDebt, issueDebt } from './company.js';
 import { account, priceCompany, tradeEq, tradeDebt, tradeGov } from './market.js';
-import { absorb, killCompany, settleNew, segBook, goPublic } from './corp.js';
+import { absorb, killCompany, settleNew, segBook, goPublic, asListed } from './corp.js';
 import * as lmt from './lmt.js';
 import * as deals from './deals.js';
 import * as legal from './legal.js';
@@ -1373,7 +1373,7 @@ function creditorSelldown(S) { // funds that were handed shares are not sharehol
     if (!c.outcome || !c.result?.own?.length) continue; const co = S.cos[c.co], age = S.day - c.d1; if (!co || age > 1600) continue;
     if (co.status === 'public' && age > 60 && !co.deal) for (const o of c.result.own) { const q = co.holders[o.id]; if (S.ents[o.id]?.kind !== 'credit' || !q) continue; const x = Math.min(q, Math.max(co.adv * .5, co.shares * .0025)); if (publicFloat(co) + x < co.shares * 1.0001) tradeEq(S, o.id, co.id, -x); }
     if (co.status === 'private' && co.ipoFrom && S.day > co.ipoFrom && S.mac.cr < 1.4 && S.mac.vix < 26 && co.h < .06 && co.ctrl === 'SPN' && !co.deal && chance(S, .06)) {
-      const px = clamp(co.px * .92, .5, 400), q = co.holders.SPN * .35; goPublic(S, co, co.shares * .08, 'SPN', q, px); co.ipoFrom = null; news(S, 'ipo', { co: co.name, t: co.id, amt: money((co.shares * .08 + q) * px), px: fpx(px), ind: IND[co.ind].name.toLowerCase() }, { cos: [co.id], imp: 1 });
+      const px = clamp(asListed(S, co) * .92, .5, 400), q = co.holders.SPN * .35; goPublic(S, co, co.shares * .08, 'SPN', q, px); co.ipoFrom = null; news(S, 'ipo', { co: co.name, t: co.id, amt: money((co.shares * .08 + q) * px), px: fpx(px), ind: IND[co.ind].name.toLowerCase() }, { cos: [co.id], imp: 1 });
     }
   }
 }

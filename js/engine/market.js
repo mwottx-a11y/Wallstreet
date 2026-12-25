@@ -11,7 +11,7 @@ export const WORKED = .16; // lasting share of impact when an order is spread th
 export const COMM = .0004; // commission and half-spread floor, fraction of notional
 // How far a price strays from the business. Sentiment is a share of industry volatility a year and fades at k a year;
 // order flow is a daily amount with a memory of `days`.
-export const TAPE = { sent: .28, k: .5, flow: .002, thin: 1.3, days: 55 };
+export const TAPE = { sent: .235, k: .35, flow: .002, thin: 1.3, days: 55 };
 
 // ---------- daily marks ----------
 export function priceCompany(S, co) {

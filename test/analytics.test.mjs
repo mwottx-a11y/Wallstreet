@@ -9,6 +9,7 @@ import * as DV from '../js/engine/derivs.js';
 import * as LMT from '../js/engine/lmt.js';
 import * as CH from '../js/engine/ch11.js';
 import { money } from '../js/engine/util.js';
+import { listingBill } from '../js/engine/company.js';
 import * as M from '../js/analytics/dealmath.js';
 import * as Q from '../js/analytics/screener.js';
 import * as R from '../js/analytics/reports.js';
@@ -119,6 +120,12 @@ test('buyouts: the arithmetic closes', () => {
   assert.ok(M.lbo(S, c.id, { sweep: 0 }).exit.lev > g.exit.lev); assert.ok(M.lbo(S, c.id, { growth: .1 }).irr > M.lbo(S, c.id, { growth: 0 }).irr);
   const L = M.lboCandidates(S, 10); assert.ok(L.length > 3); for (let i = 1; i < L.length; i++) assert.ok(L[i].irr <= L[i - 1].irr);
 });
+test('the buyout model stops paying for the listing, and says how much that is', () => {
+  for (const c of lbos.filter((x) => x.status === 'public').slice(0, 6)) { const X = { ...S, cos: { ...S.cos, [c.id]: { ...c, status: 'private' } } }, o = { px: c.px * 1.3, exitYear: 4 }, on = M.lbo(S, c.id, o, true), off = M.lbo(X, c.id, o, true), g = (i) => on.schedule[i].ebitda - off.schedule[i].ebitda;
+    near(on.assumptions.listing, listingBill(c), 1e-9); assert.equal(off.assumptions.listing, 0); near(g(4) / listingBill(c), 1, 1e-6); assert.ok(g(1) > .5 * g(4) && g(1) < .8 * g(4)); assert.ok(on.irr > off.irr); }
+  assert.match(JSON.stringify(R.runReport(S, 'lbo', { co: lbos[0].id })), /stops paying for being listed/);
+});
+
 test('mergers: accretion, ownership and the break-even agree with each other', () => {
   const a = large[1], b = large[40], r = M.merger(S, a.id, b.id, { cashPct: .2, debtPct: .3, premium: .3 }); near(r.mix.stock, .5, 1e-9); near(r.issued * a.px, .5 * r.eqv, 1e-6 * r.eqv);
   near(r.ownership.a + r.ownership.b, 1, 1e-12); for (const c of r.contribution) if (c.pctA != null) near(c.pctA + c.pctB, 1, 1e-9);

@@ -6,7 +6,7 @@ import { H } from './hooks.js';
 import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed, accrued } from './ledger.js';
 import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
 import { makeCompany, depLife, newSeg } from './state.js';
-import { fatOf, mixFat } from './company.js';
+import { fatOf, mixFat, relist } from './company.js';
 
 export function newTicker(S, name) {
   const w = name.toUpperCase().replace(/[^A-Z ]/g, '').split(/\s+/).filter((x) => !['THE', 'OF', 'AND', 'INC', 'CORP'].includes(x)), all = w.join('');
@@ -100,8 +100,10 @@ export function listNew(S, spec, { raise = 0, owner = null, keep = 0 } = {}) {
   if (owner && keep) moveShares(S, owner, co, co.shares * keep, px); settleNew(S, co); refreshControl(S, co); return co;
 }
 export function goPrivate(S, co) { co.status = 'private'; co.flow = 0; S.orders = S.orders.filter((o) => o.co !== co.id); H.onDelist?.(S, co, { kind: 'private', px: co.px }); }
+// What a share of a private company is worth to people who know that it will have to pay for being listed.
+export function asListed(S, co) { const c = { ...co, segs: co.segs.map((s) => ({ ...s })) }; relist(c); const k = capital(S, c); return Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares; }
 export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company
-  co.status = 'public'; co.flow = 0; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
+  if (co.status === 'private') relist(co); co.status = 'public'; co.flow = 0; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
   if (secondaryQ > 0) { moveShares(S, secondaryFrom, co, -secondaryQ, px); cash(S, secondaryFrom, secondaryQ * px * .945, isCo(S, secondaryFrom) ? 'inv' : 'trade'); }
   co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co);
 }

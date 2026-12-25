@@ -27,6 +27,15 @@ export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .09 * (ceo.sk
 export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
 export const cutBill = (segs, mg, dt, fat) => (mg.cost > 0 ? OVERHEAD.bill * mg.cost * OVERHEAD.trim * fat * dt * sum(segs, (s) => s.rev * IND[s.ind].mgn) : 0); // what a programme costs while it runs
 export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
+// Being listed costs money that has nothing to do with the business: a second set of auditors, the exchange, directors' insurance, people to talk to analysts. Every listed margin has
+// it in already. A company taken off the exchange stops paying as the contracts run out, and pays again from the day it is sold back to the public. It hardly depends on size, so it
+// weighs on small companies most.
+//   share   of the trade's normal margin, up to `rev` of revenue ($mm a year); from there on it falls with revenue to the power `pow`
+export const LISTED = { share: .05, rev: 200, pow: .6 };
+export const listing = (co) => LISTED.share * Math.min(1, (LISTED.rev / Math.max(coRev(co), 1)) ** LISTED.pow);
+export const listingBill = (co) => listing(co) * sum(co.segs, (s) => s.rev * IND[s.ind].mgn); // $mm a year
+export const borne = (co, fat = fatOf(co)) => fat - (co.status === 'private' ? listing(co) : 0); // what runMargin should count against it
+export function relist(co) { const x = listing(co); for (const s of co.segs) s.mgn -= x * IND[s.ind].mgn; } // the exchange, the auditors and the insurers are paid from the first day, and whoever buys the shares knows
 export const wound = (fat) => OVERHEAD.flesh + OVERHEAD.bone * Math.max(0, 1 - fat / OVERHEAD.base); // quality a full-strength programme costs in a year
 export const drift = (q, mg, ceo, fat) => (mg.capex - 1) * .035 + (mg.rnd - 1) * .05 + ceo.skill * .012 - mg.cost * wound(fat) + (.5 - q) * .03; // quality, per year
 export const runMargin = (I, q, tide, mg, ceo, fat) => I.mgn * (.72 + .56 * q) * (1 + tide + ceo.skill * SKILL) + I.mgn * (OVERHEAD.base - fat + mg.cost * OVERHEAD.squeeze) - (mg.rnd - 1) * .02; // tide: the economy's part. Commodities come on top
@@ -35,13 +44,13 @@ export const runGrowth = (mg, ceo) => { const cx = mg.capex - 1; return cx * (cx
 // ---------- weekly operations ----------
 export function opsWeekly(S, co) {
   const m = S.mac, g = co.mg, ceo = co.ceo; let rev = 0, e = 0, cx = 0;
-  const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, bill = cutBill(co.segs, g, W, fatOf(co)), fat = co.fat = fatStep(co, g, W), lift = runGrowth(g, ceo);
+  const infl = clamp(m.infl, -.02, .1), bust = co.status === 'ch11' ? 1 : 0, bill = cutBill(co.segs, g, W, fatOf(co)), fat = co.fat = fatStep(co, g, W), load = borne(co, fat), lift = runGrowth(g, ceo);
   for (const s of co.segs) {
     const I = IND[s.ind], x = S.ind[s.ind], z = rndn(S), z2 = rndn(S), idio = (.10 + I.vol * .26 + (1 - s.q) * .05) * Math.sqrt(W);
     const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + lift - bust * .09;
     s.rev *= Math.max(.9, 1 + grow * W + z * idio * .35);
     s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W; // the news in it arrives daily: outlookDaily
-    const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, fat) + push(S, s.ind) - bust * I.mgn * .12; // the market sees the last two coming: valuation.js ahead
+    const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, load) + push(S, s.ind) - bust * I.mgn * .12; // the market sees the last two coming: valuation.js ahead
     const dn = I.mgn * .30 * idio * z2;
     s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82);
     s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);

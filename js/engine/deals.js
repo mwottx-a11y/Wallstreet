@@ -16,7 +16,7 @@ import { news, inbox } from './news.js';
 import { ent, isCo, nameOf, uid, cash, realize, moveShares, transferShares, retireShares, addDebt, reduceDebt, removeDebt, cashOutEquity, publicFloat, heldLong, pos, root, groupStake, controls, refreshControl, debtsOf } from './ledger.js';
 import { capital, equityValue, hazard, assetBeta, fundEV, estEbitda, trueEbitda, segEV, yld, RANK, isIG, congDisc, shadowNotch, coRev, hqCost, portMV, unbooked } from './valuation.js';
 import { account, accruedTax, netWorth, buyingPower, eqReq, tradeEq, quoteEq, placeOrder, lean } from './market.js';
-import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, TAX } from './company.js';
+import { quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, listingBill, TAX } from './company.js';
 import { absorb, exchangeShares, goPrivate, killCompany, mergeSame, sellSegment, note as jot, owes, pooled } from './corp.js';
 import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
@@ -467,8 +467,9 @@ function accretion(S, d, P) { // corporate buyers of 100% only
   const A = S.cos[d.by], B = S.cos[d.tgt]; if (!A || d.pct < 1) return null;
   const saved = sum(P.refi, (r) => (r.cost > 0 && r.how !== 'amend' ? r.face * effCpn(S, S.debts[r.id]) : 0)), added = sum(P.tranches, (t) => t.amt * (t.fix ? t.q.cpn : S.mac.short + t.q.cpn)), lost = (P.cheque + P.tcash) * cashYield(S);
   // folded in, as absorb() leaves it: overlapping divisions are one (the list together() made), every further one costs 1.2% of revenue in head office,
-  // plant wears at the buyer's rate, and the price over book is written down 1.6% a year. Kept apart, none of that happens
-  let over = 0, wear = 0; if (!d.keep) { const rA = coRev(A), rB = coRev(B), paid = P.eqv + (A.port.eq[B.id]?.cost || 0), bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - sum(debtsOf(S, B), (D) => D.face) - B.otherL; over = hqCost(P.bench.one[1]) * (rA + rB) - hqCost(A) * rA - hqCost(B) * rB; wear = Math.max(-B.intang, paid - bookB) * .016 + B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind)); }
+  // plant wears at the buyer's rate, and the price over book is written down 1.6% a year. Kept apart, none of that happens, and a
+  // company that was listed stops paying to be
+  let over = d.keep && B.status === 'public' ? -listingBill(B) : 0, wear = 0; if (!d.keep) { const rA = coRev(A), rB = coRev(B), paid = P.eqv + (A.port.eq[B.id]?.cost || 0), bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - sum(debtsOf(S, B), (D) => D.face) - B.otherL; over = hqCost(P.bench.one[1]) * (rA + rB) - hqCost(A) * rA - hqCost(B) * rB; wear = Math.max(-B.intang, paid - bookB) * .016 + B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind)); }
   const inc = (Math.max(0, A.cash) + Math.max(0, B.cash)) * cashYield(S) - lost, nA = runNI(S, A), n1 = netRun(estEbitda(A) + estEbitda(B) - over, daRun(A) + daRun(B) + wear, interest(S, A) + interest(S, B) - saved + added, inc), sh1 = A.shares + P.issued - (d.keep ? 0 : pos(S, B.id, A.id)), e0 = nA / A.shares, e1 = n1 / sh1;
   return { eps0: e0, eps1: e1, pct: e0 > 0 ? e1 / e0 - 1 : null, shares0: A.shares, shares1: sh1, ownedByTarget: P.issued / sh1, synergy: Math.max(0, (e0 * sh1 - n1) / (1 - TAX)), pe0: e0 > 0 ? A.px / e0 : null, peTgt: runNI(S, B) > 0 ? P.v * B.shares / runNI(S, B) : null }; // synergy: annual pre-tax savings needed to break even
 }

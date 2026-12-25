@@ -12,7 +12,7 @@ import { income, paidTo } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
 import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather } from './valuation.js';
-import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
+import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, seo } from './company.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid } from './market.js';
 import { SCAR } from './macro.js';
 import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker } from './corp.js';
@@ -175,8 +175,8 @@ function readPolicy(co, p = {}) {
 const CLEAN = { ac: { rev: 0, ebitda: 0, cx: 0, wk: 0, ci: 0 }, qx: { int: 0, div: 0, inv: 0, one: 0, fee: 0 }, owed: null, taxDue: 0 }; // a quarter begun and nothing out of the ordinary in it: the row is priced at the same point of the quarter as today, on that year's figures
 const CALM = -.012; // what investors pay for risk, averaged over good years and recessions, on the scale of S.mac.mkt
 const CATCH = .35; // slack is caught up and overheating is paid for: extra growth, a year, for each point of output missing. Without it a company bought after a crash looked sixteen points worse three years on than it turned out
-export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
-  co = C(S, co); const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
+export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5, off = false } = {}) { // off: as it would go if it left the exchange today
+  co = C(S, co); if (off) co = { ...co, status: 'private' }; const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
   const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
     for (const s of segs) Y.ind[s.ind].lvl = S.ind[s.ind].lvl * Math.exp(-.7 * t);
@@ -193,7 +193,7 @@ export function project(S, co, { mg = co.mg, ceo = co.ceo, years = 5 } = {}) {
       const I = IND[s.ind], x = S.ind[s.ind];
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
       s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W;
-      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, fat) + push(Y, s.ind);
+      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, borne(co, fat)) + push(Y, s.ind);
       s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
       rq += s.rev * W; eq += s.rev * (s.mgn - hq) * W;
     }
@@ -219,6 +219,8 @@ export function cutCase(S, co) {
   co = C(S, co); const over = overheads(S, co), mg = { ...co.mg, cost: .5, stop: true }, months = over.months(.5); if (over.share <= LEAN || !['public', 'private'].includes(co.status)) return { over, worth: 0, months: 0 };
   const at = (x) => project(S, co, { mg: x, years: 3 }).path.at(-1).eqv; return { over, months, worth: Math.max(0, at(mg) - at({ ...co.mg, cost: 0 })) };
 }
+// What leaving the exchange is worth to whoever buys all of a listed company: {usd (a year), worth ($mm, what three years of not paying it add to the equity)}. Pure.
+export function offExchange(S, co) { co = C(S, co); if (co.status !== 'public') return { usd: 0, worth: 0 }; const at = (off) => project(S, co, { off, years: 3 }).path.at(-1).eqv; return { usd: listingBill(co), worth: Math.max(0, at(true) - at(false)) }; }
 export function previewPolicy(S, co, policy = {}) {
   co = C(S, co); const err = shut(S, co); if (err) return no(err); const R = readPolicy(co, policy); if (R.err) return no(R.err);
   const now = project(S, co), next = project(S, co, { mg: R.mg }), P = pro(S, co, (c) => { c.mg = R.mg; }), who = root(S, policy.as || 'P'), own = interest(S, who, co), warn = [];
@@ -776,12 +778,12 @@ export function ipoWindow(S) { const m = S.mac, x = clamp(1.12 - Math.max(0, m.v
 // a: {amt (primary, $m), sec (share of the owner's holding to sell, 0-1), px?, as?}. px and share counts are after any pre-IPO split.
 function ipoPlan(S, co, a) {
   if (co.status !== 'private') return no(`${co.name} is already listed.`); const amt = a.amt ?? 0, sec = a.sec ?? 0; if (!(typeof amt === 'number' && amt >= 0 && isFinite(amt)) || !(typeof sec === 'number' && sec >= 0 && sec <= 1)) return no('Raise a positive amount, and sell between none and all of your holding.'); if (amt + sec <= 0) return no('An offering has to offer something.');
-  const boss = root(S, co.id), who = root(S, a.as || 'P'), seller = Object.keys(co.holders).filter((k) => root(S, k) === boss).sort((x, y) => co.holders[y] - co.holders[x])[0], W = ipoWindow(S), s0 = snapshot(S, co), warn = []; if (s0.eqv < 40) return no(`${co.name} is worth about ${money(s0.eqv)}. Exchanges want $40m.`); if (sec > 0 && !seller) return no('Nobody has shares to sell.');
+  const boss = root(S, co.id), who = root(S, a.as || 'P'), seller = Object.keys(co.holders).filter((k) => root(S, k) === boss).sort((x, y) => co.holders[y] - co.holders[x])[0], W = ipoWindow(S), s0 = pro(S, co, relist).after, warn = []; if (s0.eqv < 40) return no(`${co.name} is worth about ${money(s0.eqv)}. Exchanges want $40m.`); if (sec > 0 && !seller) return no('Nobody has shares to sell.');
   const raw = s0.eqv / co.shares, n = raw < 8 || raw > 80 ? sig(raw / 20, 3) : 1, sh = co.shares * n, fair = raw / n, mid = fair * (.78 + .10 * Math.min(1, W.x)), px = a.px ?? sig(mid, 3), range = { lo: mid * .92, hi: mid * 1.08 }; if (!good(px)) return no('Name a price.');
   const q1 = amt / (px * .945), q2 = sec * (co.holders[seller] || 0) * n, free = (Math.max(0, sh - sum(Object.values(co.holders)) * n) + q1 + q2) / (sh + q1), cover = W.x * 1.6 * Math.pow(fair / px, 7) / (1 + 1.4 * (q1 + q2) / (sh + q1)); // times subscribed
-  const P = pro(S, co, (c) => { c.shares = sh + q1; for (const k in c.holders) c.holders[k] *= n; if (q2) c.holders[seller] -= q2; c.cash += amt; }), cashOut = q2 * px * .945, t = takeOf(S, who, co, P); if (seller === who) { t.cash = cashOut; t.total += cashOut; } else if (sec > 0) { t.up = cashOut * (S.cos[seller] ? interest(S, who, S.cos[seller]) : 0); t.total += t.up; }
+  const P = pro(S, co, (c) => { relist(c); c.shares = sh + q1; for (const k in c.holders) c.holders[k] *= n; if (q2) c.holders[seller] -= q2; c.cash += amt; }), cashOut = q2 * px * .945, t = takeOf(S, who, co, P); if (seller === who) { t.cash = cashOut; t.total += cashOut; } else if (sec > 0) { t.up = cashOut * (S.cos[seller] ? interest(S, who, S.cos[seller]) : 0); t.total += t.up; }
   const why = !W.open ? W.text : free < .15 ? `Only ${pct(free, 0)} would trade. The exchange wants 15%.` : amt > s0.eqv * .8 ? 'Nobody buys a company that is mostly its own offering.' : cover < 1 ? `At ${fpx(px)} the book is ${mult(cover)} covered. It would not price.` : null; if (px < mid * .97) warn.push(`That leaves ${money((fair - px) * (q1 + q2))} on the table, to be collected by people you have never met.`); if (t.pct0 > .5 && t.pct1 <= .5) warn.push('You would no longer hold a majority.');
-  warn.push('Your remaining shares are locked up for 26 weeks.'); return { ok: !why, why, warn, window: W, fair, range, px, split: n, primary: q1, secondary: q2, amt, proceeds: cashOut, fees: (q1 + q2) * px * .055, cover, free, seller, pop: fair / px - 1, take: t, ...P };
+  warn.push(`Being listed costs about ${money(listingBill(co))} a year in auditors, insurance and people to talk to analysts. Off the exchange it pays none of that. The price allows for it.`, 'Your remaining shares are locked up for 26 weeks.'); return { ok: !why, why, warn, window: W, fair, range, px, split: n, primary: q1, secondary: q2, amt, proceeds: cashOut, fees: (q1 + q2) * px * .055, cover, free, seller, pop: fair / px - 1, take: t, ...P };
 }
 export function previewIpo(S, co, a = {}) { co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const P = strip(ipoPlan(S, co, a)); return { ...P, msg: P.why }; }
 function runIpo(S, a) {

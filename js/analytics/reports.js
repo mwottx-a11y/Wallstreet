@@ -401,7 +401,7 @@ function lboReport(S, a) {
       line('Debt and EBITDA', R.schedule.map((r) => r.label), [{ name: 'Debt', y: R.schedule.map((r) => r.debt) }, { name: 'EBITDA', y: R.schedule.map((r) => r.ebitda) }],
           { yf: 'money', zero: true }), table('Year by year', ['label|Year', 'rev|Revenue|money', 'ebitda|EBITDA|money', 'int|Interest|money', 'tax|Tax|money',
             'capex|Capital spending|money', 'fcf|Free cash flow|money', 'paid|Debt repaid|money', 'debt|Debt|money', 'lev|Leverage|mult|main', 'cov|Cover|mult'],
-          R.schedule.map((r) => ({ ...r, cov: r.cov > 98 ? null : r.cov })), { grid: true }), ...R.sens.map((g) => grid(g, { mid: .15 })),
+          R.schedule.map((r) => ({ ...r, cov: r.cov > 98 ? null : r.cov })), { grid: true, ...(R.assumptions.listing > 0 ? { note: `From closing it stops paying for being listed, about ${money(R.assumptions.listing)} a year. That is counted.` } : {}) }), ...R.sens.map((g) => grid(g, { mid: .15 })),
         table('What you can afford to pay', ['irr|For a return of|pct', 'px|Price|px|main', 'premium|Premium|spct|sub'], R.maxPrice)],
     act: !R.financeable ? 'Without the debt this is a purchase and not a buyout. Lower the leverage above until the desk agrees, or wait for a better credit market.' : up20.premium >= .3 ? `There is room to be outbid: 20% a year survives any price up to ${fpx(up20.px)}. Do not mention the figure to the board.` : up20.premium > .05 ? `Bid under ${fpx(up20.px)} and be ready to walk at it. A board used to premiums of 30% may help you decide.` : 'At any price a board would accept, this earns less than buyout money expects. It needs cost savings, a cheaper day or a different buyer.' };
 }

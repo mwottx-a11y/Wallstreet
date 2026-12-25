@@ -6,9 +6,9 @@
 // runs, and bought research only while it is fresh. eyes() is the one place that decides.
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, trueEbitda, estEbitda, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS } from '../engine/valuation.js';
+import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, trueEbitda, estEbitda, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE } from '../engine/valuation.js';
 import { debtsOf, totalDebt, nameOf, controls, root, pos, groupStake, accrued } from '../engine/ledger.js';
-import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield } from '../engine/company.js';
+import { quoteDebt, effCpn, callCost, minCash, TAX, GROW, cashYield, listingBill } from '../engine/company.js';
 import { segBook, pooled } from '../engine/corp.js';
 import { depLife } from '../engine/state.js';
 import { futPx } from '../engine/macro.js';
@@ -103,14 +103,16 @@ function buyoutStack(debt, e) { // loans first, a sliver of second lien, the res
 
 // ---------- the operating model shared by the buyout and merger pages ----------
 // growth: annual revenue growth (first year; the default fades to industry trend). margin: EBITDA margin
-// reached in year three. save: run-rate savings, half in year one, preceded by a one-off cost of the same size.
+// reached in year three. save: run-rate savings, half in year one, preceded by a one-off cost of the same size. quiet: what it stops paying
+// for being listed, which costs nothing to stop and reaches the margin as opsWeekly lets it, about two thirds of it in year one.
 const trendOf = (co) => mixOf(co, (I) => I.g * GROW.ind) + GROW.infl * .021; // what the engine grows a middling business by, at the inflation it returns to
 export function baseGrowth(S, co) { const t = trendOf(co), g = facts(S, co).growth; return g == null ? t : .6 * t + .4 * clamp(g, -.12, .22); }
-function operate(S, co, N, { growth, margin, save = 0 } = {}) {
+const FIRST = (() => { const k = -52 * Math.log(1 - EASE); return 1 - (1 - Math.exp(-k)) / k; })();
+function operate(S, co, N, { growth, margin, save = 0, quiet = 0 } = {}) {
   const v = eyes(S, co), rev0 = coRev(co), m0 = v.ebitda / Math.max(rev0, 1e-9), trend = trendOf(co), g0 = growth ?? baseGrowth(S, co),
     daR = daRun(co) / Math.max(rev0, 1e-9), cxR = mixOf(co, (I) => I.cap) * co.mg.capex, nwR = mixOf(co, (I) => I.nwc), rows = []; let rev = rev0;
   for (let i = 1; i <= N; i++) { const g = growth ?? trend + (g0 - trend) * Math.max(0, 1 - (i - 1) / 4), was = rev; rev *= 1 + g;
-    const m = margin == null ? m0 : m0 + (margin - m0) * Math.min(1, i / 3), sv = save * (i === 1 ? .5 : 1);
+    const m = margin == null ? m0 : m0 + (margin - m0) * Math.min(1, i / 3), sv = save * (i === 1 ? .5 : 1) + quiet * (i === 1 ? FIRST : 1);
     rows.push({ i, rev, g, base: rev * m, save: sv, ebitda: rev * m + sv, margin: m, da: rev * daR, capex: rev * cxR, dnwc: (rev - was) * nwR, once: i === 1 ? save : 0 }); }
   return { v, rev0, m0, rows };
 }
@@ -156,8 +158,8 @@ export function lbo(S, coId, o = {}, fast = false) {
   if (!custom && maxLev === 0 && turns === 0) Object.assign(Q, { ok: false, why: 'No lender will write a package against this company today, so the model is all equity.' });
   const L = Q.list, raised = sum(L, (t) => t.amt), fin = sum(L, (t) => t.amt * t.fee) + (rcf ? rcf.commit * .005 : 0), adv = Math.max(0, advR * evIn), need = eqv + called + adv + fin,
     sponsor = need - raised - spare; if (!(sponsor > need * .01)) return bad(`That is ${money(raised)} of debt for a deal needing ${money(need - spare)}. Somebody has to own the company.`);
-  const held = Math.min(pos(S, 'P', co.id), sh), M = { S, co, E0, N, L, keep, cash0: cash0 + soon, line, other, inv, sweep: a.sweep ?? 1 },
-    P = runBuyout(M, operate(S, co, N, { growth: a.growth, margin: a.margin, save: a.costSave || 0 })), out = P.rows[N],
+  const held = Math.min(pos(S, 'P', co.id), sh), quiet = co.status === 'public' ? listingBill(co) : 0, M = { S, co, E0, N, L, keep, cash0: cash0 + soon, line, other, inv, sweep: a.sweep ?? 1 },
+    P = runBuyout(M, operate(S, co, N, { growth: a.growth, margin: a.margin, save: a.costSave || 0, quiet })), out = P.rows[N],
     exit = (m, r = P) => Math.max(0, m * r.rows[N].ebitda - r.rows[N].debt - other + r.rows[N].cash + inv), eq1 = exit(M1),
     ret = (x, y) => (y > 1e-9 ? (Math.max(x, 0) / y) ** (1 / N) - 1 : null);
   // Where the money came from. These add up to the gain exactly; the test suite checks.
@@ -175,12 +177,12 @@ export function lbo(S, coId, o = {}, fast = false) {
     sources = [...L.map((t) => ({ k: 'debt', label: t.name, amt: t.amt, x: t.amt / E0, cpn: t.cpn, fix: t.fix, allIn: t.allIn, rank: t.rank })),
       ...(spare > 1e-6 ? [{ k: 'cash', label: `${poss(co.name)} own cash`, amt: spare }] : []), { k: 'sponsor', label: 'Sponsor equity', amt: sponsor }];
   const R = { ok: true, co: co.id, name: co.name, src: v.src, assumptions: { px, premium: px / p0 - 1, base: p0, lev: Q.lev, exitMultiple: M1, exitYear: N, growth: O.rows[0].g,
-        margin: z.margin, costSave: a.costSave || 0, fees: advR, sweep: M.sweep }, uses, sources, total: need, sponsor, ownStake: held * px, rolled: keep, refi: refi.filter((r) => !r.keep),
+        margin: z.margin, costSave: a.costSave || 0, listing: quiet, fees: advR, sweep: M.sweep }, uses, sources, total: need, sponsor, ownStake: held * px, rolled: keep, refi: refi.filter((r) => !r.keep),
       financeable: Q.ok, why: Q.why, maxLev, entry: { ev: evIn, mult: M0, trading: Mt, lev: Q.lev, ltv: (raised + rolled) / Math.max(evIn, 1e-9), equityPct: sponsor / need,
         cov: Q.int > 0 ? E0 / Q.int : 99, ebitda: E0 },
     schedule: P.rows, broke: P.broke, exit: { ev: M1 * ex, mult: M1, ebitda: ex, netDebt: nd1 - other + inv, lev: ex > 0 ? out.debt / ex : 99, equity: eq1 }, moic: eq1 / sponsor, irr: rate,
       gain, attribution: why.map(([label, value]) => ({ label, value, share: gain ? value / gain : null })), maxPrice: prices, warn };
-  if (!fast) R.sens = lboGrids(S, co, R, M, O, { a, N, exit, ret, advR, claims, called, fin, raised, spare, sh, p0, M0, M1, keep, post, E0, custom, turns });
+  if (!fast) R.sens = lboGrids(S, co, R, M, O, { a, N, exit, ret, advR, claims, called, fin, raised, spare, sh, p0, M0, M1, keep, post, E0, custom, turns, quiet });
   R.msg = rate == null ? `${co.name}: no return to speak of.` : `${co.name} at ${fpx(px)}: ${money(sponsor)} of equity becomes ${money(eq1)} in ${N} years, ${mult(eq1 / sponsor)} and ${pct(rate)} a year. ${rate >= .25 ? 'The investment committee will ask what is wrong with it.' : rate >= .18 ? 'That clears the usual hurdle.' : rate >= .08 ? 'The limited partners were hoping for more.' : 'The debt earns more than you do, and sleeps better.'}`;
   return R;
 }
@@ -211,7 +213,7 @@ function lboGrids(S, co, R, M, O, k) {
   const out = [{ title: 'IRR: entry premium against exit multiple', rowLabel: 'Premium', colLabel: 'Exit multiple', rows: prem, cols: mults, z: z1, rfmt: 'pct', cfmt: 'mult', fmt: 'pct' }];
   const z2 = levs.map((x) => { const q = quoteStack(S, co, buyoutStack(Math.max(0, x * k.E0 - sum(k.keep, (r) => r.face)), k.E0), k.keep.map((r) => r.id), k.post),
         amt = sum(q.list, (t) => t.amt), sp = sponsorAt(R.assumptions.px, amt, sum(q.list, (t) => t.amt * t.fee));
-      return gs.map((g) => { if (sp <= R.total * .02) return null; const r = runBuyout({ ...M, L: q.list }, operate(S, co, k.N, { growth: g, margin: k.a.margin, save: k.a.costSave || 0 }));
+      return gs.map((g) => { if (sp <= R.total * .02) return null; const r = runBuyout({ ...M, L: q.list }, operate(S, co, k.N, { growth: g, margin: k.a.margin, save: k.a.costSave || 0, quiet: k.quiet }));
           return k.ret(k.exit(k.M1, r), sp); }); });
   out.push({ title: 'IRR: leverage against growth', rowLabel: 'Debt / EBITDA', colLabel: 'Revenue growth', rows: levs, cols: gs, z: z2, rfmt: 'mult', cfmt: 'pct', fmt: 'pct' }); return out;
 }

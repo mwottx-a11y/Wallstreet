@@ -8,7 +8,7 @@ import * as M from '../js/engine/manage.js';
 import * as V from '../js/engine/valuation.js';
 import * as F from '../js/analytics/forecast.js';
 import { quoteEq, TAPE } from '../js/engine/market.js';
-import { absorb, spinOff } from '../js/engine/corp.js';
+import { absorb, spinOff, goPrivate } from '../js/engine/corp.js';
 import { moveShares, refreshControl, publicFloat, debtsOf } from '../js/engine/ledger.js';
 
 const BASE = JSON.stringify(startGame({ seed: 'balance', difficulty: 'heir', years: 0 })), world = () => JSON.parse(BASE);
@@ -42,6 +42,22 @@ test('the finance director says when there is nothing left to cut, and stopping 
 
 test('overheads travel with the businesses that carry them', () => {
   const S = world(), A = plain(S)[0], B = plain(S, (c) => c !== A)[1], w = (c) => c.segs.reduce((a, s) => a + s.rev * IND[s.ind].mgn, 0), want = (A.fat * w(A) + B.fat * w(B)) / (w(A) + w(B)); near(CO.mixFat(A, B.segs, B.fat), want, 1e-12); assert.ok(want >= Math.min(A.fat, B.fat) && want <= Math.max(A.fat, B.fat));
+});
+
+test('a company off the exchange stops paying to be on it, and pays again the day it comes back', () => {
+  const S = world(), c = plain(S, (x) => V.coRev(x) < 500)[0], big = plain(S, (x) => V.coRev(x) > 8000)[0], w = c.segs.reduce((a, s) => a + s.rev * IND[s.ind].mgn, 0), bill = CO.listingBill(c);
+  near(bill, CO.listing(c) * w, 1e-9); assert.ok(CO.listing(c) > .02 && CO.listing(c) <= CO.LISTED.share && CO.listing(big) < CO.listing(c) / 2 && CO.listingBill(big) > bill, 'it weighs on small companies, though big ones pay more'); assert.equal(CO.borne(c), CO.fatOf(c), 'a listed margin has it in already');
+  // the same company on the same dice, on the exchange and off it: the margin parts by the bill and by nothing else
+  const T = structuredClone(S), t = T.cos[c.id]; t.status = 'private'; const gap = () => c.segs.reduce((a, s, i) => a + (t.segs[i].mgn - s.mgn) / IND[s.ind].mgn, 0) / c.segs.length; for (let i = 0; i < 80; i++) { CO.opsWeekly(S, c); CO.opsWeekly(T, t); } near(gap(), CO.listing(c), CO.LISTED.share * .12);
+  // every projection knows
+  const Z = world(), z = Z.cos[c.id], Q = pure(Z, () => M.offExchange(Z, z)), on = M.project(Z, z, { years: 3 }).path.at(-1), off = M.project(Z, z, { years: 3, off: true }).path.at(-1); near(Q.usd, bill, 1e-9); near((off.ebitda - on.ebitda) / (CO.listing(z) * w * off.rev / V.coRev(z)), 1, .06); near(Q.worth, off.eqv - on.eqv, 1e-9); assert.ok(Q.worth > 0 && M.offExchange(Z, { ...z }).usd > 0);
+  const F0 = F.projectCompany(Z, z.id, { years: 2 }).q.at(-1).ebitda; z.status = 'private'; assert.equal(M.offExchange(Z, z).usd, 0, 'it has stopped already'); const F1 = F.projectCompany(Z, z.id, { years: 2 }).q.at(-1).ebitda; near((F1 - F0) * 4 / (off.ebitda - on.ebitda), 1, .15, 'the Lab');
+});
+
+test('whoever floats a private company is paid for what it earns once it is listed', () => {
+  const S = world(), c = plain(S, (x) => V.coRev(x) < 500 && x.px * x.shares > 250 && debtsOf(S, x).every((d) => d.mat - S.day > 900))[0]; moveShares(S, 'P', c, c.shares - (c.holders.P || 0), c.px); goPrivate(S, c); refreshControl(S, c); c.ctrlDay = S.day - 300; for (const s of c.segs) s.mgn += CO.listing(c) * IND[s.ind].mgn; S.mac.vix = 14; S.mac.cr = .8;
+  const m0 = c.segs[0].mgn, worth = M.snapshot(S, c).pps, P = pure(S, () => M.previewIpo(S, c, { sec: .4 })); assert.ok(P.ok, P.why); assert.match(P.warn.join(), /Being listed costs about/); assert.ok(P.fair * P.split < worth * .99, 'the price allows for it');
+  const r = act(S, { type: 'mg.ipo', co: c.id, sec: .4 }); assert.ok(r.ok, r.msg); near(m0 - c.segs[0].mgn, CO.listing(c) * IND[c.segs[0].ind].mgn, 1e-6); near(P.after.pps / c.px, 1, .001, 'and the preview says where it opens'); assert.deepEqual(audit(S), []);
 });
 
 test('a company can be put up for sale, and the premium has to be waited for', () => {

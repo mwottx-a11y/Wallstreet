@@ -80,7 +80,7 @@ Run reports on demand and memoise by day and params, never per tick.
 
 **`lbo(S, coId, o, fast=false)`**
 - `o`: `{entryPremium|px, lev (turns) | tranches:[{name, rank, kind:'TL'|'NOTE', x|amt, T, fix, cpn, amort}], exitMultiple, exitYear, growth, margin, costSave ($m a year), fees, sweep}`
-- Returns `{assumptions:{px, premium, base, lev, exitMultiple, exitYear, growth, margin, costSave, fees, sweep}, uses:[{k,label,amt}], sources:[{k,label,amt,x,cpn,allIn,rank}], total, sponsor, ownStake, financeable, why, maxLev, entry:{ev,mult,trading,lev,ltv,equityPct,cov,ebitda}, schedule:[{i,label,rev,growth,ebitda,margin,int,tax,capex,dnwc,fcf,paid,revolver,cash,debt,lev,netLev,cov,tranches}], broke, exit:{ev,mult,ebitda,netDebt,lev,equity}, moic, irr, gain, attribution:[{label,value,share}], maxPrice:[{irr:.15|.2|.25,px,premium}], sens, warn, msg}`
+- Returns `{assumptions:{px, premium, base, lev, exitMultiple, exitYear, growth, margin, costSave, listing (what it no longer spends on being listed, counted), fees, sweep}, uses:[{k,label,amt}], sources:[{k,label,amt,x,cpn,allIn,rank}], total, sponsor, ownStake, financeable, why, maxLev, entry:{ev,mult,trading,lev,ltv,equityPct,cov,ebitda}, schedule:[{i,label,rev,growth,ebitda,margin,int,tax,capex,dnwc,fcf,paid,revolver,cash,debt,lev,netLev,cov,tranches}], broke, exit:{ev,mult,ebitda,netDebt,lev,equity}, moic, irr, gain, attribution:[{label,value,share}], maxPrice:[{irr:.15|.2|.25,px,premium}], sens, warn, msg}`
 - `sens`: `[{title, rowLabel, colLabel, rows, cols, z, rfmt, cfmt, fmt}]`, premium × exit multiple and leverage × growth. `z` may be null. Omitted when `fast`.
 
 **`merger(S, acqId, tgtId, {px|premium, cashPct, debtPct, synergies, fees})`**

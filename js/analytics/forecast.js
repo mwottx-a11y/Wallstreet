@@ -9,7 +9,7 @@ import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { rnd, mkRng, hash, clamp, sum, ncdf, by, money, pct, spct, bps, mult as xmult, px as fpx, num, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
 import { yld, BASE10Y, capital, equityValue, hazard, waterfall, repriceDebt, debtPx, debtYield, assetVol, assetBeta, congDisc, hqCost, coRev, trueEbitda, estEbitda, shadowNotch, RATINGS, RANK, annuity, fundEV, growX, toll, hazardAt, tollAt, EASE, AHEAD, lasting, tide, push, soak, taken, cap } from '../engine/valuation.js';
 import { ent, isCo, controls, debtsOf, totalDebt, nameOf, paidTo, owedBy, accrued, root } from '../engine/ledger.js';
-import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, mixFat, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
+import { effCpn, quoteDebt, refreshLiquidity, minCash, TAX, GROW, LEND, OUTLOOK, fatOf, fatStep, borne, mixFat, drift, runMargin, runGrowth, cutBill, OVERHEAD, cashYield, fcfRun } from '../engine/company.js';
 import { depLife } from '../engine/state.js';
 import { account, eqReq, borrowFee, TAPE } from '../engine/market.js';
 import { PHASES, SCAR, futPx } from '../engine/macro.js';
@@ -246,7 +246,7 @@ export function shockView(S, x = {}) {
 }
 // The engine's margin and growth equations (company.js opsWeekly) without the noise.
 export function mgnTarget(V, co, s, mg = co.mg) {
-  const I = IND[s.ind]; return runMargin(I, s.q, tide(V, s.ind), mg, co.ceo, fatOf(co)) + push(V, s.ind) - (co.status === 'ch11' ? I.mgn * .12 : 0);
+  const I = IND[s.ind]; return runMargin(I, s.q, tide(V, s.ind), mg, co.ceo, borne(co)) + push(V, s.ind) - (co.status === 'ch11' ? I.mgn * .12 : 0);
 }
 export function segGrowth(V, co, s, mg = co.mg) {
   const I = IND[s.ind]; return I.g * GROW.ind + clamp(V.mac.infl, -.02, .1) * GROW.infl + I.cyc * (V.mac.gdp - .021) * 1.6 + V.ind[s.ind].g + s.g + runGrowth(mg, co.ceo) - (co.status === 'ch11' ? .09 : 0);
@@ -505,7 +505,7 @@ function coSim(S, co, M, { every = 3, seed = 1, k: kB = null, book = false } = {
   const col = (g) => F64(co.segs.map((s) => g(IND[s.ind], s))), noise = (I, s) => .10 + I.vol * .26 + (1 - s.q) * .05, aMult = col((I) => I.mult), aRs = col((I) => I.rs), aFl = col((I) => I.floor * .55), aM = col((I) => I.mgn), aCyc = col((I) => I.cyc), aDa = col((I) => I.da), aCap = col((I) => I.cap), aNw = col((I) => I.nwc), aWf = col((I) => .12 * I.mgn * I.mult), aGr = col((I) => I.g * GROW.ind + dg), aSg = col((I) => sG * I.vol), aSr = col((I, s) => noise(I, s) * .35 * Math.sqrt(dt)), aSm = col((I, s) => I.mgn * .30 * noise(I, s) * Math.sqrt((1 - (1 - EASE) ** (2 * w)) / (52 * (1 - (1 - EASE) ** 2)))),
     r0 = col((I, s) => s.rev), m0 = col((I, s) => s.mgn * kb), g0 = col((I, s) => s.g), q0 = col((I, s) => s.q), t0 = col((I, s) => S.ind[s.ind].at ?? tide(S, s.ind)), sz0 = col((I, s) => clamp(.94 + .025 * Math.log10(Math.max(1, s.rev) / 500), .86, 1.08)), dL = co.segs.map((s) => M.ind[s.ind].lvl), dG = co.segs.map((s) => M.ind[s.ind].g), dM = co.segs.map((s) => M.ind[s.ind].m);
   // runMargin and drift are straight lines in quality and in the tide, so two points of each will do
-  const zero = -.72 / .56, aK = col((I) => (runMargin(I, .5, 0, mg, co.ceo, 0) - runMargin(I, zero, 0, mg, co.ceo, 0)) / I.mgn), aB = new Float64Array(ns * (T + 1)), dA = fats.map((x) => drift(0, mg, co.ceo, x)), dB = drift(1, mg, co.ceo, 0) - drift(0, mg, co.ceo, 0); co.segs.forEach((s, j) => { const I = IND[s.ind]; for (let t = 0; t <= T; t++) aB[j * (T + 1) + t] = runMargin(I, zero, 0, mg, co.ceo, fats[t]) - (st ? I.mgn * .12 : 0); });
+  const zero = -.72 / .56, aK = col((I) => (runMargin(I, .5, 0, mg, co.ceo, 0) - runMargin(I, zero, 0, mg, co.ceo, 0)) / I.mgn), aB = new Float64Array(ns * (T + 1)), dA = fats.map((x) => drift(0, mg, co.ceo, x)), dB = drift(1, mg, co.ceo, 0) - drift(0, mg, co.ceo, 0); co.segs.forEach((s, j) => { const I = IND[s.ind]; for (let t = 0; t <= T; t++) aB[j * (T + 1) + t] = runMargin(I, zero, 0, mg, co.ceo, borne(co, fats[t])) - (st ? I.mgn * .12 : 0); });
   // commodities: x series, margin per unit, what is paid for of it before and after margins have it (valuation.js ahead)
   const cs = co.segs.flatMap((s, j) => Object.keys(IND[s.ind].cmd).map((c) => ({ j, c, b: IND[s.ind].cmd[c] }))), cX = cs.map((z) => M.cmd[z.c]), cB = F64(cs.map((z) => z.b)), cN = F64(cs.map((z) => z.b * lasting(z.c) * AHEAD.now)), cT = F64(cs.map((z) => 1 - (1 - AHEAD.now) * lasting(z.c))), cE = F64(co.segs.map((s, j) => cs.filter((z) => z.j <= j).length)), l0 = F64(co.segs.map((s, j) => sum(cs.filter((z) => z.j === j), (z) => z.b * (1 - (1 - AHEAD.now) * lasting(z.c)) * ((z.b > 0 ? S.cmd[z.c].ap : S.cmd[z.c].ac) ?? cap(z.b, S.cmd[z.c].x)))));
   const sent0 = co.sent, flow0 = co.flow, cash0 = co.cash, sh0 = co.shares, ppe0 = co.ppe, nwc0 = co.nwc, itg0 = co.intang, nol0 = co.nol, div0 = co.div, hz0 = co.h, liq0 = co.liq, px0 = co.px, othL = co.otherL || 0, small = !!co.small, capex = mg.capex, payR = mg.pay, bbR = mg.bb, levT = mg.lev, mL = M.L;

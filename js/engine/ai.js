@@ -12,7 +12,7 @@ import { cash, pos, controls, groupOf, groupStake, root, totalDebt, debtsOf, pub
 import { assetBeta, estEbitda, coRev, waterfall, fulcrum, defaultEV, segEV, congDisc, RANK } from './valuation.js';
 import { account, netWorth, buyingPower, tradeEq, tradeDebt, tradeGov, placeOrder, liquidate } from './market.js';
 import { quoteDebt, issueDebt, payDividend, buyback, minCash, fatOf } from './company.js';
-import { sellSegment, goPublic } from './corp.js';
+import { sellSegment, goPublic, asListed } from './corp.js';
 import { newCeo } from './state.js';
 import * as deals from './deals.js';
 
@@ -420,7 +420,7 @@ function runCompanies(S, e) {
 function cashOut(S, e, co, yrs, a) { // four years is a long-term horizon
   const q = pos(S, e.id, co.id); if (q <= 0 || co.h > .05 || S.mac.mkt < -.12 || !chance(S, .10 + .04 * yrs)) return;
   if (co.status === 'private') { // float a third of it and describe the remainder as alignment
-    const px = sig(co.px * .93, 4), sec = q * .22, prim = co.shares * .10; if (co.px * co.shares < 60) return;
+    const px = sig(asListed(S, co) * .93, 4), sec = q * .22, prim = co.shares * .10; if (co.px * co.shares < 60) return;
     goPublic(S, co, prim, e.id, sec, px); news(S, 'ipo', { co: co.name, t: co.id, amt: money((sec + prim) * px), px: fpx(px), ind: IND[co.ind].name }, { cos: [co.id], imp: 2 });
   } else { const n = Math.min(q, co.shares * .2), px = co.px * .94; transferShares(S, e.id, 'PUB', co, n, px); co.flow -= .04; news(S, 'stake_exit', { co: co.name, who: e.name, pct: pct(n / co.shares) }, { cos: [co.id], imp: 1, facts: { all: n >= q * .999 } }); }
 }
