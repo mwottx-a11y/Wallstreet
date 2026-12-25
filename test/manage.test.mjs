@@ -117,7 +117,7 @@ test('rights: pro rata leaves everybody whole, a backstop picks up the rump', ()
 });
 
 test('the backstop fee is shown after the tax that is taken from it', () => {
-  const S = world(), co = take(S, conglomerate(S), .55); co.px = M.snapshot(S, co).pps; const a = { type: 'mg.issue', co: co.id, how: 'rights', amt: co.px * co.shares * .1, disc: .3, take: 0, backstop: true }, P = M.previewAct(S, a), n0 = netWorth(S, 'P'), r = go(S, a); assert.ok(r.ok, r.msg); assert.ok(P.bfee > 1);
+  const S = world(), co = take(S, conglomerate(S), .55); co.px = M.snapshot(S, co).pps; const a = { type: 'mg.issue', co: co.id, how: 'rights', amt: co.px * co.shares * .1, disc: .05, take: 0, backstop: true }, P = M.previewAct(S, a), n0 = netWorth(S, 'P'), r = go(S, a); assert.ok(r.ok, r.msg); assert.ok(P.bfee > 1);
   assert.ok(Math.abs(netWorth(S, 'P') - n0 - P.take.total) < P.bfee * .02, `said ${P.take.total}, got ${netWorth(S, 'P') - n0}, fee ${P.bfee}`);
 });
 
