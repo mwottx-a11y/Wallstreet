@@ -20,6 +20,7 @@ import * as deals from './deals.js';
 import { bump } from './career.js';
 import { noteCost, tenderLock } from './trade.js';
 import { defaultState } from './ch11.js';
+import { trialMove } from './events.js';
 
 const MM = 1e6, VCAP = 6.25, IDX_DIV = .02, TICKET = .65e-6; // $mm per contract, commission. VCAP: a variance swap pays on no more than 2.5 times its strike, squared
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -127,16 +128,27 @@ const PIN = (S, co) => co.status !== 'public' || co.deal && S.deals.some((x) => 
 export function dated(S, co, T, day = S.day, p = null) {
   if (PIN(S, co)) return 1; p ||= eqParts(S, co); const t = Math.max(T, 1 / DAYS_YR), q = (p.res / eqStir(p, S.mac.vix, t)) ** 2, seen = (d) => Math.floor((d - co.rd) / DAYS_QTR), n = seen(day + Math.round(t * DAYS_YR)) - seen(day); return Math.sqrt(Math.max(.1, 1 - 4 * q) + n * q / t);
 }
+// A drug trial reports on a day that is printed in the paper, and an option that lives through it carries the jump: how far it usually is (events.js, trialMove), never which way.
+export const trialDue = (S, co) => { const t = S.flags.evt?.trials?.[co.id]; return t && t.due > S.day && !PIN(S, co) ? t.due : null; };
+// It is one way or the other and seldom nothing, so the far strikes are worth less than a bell curve of the same width would make them: verdict() prices six results and reads the volatility back off the answer.
+const FATE = [.62, 1, 1.38], DEAR = 1.05; // small, usual and large studies; and what the desk adds
+export const trialJump = (S, co, p = eqParts(S, co)) => Math.min(.8, DEAR * trialMove(co) * p.gear);
+const otm = (F, K, w) => { const d = Math.log(F / K) / w + w / 2; return F * ncdf(d) - K * ncdf(d - w); };
+function verdict(F, K, T, v, m) { // v: the vol without the trial. m: how far it usually moves the shares
+  const w = v * Math.sqrt(T), X = FATE.flatMap((x) => [Math.exp(m * x), Math.exp(-m * x)]), n = sum(X, (x) => x) / X.length, put = K < F ? K - F : 0; let c = 0; for (const x of X) c += otm(F * x / n, K, w) / X.length;
+  let lo = w, hi = w + 2.4 * m + .02; for (let i = 0; i < 26; i++) { const q = (lo + hi) / 2; if (otm(F, K, q) + put < c + put) lo = q; else hi = q; } return (lo + hi) / 2 / Math.sqrt(T);
+}
 export function surface(S, u, T, day = S.day) { // at-the-money-forward vol, skew and smile for one expiry. day: when it is looked at, if not today. base: the vol without the calendar. ordinary: what is left for a day without results
   const t = Math.max(T, 1 / DAYS_YR), e = env(S, u, t), F = e.s * Math.exp(e.b * t);
   if (u.t === 'idx') return { ...e, F, atm: swing(S.mac.vix, t) + STIR.over, skew: .115, smile: .02 };
   if (u.t === 'cmd') return { ...e, F, atm: CMD[u.id].vol * settles(u.id, t) * 1.05, skew: { Energy: .035, Metals: .025, Grains: -.045, Softs: -.04 }[CMD[u.id].grp] ?? .01, smile: .022 }; // how nervous shares are has nothing to do with it
   const co = S.cos[u.id], v = eqParts(S, co), atm = eqStir(v, S.mac.vix, t), d = dealVol(S, co, atm, t);
-  const x = dated(S, co, t, day, v), pin = PIN(S, co), j = v.res; return { ...e, F, atm: clamp((d ? d.atm : atm) * x, .06, 2.5), base: d ? d.atm : atm, ordinary: pin ? (d ? d.atm : atm) : atm * Math.sqrt(Math.max(.1, 1 - 4 * (j / atm) ** 2)), jump: pin ? 0 : j, skew: .035 + .13 * v.lev + (d?.skew || 0), smile: .018 };
+  const x = dated(S, co, t, day, v), pin = PIN(S, co), j = v.res, due = trialDue(S, co), tj = due > day && due <= day + Math.round(t * DAYS_YR) ? trialJump(S, co, v) : 0; const quiet = clamp((d ? d.atm : atm) * x, .06, 2.5); return { ...e, F, trial: tj, quiet, atm: tj ? verdict(F, F, t, quiet, tj) : quiet, base: d ? d.atm : atm, ordinary: pin ? (d ? d.atm : atm) : atm * Math.sqrt(Math.max(.1, 1 - 4 * (j / atm) ** 2)), jump: pin ? 0 : j, skew: .035 + .13 * v.lev + (d?.skew || 0), smile: .018 };
 }
+export const calmVol = (S, und, K, T) => { const f = surface(S, undOf(S, und), T); return shape({ ...f, trial: 0, atm: f.quiet ?? f.atm }, K, T); }; // what is left of the vol the day after the trial
 const shape = (f, K, T) => { // skew in units of standard deviations, so it steepens in strike as expiry nears
-  const z = clamp(Math.log(Math.max(K, 1e-9) / f.F) / (f.atm * Math.sqrt(Math.max(T, 5 / DAYS_YR))), -3, 3);
-  return clamp(f.atm * (1 - f.skew * z + f.smile * z * z), .04, 3);
+  const t = Math.max(T, 5 / DAYS_YR), v = f.trial ? f.quiet : f.atm, z = clamp(Math.log(Math.max(K, 1e-9) / f.F) / (v * Math.sqrt(t)), -3, 3), iv = clamp(v * (1 - f.skew * z + f.smile * z * z), .04, 3);
+  return f.trial ? verdict(f.F, clamp(K, f.F * .05, f.F * 20), Math.max(T, 1 / DAYS_YR), iv, f.trial) : iv;
 };
 export function ivol(S, und, K, T, day = S.day) { const u = undOf(S, und); return u && K > 0 ? shape(surface(S, u, T, day), K, T) : null; }
 export const atmVol = (S, und, T) => { const u = undOf(S, und); return u ? surface(S, u, T).atm : null; };
@@ -612,7 +624,9 @@ export function quoteSwap(S, spec) {
   if (kind === 'irs') { const m = swapRate(S, T); Object.assign(out, { mid: m, bid: m - .0001, ask: m + .0001, dv01: n * coupons(S, w.exp) / 1e4, floating: S.mac.short, carry: dir * n * (S.mac.short - m) }); w.rate = m; fee = n * coupons(S, w.exp) * .0001; lim = 25000; }
   if (kind === 'cds') {
     const late = co.dis && defaultState(S, co); if (late && late.kind !== 'looming') return no(`${co.name} is already in default. The desk will quote you the bonds.`); if (co.dis) return no(late ? `The ${late.name} falls due on ${fmtDate(S, S.day + late.left)} and nobody will refinance it. ${co.name} has not defaulted, but the desk will not sell that insurance.` : `${co.name} is talking to its creditors. The desk will not make a price until it has finished.`); if (co.h > .9) return no(`At these levels protection on ${co.name} costs about what it pays. The desk would rather not.`);
-    const D = totalDebt(S, co), m = parCds(S, co, T), hs = Math.max(.0003, m * .03) * (1 + 2 * n / Math.max(D, 50)); lim = Math.max(25, D * .75); if (D < 5) return no(`${co.name} owes nothing worth insuring.`);
+    if (dir < 0 && root(S, co.id) === root(S, eid)) return no(`${eid === 'P' ? 'You run' : `The group runs`} ${co.name}. Nobody buys insurance on a house from the person who lives in it.`);
+    const G = clan(S, eid), D = totalDebt(S, co) - sum(debtsOf(S, co), (d) => sum(G, (x) => x.port.debt[d.id]?.q || 0)), used = sum(G, (x) => sum(x.port.swp.filter((y) => y.kind === 'cds' && y.co === co.id && y.dir === dir), (y) => y.n)); // what strangers have lent it, and what the group has open already
+    const m = parCds(S, co, T), hs = Math.max(.0003, m * .03) * (1 + 2 * (used + n) / Math.max(D, 50)); lim = Math.max(0, D * .75 - used); out.used = used; out.lent = D; if (D < 5) return no(`${co.name} owes ${D < totalDebt(S, co) - .5 ? 'others ' : ''}nothing worth insuring.`); if (lim < min) return no(`The desk has done all it will do on ${co.name}: ${money(used)}, against ${money(D)} it owes to others.`);
     Object.assign(out, { mid: m, bid: Math.max(.0001, m - hs), ask: m + hs, rec: recov(S, co), pd: 1 - Math.exp(-hz(co, T) * T), toll: premium(S, co, T), cs01: n * rpv(S, co, T) / 1e4, payout: n * (1 - recov(S, co)) }); w.co = co.id; w.rate = dir > 0 ? out.ask : out.bid; w.ref = refOb(S, co)?.id || null; out.carry = -dir * n * w.rate; out.own = dir > 0 && ranBy(S, eid, co); if (out.own) out.payout = 0; // a default on the buyer's own watch does not pay out
   }
   if (kind === 'cdx') { const names = cdxNames(S), m = cdxSpread(S, T, names), hs = Math.max(.0004, m * .012); if (names.length < 10) return no('There are not enough high-yield names left to make an index.'); Object.assign(out, { mid: m, bid: m - hs, ask: m + hs, names: names.length, cs01: n * cdxLegs(S, names, T).rpv / names.length / 1e4 }); Object.assign(w, { names, n0: names.length, rate: dir > 0 ? m + hs : m - hs }); out.carry = -dir * n * w.rate; lim = 10000; }
@@ -625,7 +639,7 @@ export function quoteSwap(S, spec) {
     Object.assign(out, { mid: co.px, bid: quoteEq(S, co, -q, eid).avg, ask: quoteEq(S, co, q, eid).avg, px0: Q.avg, q, impact: Q.impact, rate: S.mac.short + spr, stake: q / co.shares, disclosed: groupStake(S, root(S, eid), co), carry: -dir * n * (S.mac.short + spr) + dir * q * co.div }); min = .25;
   }
   if (kind === 'var') { const m = Math.sqrt(fairVar(S, T)), hs = .004; Object.assign(w, { k: dir > 0 ? m + hs : m - hs, rv: 0, ...(dir < 0 ? { im: (VCAP - 1) / 2 } : {}) }); Object.assign(out, { mid: m, bid: m - hs, ask: m + hs, atm: surface(S, { t: 'idx' }, T).atm, vix: vixOf(S) / 100, maxLoss: dir > 0 ? n * 50 * w.k : n * 100 * (VCAP - 1) * w.k / 2 }); min = .001; lim = 20; }
-  if (!(n >= min) || !Number.isFinite(n)) return no(kind === 'var' ? 'Size is in $ millions per volatility point, and starts at a thousandth.' : `The desk starts at ${money(min)}.`); if (n > lim) return no(`The desk stops at ${money(lim)}${kind === 'cds' ? ` on ${co.name}, which owes ${money(totalDebt(S, co))}` : kind === 'var' ? ' a point' : ''}.`);
+  if (!(n >= min) || !Number.isFinite(n)) return no(kind === 'var' ? 'Size is in $ millions per volatility point, and starts at a thousandth.' : `The desk starts at ${money(min)}.`); if (n > lim) return no(`The desk stops at ${money(lim)}${kind === 'cds' ? `${out.used > 0 ? ' more' : ''} on ${co.name}, which owes ${money(out.lent)}${out.lent < totalDebt(S, co) - .5 ? ' to others' : ''}` : kind === 'var' ? ' a point' : ''}.`);
   const R = room(S, eid, { swp: [...e.port.swp, w] }, -fee); Object.assign(out, { kind, dir, n, T, exp: w.exp, rate: out.rate ?? w.rate ?? w.k, strike: w.k, fee, margin: swapIM(S, w), room: R, spec: w, label: swapLabel(S, w) }); w.name = out.label; w.notional = n;
   return R.ok ? { ok: true, msg: '', ...out } : { ...out, ...no(short(S, eid, R)) };
 }
@@ -713,7 +727,8 @@ function sweep(S) { // catches anything that vanished or defaulted without telli
   for (const L of S.lmts) if (L.stage === 'closed' && L.d1 === S.day - 1 && has(S.cos, L.co) && S.cos[L.co].status !== 'dead') H.onCreditEvent(S, S.cos[L.co], 'restructuring'); // somebody always asks the committee
   const refs = new Set(), debtors = new Set(), was = { ...S.flags.otc }; for (const [eid, e] of books(S)) {
     for (const o of [...e.port.opt]) if (o.und.t === 'eq') { refs.add(o.und.id); if (o.und.id === eid) { const v = optPx(S, o); settleCash(S, eid, o, v); } } // inherited in a merger: options on oneself are closed at the mark
-    for (const w of [...e.port.swp]) { if (w.kind === 'cds' || w.kind === 'trs') { if (w.co === eid) { endSwap(S, eid, w, swpMV(S, w)); continue; } refs.add(w.co); } if (w.kind === 'cds') debtors.add(w.co); if (w.kind === 'cdx') for (const x of w.names) { refs.add(x); debtors.add(x); } }
+    for (const w of [...e.port.swp]) { if (w.kind === 'cds' || w.kind === 'trs') { if (w.co === eid) { endSwap(S, eid, w, swpMV(S, w)); continue; }
+      if (w.kind === 'cds' && w.dir < 0 && root(S, w.co) === root(S, eid)) { const v = Math.min(w.mv, swpMV(S, w)); endSwap(S, eid, w, v); jot(S, eid, `Protection sold on ${nameOf(S, w.co)} ended at its last mark, ${money(v)}: whoever runs the company decides whether it pays.`); continue; } refs.add(w.co); } if (w.kind === 'cds') debtors.add(w.co); if (w.kind === 'cdx') for (const x of w.names) { refs.add(x); debtors.add(x); } }
   }
   for (const id of refs) {
     const co = S.cos[id], t = was[id]; if (!co) continue;

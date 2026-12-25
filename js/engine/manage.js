@@ -11,7 +11,7 @@ import { H } from './hooks.js';
 import { income, paidTo, ent, realize } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, hqCost, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, mixFat, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, onOffer, seo, heard, declare } from './company.js';
 import { done, sway, dealt, placing, hedged, soldBack, takeBack, unknocked, perShare, OFFER, BACK } from './sway.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid, lean as pressed } from './market.js';
@@ -194,7 +194,7 @@ const CALM = -.012; // what investors pay for risk, averaged over good years and
 const CATCH = .35; // slack is caught up and overheating is paid for: extra growth, a year, for each point of output missing. Without it a company bought after a crash looked sixteen points worse three years on than it turned out
 export function project(S, co, { mg = co.mg, ceo = null, years = 5, off = false } = {}) { // off: as it would go if it left the exchange today
   co = asSeen(S, C(S, co)); ceo ||= co.ceo; if (off) co = { ...co, status: 'private' }; const m = S.mac, W = 1 / 52, segs = co.segs.map((s) => ({ ...s })), now = clamp(m.gdp, -.026, .036);
-  const hq = segs.length > 1 ? .012 * (segs.length - 1) : 0, base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
+  const hq = hqCost({ segs }), base = overlay(S, co), Y = weather(base.X), w0 = Y.mac; let fat = fatOf(co), gdp = m.gdp, gap = m.gap, ppe = co.ppe, nwc = co.nwc, cum = 0, rq = 0, eq = 0, bill = 0; const path = [], fq = [];
   const row = (t) => {
     for (const s of segs) Y.ind[s.ind].lvl = S.ind[s.ind].lvl * Math.exp(-.7 * t);
     const c = { ...base.c, mg, segs: segs.map((s) => ({ ...s })), cash: co.cash + cum, ppe, nwc, sent: co.sent * Math.exp(-TAPE.k * t), ...(t > 0 ? { hid: 0, ...CLEAN } : {}) }, k = capital(Y, c), rev = coRev(c), e = trueEbitda(c), eqv = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) * Math.exp(co.flow * Math.exp(-DAYS_YR / TAPE.days * t));

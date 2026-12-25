@@ -78,7 +78,7 @@ export const selfDealRisk = (dmg, dev, S = null, co = null) => (S && co ? risk(S
 export function selfDeal(S, boss, co, dmg, dev, what, size = null) { // records a controller's gain at the outside holders' cost
   const R = risk(S, co, dmg, dev, size), T = (S.flags.kin ||= {}), t = past(S, co.id), all = (T[co.id]?.all || 0) + dmg; T[co.id] = { d: S.day, dmg: R.sum, dev: Math.max(t.dev, Math.abs(dev)), all };
   if (R.heat > 0) L.addHeat?.(S, boss, R.heat, `Self-dealing at ${co.name}: ${what}`);
-  if (R.p > 0 && chance(S, R.p) && L.fileSuit?.(S, { kind: 'fiduciary', plf: 'PUB', dft: boss, co: co.id, amt: R.amt, merit: R.merit, days: rint(S, 180, 420), title: `In re ${co.name} Stockholders Litigation` })) T[co.id] = { d: S.day, dmg: 0, dev: 0, all }; // it is all in the complaint now
+  if (R.p > 0 && chance(S, R.p) && L.fileSuit?.(S, { kind: 'fiduciary', plf: 'PUB', dft: boss, co: co.id, amt: R.amt, merit: R.merit, quoted: R.merit, days: rint(S, 180, 420), title: `In re ${co.name} Stockholders Litigation` })) T[co.id] = { d: S.day, dmg: 0, dev: 0, all }; // it is all in the complaint now
 }
 export function answer(S, boss, K, what, to = {}) { for (const x of K.rows) { const co = S.cos[to[x.co] || x.co]; if (co && co.status !== 'dead') selfDeal(S, boss, co, x.dmg, x.dev, what, x.size); } }
 

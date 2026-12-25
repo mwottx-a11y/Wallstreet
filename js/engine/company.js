@@ -6,7 +6,7 @@ import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
+import { trueEbitda, coRev, hqCost, spread, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 import { done, sway, dealt, placing, soldBack, takeBack, unknocked, BACK } from './sway.js';
 
@@ -24,7 +24,7 @@ export const SKILL = .05; // margin that comes with an able chief executive
 export const OUTLOOK = { sd: .25, k: .45, pull: .028 }; // expected growth: news each year (times industry volatility), how fast it fades, and what quality is worth
 const W = 1 / 52;
 export const fatOf = (co) => co.fat ?? OVERHEAD.base; // saves from before overhead was counted carry the ordinary amount
-export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .09 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (co.segs.length - 1) + (co.lax || 0), .01, .4); // what this management would settle at
+export const fatNorm = (co, ceo = co.ceo) => clamp(OVERHEAD.base - .09 * (ceo.skill || 0) - .04 * (ceo.cost || 0) + .03 * (spread(co) - 1) + (co.lax || 0), .01, .4); // what this management would settle at
 export function fatStep(co, mg, dt, fat = fatOf(co), ceo = co.ceo) { const n = fatNorm(co, ceo), O = OVERHEAD, up = n > fat; return clamp(fat + ((n - fat) * (up ? O.creep * (1 - mg.cost) : O.lead) - mg.cost * O.trim * fat) * dt, 0, .6); }
 export const cutBill = (segs, mg, dt, fat) => (mg.cost > 0 ? OVERHEAD.bill * mg.cost * OVERHEAD.trim * fat * dt * sum(segs, (s) => s.rev * IND[s.ind].mgn) : 0); // what a programme costs while it runs
 export function mixFat(A, segsB, fatB) { const w = (L) => sum(L, (s) => s.rev * IND[s.ind].mgn), a = w(A.segs), b = w(segsB); return a + b > 0 ? (fatOf(A) * a + fatB * b) / (a + b) : fatOf(A); } // businesses bring their overheads with them. Call before the divisions are added
@@ -111,7 +111,7 @@ export function quoteDebt(S, co, spec) {
 export function issueDebt(S, co, spec, q = null) { // executes a quote; cash arrives net of fees
   q ||= quoteDebt(S, co, spec); if (!q.ok && !spec.force) return null;
   const fix = spec.fix !== false, mat = S.day + Math.round(q.T * DAYS_YR), yr = +S.start.slice(0, 4) + Math.floor(mat / DAYS_YR), kind = spec.kind || (fix ? 'NOTE' : 'TL');
-  const nm = spec.name || `${spec.priv ? 'Private Credit ' : ''}${{ TL: q.rank >= 30 ? 'Second Lien Term Loan' : 'Term Loan B', NOTE: q.rank < 30 ? 'Senior Secured Notes' : q.rank < 40 ? 'Second Lien Notes' : q.rank < 50 ? 'Senior Notes' : 'Subordinated Notes', CONV: 'Convertible Notes', RCF: 'Revolver' }[kind]} due ${yr}`;
+  const nm = spec.name || `${spec.priv ? 'Private Credit ' : ''}${{ TL: q.rank < 30 ? 'Term Loan B' : q.rank < 40 ? 'Second Lien Term Loan' : 'Unsecured Term Loan', NOTE: q.rank < 30 ? 'Senior Secured Notes' : q.rank < 40 ? 'Second Lien Notes' : q.rank < 50 ? 'Senior Notes' : 'Subordinated Notes', CONV: 'Convertible Notes', RCF: 'Revolver' }[kind]} due ${yr}`;
   const D = addDebt(S, co, { kind, name: nm, rank: q.rank, face: spec.amt, mat, fix, cpn: q.cpn, amort: kind === 'TL' ? .01 : 0, callDay: S.day + (kind === 'NOTE' ? 520 : 130), callPrem: kind === 'NOTE' ? .03 : .01, docs: genDocs(S, co, kind, spec.docs), holders: spec.holders || assignLenders(S, kind, spec.amt), silo: spec.silo || null, guar: spec.guar ?? null, claimX: spec.claimX || 1, conv: spec.conv || null, px: 1 });
   cash(S, co.id, spec.amt, 'debt'); cash(S, co.id, -spec.amt * q.fee, 'fee'); co.qx.fee += spec.amt * q.fee;
   for (const kk in D.holders) if (ent(S, kk)) cash(S, kk, -D.holders[kk], isCo(S, kk) ? 'inv' : 'trade');

@@ -155,6 +155,9 @@ const TRIAL_IND = ['BIOT', 'PHRM'], DATED = [
   ['Mark {when}: {co} has something to say', 'Eighteen hundred patients have been counted. The company will publish the total along with the reason for counting.'],
   ['{co} drug faces its verdict on {when}', 'One molecule, one endpoint, one conference call. The chief executive has reserved a room that suits either outcome.'],
   ['Trial readout at {co} due {when}', 'Holders of the shares describe themselves as long-term investors, meaning until {when}.']];
+// How far a verdict usually moves the shares of a company without debt, in logs: the study's weight in the company, its size, and .235 for a study of ordinary importance (measured by giving 177 companies both answers)
+export function trialMove(co) { let a = 0, b = 0; const R = coRev(co); for (const s of co.segs) { const w = (EVENTS.trial_win.w[s.ind] || 0) * s.rev; a += w * s.rev; b += w; } return b > 0 && R > 0 ? MOVES * a / b / R * sizeF(co) : 0; }
+const MOVES = .235;
 function trialDesk(S) { // weekly
   const E = evt(S);
   if (Object.keys(E.trials).length < 6 && chance(S, .14)) {
@@ -337,7 +340,8 @@ export function intel(S, coId) { // best current estimate from everything bought
 }
 export const tipCost = (S, co) => sig(clamp(.03 + .012 * Math.sqrt(mcap(co)), .06, 6), 2);
 export const researchCost = (S, co) => sig(clamp(.02 + .005 * Math.sqrt(mcap(co)), .03, 2.5), 2);
-const TIP_ERR = .006, RES_ERR = .014, FALSE = .17; // against a typical hidden surprise of about 3%
+const TIP_ERR = .006, RES_ERR = .035, FALSE = .17; // against a typical hidden surprise of about 3%
+const QUIET = 15; // trading days before results when nobody at a company will talk to an analyst, nor its suppliers: what research finds has to be held through other people's news
 function infoCheck(S, id, cost, eid = 'P') {
   const co = coOf(S, id); if (!co || co.status === 'dead') return { ok: false, msg: 'No such company, or no longer.' }; if (co.status === 'ch11') return { ok: false, msg: 'Everything worth knowing about it has been filed with the court.' };
   if (mine(co)) return { ok: false, msg: 'You run it. Walk down the corridor.' }; if (buyingPower(S, eid, null) < cost && ent(S, eid).cash < cost) return { ok: false, msg: `That costs ${money(cost)}, which you do not have about you.` }; return null;
@@ -360,7 +364,8 @@ export function buyTip(S, { co: id } = {}) {
 export function previewResearch(S, { co: id } = {}) {
   const co = coOf(S, id), cost = co ? researchCost(S, co) : 0, bad = infoCheck(S, id, cost); if (bad) return { ...bad, cost };
   const old = S.flags.research?.[id]; if (old && S.day - old.d < 25) return { ok: false, msg: 'The analysts are still being paid to agree with their last report.', cost };
-  const rd = nextReport(S, co); return { ok: true, cost, err: RES_ERR, exp: rd, expName: fmtDate(S, rd), msg: `${money(cost)} for channel checks, a rebuilt model and a man counting lorries. Narrows true EBITDA to about ±${pct(RES_ERR)}. Entirely lawful, and priced accordingly.` };
+  const rd = nextReport(S, co); if (rd - S.day <= QUIET) return { ok: false, msg: `Results are due on ${fmtDate(S, rd)}. In the three weeks before that nobody at ${co.name} will take an analyst’s call, and the lorries prove nothing in time.`, cost, quiet: rd };
+  return { ok: true, cost, err: RES_ERR, exp: rd, expName: fmtDate(S, rd), msg: `${money(cost)} for channel checks, a rebuilt model and a man counting lorries. Narrows true EBITDA to about ±${pct(RES_ERR)}. Entirely lawful, and priced accordingly.` };
 }
 function buyResearch(S, { co: id }) {
   const q = previewResearch(S, { co: id }); if (!q.ok) return q; const co = S.cos[id], rot = evt(S).rot[id], sc = scaleOf(co), smell = rot && chance(S, .4), t = trueEbitda(co); cash(S, 'P', -q.cost, 'fee');

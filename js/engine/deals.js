@@ -23,7 +23,7 @@ import { genDocs, depLife } from './state.js';
 import * as AI from './ai.js';
 import * as LEGAL from './legal.js';
 import * as LMT from './lmt.js';
-import { interest as through, markAll, payRoom, selfDeal } from './manage.js';
+import { interest as through, mark, markAll, payRoom, selfDeal } from './manage.js';
 import { dealing, answer, drained, fairIn, risk } from './group.js';
 
 // ---------- the rulebook ----------
@@ -472,7 +472,7 @@ const runNI = (S, co) => netRun(estEbitda(co), daRun(co), interest(S, co), Math.
 function accretion(S, d, P) { // corporate buyers of 100% only
   const A = S.cos[d.by], B = S.cos[d.tgt]; if (!A || d.pct < 1) return null;
   const saved = sum(P.refi, (r) => (r.cost > 0 && r.how !== 'amend' ? r.face * effCpn(S, S.debts[r.id]) : 0)), added = sum(P.tranches, (t) => t.amt * (t.fix ? t.q.cpn : S.mac.short + t.q.cpn)), lost = (P.cheque + P.tcash) * cashYield(S);
-  // folded in, as absorb() leaves it: overlapping divisions are one (the list together() made), every further one costs 1.2% of revenue in head office,
+  // folded in, as absorb() leaves it: overlapping divisions are one (the list together() made), every further one costs a head office (hqCost),
   // plant wears at the buyer's rate, and the price over book is written down 1.6% a year. Kept apart, none of that happens, and a
   // company that was listed stops paying to be
   let over = d.keep && B.status === 'public' ? -listingBill(B) : 0, wear = 0; if (!d.keep) { const rA = coRev(A), rB = coRev(B), paid = P.eqv + (A.port.eq[B.id]?.cost || 0), bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - sum(debtsOf(S, B), (D) => D.face) - B.otherL; over = hqCost(P.bench.one[1]) * (rA + rB) - hqCost(A) * rA - hqCost(B) * rB; wear = Math.max(-B.intang, paid - bookB) * .016 + B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind)); }
@@ -925,7 +925,7 @@ function closeFull(S, d, P) {
     }
     refreshControl(S, A);
   }
-  markAll(S, [left.id, B.id, by, ...sellers].filter((k) => S.cos[k]?.status !== 'dead')); // the price on the screen is what it is worth now, not what it was worth to somebody bidding for it
+  if (left.ctrl !== 'P') mark(S, left); markAll(S, [left.id, B.id, by, ...sellers].filter((k) => S.cos[k]?.status !== 'dead')); // the price on the screen is what it is worth now, not what it was worth to somebody bidding for it
   if (suit.kin) { drained(S, d.root, suit.kin.g, suit.kin.dev); answer(S, d.root, suit.kin, suit.kin.under ? `sold ${B.name} inside the group at ${fpx(v)} a share` : `bought ${B.name} from its own controller at ${fpx(v)} a share`, { [B.id]: left.id }); }
   if (chance(S, suit.p) && suit.amt > .25) LEGAL.fileSuit?.(S, { kind: d.freeze || d.board === 'own' ? 'fairness' : 'appraisal', plf: 'PUB', dft: by, co: left.id, amt: sig(suit.amt, 4), merit: suit.merit, days: rint(S, 180, 420), title: `In re ${B.name} Stockholders Litigation` });
 }
@@ -975,7 +975,7 @@ function expiry(S, d) {
   const fight = S.deals.some((x) => x.kind === 'proxy' && x.tgt === co.id && x.root === d.root); if (!fight) d.ext = (d.ext || 0) + 1; // the offer waits for the election
   if (d.ext > (d.extMax || 3)) { if (mine(d)) mail(S, d, { subj: `${co.name}: the offer lapses`, body: `${fpct(f, 0)} of the shares were tendered and are being returned. ${pill ? 'The pill did its job.' : 'The rest preferred to wait for someone more generous.'}` }); return void drop(S, d, pill ? 'the pill held' : 'too few shares tendered'); }
   d.exp = S.day + RULES.extendDays;
-  if (mine(d)) { const px = sig(d.px * 1.06, 4); mail(S, d, { subj: `${co.name}: ${fpct(f, 0)} tendered`, body: `${enough ? `You have the shares. You do not have the board, and the rights plan makes the first useless without the second. Each expiry like this one makes the directors' position harder to explain.` : `You need ${fpct(d.min, 0)}. The odds at this price for next time are ${fpct(tenderOdds(S, d).odds, 0)}.`} The offer has been extended ${RULES.extendDays} trading days, for the ${['first', 'first', 'second', 'third', 'latest'][Math.min(4, d.ext || 0)]} time. Arbitrageurs are patient, but they charge for it.`,
+  if (mine(d)) { const top = dealsOn(S, co.id).filter((x) => x !== d && x.kind !== 'proxy' && x.announced !== false && offerVal(S, x) > offerVal(S, d)).sort((a, b) => offerVal(S, b) - offerVal(S, a))[0], px = sig(top ? offerVal(S, top) * 1.04 : d.px * 1.06, 4); mail(S, d, { subj: `${co.name}: ${fpct(f, 0)} tendered`, body: `${top ? `${who(S, top)} is offering ${fpx(offerVal(S, top))} against your ${fpx(d.px)}. Top it, or leave. ` : ''}${enough ? `You have the shares. You do not have the board, and the rights plan makes the first useless without the second. Each expiry like this one makes the directors' position harder to explain.` : `You need ${fpct(d.min, 0)}. The odds at this price for next time are ${fpct(tenderOdds(S, d).odds, 0)}.`} The offer has been extended ${RULES.extendDays} trading days, for the ${['first', 'first', 'second', 'third', 'latest'][Math.min(4, d.ext || 0)]} time. Arbitrageurs are patient, but they charge for it.`,
     acts: [{ label: `Raise to ${fpx(px)}`, act: { type: 'deal.raise', deal: d.id, px } }, ...(enough && groupStake(S, 'P', co) >= RULES.proxyStake ? [{ label: 'Fight for the board', act: { type: 'deal.proxy', co: co.id } }] : []), { label: 'Withdraw', tone: 'bad', act: { type: 'deal.drop', deal: d.id } }] }); }
   else if (!enough && !bidderReacts(S, d, 'short')) return; else if (d.ext >= 2 && chance(S, .35)) drop(S, d, 'too few shares tendered');
 }

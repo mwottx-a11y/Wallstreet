@@ -253,7 +253,7 @@ export function merger(S, acqId, tgtId, o = {}) {
   // the books write intangibles down 0.4% a quarter
   const last = B.q.at(-1), bookB = last ? last.eq : B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL, tangible = bookB - (last ? last.intang : B.intang),
     goodwill = px * B.shares - tangible, amort = Math.max(0, goodwill - (last ? last.intang : B.intang)) * .016, wear = B.ppe * .6 * (1 / depLife(A.ind) - 1 / depLife(B.ind));
-  const hq = (n) => .012 * Math.max(0, n - 1), over = (ra, rb) => hq(segs.length) * (ra + rb) - hqCost(A) * ra - hqCost(B) * rb;
+  const over = (ra, rb) => hqCost({ segs }) * (ra + rb) - hqCost(A) * ra - hqCost(B) * rb;
   const alone = (r, f) => netOf(r.ebitda, r.da, f.int, f.inc).ni, both = (x, y, s) => netOf(x.ebitda + y.ebitda + s - over(x.rev, y.rev), x.da + y.da + amort + wear, fa.int + fb.int - saved + newInt, fa.inc + fb.inc - lost).ni, sh1 = A.shares + issued;
   const line1 = (i, x, y, s) => { const nA = alone(x, fa), pf = both(x, y, s), e0 = nA / A.shares, e1 = pf / sh1; return { i, label: i ? `Year ${i}` : 'Today’s run rate', niA: nA, niB: alone(y, fb), syn: s, over: over(x.rev, y.rev), int: newInt - saved, lost, amort: amort + wear, ni: pf,
       eps0: e0, eps1: e1, acc: e0 > 0 ? e1 / e0 - 1 : null, breakeven: s > 1e-9 || pf < e0 * sh1 ? Math.max(0, bisect((z) => both(x, y, z) - e0 * sh1, 0, Math.max(fa.ebitda + fb.ebitda, 1) * 20, 50) ?? 0) : 0 }; };

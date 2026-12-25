@@ -16,6 +16,7 @@ export const actionNames = () => Object.keys(ACTS);
 export function step(S) {
   if (S.over) return S;
   S.day++;
+  if (!S.flags.named) { S.flags.named = 1; for (const id in S.debts) { const D = S.debts[id]; if (D.kind === 'TL' && D.rank >= 40) D.name = D.name.replace(/^Second Lien Term Loan/, 'Unsecured Term Loan'); } } // games begun when any loan below the first lien was called a second lien
   const wk = S.day % 5 === 0;
   macroDaily(S);
   if (wk) { macroWeekly(S); for (const id of S.order) if (S.cos[id].status !== 'dead') opsWeekly(S, S.cos[id]); }

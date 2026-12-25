@@ -17,7 +17,10 @@ export const PHASES = {
 export const SCAR = .15; // a crash leaves people asking to be paid more for owning shares, long after the recession it came with. How fast they forget, a year
 const NEXT = { exp: 'late', late: 'rec', rec: 'recov', recov: 'exp' };
 
-export function setPhase(S, p) { const m = S.mac; m.phase = p; m.phaseDay = S.day; if (p === 'rec') news(S, 'recession_start', {}, { imp: 3 }); if (p === 'recov') news(S, 'recession_end', {}, { imp: 3 }); if (p === 'exp') news(S, 'expansion', {}, { imp: 2 }); }
+// Nobody knows the day a cycle turns. The committee that dates them says so five to seven months later, when the figures have already told everybody who reads them (forecast.js, recession).
+const DATED = { rec: ['recession_start', 3], recov: ['recession_end', 3], exp: ['expansion', 2] };
+export function setPhase(S, p) { const m = S.mac; m.phase = p; m.phaseDay = S.day; if (DATED[p]) (m.told ||= []).push({ k: p, d: S.day + 110 + S.day % 45 }); }
+function gazette(S) { const m = S.mac; while (m.told?.length && m.told[0].d <= S.day) { const [k, imp] = DATED[m.told.shift().k]; news(S, k, {}, { imp }); } }
 
 export function macroDaily(S) {
   const m = S.mac, P = PHASES[m.phase];
@@ -33,7 +36,7 @@ export function macroDaily(S) {
   m.crL = clamp(m.crL + 1.8 * (P.cr - m.mkt * .6 - m.crL) * DT + .38 * SD * (-.6 * z + .8 * rndn(S)) - shock * 1.6, -.6, 1.9); m.cr = Math.exp(m.crL);
   // term premium and curve shocks
   m.lvlShock = clamp(m.lvlShock - .9 * m.lvlShock * DT + .0085 * SD * (rndn(S) + .15 * z), -.02, .025);
-  if (S.day >= m.nextFed) fed(S);
+  if (m.told?.length) gazette(S); if (S.day >= m.nextFed) fed(S);
   for (const c of CMD_IDS) cmdDaily(S, c, z);
   for (const i of IND_IDS) { const x = S.ind[i]; x.lvl = clamp(x.lvl - .7 * x.lvl * DT + .10 * vf ** .5 * SD * rndn(S), -.6, .6); }
   priceGovs(S); maturingGovs(S);
