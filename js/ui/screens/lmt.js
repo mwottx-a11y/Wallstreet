@@ -10,6 +10,7 @@ import { waterfall, siloShare, estEbitda, eyes, capital, hazard } from '../../en
 import { debtsOf, totalDebt, root, groupOf, nameOf } from '../../engine/ledger.js';
 import { liquidity, fcfRun } from '../../engine/company.js';
 import { buyingPower } from '../../engine/market.js';
+import { onOrder } from '../../analytics/dealmath.js';
 import { previewDebt } from '../../engine/trade.js';
 import { suitView, monthlyBill } from '../../engine/legal.js';
 import { previewForbear } from '../../engine/ch11.js';
@@ -221,7 +222,7 @@ function table0(S, co, st) { // everything the tabs share; the expensive parts a
   lazy('w', () => memo(st, 'w', x.key + JSON.stringify(x.raw), () => worlds(co, x.p)));
   return x;
 }
-const fund = (S, me, co, px) => buyingPower(S, me, { rank: 10, co: co.id, px }) / px * .995;
+const fund = (S, me, co, px) => onOrder(S, me).of(buyingPower(S, me, { rank: 10, co: co.id, px })) / px * .995; // less what his working orders will want
 const setO = (x, k, v) => { const o = (x.st.o[x.kind] ||= {}); if (v === undefined) delete o[k]; else o[k] = v; x.st.kind ||= x.kind; G.rerender(); };
 function gate(x) { // may the player put this deal forward, and if not, what is missing
   const { who, L, kind, p, S, co } = x; if (L) return { why: `${co.name} is already soliciting for ${an(low(L.kind))}. One at a time.` }; if (who.issuer) return { ok: true };
