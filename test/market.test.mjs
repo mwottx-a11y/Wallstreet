@@ -221,3 +221,11 @@ test('After the flood opens on a wall of maturities, correctly labelled', () => 
   for (const d of D) { const m = d.name.match(/due (\d{4})$/); if (m) assert.equal(+m[1], y0 + Math.floor(d.mat / 260), d.name); assert.ok(d.mat > S.day && d.callDay <= Math.max(d.mat, d.callDay * (S.cos[d.co].h <= .03))); assert.ok(d.px > 0 && d.px < 6); }
   const J = JSON.stringify(S); assert.equal(JSON.stringify(JSON.parse(J)), J); step(S); clean(S);
 });
+test('no company is listed under a word the books use for somebody else, and a game in which one was is put right without costing anybody a cent', async () => { // Sedgefield Terminals listed as ST, the scattered lenders, and was worth $150 billion within a quarter
+  const E = await import('../js/engine/index.js'), C = await import('../js/engine/corp.js'), L = await import('../js/engine/ledger.js'), K = await import('../js/engine/market.js'), S = E.newGame({ seed: 'st', scenario: 'modern', years: 0 });
+  for (const n of ['Sedgefield Terminals', 'Public Utility Board', 'Midland Iron Pipe', 'Southern Electric Company']) assert.ok(!['ST', 'PUB', 'MIP', 'SEC'].includes(C.newTicker(S, n)), n);
+  const c = C.listNew(S, { id: 'ST', name: 'Sedgefield Terminals', ind: S.cos[S.order[0]].ind, segs: S.cos[S.order[0]].segs.map((s) => ({ ...s })), hq: 'Duluth, MN', cash: 5 }); for (let i = 0; i < 3; i++) { S.cos.ST.port.debt = Object.fromEntries(Object.values(S.debts).filter((d) => d.holders.ST > 0).map((d) => [d.id, { q: d.holders.ST, cost: d.holders.ST, day: S.day }])); }
+  L.transferShares(S, 'PUB', 'P', c, .5, c.px); const lent = Object.values(S.debts).reduce((a, d) => a + (d.holders.ST || 0), 0), w = K.netWorth(S, 'P'); E.step(S);
+  const n = Object.values(S.cos).find((x) => x.name === 'Sedgefield Terminals'); assert.ok(!S.cos.ST && n.id !== 'ST' && n.status === 'dead'); assert.ok(!S.order.includes('ST')); assert.deepEqual(E.audit(S), []); assert.ok(Math.abs(K.netWorth(S, 'P') - w) < .05, `${w} ${K.netWorth(S, 'P')}`); // a day's interest on the cash
+  assert.ok(Object.values(S.debts).reduce((a, d) => a + (d.holders.ST || 0), 0) > lent * .98, 'the scattered lenders keep their paper'); assert.match(S.inbox.at(-1).subj + S.inbox.at(-1).body, /correction.*settled at that price/s); for (let i = 0; i < 70; i++) E.step(S); assert.deepEqual(E.audit(S), []);
+});

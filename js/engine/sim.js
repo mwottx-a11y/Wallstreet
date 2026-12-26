@@ -6,6 +6,7 @@ import { marketDaily, ordersDaily, carryDaily, marginDaily, settleTax, netWorth 
 import { yld, carryOver } from './valuation.js';
 import { H } from './hooks.js';
 import { ent, controls, reduceDebt, drawDebt, debtsOf } from './ledger.js';
+import { unST } from './corp.js';
 
 // Feature modules register here (see engine/index.js). Each may export any of:
 //   daily(S) weekly(S) quarterly(S) yearly(S)   and   actions: {name: {check?(S,a), run(S,a)}}
@@ -16,6 +17,7 @@ export const actionNames = () => Object.keys(ACTS);
 export function step(S) {
   if (S.over) return S;
   S.day++;
+  if (S.cos.ST) unST(S); // games in which a company took the ledger's own word for a ticker
   if (!S.flags.named) { S.flags.named = 1; for (const id in S.debts) { const D = S.debts[id]; if (D.kind === 'TL' && D.rank >= 40) D.name = D.name.replace(/^Second Lien Term Loan/, 'Unsecured Term Loan'); } for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'dead') c.sent += carryOver(S, c); } } // games begun when any loan below the first lien was called a second lien, and every side line cost the same
   const wk = S.day % 5 === 0;
   macroDaily(S);
