@@ -562,6 +562,21 @@ The middle is the mean over batches of four or six worlds of each batch's median
 
 Twelve worlds put a middle within two or three points a year. `tools/simulate.mjs` plays these strategies at the end of the step that brings them, and the constants to turn are, in order: `PVP`, `lax` of the neglected third, the discount on rounds and blocks. Anything over +8 in the middle is a hole, not a strategy.
 
+*Measured on the game as built,* `tools/players.mjs`, by the game's own actions and with what a player sees; fewer purchases than above, so read them as a check for holes and not as means:
+
+| Player | Purchases, worlds | Middle, by run | Pooled, by run |
+|---|---|---|---|
+| Neglected families, three years. Present day; After the flood | 32, 8; 16, 4 | +4.0, +8.3; +3.7 | +3.9, +1.4; +3.0 |
+| Any family, run the same way | 32, 8 | -5.2, +2.3 | -6.0, -2.0 |
+| Funds' companies, run the same way | 16, 4 | +2.7 | +3.2 |
+| Families and funds' companies, left alone three years | 16, 4 | +0.6 | +3.2 |
+| The same, sold after eighteen months | 32, 8 | +4.0, -9.0 | -1.3, -7.4 |
+| Loans of companies in trouble, held to the end. Present day; After the flood | 11, 3; 23, 3 | | -0.2; +0.5 |
+| Suppliers' claims, the same. Present day | 15, 3 | | +2.0 |
+
+One run in four worlds put a middle at +8.3, with +1.4 pooled; over the twelve worlds it is about +5 and +2.8. Cutting where there is no fat costs money, which is the reason the accounts show overheads beside those of the trade.
+**What diligence is worth cannot be read off whole careers.** Seven runs of two years' auctions came out the wrong way round: -10 to -27 a year with it, -3 to -10 without, on 5 to 28 purchases a run, because the luck of a dozen businesses is ten times the thing measured. So it was taken two other ways. The same 350 auctions decided three times on the day, once for each depth of knowledge: at a bid 18% over what the bidder thinks it is worth, the cheque loses 20% on the book, 15% with the quality of earnings and 13% with everything, fees on lost auctions included. And the same purchase played twice for two years, with the dossier and with it deleted: the two worlds are equal to the bit, sale price included, so nothing in the engine punishes the man who looked. The first of these is a test.
+
 ## 13. Old saves, dice and secrets
 
 **Old saves.** `S.v` stays 1. `open(S)` runs in `G.start`, before the first paint and before `ensure` of the municipal market, which looks for its employers here; for a game run without the interface it runs in the first `daily`. Never while `S.flags.prologue` is set, though the prologue steps every module: a market opened then would be a year old, and nobody would have seen it. It needs nothing from the past: sixty companies are made at today's multiples, with four quarters written backwards from today's run-rate (all the fields of `closeQuarter`, growth and a point of noise) and dividends of the last four years for sponsors.
@@ -631,6 +646,12 @@ Each step ends with every old test passing, the tests named here added to `test/
 15. Trouble: a woken company files with its default, its lenders and its `legalFT`; a dividend 18 months before the petition appears under section 548 against the fund by name, one three years before under section 544(b); each quiet ending balances.
 16. No loan bought or sold raises net worth on the day. `rename` leaves the old code nowhere but in loan ids and `S.pv.was`, for a company with options, orders, a deal, a suit, letters and a town; and `unST` in a game with municipal bonds leaves their holders alone.
 17. Players: *neglected families, run well*; *any company, run well*; *call, hold 18 months, touch nothing, sell* (must trail the index); *no diligence* (must trail the first by three points).
+
+**Built** (`engine/room.js`; tests 9 to 17 in `test/room.test.mjs`, the thumb in `test/room-ui.test.mjs`). Test 17 as built asks for the worth of diligence on paired auctions; the players of section 12 are in `tools/players.mjs`, played by hand when a constant moves, because they take an hour. Where it differs from the plan above, the sections above have been corrected. Also:
+- `unST` stays as it was and `rename` stands beside it (section 9).
+- A company in play that is floated by its owner takes a ticker already, since `goPublic` belongs to every company he runs.
+- A letter that nobody asked for comes at most once in thirty days, never stops the clock, and goes to old hands too: the desk's own line tells them of the market once, and a teaser is news each time.
+- The wire in the paper, the ticker at the top and the screener know nothing of a company in play.
 
 **Step 3. Lending.** `lend`, covenant, `agent`, loans on purchases and recapitalisations; private-credit names at `wake`; reports.
 18. 500 loans made: worth on day 0 never above cash paid; made and sold loses money at the middle, at once and after 130 days.
