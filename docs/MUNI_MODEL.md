@@ -244,7 +244,7 @@ taxes:  s = q + 26(fx' − .06) − 13(min(rr, .35) − .15) − 38·clamp(bal, 
 relief = clamp(1.20 − dn, 0, lev·dsc·max(0, room − adj))                        raises the covenant will compel, all public
 rates:  s = q + 11.6 − 13.5·ln(clamp(dn + c·relief, .55, 3)) − 5(min(rr, 1) − .4) + run         c = .5; .64 while a direction is pending (section 8)
 ```
-`rat` moves one notch a month towards `round(s)` with chance .35 and is news. Nothing is priced or margined off it.
+`rat` moves one notch a month towards `round(s)`, at most C while it pays, with chance .35 and is news. Nothing is priced or margined off it.
 
 **Status.** 1 at s ≥ 12. 2 at s ≥ 15.5, or when `yrs` is under two months, where the state has an oversight law (until s < 12) (MI, NC, OH, PA, RI): `room + .02`, a state loan of 4% of revenue once, both announced. **Runs out** when `res < −3%` of revenue, the room is used and `bal < −1%` (authority: `res < 0` and `dn < 1`): `c9.openCase`. States never do: their score stops at 15. Nor do the schools whose bonds the state's fund guarantees.
 

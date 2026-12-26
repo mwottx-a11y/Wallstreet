@@ -132,13 +132,14 @@ function week(S, M) {
   if (M.fl < -3 && !M.pan) { M.pan = 1; wireM(S, 'm_panic', null, {}, { imp: 2, tone: -1 }); } else if (M.fl > -1) M.pan = 0;
   ISSUERS.forEach((I, n) => {
     const x = M.is[I.id]; if (!x) return; x.x += -K.fade * x.x * dt + K.luck * Math.sqrt(dt) * rndn(M); x.gl += (I.g || 0) * dt; if (I.k === 'T') x.pf = clamp(x.pf + .55 * ret * x.pf - .056 * x.pf * dt + .02 * (1 - x.pf) * dt, .05, 1.3);
-    if (x.st > 3 && x.st < 6) return; const to = Math.round(x.s); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
+    if (x.st > 3 && x.st < 6) return; const to = rated(x); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
     if (x.st === 6 && S.day - x.since > 3 * DAYS_YR) { x.st = 0; x.since = S.day; }
     if (x.st === 6) return; const law = lawOf(I), low = !isState(I) && !I.auth && law.watch;
     if (x.st < 2 && low && (x.s >= 15.5 || x.yrs < 1 / 6)) { x.st = 2; x.since = S.day; if (!x.ov) { x.ov = 1; x.room += .02; x.res += .04 * x.rev; const t = { law: law.watch, amt: money(.04 * x.rev) }; wireM(S, 'm_oversight', I, t, { imp: 2, tone: -1 }); wireM(S, 'm_stateloan', I, t); } }
     else if (x.st === 2 ? x.s < 12 : x.s >= 12 !== (x.st === 1)) { x.st = x.s >= 12 ? 1 : 0; x.since = S.day; }
   });
 }
+export const rated = (x) => Math.min(20, Math.round(x.s)); // what the figures suggest. D is for those who have stopped, and they are not rated by the figures
 export const RATE = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'C', 'D'];
 function quarter(S, M) { // a State, and schools whose bonds a State guarantees, muddle through
   for (const id in M.is) {
@@ -183,7 +184,7 @@ export function ensure(S) {
   }
   for (const I of ISSUERS) for (const [pl, f, T, esc] of I.bonds) { const x = M.is[I.id], b = { id: I.id + ++x.n, is: I.id, pl, f, cpn: .04, mat: S.day + Math.round(T * DAYS_YR * (.85 + .3 * rnd(M))), call: 0, iss: S.day }; if (pl === 'POB') b.tx = 1; if (esc) b.esc = 1; issueMuni(S, b); }
   mark(S, M); for (const k in M.bd) { const b = M.bd[k], x = M.is[b.is], T = (b.mat - S.day) / DAYS_YR; b.call = b.esc ? S.day + Math.round(DAYS_YR * (2 + 3 * rnd(M))) : T > 10.5 ? S.day + Math.round(DAYS_YR * (2 + 7 * rnd(M))) : 0; b.cpn = Math.max(.02, Math.round((Math.max(yieldAt(S, M, x, b, T), .03) + .004 * rnd(M) + (T > 9 ? .006 : 0)) * 400) / 400); b.iss = b.call && !b.esc ? b.call - 10 * DAYS_YR : S.day - Math.round(DAYS_YR * (1 + 4 * rnd(M))); }
-  mark(S, M); for (const id in M.is) { const x = M.is[id]; x.rat = Math.round(x.s); x.st = x.s >= 12 ? 1 : 0; x.h.push(sig(x.s, 3)); } for (const k in M.bd) M.bd[k].w.push(sig(M.bd[k].px, 4));
+  mark(S, M); for (const id in M.is) { const x = M.is[id]; x.rat = rated(x); x.st = x.s >= 12 ? 1 : 0; x.h.push(sig(x.s, 3)); } for (const k in M.bd) M.bd[k].w.push(sig(M.bd[k].px, 4));
   const h = S.hist, H0 = M.hist, n = h.d.length; for (let i = Math.max(0, n - 520); i < n; i++) { H0.d.push(h.d[i]); H0.r10.push(sig(Math.max(.0008, K.ratio[3][1] * h.y10[i] + K.cr * (h.cr[i] ** .6 - 1)), 4)); H0.ix.push(null); H0.hy.push(null); H0.rho.push(0); } // what the ratio would have been
   return M;
 }

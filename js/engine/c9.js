@@ -27,7 +27,7 @@ function settle(S, c) {
   const own = L.filter((b) => b.h.P > 0), q = sum(own, (b) => b.h.P), F = sum(L, (b) => b.f), all = sum(L, (b) => b.f * v[b.pl]) / F, got = sum(own, (b) => b.h.P * v[b.pl]);
   Object.assign(x, { st: 6, since: S.day, adj: 0, x: I.k === 'E' ? 0 : Math.max(x.x, 0) + .6 * Math.max(0, 1 - x.act), gl: 0, res: (I.k === 'E' ? .4 : .08) * x.rev, room: I.k === 'E' ? .08 : .06 }); if (I.k === 'E') x.dsc = 1.35; else { x.fx = Math.min(x.fx, .17); x.pf = x.pf0 = Math.max(x.pf, .6); }
   M.cases = M.cases.filter((k) => k !== c); if (I.k === 'E') { x.ds = muni.K.ds * F * all; x.lev = clamp(x.rev / (x.dsc * x.ds), 1, 3.2); } muni.mark(S, M);
-  const b = muni.floatNew(S, M, x, I.k === 'E' ? L[0].pl : 'LT', 0, { T: 25, call: 10 }); for (const o of L) swapMuni(S, o, b, v[o.pl]); x.rat = Math.round(x.s); const yr = dateOf(S, b.mat).getUTCFullYear();
+  const b = muni.floatNew(S, M, x, I.k === 'E' ? L[0].pl : 'LT', 0, { T: 25, call: 10 }); for (const o of L) swapMuni(S, o, b, v[o.pl]); x.rat = muni.rated(x); const yr = dateOf(S, b.mat).getUTCFullYear();
   M.done.unshift({ id: c.id, is: c.is, d0: c.d0, d1: S.day, how: 'nocourt', v: Object.fromEntries(Object.entries(v).map(([k, z]) => [k, sig(z, 3)])), all: sig(all, 3), mine: q > 0 ? { q: sig(q, 5), got: sig(got, 5) } : null }); if (M.done.length > 12) M.done.pop();
   muni.wireM(S, 'm_out', I, { cents: (100 * all).toFixed(0), year: yr }, { imp: 2, tone: 0 }); if (q > 0) muni.letter(S, 'out', { is: I.sh, name: I.name, held: money(q), face: money(b.h.P), cpn: pct(b.cpn, 2), year: yr, val: money(got), cents: (100 * got / q).toFixed(0) }, { pause: true, is: I.id });
 }
