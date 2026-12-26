@@ -37,7 +37,7 @@ some fail, and some of those file and confirm a plan (section 8). The codex entr
 
 ## 2. What the player sees and does
 
-A page, **Private**, under Markets. It opens on what is on offer now, usually three to six things:
+A page, **Private**, under Raiding, second after Deals: what is done there is buying companies, and a sixth name would not fit the row under Markets (docs/EXPANSION.md, section 3). Stocks leads to it as well. It opens on what is on offer now, usually three to six things:
 
 - *For sale.* Gillespie Gravel & Sand, Omaha. Kestrelgate Partners advising. Final offers due in 31 days.
 - *In trouble.* Molar Alliance, Nashville. The first lien has organised. A holder of $18m would sell.
@@ -573,7 +573,7 @@ It draws nothing from `S.rng`, takes no id from `S.nid`, and touches no price, c
 
 All at 390 px first; sections and buttons wrap. No new colours, no new component except the term sheet's price line. Every page ends with related links.
 
-**Private** (`private.js`, nav "Private", under Markets, after Credit; `count` = processes with something of his due). Three tabs, *On offer*, *Yours*, *Everybody*.
+**Private** (`private.js`, id `private`, nav "Private", icon `folder`, under Raiding after Deals; `h1` "Private companies"; `count` = processes with something of his due). Three tabs, *On offer*, *Yours*, *Everybody*.
 - *On offer.* One card a process: kind, name, town, one line of why, size on the right, days left. *In trouble* comes first. No KPIs above it. Empty state: "Nothing is for sale this week, or nobody has said so. Ring an owner." with a button to the directory.
 - *Yours.* First the total: paid, carried at, received. Then a card each: what it is (18% of the common, $20m of Series C, $30m of unitranche), carried at, years held, the next thing that can happen. A breach or a consent comes first.
 - *Everybody.* Search, owner and trade as chips, cards with name, town, trade, owner, guess. Private wire at the foot.
