@@ -4,7 +4,7 @@ import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, shs, DAYS_YR
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupOf, groupStake, controls, accrued, accruedTo } from './ledger.js';
-import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration } from './valuation.js';
+import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration, worth, carry } from './valuation.js';
 import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
@@ -140,6 +140,7 @@ export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy. avg 
   const D = S.debts[debtId], e = ent(S, eid); if (!D || !e || !face) return { ok: false, msg: 'No such bond.' };
   const co = S.cos[D.co], ds = clamp(.0015 + (1 - Math.min(D.px, 1)) * .03 + (D.face < 200 ? .004 : 0), .001, .03);
   if (D.kind === 'RCF') return { ok: false, msg: 'Revolver commitments do not trade.' };
+  if (D.pv) return { ok: false, msg: 'There is no market in it. The agent will look for somebody, if you ask on its page.' };
   if (face > 0) {
     const forSale = sum(Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')), (k) => D.holders[k] * (k === 'ST' ? .85 : .55)); face = Math.min(face, forSale); if (face < 1e-6) return { ok: false, msg: 'No one is offering.' };
     const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), ai = accrued(S, D), cost = face * avg; if (!opts.force && cost + face * ai > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost + face * ai)}.` };
@@ -178,13 +179,13 @@ export function ordersDaily(S) {
 // Requirement by asset. People may borrow against marketable assets; companies may not (they have
 // lenders for that), so for a company buying power is simply its free cash.
 export function eqReq(S, co, q) { // maintenance fraction for a stock position
-  let r = .27 + clamp((assetVol(S, co) - .18) * .9, 0, .3); if (co.px < 5) r += .15; if (co.px < 1.5 || co.status === 'ch11') r = 1; if (Math.abs(q) / co.shares > .1) r = Math.max(r, .5); if (co.status === 'private') r = 1; return Math.min(1, q < 0 ? r + .12 : r);
+  let r = .27 + clamp((assetVol(S, co) - .18) * .9, 0, .3); if (co.px < 5) r += .15; if (co.px < 1.5 || co.status === 'ch11') r = 1; if (Math.abs(q) / co.shares > .1) r = Math.max(r, .5); if (co.status === 'private' || co.pv) r = 1; return Math.min(1, q < 0 ? r + .12 : r);
 }
-const debtReq = (S, D) => { const co = S.cos[D.co]; return co.status === 'ch11' || D.px < .6 ? .65 : isIG(co.rat) ? .14 : D.px < .85 ? .45 : .28; };
+const debtReq = (S, D) => { const co = S.cos[D.co]; return D.pv ? 1 : co.status === 'ch11' || D.px < .6 ? .65 : isIG(co.rat) ? .14 : D.px < .85 ? .45 : .28; };
 export function account(S, eid) { // snapshot: assets, loan, requirement, excess, buying power base
   const e = ent(S, eid), P = e.port; let eqL = 0, eqS = 0, debt = 0, gov = 0, req = 0;
-  for (const k in P.eq) { const co = S.cos[k]; if (!co) continue; const v = P.eq[k].q * co.px; if (v >= 0) eqL += v; else eqS += v; req += Math.abs(v) * eqReq(S, co, P.eq[k].q); }
-  for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const v = P.debt[k].q * D.px; debt += v; req += v * debtReq(S, D); }
+  for (const k in P.eq) { const co = S.cos[k]; if (!co) continue; const v = P.eq[k].q * (co.pv ? worth(S, e, co) : co.px); if (v >= 0) eqL += v; else eqS += v; req += Math.abs(v) * eqReq(S, co, P.eq[k].q); }
+  for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const v = P.debt[k].q * (D.pv ? carry(S, e, D) : D.px); debt += v; req += v * debtReq(S, D); }
   for (const k in P.gov) { const g = S.govs[k]; if (!g) continue; const v = P.gov[k].q * g.px; gov += v; req += v * clamp(.01 + g.T * .0025, .01, .08); }
   let muni = 0; for (const k in P.muni) { const b = S.muni?.bd[k]; if (!b) continue; const v = P.muni[k].q * b.px; muni += v; req += v * H.muniReq(S, b); }
   const accr = accruedTo(S, eid), deriv = H.derivMV?.(S, e) || 0, dreq = H.derivMargin?.(S, e) || 0, tax = accruedTax(S, eid, accr); req += dreq; debt += accr; // interest earned but not yet paid is an asset, and is taxed like the coupon it will become

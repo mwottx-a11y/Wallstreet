@@ -17,7 +17,7 @@ import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, mixFat, borne, l
 import { done, sway, dealt, placing, hedged, soldBack, takeBack, unknocked, perShare, OFFER, BACK } from './sway.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid, lean as pressed } from './market.js';
 import { SCAR } from './macro.js';
-import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker, mergeSame } from './corp.js';
+import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker, mergeSame, putIn } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
 import * as L from './legal.js';
 import * as LMT from './lmt.js';
@@ -525,6 +525,7 @@ function issuePlan(S, co, a) {
 export function previewIssue(S, co, a = {}) { co = C(S, co); const err = shut(S, co); if (err) return no(err); const P = issuePlan(S, co, a); return { ...strip(P), msg: P.why }; }
 function runIssue(S, a) {
   const { co, boss, err } = seat(S, a); if (err) return no(err); const P = issuePlan(S, co, a); if (!P.ok) return no(P.why);
+  const his = sum(P.rows?.filter((r) => r.mine) || [], (r) => r.sub) + (P.rump || 0); if (his > 0 && boss === co.ctrl) putIn(S, co, his * P.px * .98); // what the group itself subscribed. Strangers' money is not his to dress the company with
   if (P.how === 'seo') { const r = seo(S, co, a.amt); mark(S, co); return { ok: true, msg: `${co.name} sells ${shs(r.q)} shares at ${fpx(r.p)} and banks ${money(a.amt)}. Existing holders own ${pct(P.dilution)} less of it.`, q: r.q, px: r.p }; }
   H.adjust?.(S); for (const k in S.ents) { const s = S.ents[k].port.eq[co.id]; if (s && s.q < 0) cash(S, k, s.q * (P.px0 - P.terp), 'fee'); } // short sellers owe lenders the value of the rights
   for (const r of P.rows) if (r.sub > 1e-9) issueShares(S, co, r.sub, P.px, r.id, .02); if (P.rump > 1e-9) issueShares(S, co, P.rump, P.px, boss, .02);
@@ -866,7 +867,7 @@ export function previewLiquidate(S, co, a = {}) {
   if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL: co.otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };
 }
 function runLiquidate(S, a) {
-  const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewLiquidate(S, co, a); if (!P.ok) return no(P.why); const id = co.id;
+  const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewLiquidate(S, co, a); if (!P.ok) return no(P.why); const id = co.id, wait = co.pv && H.onWindUp?.(S, co); if (wait) return { ok: true, held: true, msg: wait }; // a pension plan has written first, and the figures are no longer the ones he agreed to
   cash(S, id, P.gross, 'ma'); cash(S, id, -P.cost, 'fee'); cash(S, id, -P.tax, 'tax'); for (const k of Object.keys(co.port.eq)) transferShares(S, id, 'PUB', S.cos[k], co.port.eq[k].q, S.cos[k].px * .95);
   for (const k of Object.keys(co.port.debt)) { const D = S.debts[k], f = co.port.debt[k].q; if (D.co === id) continue; moveDebt(S, id, 'ST', D, f, D.px * .98); cash(S, id, f * D.px * .98, 'inv'); } for (const k of Object.keys(co.port.gov)) tradeGov(S, id, k, -co.port.gov[k].q);
   for (const D of debtsOf(S, co)) { if (D.face > 0) reduceDebt(S, D, D.face, 1 + (D.kind === 'RCF' ? 0 : callCost(S, D))); if (S.debts[D.id]) removeDebt(S, D); } payOwed(S, co); cash(S, id, -co.otherL, 'other'); co.otherL = 0;

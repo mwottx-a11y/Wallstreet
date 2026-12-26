@@ -6,7 +6,7 @@
 import { IND, CMD } from '../data/industries.js';
 import { CEO_TRAITS } from '../data/people.js';
 import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
-import { accrued, cpnOf, paidTo, owedBy, controls, root } from './ledger.js';
+import { accrued, cpnOf, paidTo, owedBy, controls, root, groupStake } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -81,9 +81,10 @@ export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs
 export const belief = (co) => { const R = coRev(co); return R > 0 ? (estEbitda(co) - trueEbitda(co)) / R : 0; };
 // ---------- private companies: who may see what ----------
 // 0 hearsay, 1 the seller's book (a confidentiality agreement, for a year), 2 the accounts (diligence while it is good, or rights to information), 3 everything. S.pv.seen is what the player has signed and paid for (priv.js).
-export const informed = (S, co) => controls(S, 'P', co.id) || co.debt.some((i) => { const D = S.debts[i]; if (D?.pv) for (const k in D.holders) if (root(S, k) === 'P') return true; return false; });
+// A tenth of the shares brings a seat on the board, and a company in court files its accounts there, where anybody may read them.
+export const informed = (S, co) => controls(S, 'P', co.id) || !co.pv?.quiet && (co.status === 'ch11' || groupStake(S, 'P', co) >= .1) || co.debt.some((i) => { const D = S.debts[i]; if (D?.pv) for (const k in D.holders) if (root(S, k) === 'P') return true; return false; });
 export function known(S, co) {
-  if (!co?.pv || controls(S, 'P', co.id)) return 3; if (informed(S, co)) return 2; const x = S.pv?.seen?.[co.id]; return !x || S.day > (x.ca ?? -999) + DAYS_YR ? 0 : x.lvl >= 2 && S.day <= x.exp ? 2 : 1;
+  if (!co?.pv || controls(S, 'P', co.id)) return 3; if (informed(S, co)) return 2; const x = S.pv?.seen?.[co.id]; return !x ? 0 : x.lvl >= 2 && S.day <= x.exp ? 2 : S.day <= (x.ca ?? -999) + DAYS_YR ? 1 : 0;
 }
 // The one gate for everything that reads the accounts: null, or the sentence that refuses.
 export const closedBook = (S, id) => { const co = S.cos[id]; return co?.pv && co.status !== 'dead' && known(S, co) < 2 ? `${co.name} is private. Its accounts are not published, and you have not been shown them.` : null; };
@@ -91,7 +92,7 @@ export const closedBook = (S, id) => { const co = S.cos[id]; return co?.pv && co
 // every division's margin, or takes off it (kSeg is the same as a multiple). Anything shown or quoted to him about earnings goes through here.
 export function eyes(S, co) {
   const t = trueEbitda(co), R = coRev(co), raw = t + R * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
-  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (co.pv) { const x = S.pv?.seen?.[co.id]; if (known(S, co) === 2 && Number.isFinite(x?.e)) { e = x.e; src = 'your accountants'; err = x.err ?? null; } else src = 'the seller’s book'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
+  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (co.pv) { const x = S.pv?.seen?.[co.id]; if (known(S, co) === 2 && Number.isFinite(x?.e)) { e = x.e; src = 'your accountants'; err = x.err ?? null; } else src = co.status === 'ch11' ? 'the schedules filed in court' : informed(S, co) ? 'the reports its lenders and directors get' : 'the seller’s book'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
   return { ebitda: e, src, err, pts: R > 0 ? (e - t) / R : 0, kSeg: Math.abs(raw) > 1e-6 ? (e + R * hqCost(co)) / raw : 1 };
 }
 export const segsSeen = (S, co, pts = eyes(S, co).pts) => co.segs.map((s) => ({ ...s, mgn: s.mgn + pts })); // its divisions on the same view
@@ -138,10 +139,15 @@ export function marketEV(S, co) { return fundEV(S, co) * Math.exp(assetBeta(co) 
 // Investments at market, bonds with the interest accrued on them. Uses last prices, so circular cross-holdings settle over a day or two.
 // An offer the holder's own group has made for one of them does not make it worth more to the holder: that is a price it would pay, and not one it is paid.
 export const inHands = (S, e, co) => { const on = co.deal ? S.deals.filter((d) => d.tgt === co.id && d.kind !== 'proxy' && d.announced !== false) : [], r = on.length && root(S, e.id); return on.length && on[0].p0 > 0 && on.every((d) => d.root === r) ? Math.min(co.px, on[0].p0) : co.px; };
+// What is private cannot be sold tomorrow, and is carried at less than it is worth for that. A share of a company he does not run: STAKE of its worth as a going concern. A loan without a market: UNSOLD off its price.
+// Either of them in its first year: no more than was paid, so that no purchase makes anybody richer on the day. The lender against it wants the whole of its value (account, eqReq, debtReq in market.js).
+export const STAKE = .82, UNSOLD = .015; const paid = (S, p, v) => (p && p.q > 0 && S.day - p.day < DAYS_YR ? Math.min(v, p.cost / p.q) : v);
+export function worth(S, e, co) { const px = inHands(S, e, co); return !co.pv || co.status === 'public' || co.ctrl && root(S, e.id) === co.ctrl ? px : paid(S, e.port.eq[co.id], px * STAKE); } // $ a share
+export const carry = (S, e, D) => (D.pv ? paid(S, e.port.debt[D.id], Math.max(0, D.px - UNSOLD)) : D.px); // per dollar of face
 export function portMV(S, e) {
   let v = 0; const P = e.port;
-  for (const k in P.eq) if (S.cos[k]) v += P.eq[k].q * inHands(S, e, S.cos[k]);
-  for (const k in P.debt) { const D = S.debts[k]; if (D) v += P.debt[k].q * (D.px + accrued(S, D)); }
+  for (const k in P.eq) if (S.cos[k]) v += P.eq[k].q * worth(S, e, S.cos[k]);
+  for (const k in P.debt) { const D = S.debts[k]; if (D) v += P.debt[k].q * (carry(S, e, D) + accrued(S, D)); }
   for (const k in P.gov) v += P.gov[k].q * (S.govs[k]?.px || 0);
   return v;
 }

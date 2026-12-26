@@ -393,6 +393,18 @@ export const HEADLINES = {
     { h: "{who} lands {tgt} in {amt} deal", b: "Talks began over dinner and were concluded over nine weeks. The name of the merged group will be decided by consultants and disliked by everyone." },
   ],
 
+  // a private company that somebody with a name has signed to buy
+  pv_sale: [
+    { h: "{who} agrees to buy {co}", b: "The owners will be paid about {amt} for the shares. The company has never had a share price, so nobody can say what the premium was, and several people have." },
+    { h: "{co} is sold to {who}", b: "About {amt} changes hands at the closing. The bank that ran the sale called the interest strong, which is the word it uses." },
+    { h: "{who} signs for {co}", b: "The price for the shares is about {amt}. The company stays private, and its employees learned of it from this notice." },
+  ],
+  pv_flaw: [
+    { h: "{co} finds something it had not mentioned", b: "Putting it right is expected to cost about {amt}. The previous owner has been asked whether he knew, and has asked who wants to know." },
+    { h: "An old problem comes to light at {co}", b: "It dates from before the sale. The bill is about {amt}, and the lawyers have begun to read the contract to one another." },
+    { h: "{co} takes a charge of about {amt}", b: "Something was wrong when the company was sold and nobody had said so. That is usually how it is discovered." },
+  ],
+
   merger_close: [
     { h: "{who} completes purchase of {tgt}", b: "The {amt} deal closed this morning. The integration team has been issued with lanyards." },
     { if: { listed: true }, h: "{tgt} is now part of {who}", b: "Shares in the target ceased trading at the close after {amt} changed hands. A commemorative paperweight has been commissioned." },
@@ -1198,6 +1210,8 @@ export const TOKENS = {
   tender_fail:     ["co", "who", "amt", "px", "pct"],
   merger_announce: ["who", "tgt", "amt", "px", "pct"],
   merger_close:    ["who", "tgt", "amt"],
+  pv_sale:         ["co", "who", "amt"],
+  pv_flaw:         ["co", "amt"],
   merger_break:    ["who", "tgt", "amt"],
   antitrust_probe: ["who", "tgt"],
   antitrust_block: ["who", "tgt"],

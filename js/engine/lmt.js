@@ -208,7 +208,7 @@ function design(S, raw = {}, bare = false) {
   if (!T.length && VOTES[kind] || !T.length && kind === 'buyback') {
     if (kind === 'ae') T = pool.filter((c) => c.rank >= 20).sort(by((c) => Math.min(...c.ds.filter((D) => D.face > 0).map((D) => D.mat)))).slice(0, 1);
     if (kind === 'exchange') T = pool.filter((c) => c.rank >= 30).sort(by((c) => { const D = c.ds[0]; return c.face * (1.15 - Math.min(1, D.px)) * (D.mat - S.day < 400 ? 2.5 : 1); }, -1)).slice(0, 1);
-    if (kind === 'd4e') { const f = fulcrum(waterfall(S, co, { ev: EV * .9, cash: co.cash, admin: EV * .04 })); T = f ? [find(f.id)] : pool.slice(-1); if (T[0]?.silo) T = pool.slice(-1); }
+    if (kind === 'd4e') { const f = fulcrum(waterfall(S, co, { ev: EV * .9, cash: co.cash, admin: EV * .04 })); T = f && find(f.id) ? [find(f.id)] : pool.slice(-1); if (T[0]?.silo) T = pool.slice(-1); }
     if (kind === 'buyback') T = pool.filter((c) => c.ds.some((D) => D.kind !== 'RCF' && D.face > 0)).sort(by((c) => Math.min(...c.ds.filter((D) => D.kind !== 'RCF').map((D) => D.px)))).slice(0, 1);
   }
   if (kind === 'uptier') T = docs.filter((c) => c.rank === RANK.L1 && c.face > 0); // everyone level with the target must be dealt with, whoever was named
