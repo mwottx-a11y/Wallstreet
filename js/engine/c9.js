@@ -16,7 +16,7 @@ export function openCase(S, x) {
   const M = S.muni, I = ISSUER[x.id], L = muni.bondsOf(M, x.id), E = muni.estimate(S, M, x, L), c = { id: 'k' + ++M.nid, is: x.id, kind: x.id.startsWith('PR') ? 't3' : 'c9', d0: S.day, stage: 'nocourt', next: S.day + Math.round(DAYS_YR * (1 + rnd(M))), est: {} };
   for (const k in E) c.est[k] = { ...E[k] }; M.cases.push(c); x.st = 5; x.since = S.day; for (const b of L) if (!b.esc) b.stop = S.day; const date = fmtMY(S, c.next).replace(/^(\w+) ’(\d+)$/, (_, m, y) => `${m} ${dateOf(S, c.next).getUTCFullYear()}`);
   const amt = money(sum(L, (b) => (b.stop ? b.f : 0))); muni.wireM(S, 'm_stop', I, { amt }, { imp: 3, tone: -1 }); muni.wireM(S, 'm_nocourt', I, { date }, { imp: 1, tone: -1 });
-  const mine = L.filter((b) => b.stop && b.h.P > 0); if (mine.length) { const q = sum(mine, (b) => b.h.P); muni.letter(S, 'stop', { is: I.sh, name: I.name, held: money(q), est: (100 * sum(mine, (b) => b.h.P * worth(c, b.pl, E[b.pl].est)) / q).toFixed(0), date }, { pause: true }); }
+  const mine = L.filter((b) => b.stop && b.h.P > 0); if (mine.length) { const q = sum(mine, (b) => b.h.P); muni.letter(S, 'stop', { is: I.sh, name: I.name, held: money(q), est: (100 * sum(mine, (b) => b.h.P * worth(c, b.pl, E[b.pl].est)) / q).toFixed(0), date }, { pause: true, is: I.id }); }
   return c;
 }
 export function cases(S) { for (const c of [...S.muni.cases]) if (S.day >= c.next) settle(S, c); }
@@ -29,5 +29,5 @@ function settle(S, c) {
   M.cases = M.cases.filter((k) => k !== c); if (I.k === 'E') { x.ds = muni.K.ds * F * all; x.lev = clamp(x.rev / (x.dsc * x.ds), 1, 3.2); } muni.mark(S, M);
   const b = muni.floatNew(S, M, x, I.k === 'E' ? L[0].pl : 'LT', 0, { T: 25, call: 10 }); for (const o of L) swapMuni(S, o, b, v[o.pl]); const yr = dateOf(S, b.mat).getUTCFullYear();
   M.done.unshift({ id: c.id, is: c.is, d0: c.d0, d1: S.day, how: 'nocourt', v: Object.fromEntries(Object.entries(v).map(([k, z]) => [k, sig(z, 3)])), all: sig(all, 3), mine: q > 0 ? { q: sig(q, 5), got: sig(got, 5) } : null }); if (M.done.length > 12) M.done.pop();
-  muni.wireM(S, 'm_out', I, { cents: (100 * all).toFixed(0), year: yr }, { imp: 2, tone: 0 }); if (q > 0) muni.letter(S, 'out', { is: I.sh, name: I.name, held: money(q), face: money(b.h.P), cpn: pct(b.cpn, 2), year: yr, val: money(got), cents: (100 * got / q).toFixed(0) }, { pause: true });
+  muni.wireM(S, 'm_out', I, { cents: (100 * all).toFixed(0), year: yr }, { imp: 2, tone: 0 }); if (q > 0) muni.letter(S, 'out', { is: I.sh, name: I.name, held: money(q), face: money(b.h.P), cpn: pct(b.cpn, 2), year: yr, val: money(got), cents: (100 * got / q).toFixed(0) }, { pause: true, is: I.id });
 }

@@ -48,8 +48,10 @@ export const sparkCell = (v, w = 72) => h('span', { html: spark(v, w), style: { 
 export const asPicker = (st, onpick, skip) => { const S = G.S, own = groupOf(S, 'P').filter((c) => c !== skip); return own.length ? field('Trade as', select([['P', 'Yourself'], ...own.map((c) => [c, S.cos[c].name])], st.as, onpick, { id: 'tk-as' })) : null; };
 
 // ---------- the wire ----------
+// The municipal market keeps a wire of its own (muni.js); a page that prints both puts them in order of day.
+export const bothWires = (S, f = () => true) => (S.muni?.news.length ? [...S.news, ...S.muni.news].filter(f).sort((a, b) => a.d - b.d) : S.news.filter(f));
 export function wire(items, o = {}) {
-  const S = G.S; return h('div.wire', items.length ? items.map((n) => h('a', { key: n.id, class: 'i' + n.imp, onclick: () => (n.cos?.[0] && S.cos[n.cos[0]] ? goCo(n.cos[0]) : G.go('news')) }, h('time', S.day - n.d < 1 ? 'Today' : FMT.date(n.d).replace(/ \d{4}$/, '')), h('span.hl', n.tone ? h('span', { class: n.tone > 0 ? 'up' : 'down', 'aria-hidden': 'true', style: { fontSize: '10px', marginRight: '5px', verticalAlign: '2px' } }, n.tone > 0 ? '▲' : '▼') : null, n.hl), (o.bodies || n.imp > 1) && n.body && h('span.bd', n.body))) : h('p.mut', 'The wire is quiet.'));
+  const S = G.S; return h('div.wire', items.length ? items.map((n) => h('a', { key: n.id, class: 'i' + n.imp, onclick: () => (n.is ? G.go('munis', n.is) : n.cos?.[0] && S.cos[n.cos[0]] ? goCo(n.cos[0]) : G.go('news')) }, h('time', S.day - n.d < 1 ? 'Today' : FMT.date(n.d).replace(/ \d{4}$/, '')), h('span.hl', n.tone ? h('span', { class: n.tone > 0 ? 'up' : 'down', 'aria-hidden': 'true', style: { fontSize: '10px', marginRight: '5px', verticalAlign: '2px' } }, n.tone > 0 ? '▲' : '▼') : null, n.hl), (o.bodies || n.imp > 1) && n.body && h('span.bd', n.body))) : h('p.mut', 'The wire is quiet.'));
 }
 
 // ---------- shared pieces of the tickets ----------

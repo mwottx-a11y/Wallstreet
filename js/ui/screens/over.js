@@ -1,5 +1,7 @@
 // The ending. The Pink Sheet clears its obituary page: how it ended, what was left, who came first, and whether
 // anyone would like to carry on regardless.
+import { bondName } from '../../engine/muni.js';
+import { muniBasis } from '../../engine/ledger.js';
 import { h, G, btn, empty, kv, chg, tone } from '../kit.js';
 import { sceneCaption } from '../art.js';
 import { Portrait, myFace, ordinal, plural, memo } from './rivals.js';
@@ -23,7 +25,7 @@ const CSS = `
 @media(min-width:760px){.ob .g{grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 32px}.ob .wide{grid-column:1/-1}.ob .fg{grid-template-columns:repeat(4,minmax(0,1fr))}.ob .fg div{border-top:0;border-left:1px solid var(--line2);padding-left:14px}.ob .fg div:nth-child(4n+1){border-left:0;padding-left:0}.ob .fg div:nth-child(n+5){border-top:1px solid var(--line2)}.ob .do{max-width:520px}.ob h1{font-size:54px}}
 `;
 function bestWorst(S, o) { // quarters from the record, holdings from the books as they stood at the end
-  const P = S.ents.P.port, H = [...Object.keys(P.eq).map((k) => ({ n: S.cos[k]?.name || k, g: P.eq[k].q * (S.cos[k]?.px || 0) - P.eq[k].cost })), ...Object.keys(P.debt).filter((k) => S.debts[k]).map((k) => ({ n: `${S.cos[S.debts[k].co].name} ${S.debts[k].name}`, g: P.debt[k].q * S.debts[k].px - P.debt[k].cost }))].sort((a, b) => b.g - a.g), won = pastDeals(S).filter((d) => d.root === 'P' && d.out === 'done' && d.eqv).sort((a, b) => b.eqv - a.eqv)[0], s = o.stats, q = (x) => h('span', chg(x.g), h('span.mut', ` in ${fmtQtr(S, x.d - 1)}`)), hold = (x) => h('span', x.n, ' ', h('span', { class: tone(x.g) }, money(x.g)));
+  const P = S.ents.P.port, H = [...Object.keys(P.eq).map((k) => ({ n: S.cos[k]?.name || k, g: P.eq[k].q * (S.cos[k]?.px || 0) - P.eq[k].cost })), ...Object.keys(P.muni || {}).filter((k) => S.muni?.bd[k]).map((k) => { const b = S.muni.bd[k]; return { n: bondName(S, b), g: P.muni[k].q * b.px - muniBasis(S, b, P.muni[k]) }; }), ...Object.keys(P.debt).filter((k) => S.debts[k]).map((k) => ({ n: `${S.cos[S.debts[k].co].name} ${S.debts[k].name}`, g: P.debt[k].q * S.debts[k].px - P.debt[k].cost }))].sort((a, b) => b.g - a.g), won = pastDeals(S).filter((d) => d.root === 'P' && d.out === 'done' && d.eqv).sort((a, b) => b.eqv - a.eqv)[0], s = o.stats, q = (x) => h('span', chg(x.g), h('span.mut', ` in ${fmtQtr(S, x.d - 1)}`)), hold = (x) => h('span', x.n, ' ', h('span', { class: tone(x.g) }, money(x.g)));
   return [s.best && ['Best quarter', q(s.best)], s.worst && ['Worst quarter', q(s.worst)], H[0]?.g > 0 && ['Best holding at the end', hold(H[0])], H.at(-1)?.g < 0 && ['Worst holding at the end', hold(H.at(-1))], won && ['Largest prize', `${won.tgtName}, ${money(won.eqv)}`]].filter(Boolean);
 }
 export default {

@@ -24,7 +24,7 @@ export const K = {
 export const isState = (I) => I.id === I.st && I.id !== 'PR';
 const lawOf = (I) => LAW[I.st];
 export const authOf = (I) => I.auth || (isState(I) ? 'state' : lawOf(I).auth);
-export const lienOn = (I, pl) => pl === 'ULT' && !!lawOf(I).lien && !isState(I); // a statutory lien for a local general obligation bond
+export const lienOn = (I, pl) => I.k === 'T' && !isState(I) && !!lawOf(I).on?.includes(pl); // a statutory lien for a local general obligation bond
 export const RATED = 9.5; // investment grade is a score under this
 const YL = (S, d) => Math.max((d - S.day) / DAYS_YR, .02);
 
@@ -83,9 +83,9 @@ function score(S, M, x) {
 export function estimate(S, M, x, L = bondsOf(M, x.id)) {
   const I = ISSUER[x.id], C = {}; for (const b of L) (C[b.pl] ||= { claim: 0, est: 1 }).claim += b.f;
   if (I.k === 'E') { const c = C.REV || C.COP; if (c) c.est = clamp(K.ds * x.dn * (1 + .5 * Math.max(0, x.room - x.adj)) * .93 * annuity(.062, 30), .12, 1); return C; }
-  C.PEN = { claim: I.L * Math.max(0, 1 - x.pf) * x.rev }; C.GUC = { claim: .5 * x.rev }; const lam = (k) => (k === 'PEN' ? K.PEN : k === 'GUC' ? K.GUC : PLEDGE[k].lam), top = C.ULT && lienOn(I, 'ULT');
-  let pv = K.pv * x.rev * annuity(.06, 30) * clamp(x.act, .7, 1.1), W = 0; if (top) pv -= C.ULT.claim; for (const k in C) if (!(top && k === 'ULT')) W += C[k].claim * lam(k); const th = clamp(pv / Math.max(W, 1e-9), .35, 1.3);
-  for (const k in C) C[k].est = top && k === 'ULT' ? 1 : k === 'STX' ? clamp(.86 * clamp(x.act, .6, 1.1), .3, 1) : clamp(lam(k) * th, .03, 1); return C;
+  C.PEN = { claim: I.L * Math.max(0, 1 - x.pf) * x.rev }; C.GUC = { claim: .5 * x.rev }; const lam = (k) => (k === 'PEN' ? K.PEN : k === 'GUC' ? K.GUC : PLEDGE[k].lam), top = (k) => lienOn(I, k);
+  let pv = K.pv * x.rev * annuity(.06, 30) * clamp(x.act, .7, 1.1), W = 0; for (const k in C) if (top(k)) pv -= C[k].claim; else W += C[k].claim * lam(k); const th = clamp(pv / Math.max(W, 1e-9), .35, 1.3);
+  for (const k in C) C[k].est = top(k) ? 1 : k === 'STX' ? clamp(.86 * clamp(x.act, .6, 1.1), .3, 1) : clamp(lam(k) * th, .03, 1); return C;
 }
 
 // ---------- prices ----------
@@ -159,7 +159,7 @@ function atPar(S, M, x, b) { const E = x.s > 7 ? estimate(S, M, x) : null, T = Y
 export function floatNew(S, M, x, pl, f, { T = 20, call = 10, cpn } = {}) { // sold to the market the day it is needed, and on offer at the screen price like any other
   const s = { id: x.id + ++x.n, is: x.id, pl, f, cpn: .04, mat: S.day + T * DAYS_YR, call: call ? S.day + call * DAYS_YR : 0, iss: S.day }; if (pl === 'POB') s.tx = 1; s.cpn = cpn ?? atPar(S, M, x, { ...s, h: {} }); const b = issueMuni(S, s); reprice(S, M, x, b, x.s > 7 ? estimate(S, M, x) : null); return b;
 }
-const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false) });
+const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false) }, { is: I.id });
 function due(S, M) { // interest by the day, then whatever falls due or is called
   const P = S.ents.P.port.muni; for (const k in P) { const b = M.bd[k]; if (b && !b.stop) income(S, 'P', P[k].q * b.cpn / DAYS_YR, b.tx ? 'ord' : 'ex'); }
   for (const k of Object.keys(M.bd)) {

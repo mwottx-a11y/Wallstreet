@@ -6,12 +6,15 @@ import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
 import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV } from '../../engine/valuation.js';
 import { effCpn, liquidity, fcfRun, callCost } from '../../engine/company.js';
-import { buyingPower, account } from '../../engine/market.js';
+import { buyingPower, account, PTAX } from '../../engine/market.js';
 import { previewDebt } from '../../engine/trade.js';
 import { cdsSpread } from '../../engine/derivs.js';
 import * as lmt from '../../engine/lmt.js';
 import * as court from '../../engine/ch11.js';
 import { previewInsider } from '../../engine/legal.js';
+import * as MU from '../../engine/muni.js';
+import { muniBasis } from '../../engine/ledger.js';
+import { muniTicket } from './munis.js';
 import { bondMath, capTable, trancheRating, pd1, onOrder } from '../../analytics/dealmath.js';
 import { docScore, covenant } from '../../analytics/screener.js';
 import { rateFan, scenarioList } from '../../analytics/forecast.js';
@@ -181,6 +184,7 @@ function treasuries(S, st) {
     h('section.panel.board.w7', h('div.col', kpis(kpi('Policy rate', pct(m.short, 2), null, { term: 'policy-rate' }), kpi('2-year', pct(yld(S, 2), 2), yc(yld(S, 2) - was[3])), kpi('10-year', pct(yld(S, 10), 2), yc(yld(S, 10) - was[7])), kpi('10-year less policy', `${sl < 0 ? '−' : '+'}${num(Math.abs(sl) * 1e4)} bp`, sl < -.001 ? 'Inverted' : sl < .004 ? 'Flat' : 'Upward', { term: sl < -.001 ? 'yield-curve-inversion' : 'yield-curve' })),
       line({ series: [{ name: 'Now', y: now, c: '#fbe3d6', w: 2.5 }, { name: n >= 52 ? 'A year ago' : fmtDate(S, S.hist.d[i0]), y: was, c: '#6fb3ad', dash: true }], x: TL, yf: (v) => pct(v), h: 230, label: 'Treasury yields by maturity, now and a year ago' }))),
     ...(phone() ? [shop, fed] : [fed, shop]), // on a phone the thing to buy comes before the reasons
+    S.muni && h('div.w12', { key: 'mu' }, note(h('div.row', h('span', { style: { flex: '1 1 260px' } }, `After your tax the ten-year leaves you ${pct(yld(S, 10) * (1 - PTAX.ord), 2)}. A municipal bond of that length pays ${pct(MU.aaa(S, S.muni, 10), 2)}, and leaves you all of it.`), btn('What a municipal bond leaves you after tax', () => G.go('munis'), { c: 'xs' })))),
     panel('Rate history', h('div', h('div.row.mb', seg([['1y', 'Year'], ['5y', '5 years'], ['all', 'All']], st.hr, (v) => { st.hr = v; G.rerender(); }, { label: 'Range' })), line({ series: [{ name: 'Policy', y: th(S.hist.short) }, { name: '2-year', y: th(S.hist.y2) }, { name: '10-year', y: th(S.hist.y10) }], x: th(S.hist.d), xf: 'date', yf: (v) => pct(v), h: 300, label: 'Policy rate, 2-year and 10-year yields' })), { w: 5 }), projection(S, st));
 }
 function projection(S, st) { // a thousand simulated paths; only when asked
@@ -194,7 +198,8 @@ function projection(S, st) { // a thousand simulated paths; only when asked
 function positions(S) {
   const out = []; for (const e of ['P', ...groupOf(S, 'P')]) { const P = ent(S, e).port;
     for (const id in P.debt) { const D = S.debts[id], p = P.debt[id]; if (!D) continue; const c = S.cos[D.co], v = p.q * D.px; out.push({ id, e, D, c, q: p.q, v, cost: p.cost, inc: D.pik || c.status === 'ch11' ? 0 : p.q * effCpn(S, D), dur: duration(S, D), y: D.ytm, name: c.name + D.name }); }
-    for (const id in P.gov) { const g = S.govs[id], p = P.gov[id]; if (!g) continue; const v = p.q * g.px; out.push({ id, e, g, q: p.q, v, cost: p.cost, inc: p.q * (g.cpn || g.y), dur: -(govPx(g, S, .0001) / g.px - 1) * 1e4, y: g.y, name: g.name }); } }
+    for (const id in P.gov) { const g = S.govs[id], p = P.gov[id]; if (!g) continue; const v = p.q * g.px; out.push({ id, e, g, q: p.q, v, cost: p.cost, inc: p.q * (g.cpn || g.y), dur: -(govPx(g, S, .0001) / g.px - 1) * 1e4, y: g.y, name: g.name }); }
+    if (e === 'P') for (const id in P.muni) { const b = S.muni?.bd[id], p = P.muni[id]; if (!b) continue; const g = { name: MU.bondName(S, b), mat: b.mat, cpn: b.stop ? 0 : b.cpn }; out.push({ id, e, g, mu: b, q: p.q, v: p.q * b.px, cost: muniBasis(S, b, p), inc: p.q * g.cpn, dur: MU.duration(b), y: MU.worst(S, b).y, name: g.name }); } }
   for (const r of out) r.g1 = r.v - r.cost; return out;
 }
 function mineView(S, st) {
@@ -203,7 +208,7 @@ function mineView(S, st) {
   for (const r of R) { const m = r.D ? r.D.mat : r.g.mat, live = r.D ? r.c.status !== 'ch11' : true; if (!live) continue; const end = Math.floor(m / DAYS_YR); for (let y = Math.floor(S.day / DAYS_YR); y <= end && y < S.day / DAYS_YR + 12; y++) { const a = (lad[y] ||= [0, 0]), f = clamp((Math.min(m, (y + 1) * DAYS_YR) - Math.max(S.day, y * DAYS_YR)) / DAYS_YR, 0, 1); if (r.D || r.g.cpn) a[0] += (r.D ? r.inc : r.q * r.g.cpn) * f; if (y === end) a[1] += r.q; } }
   const ys = Object.keys(lad).map(Number).sort((a, b) => a - b), votes = memo('votes', wk(S) + ':' + corp.map((r) => r.id + sig(r.q, 4)).join(), () => { const seen = new Set(), o = []; for (const r of corp) if (!seen.has(r.c.id)) { seen.add(r.c.id); for (const k of lmt.docRead(S, r.c.id)) if (k.yours > 0) o.push({ c: r.c, id: k.ids.find((i) => mineIn(S, S.debts[i]) > 0) || k.ids[0], name: k.name, s: k.yours / k.votes, thr: 1 }); } return o.sort((a, b) => b.s - a.s); });
   return h('div.grid', { style: { alignItems: 'start' } }, h('section.panel.board.w12', { class: corp.length ? 'cr-k5' : '' }, kpis(kpi('Worth today', money(v), ai > 5e-4 ? `and ${money(ai)} of accrued interest` : null, { big: true }), kpi('Gain', money(g), Math.abs(g / Math.max(1e-9, v - g)) < 5e-4 ? 'flat' : spct(g / Math.max(1e-9, v - g)), { tone: tone(g) }), kpi('Interest a year', money(inc), pct(inc / Math.max(v, 1e-9)) + ' on value'), kpi('If yields rise a point', money(-dv), null, { term: 'duration' }), corp.length > 0 && kpi('If every borrower failed', money(bad), 'against today’s prices', { term: 'recovery-rate' }))),
-    panel('Positions', table([{ k: 'name', label: 'Holding', cell: (r) => { const by = r.e !== 'P' ? ` · held by ${nameOf(S, r.e)}` : ''; return r.D ? coCell(r.c, 24, r.D.name + by) : h('span', h('b', r.g.name), h('small', by)); } }, { k: 'v', label: 'Value', fmt: 'money', m: 'main' }, { k: 'q', label: 'Face', fmt: 'money', m: 'sub' }, { k: 'px', label: 'Price', n: true, m: 'sub', sort: (r) => r.v / r.q, cell: (r) => cents(r.v / r.q) }, { k: 'c', label: 'Paid', n: true, m: 'sub', sort: (r) => r.cost / r.q, cell: (r) => cents(r.cost / r.q) }, { k: 'g1', label: 'Gain', n: true, m: 'sub', cell: (r) => h('span', { class: tone(r.g1) }, money(r.g1)) }, { k: 'y', label: 'Yield', n: true, m: 'sub', cell: (r) => yp(r.y) }, { k: 'x', label: '', sort: false, m: 'act', cell: (r) => btn('Sell', () => (r.D ? tradeSheet(r.id, -1, { as: r.e }) : govSheet(r.id, -1, { as: r.e })), { c: 'xs' }) }], R, { id: 'cr-mine', sort: '-v', onRow: (r) => (r.D ? open(r) : govSheet(r.id, -1, { as: r.e })) }), { w: 7 }),
+    panel('Positions', table([{ k: 'name', label: 'Holding', cell: (r) => { const by = r.e !== 'P' ? ` · held by ${nameOf(S, r.e)}` : ''; return r.D ? coCell(r.c, 24, r.D.name + by) : h('span', h('b', r.g.name), h('small', by)); } }, { k: 'v', label: 'Value', fmt: 'money', m: 'main' }, { k: 'q', label: 'Face', fmt: 'money', m: 'sub' }, { k: 'px', label: 'Price', n: true, m: 'sub', sort: (r) => r.v / r.q, cell: (r) => cents(r.v / r.q) }, { k: 'c', label: 'Paid', n: true, m: 'sub', sort: (r) => r.cost / r.q, cell: (r) => cents(r.cost / r.q) }, { k: 'g1', label: 'Gain', n: true, m: 'sub', cell: (r) => h('span', { class: tone(r.g1) }, money(r.g1)) }, { k: 'y', label: 'Yield', n: true, m: 'sub', cell: (r) => (r.y == null ? 'none' : yp(r.y)) }, { k: 'x', label: '', sort: false, m: 'act', cell: (r) => btn('Sell', () => (r.mu ? muniTicket(r.id, -1) : r.D ? tradeSheet(r.id, -1, { as: r.e }) : govSheet(r.id, -1, { as: r.e })), { c: 'xs' }) }], R, { id: 'cr-mine', sort: '-v', onRow: (r) => (r.mu ? G.go('munis', r.id) : r.D ? open(r) : govSheet(r.id, -1, { as: r.e })) }), { w: 7 }),
     h('div.w5.col', { style: { gap: '14px' } }, votes.length > 0 && panel('Where you have a vote', h('div.col', votes.slice(0, 5).map((x) => h('div', h('div.row', h('a', { onclick: () => G.go('credit', x.id, { tab: 'holders' }) }, `${x.c.name}: ${x.name}`), h('div.sp'), h('b', pct(x.s))), voteBar(x.s))), h('p.sm.mut', 'The marks are a third, which blocks a chapter 11 plan, and half, which makes you the Required Lenders.'))),
       ys.length > 0 && panel('Cash coming back if everyone pays', bars({ cats: ys.map((y) => String(y0 + y)), series: [{ name: 'Interest', v: ys.map((y) => lad[y][0]) }, { name: 'Principal', v: ys.map((y) => lad[y][1]) }], stacked: true, yf: 'money', h: 190 }))));
 }
