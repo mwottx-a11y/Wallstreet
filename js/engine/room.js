@@ -121,18 +121,20 @@ export const pays = { escrow: (f) => f !== 'client', policy: (f, dep) => f === '
 export function judged(S, co) { const x = seen(S, co.id), k0 = capital(S, co), A = asKnown(S, co), E0 = marketEV(S, A), cut = x?.flaw && known(S, co) >= 2 ? middling(x.flaw) : 0; return { EV: E0 * (1 - cut), raw: E0, rest: k0.V - k0.EV, D: k0.D, vol: k0.vol, ebitda: eyes(S, co).ebitda, A }; }
 // The chance that so much money, or its worth, is the best offer on the day. Others have been through the accounts. He may have only the book, or his own accountants' figure, so what he is unsure of is how far the truth
 // is from what he sees. The same tries for every bid, so a higher one never looks worse. Nothing in it is hidden from him: what he cannot know is drawn.
-const TRIES = 1000, DRIFT = .62; let kept = { key: '' }; // DRIFT: how much a business wanders until the day, as a share of its volatility
+export const BOOK = { sd: .09, over: .03 }; // how far the book is from the truth, in logs of what the company earns, and how much it flatters: measured on 276 sales
+const TRIES = 1000, DRIFT = { ven: 1.7 }, wander = (S, co) => (DRIFT[co.pv.own] || 1.2) * assetVol(S, co); let kept = { key: '' }; // how much a business wanders until the day, measured on the register, as a multiple of its volatility. One time in twelve it is news, and more than twice that. Most of the time it creeps up a little, and what falls falls further
 function field(S, co, p) {
-  const x = seen(S, co.id), lv = known(S, co), key = `${S.seed}|${S.day}|${co.id}|${p.id}|${lv}|${x?.d}|${p.raid ? 1 : 0}|${S.nid}|${co.px}`; if (kept.key === key) return kept.t; const J = judged(S, co), R = mkRng('room'), acc = lv >= 2, sd = acc ? x?.err ?? .025 : .06, mid = acc ? 0 : -.02, T = Math.max(0, p.due - S.day) / DAYS_YR, v = co.pv, vc = v.own === 'ven' ? PVP.vc : 0;
-  const up = { ...J.A, segs: J.A.segs.map((s) => ({ ...s, mgn: s.mgn * 1.05 })) }, el = clamp((marketEV(S, up) / J.raw - 1) / .05, 0, 2), tame = Math.exp(-.5 * assetBeta(co) * S.mac.mkt), w = DRIFT * assetVol(S, co) * Math.sqrt(T), sees = acc && DIG[x?.dep]?.sees || 0, pf = x?.flaw ? 0 : .2 * (1 - sees) / (1 - .2 * sees), KS = Object.keys(FLAW);
+  const x = seen(S, co.id), lv = known(S, co), key = `${S.seed}|${S.day}|${co.id}|${p.id}|${lv}|${x?.d}|${p.raid ? 1 : 0}|${S.nid}|${co.px}`; if (kept.key === key) return kept.t; const J = judged(S, co), R = mkRng('room'), acc = lv >= 2, sd = acc ? x?.err ?? .025 : BOOK.sd, mid = acc ? 0 : -BOOK.over, T = Math.max(0, p.due - S.day) / DAYS_YR, v = co.pv, vc = v.own === 'ven' ? PVP.vc : 0;
+  const up = { ...J.A, segs: J.A.segs.map((s) => ({ ...s, mgn: s.mgn * 1.05 })) }, el = clamp((marketEV(S, up) / J.raw - 1) / .05, 0, 2), tame = Math.exp(-.5 * assetBeta(co) * S.mac.mkt), w = wander(S, co) * Math.sqrt(T), sees = acc && DIG[x?.dep]?.sees || 0, pf = x?.flaw ? 0 : .2 * (1 - sees) / (1 - .2 * sees), KS = Object.keys(FLAW);
   const at = (EV, q) => { const V = EV + J.rest; return Math.max(equityValue(V, J.D, J.vol), V * .0015, V + q * EV - J.D); }, out = [];
   for (let i = 0; i < TRIES; i++) {
-    const EV = J.raw * (1 + el * (Math.exp(mid + sd * rndn(R)) - 1)) * Math.exp(w * rndn(R)), n = p.few ? 1 + Math.floor(rnd(R) * 3) : 2 + Math.floor(rnd(R) * 4), bad = rnd(R) < pf ? middling(KS[Math.floor(rnd(R) * KS.length)]) : 0, late = rnd(R) < (p.raid ? 1 : JOIN), M = EV * (.4 + .6 * tame); let top = .95 * at(EV, -9);
+    const EV = J.raw * (1 + el * (Math.exp(mid + sd * rndn(R)) - 1)) * Math.exp(w * (.15 + rndn(R) * (rnd(R) < 1 / 12 ? 2.4 : 1))), n = p.few ? 1 + Math.floor(rnd(R) * 3) : 2 + Math.floor(rnd(R) * 4), bad = rnd(R) < pf ? middling(KS[Math.floor(rnd(R) * KS.length)]) : 0, late = rnd(R) < (p.raid ? 1 : JOIN), M = EV * (.4 + .6 * tame); let top = .95 * at(EV, -9);
     for (let j = 0; j < 6; j++) { const t = rnd(R) < TRADE ? PVP.trade : 0, u = PVP.lo + (PVP.hi - PVP.lo) * rnd(R), z = rndn(R), s = rnd(R) < SAW, b = j === 5 ? .04 * (rnd(R) - .5) : 0; if (j >= n && !(j === 5 && late)) continue; const y = Math.min(at(EV, u + t + vc + b), at(M, PVP.hi + t + vc + b)) * Math.exp(.015 * z) - (x?.flaw ? middling(x.flaw) : s ? bad : 0) * EV; if (y > top) top = y; }
     out.push(top);
   }
   kept = { key, t: out.sort((a, b) => a - b) }; return kept.t;
 }
+export const oddsFor = (S, co, p, x) => oddsAt(field(S, co, p), x);
 const oddsAt = (t, x) => { let a = 0, b = t.length; while (a < b) { const m = (a + b) >> 1; if (t[m] <= x) a = m + 1; else b = m; } return clamp(a / t.length, .01, .99); };
 
 // {ok, why, warn, ev (the business), eq (the shares), counts (what the seller takes it for), odds, cheque, debt, parts, own (his part of the company afterwards), cover, fin (the money, from deals.js), called, ask}
