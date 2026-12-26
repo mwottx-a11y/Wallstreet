@@ -303,19 +303,21 @@ export function capital(S, co) { // everything a pricing pass needs. ub: earned 
 }
 let H_deriv = () => 0; export const setDerivMV = (f) => { H_deriv = f; };
 export function defaultEV(EV, D, V) { return Math.min(EV * .88, Math.max(.70 * D, EV * .22)); } // expected EV at the moment of default
+// A private company in court, or on its way there with somebody named in it, is priced by the estimate the case page shows (outlook, ch11.js), which is also what a supplier's claim is priced on. {rec: by loan, loan: what is paid for it today}
+let OUTLOOK = () => null; export const setOutlook = (f) => { OUTLOOK = f; };
 export function repriceDebt(S, co, k = null) {
   k ||= capital(S, co);
   if (k.D <= 0) return;
-  const st = co.status === 'ch11', ill = !st && co.pv?.hurt, dead = st || ill ? k.EV * .93 : defaultEV(k.EV, k.D, k.V); // ill: a private company whose lenders have begun to talk. They know what it is worth today, and what may be had back from its owner (ch11.js inPlay)
+  const st = co.status === 'ch11', ill = !st && (co.pv?.hurt || co.pv?.called && co.pv), dead = st || ill ? k.EV * .93 : defaultEV(k.EV, k.D, k.V), o = co.pv && (st || ill && !co.pv.quiet) ? OUTLOOK(S, co) : null; // ill: a private company whose lenders have begun to talk. They go on knowing it after the loan has been called (called), and until it files. They know what it is worth today, and what may be had back from its owner (ch11.js inPlay)
   const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash + (k.ub || 0) : Math.min(co.cash, dead * .04), admin: dead * .05, clear: ill?.av || 0 });
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
-    const R = wf.rec[i] ?? .9; D.rec = R;
-    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(R * Math.exp(-TOLL.court * S.mac.cr * TOLL.years), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
+    const R = o?.rec[i] ?? wf.rec[i] ?? .9; D.rec = R;
+    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(o ? o.loan[i] ?? R : R * Math.exp(-TOLL.court * S.mac.cr * TOLL.years), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
     // near-dated paper that liquidity plainly covers is safer than the company
     const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
     // a maturity the company cannot fund is a coin toss between par and the recovery
     const wall = T < 1 && co.liq < 1 && D.kind !== 'RCF' ? (1 - co.liq) * .75 * (1 - T * .6) : 0;
-    D.h = h; D.px = debtPx(S, D, h, R) * (1 - wall) + Math.min(R, 1) * wall; D.ytm = debtYield(S, D);
+    D.h = h; D.px = debtPx(S, D, h, R) * (1 - wall) + Math.min(R, 1) * wall; if (o) D.px = Math.min(D.px, clamp(o.loan[i] ?? R, .005, 1)); D.ytm = debtYield(S, D);
   }
 }

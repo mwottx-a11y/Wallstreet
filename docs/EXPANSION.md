@@ -319,3 +319,22 @@ Found when the mended halves were joined:
 | 54 | "$22.20 to $22.20"; "Overtaken by events. Overtaken by events."; no public shareholders, listed as one of the owners of a private company | one figure; once; left out |
 | 55 | **The worker that keeps the game for offline play never finished installing on a server that forbids caching and gives a browser six connections,** ours for local play among them: a picture nobody read kept its connection | `sw.js` reads each answer to its end at once. Not to be mended elsewhere, so the one change to a file that is nobody's. A test, which the worker as it was fails |
 | 56 | The scripted career put its money into towns and shares and could pay for no second company, so it bought seven and the test asks for eight | it sells shares it holds on margin before a purchase; no threshold was changed |
+
+Found when the money of the private half was counted again (the figures are in PRIVATE_MODEL sections 8 and 12):
+
+| | Found | Mended |
+|---|---|---|
+| 57 | **"Nine per cent behind the index" was the index itself.** The player who stepped into failing companies and won nothing had his money in the bank for 640 days while the index rose 19%; one who did nothing at all ended 9.3% behind in the same 24 worlds | measured with idle money at the index |
+| 58 | **The loan of a company brought to court fell from 96 cents to 75 that morning, and was repaid in full in ten weeks:** +17 points a year on the whole account, in twelve worlds of twelve | priced for a sale, and at the hammer's price once it falls |
+| 59 | **Opening every auction, to be outbid, was a living:** a fee of 3% for a bid that had cost nothing, in listed cases as well | the first bid costs 2% |
+| 60 | **The lender's file was thrown out on the morning it came,** in every career older than a year, so nobody could read before he bid | kept while it is good; the ticket in court shows his own figure beside the market's, and the overheads that no bidder pays for |
+| 61 | Whoever bought all of them in court, at any price, and left them alone came out ahead: a sick business that has been through court grows faster than its price said | rivals bid 6% more (`COURT`) |
+| 62 | **Suppliers' claims in a private company's case were still priced the old way,** at 19 to 52 cents for what was paid at 74 to 100 ten weeks later: +37 points a year on $50m, in eight worlds of eight | one estimate, `outlook`, for the loans, the claims, the pieces sold before a petition and every page that says what a class will get |
+| 63 | **The old owner of an insolvent company was paid in 27 sales of 38,** and suppliers whole in 33 of 44. The unsecured pool was what the last accounts said, 2% to 7% of value | a filing brings the claims that filings bring, for private companies |
+| 64 | A first bidder lost his fee when somebody else defaulted | he keeps it, unless the default is his. Private cases only: a listed one still cancels it |
+| 65 | The ticket charged for a first bid, and counted it against his purse, after the day for naming one had passed | asked of the calendar |
+| 66 | The figures for the careful rule did not repeat | taken again on 72 fresh worlds |
+| 67 | **A private case bound for a plan was sold far too cheaply:** its loan at 64 cents and its suppliers at 14, for what paid 83 and 51. Nobody had to do anything but wait; +9 to +17 points a year on $250m, 24 worlds of 24 | priced on the better of the plan and of the sale that anybody can force |
+| 68 | **In the days between a loan being called and the petition** the same paper forgot that the company was in trouble, and what its owner might have to give back | `pv.called`, and `pv.av` carried into the case |
+| 69 | The player's own bid raised the price of his own paper, a bid had no ceiling, and winning without the money cost nothing | his bid is left out of the estimate; a quarter over at most; a tenth of the price forfeited. Private cases only |
+| 70 | What the first bidder offered was not read, though it tells the price: claims bought when he opened at the page's value were ahead in 100 cases of 103 | read (`OPENED`) |
