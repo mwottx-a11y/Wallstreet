@@ -333,27 +333,28 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
 
 ## Municipal bonds
 
-Measured on the module in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`), twelve worlds of six years, which `test/muni-bands.test.mjs` prints and holds to the document's bands.
+Measured on the module in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`), 24 worlds of six years, which `test/muni-bands.test.mjs` prints and holds to the document's bands.
 
 | | Present day | After the flood | Binge | Junk |
 |---|---|---|---|---|
-| Good bonds, a year: 5 / 50 / 95% | −1.4, 3.3, 7.9 | −10.6, 2.9, 9.7 | −4.6, 1.9, 7.2 | −0.9, 5.0, 14.9 |
-| High yield, a year | −12, 3.4, 14 | −8, 6.8, 40 | −12, 2.7, 26 | −16, 6.6, 34 |
-| Issuers that stop paying, per ten years | 6.1 | 10.3 | 3.5 | 6.1 |
-| Good long bonds with all the broker lends, mean a year | −5.3 | 6.4 | −9.8 | 1.6 |
-| The four weakest authorities bought on day one, mean of the first year | 6.7 | 6.0 | 0.8 | 1.0 |
+| Good bonds, a year: 5 / 50 / 95% | −2.2, 3.1, 9.1 | −6.9, 2.9, 12.7 | −4.6, 1.7, 9.1 | −2.3, 5.4, 15.3 |
+| High yield, a year | −15, 3.1, 20 | −12, 7.4, 50 | −14, 2.7, 17 | −15, 6.1, 30 |
+| Issuers that stop paying, per ten years | 7.0 | 10.3 | 5.3 | 8.8 |
+| Good long bonds with all the broker lends, mean a year | −4.3 | 6.6 | −10.6 | 1.3 |
+| The four weakest authorities bought on day one, mean of the first year | 8.9 | 7.0 | −0.1 | −0.3 |
 
 Other seeds move a figure by a point or two, and the fifth percentiles by five. Borrowing to buy them loses in most years of the Present day and Binge, because the loan's interest is not deductible; after the flood, when the loan costs nothing, it pays, for a worst year of −40% or so.
 
-**In the whole game** companies are steadier than on that stand-in, and fewer towns stop paying: 2.8 in ten years in the Present day, 3.6 in Binge and 4.6 in Junk (ten worlds of eight years each), 8.5 after the flood (ten of six), besides the two of the first day. Before the pension plans were mended (MUNI_MODEL section 5) it was 1.6 in the Present day.
+**In the whole game** 7.4 issuers in ten years stop paying in the Present day, 6.3 after the flood, 4.8 in Binge and 5.6 in Junk (twelve worlds of ten years each, good to about one), besides the two of the first day; two to four of them file a petition. The first new one comes after about a year. It used to take five in the Present day and Binge, and an account that loved chapter 9 had nothing to do for three.
+**The first two cases,** to somebody who buys them and only waits: 10 to 18% a year on average by start, 14 over all, and one in five to two in five of the pieces lose. It was 21 to 39%. On a whole $250m account with 70 to 75% placed that is 2 to 3 points over doing nothing in the first year, where it was 5 to 9, and three in ten end below it (36 worlds in each start; docs/MUNI_MODEL.md, section 6).
 
 **What working the cases earns,** points a year over the index for a Partner who buys during offers and before plans, asks, votes and holds, at most 15% of his account in a class and 40% in all:
 
 | 5%, middle, 95% | Present day | After the flood | Binge | Junk |
 |---|---|---|---|---|
 | Promised (MUNI_MODEL section 16) | −0.1, 1.4, 3.9 | 0.6, 2.3, 4.8 | −0.3, 1.4, 3.4 | −1.1, 1.2, 2.7 |
-| Quick world, 24 of eight years (six after the flood); a test | −0.3, 1.5, 4.0 | 0.3, 2.4, 4.3 | −0.1, 1.4, 3.3 | −0.3, 1.4, 2.9 |
-| Whole game with both halves, ten worlds: lowest, middle, highest | 0.1, 0.5, 1.6 | 0.7, 3.4, 5.5 | 0.1, 0.8, 2.0 | −1.1, 1.5, 4.5 |
+| Quick world, 24 of eight years (six after the flood); a test | −0.6, 1.2, 2.9 | 0.5, 1.9, 3.6 | −1.5, 0.9, 3.4 | 0.1, 1.4, 2.9 |
+| Whole game with both halves, ten worlds: lowest, middle, highest, *before the first two cases were priced as they pay and three more towns were short; not measured again* | 0.1, 0.5, 1.6 | 0.7, 3.4, 5.5 | 0.1, 0.8, 2.0 | −1.1, 1.5, 4.5 |
 | The same Partner who asks for nothing, quick world | −0.6, 0.4, 1.5 | −0.1, 1.6, 2.9 | −0.4, 0.2, 1.0 | −0.4, 0.8, 2.3 |
 
 So in the whole game the work pays what was promised in Junk and after the flood, and **about half of it in the Present day and Binge**, because there are fewer cases to work and an account that has grown with a better index finds the classes small. The constants that raise it (what is offered for better terms, MUNI_MODEL section 8, and the .30 in `lim`) would take After the flood over the line of 6, so they were left where they are. What raises it without that is more issuers in trouble.
