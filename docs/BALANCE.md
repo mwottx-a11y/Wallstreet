@@ -333,15 +333,15 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
 
 ## Municipal bonds
 
-Measured on the module itself in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`; twelve worlds of six years each, `test/muni-bands.test.mjs` prints them).
+Measured on the module itself in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`): forty worlds of six years for the first two lines, twelve for the rest, which `test/muni-bands.test.mjs` prints and holds to the document's bands.
 
 | | Present day | After the flood | Binge | Junk |
 |---|---|---|---|---|
-| Good bonds, a year: 5 / 50 / 95% | −2.2, 3.2, 8.3 | −9.1, 2.6, 9.2 | −4.3, 1.9, 8.1 | −0.8, 5.0, 13.6 |
-| High yield, a year | −15, 4.7, 13 | −14, 9.5, 41 | −11, 2.9, 26 | −16, 6.3, 33 |
-| Issuers that stop paying, per ten years | 4.6 | 10 | 3.6 | 5.0 |
-| Good long bonds with all the broker lends, mean a year | −4.9 | 8.0 | −9.8 | 2.0 |
-| The four weakest authorities bought on day one, mean of the first year | 4.9 | 3.1 | −4.2 | −2.3 |
+| Good bonds, a year: 5 / 50 / 95% | −1.9, 3.2, 8.0 | −6.4, 3.0, 10.0 | −5.1, 1.7, 8.1 | −3.2, 5.2, 15.3 |
+| High yield, a year | −17, 3.7, 14 | −13, 7.5, 45 | −15, 2.9, 23 | −13, 6.3, 33 |
+| Issuers that stop paying, per ten years | 4.0 | 9.6 | 3.6 | 5.0 |
+| Good long bonds with all the broker lends, mean a year | −5.0 | 7.2 | −9.6 | 1.8 |
+| The four weakest authorities bought on day one, mean of the first year | 4.9 | 3.2 | −4.2 | −2.3 |
 
 Other seeds move a figure by a point or two, and the fifth percentiles by five (sixteen worlds of ten years, Present day: −3.8, 3.2, 12.1; high yield −19, 2.4, 20; 6.5 stops). Borrowing to buy them loses in most years of the Present day and Binge, because the loan's interest is not deductible; after the flood, when
 the loan costs nothing, it pays, for a worst year of −40% or so. High yield returns less than the scratch model's 4.0 in the middle, since until chapter 9 is built every failure ends in talks and none in an exchange or a plan. No odds of what the player can win by working a case were measured: there is no case to work yet.
