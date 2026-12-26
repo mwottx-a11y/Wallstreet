@@ -56,12 +56,14 @@ function seek(S, e) { // the company and division that have the works today, and
 // A petition by a private company he does not run is news too, and little of it: it goes on working, and how badly it does is still nobody's business. .97 keeps what he might have learnt of it under an
 // agreement from paying for two turns of the dealer, even in a town with a year or two of money left, where a larger step is worth seven points.
 const inCourt = (c) => c.status === 'ch11' || c.pv?.hurt?.stage === 'court';
+// What a case took off comes back over two years and not on the day it ends. The day is printed on the court's page weeks before, and a town with a year of money left would be worth half as much again that morning.
+const back = (S, e) => (e.fd == null ? 1 : 1 - (1 - e.f) * Math.max(0, 1 - (S.day - e.fd) / (2 * DAYS_YR))); // f: what the court took off it. fd: the last day it was seen there
 function works(S, M, e) { // how busy they are, 1 being the day the market opened. Mends the record when they change hands, so that nothing jumps by the change alone
   if (!e.gone) {
     const f = seek(S, e); if (f) {
-      const [c, s, moved] = f, open = !c.pv || c.ctrl === 'P', fat = open ? fatOf(c) : 0, k = !inCourt(c) ? 1 : open ? .85 : .97;
-      if (moved || open !== !!e.o || open && s.rev > e.r * 1.08) Object.assign(e, { co: c.id, sg: s.id, ind: s.ind, a0: e.a / k, r0: s.rev, f0: fat, p0: M.pi, o: open ? 1 : 0 }); // rev: a bolt-on elsewhere is not growth here
-      e.r = s.rev; e.c = k < 1 ? 1 : 0; e.m = c.ctrl === 'P' ? 1 : 0; e.a = clamp(e.a0 * (open ? Math.pow(s.rev / (e.r0 * M.pi / e.p0), .8) * (1 - e.f0 + fat) : 1) * k, 0, 1.6); return;
+      const [c, s, moved] = f, open = !c.pv || c.ctrl === 'P', fat = open ? fatOf(c) : 0, now = inCourt(c), was = e.c ? e.f : back(S, e), k = !now ? back(S, e) : e.c ? e.f : open ? .85 : .97; // what the petition takes is settled on the day it is filed, whoever has it afterwards
+      if (moved || open !== !!e.o || open && s.rev > e.r * 1.08) Object.assign(e, { co: c.id, sg: s.id, ind: s.ind, a0: e.a / was, r0: s.rev, f0: fat, p0: M.pi, o: open ? 1 : 0 }); // rev: a bolt-on elsewhere is not growth here
+      e.r = s.rev; e.c = now ? 1 : 0; if (now) { e.f = k; e.fd = S.day; } e.m = c.ctrl === 'P' ? 1 : 0; e.a = clamp(e.a0 * (open ? Math.pow(s.rev / (e.r0 * M.pi / e.p0), .8) * (1 - e.f0 + fat) : 1) * k, 0, 1.6); return;
     }
     e.gone = wound(S, e.co) ? 'closed' : 'private'; e.gd = S.day; e.a1 = e.a; e.c = 0;
   }
