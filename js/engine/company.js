@@ -6,7 +6,7 @@ import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, spread, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX, spendOn, informed } from './valuation.js';
+import { trueEbitda, coRev, hqCost, spread, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX, spendOn, heal, informed } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 import { done, sway, dealt, placing, soldBack, takeBack, unknocked, BACK } from './sway.js';
 
@@ -53,7 +53,7 @@ export function opsWeekly(S, co) {
     s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W; // the news in it arrives daily: outlookDaily
     const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, load) + push(S, s.ind) - bust * I.mgn * .12 - spendOn(s); // the market sees the last two coming: valuation.js ahead
     const dn = I.mgn * .30 * idio * z2;
-    s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82);
+    s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82); heal(s); if (bust && co.pv) s.dent = (s.dent || 0) + I.mgn * .12 * EASE;
     s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
     const kept = (z * idio * .35 + dn / Math.max(.03, s.mgn)) * .8 * (s.rev / Math.max(1, coRev(co))); co.hid += kept - kept * kept; // less its own square, which leaves the market right on average: earnings are a ratio to the estimate, and ratios favour the upside
     rev += s.rev * W; e += s.rev * s.mgn * W; cx += s.rev * I.cap * W;

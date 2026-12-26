@@ -100,7 +100,7 @@ The owner decides and resolves conflicts. The other team changes only what is na
 | `ui/screens/court.js` | M | the name of the fund in a claim | chip *Towns*; the trades list |
 | `ui/screens/empire.js` | P | nothing new until step 4 | card "The town" (step 3) |
 | `ui/screens/inbox.js`, `rivals.js`, `lab.js`, `reports.js`, `news.js`, `over.js`, `options.js`, `ui/parts.js` | M | previews of `pv.*` in `inbox.js`; skips `PREF` in `rivals.js`, `lab.js` | its section 13; the Swaps tab |
-| `css/app.css`, `sw.js`, `tools/build.mjs`, `kit.js`, `store.js` | nobody | nothing | nothing: `sw.js` keeps what the page reports, `build.mjs` follows imports |
+| `css/app.css`, `sw.js`, `tools/build.mjs`, `kit.js`, `store.js` | nobody | nothing | nothing. `sw.js` and the script at the head of `index.html` were changed once, after release 1 was attacked (docs/UI.md, Offline), and with them the line of `build.mjs` that puts the bundle in the place of that script |
 | `test/leak-world.mjs`, `leak-room.mjs`, `doors`, `links`, `sheets`, `own-acts`, `balance`, `tools/simulate.mjs` | P | its cases | its cases, in blocks of its own |
 | `docs/ARCHITECTURE.md`, `UI.md`, `GAME_DESIGN.md`, `BALANCE.md` | whoever merges | a section each | a section each |
 
@@ -274,3 +274,16 @@ Found when they were joined again, after step 2:
 | 35 | The page of what he holds said that nothing is carried above cost for a year, beside a company he runs at 29% above | it says which things that is true of |
 | 36 | "Pension-bond bonds" | "pension bonds" |
 | 37 | The Lab's picture of a break-up has had no figure for debt less cash, in the live game too: it asked for a line by a name that had changed | the name; a test |
+
+Found when five attackers had been at release 1, in the private half and in what the two share (the figures are in PRIVATE_MODEL sections 5, 8 and 12, the tests in `test/private-doors.test.mjs` and `shell.test.mjs`):
+
+| | Found | Mended |
+|---|---|---|
+| 38 | **Stepping into whatever failed and buying it in court beat the index by 15% to 31% in two and a half years,** because rivals in court bid less than anybody pays outside and the business then mended by itself | bids by `PVP`; margins that heal are priced as they will be (`seg.dent`) |
+| 39 | A flotation made a private company a listed one that had been run for eighteen months, and forgot what was still owed for it | the clock begins again; what is owed falls due |
+| 40 | The first lien went short while the old owner had his own dividend back | `waterfall({ clear })`, for private companies |
+| 41 | Money put in by way of a start-up sold for a cent was sold on at a premium | `putIn` counts it, for listed companies as well |
+| 42 | A fault his accountants found was taken off the price, paid for by the escrow, and not mentioned when he sold | paid for once |
+| 43 | A default swap held to its last day by a listed company of his turned the index into nothing, in the live game too, and the towns went with it | no years, no toll; a career that comes in so is put right (`sound`, priv.js); the towns take no news from an index that has none |
+| 44 | **A phone caught between two releases mixed their files,** and could be left with a page that would not start | whole editions (docs/UI.md, Offline) |
+| 45 | Nobody told a newcomer of the municipal market, whose first offer closes in a month | a letter from counsel on the first morning (`hello`, muni.js) |

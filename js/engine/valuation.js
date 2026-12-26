@@ -62,8 +62,11 @@ export function ahead(S, seg) { // points of margin the market adds to today's, 
   for (const c in I.cmd) { const b = I.cmd[c], q = S.cmd[c], e = cap(b, q.x), a = had(q, b); v += b * (lasting(c) * (AHEAD.now * e + (1 - AHEAD.now) * a) - a); }
   return v;
 }
+// A private company's lost customer, or its months in court, knock the margin further down than it stays: opsWeekly pulls it back within the year. Both are announced, so whoever buys the business knows what is on its way back
+// (seg.dent, in points of margin) and pays for nearly all of it on the day. Without this the week after a lost customer was the time to ring every owner. No division of a listed company carries it.
+export const MENDS = .95, heal = (s) => { if (s.dent && (s.dent *= 1 - EASE) < 1e-4) delete s.dent; };
 export function segEV(S, seg, mgn = seg.mgn) { // mgn: what it earns today, or is believed to
-  const I = IND[seg.ind]; let m = segMult(S, seg); if (seg.vc && seg.g > 0) { mgn += spendOn(seg); m *= growVC(seg.g) / growX(seg.g); } mgn = clamp(mgn + ahead(S, seg), -.5, .82);
+  const I = IND[seg.ind]; let m = segMult(S, seg); if (seg.dent) mgn += MENDS * seg.dent; if (seg.vc && seg.g > 0) { mgn += spendOn(seg); m *= growVC(seg.g) / growX(seg.g); } mgn = clamp(mgn + ahead(S, seg), -.5, .82);
   // Earnings value, but never below option value on revenue; smooth between the two.
   const ev = mgn * m, fl = I.floor * .55 * (.6 + .8 * seg.q) * Math.exp(S.ind[seg.ind].lvl), w = .12 * I.mgn * I.mult;
   return seg.rev * (Math.log(Math.exp((ev - fl) / w) + 1) * w + fl);
@@ -198,7 +201,7 @@ export function siloShare(S, co) { // fraction of total EV sitting in each silo
   for (const id in co.silos) { const z = co.silos[id]; let v = 0; for (const s of co.segs) if (s.silo === id) v += segEV(S, s, s.mgn + d) / tot; if (z.ip) v += z.ip; out[id] = Math.min(v, .9); }
   return out;
 }
-export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other = null, unenc = null, accrued = 0 } = {}) {
+export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other = null, unenc = null, accrued = 0, clear = 0 } = {}) { // clear: money no lien and no superpriority reaches, such as a dividend recovered from an owner. It goes to step 4 with the rest
   const ds = debts || co.debt.map((i) => S.debts[i]).filter((d) => d && d.face > 0), sh = siloShare(S, co), rows = [];
   let main = Math.max(0, ev);
   for (const d of ds) rows.push({ id: d.id, name: d.name, rank: d.rank, silo: d.silo, face: d.face * (1 + accrued), got: 0, w: d.face * (d.claimX || 1), cap: d.face * (1 + accrued), guar: d.guar, dip: d.kind === 'DIP', tc: !!d.tc });
@@ -216,7 +219,7 @@ export function waterfall(S, co, { ev, cash = 0, admin = 0, debts = null, other 
   const dip = fill(main, cl.filter((c) => c.rank < 10)); main = dip;
   let enc = sec.length ? main * (1 - u) : 0, free = main - enc;
   for (const rk of [...new Set(sec.filter((c) => c.rank >= 10).map((c) => c.rank))].sort((a, b) => a - b)) enc = fill(enc, sec.filter((c) => c.rank === rk));
-  free += enc; free = fill(free, cl.filter((c) => c.r.dip && c.rank >= 10));
+  free += enc; free = fill(free, cl.filter((c) => c.r.dip && c.rank >= 10)) + clear;
   const oth = { w: other ?? co.otherL ?? 0, cap: other ?? co.otherL ?? 0, got: 0 };
   const uns = [oth], subs = [];
   for (const c of cl) if (c.rank < 60) { const w = c.rank >= 40 ? c.w : Math.max(0, c.w - c.got); if (w > 1e-9 && c.cap - c.got > 1e-9) { c.w = w; uns.push(c); if (c.rank >= 50) subs.push(c); } }
@@ -303,8 +306,8 @@ export function defaultEV(EV, D, V) { return Math.min(EV * .88, Math.max(.70 * D
 export function repriceDebt(S, co, k = null) {
   k ||= capital(S, co);
   if (k.D <= 0) return;
-  const st = co.status === 'ch11', dead = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V);
-  const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash + (k.ub || 0) : Math.min(co.cash, dead * .04), admin: dead * .05 });
+  const st = co.status === 'ch11', ill = !st && co.pv?.hurt, dead = st || ill ? k.EV * .93 : defaultEV(k.EV, k.D, k.V); // ill: a private company whose lenders have begun to talk. They know what it is worth today, and what may be had back from its owner (ch11.js inPlay)
+  const wf = waterfall(S, co, { ev: dead, cash: st ? co.cash + (k.ub || 0) : Math.min(co.cash, dead * .04), admin: dead * .05, clear: ill?.av || 0 });
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
     const R = wf.rec[i] ?? .9; D.rec = R;

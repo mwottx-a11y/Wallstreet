@@ -373,6 +373,8 @@ Measured with `tools/players.mjs` on the tree with both halves in it, by the gam
 | Loans of companies in trouble, to the end. Present day; After the flood | 11, 3; 23, 3 | | −0.2; +0.5 | |
 | Suppliers' claims, the same | 15, 3; 17, 3 | | +2.0; +2.5 | |
 
+*After release 1 was attacked* the constants behind this table changed (margins open where the engine keeps them, damage is priced as it heals, courts bid what others bid). Played again: neglected families +2.4, +2.1, +1.1 in the middle and +5.5, −2.4, −2.8 pooled on 48 purchases; any family +6.7 and +0.6; left alone −3.5 and +0.5; loans of companies in trouble −1.3 in the Present day and −1.1 after the flood; suppliers' claims −2.2. **Stepping into what fails and buying it in court,** which this table did not have and which earned 15% to 31% over the index in 640 days, now ends 9% behind it, and 22% after the flood (PRIVATE_MODEL section 12).
+
 Sixteen purchases put a middle within about five points, so these look for holes and find none: only a player who picks the neglected third and works at it beats the index by much, and one run in three of his is just over the line of +8 at which a strategy would be a hole. The runs of the Present day repeat those made before the halves were joined to the last figure, which is as it should be.
 
 ## Still off
