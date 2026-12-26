@@ -1,0 +1,7 @@
+// an employer shrinks, files or closes: what the town's bonds do the same afternoon. And who gets what in five towns.
+import {world,tick,score,price,entitle} from './model.mjs';
+const{S,M}=world('w0','modern',false);for(let i=0;i<130;i++)tick(S,M);const show=(id)=>M.bd.filter(b=>b.is===id).map(b=>b.pl+' '+(100*b.px).toFixed(1)).join('  ');
+for(const[id,co]of[['DET','DLVN'],['SPO','GWTE'],['HAR','HCPL'],['STJ','GPRV'],['SAV','PAPB'],['ROC','LTHG'],['CLT','GCIR'],['CLA','GCIR'],['LVV','GMDR'],['DUL','VAS']]){const x=M.is[id],e=x.emp.find(e=>e.co===co),a=e.a,L=[];for(const f of[1,.9,.85,.25,1.06]){e.a=a*f;x.ent=null;score(S,x);price(S,M);L.push((f===1?'now':f===.85?'files':f===.25?'closes':f>1?'+6% jobs':'-10%')+' '+x.s.toFixed(1)+': '+show(id));}e.a=a;score(S,x);console.log(id,co,'w',e.w,'\n   '+L.join('\n   '));}
+for(const id of['HBG','DET','SPO','PR','CHI','PVD']){const c=entitle(S,M,M.is[id]);console.log(id,'theta',c.th.toFixed(2),Object.entries(c).filter(z=>z[1].claim).map(([k,v])=>`${k} $${v.claim.toFixed(0)}m ${(100*v.est).toFixed(0)}c`).join(' | '));}
+console.log('bonds',M.bd.length,'issuers',Object.keys(M.is).length,'face $bn',(M.bd.reduce((a,b)=>a+b.f,0)/1000).toFixed(1));
+for(let k=0;k<4;k++){const w=world('live'+k);console.log('seeded:',w.M.cases.map(c=>c.is+' '+c.st+' '+Object.entries(c.cls).map(([k,q])=>{const b=w.M.bd.find(b=>b.is===c.is&&b.pl===k);return k+' '+q.claim.toFixed(0)+'m at '+(100*b.px).toFixed(0)+', a third $'+(.34*q.claim*b.px).toFixed(0)+'m';}).join('; ')).join('\n        '));}

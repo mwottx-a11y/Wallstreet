@@ -1,13 +1,11 @@
-// court paper: buy at the petition, hold to the end; with and without a blocking third that settles
-import {world,tick,U,LAM} from './proto.mjs';const {clamp,mkRng,rnd,rndn}=U;
-const med=(a,q=.5)=>{const s=[...a].sort((x,y)=>x-y);return s[Math.round(q*(s.length-1))];};
-const sc=process.argv[2]||'modern',N=+process.argv[3]||30,Y=+process.argv[4]||10;const by={},pre={},irr=[],irb=[],R=mkRng(7);let n=0;const usd=[];
-for(let k=0;k<N;k++){const{S,M}=world('q'+k,sc);const h=[];let seen=0;for(let d=0;d<Y*260;d++){tick(S,M);if(d%65===0)h.push(M.bd.map(b=>b.px));
-  if((M.cases?.length||0)>seen){for(const c of M.cases.slice(seen)){n++;M.bd.forEach((b,i)=>{if(b.is!==c.is)return;const C=c.C[b.pl];(by[b.pl]||=[]).push(C.rec);(pre[b.pl]||=[]).push([h.at(-1)[i],h[Math.max(0,h.length-5)][i],b.px]);
-    const T=c.tau/260,fin=clamp(C.rec*Math.exp(.23*rndn(R)-.026),.02,1);const buy=b.px*(1+.012+.06*.35),PEN=c.C.PEN?.rec??C.rec,sec=b.pl==='REV'||b.pl==='STX',est=C.rec*Math.exp(.22*rndn(R)-.024),off=sec?est:.92*est;
-const dis=rnd(R)<.2,T2=T+(dis?1:0),pas=clamp((dis?.9*est:sec?off:off*(rnd(R)<.5?1.06:1)),.02,1);irr.push(Math.pow(pas/buy,1/T2)-1);if(sec)return;
-const pc=clamp(1.05-1.5*Math.max(0,PEN-off-.10),.15,.9),Rm=off+(Math.min(1,1.35*est)-off)*(.2+.5*(1-pc));const face=.35*C.claim;let f2=pas;if(!dis)for(const x of [Rm+.01,Rm-.01,Rm-.03])if(rnd(R)<1/(1+Math.exp((x-Rm)/.02))){f2=Math.max(off,x);break;}
-irb.push(Math.pow((f2*face-.45)/(buy*face),1/T2)-1);usd.push([buy*face,(f2-buy)*face-.45]);});}seen=M.cases.length;}}}
-console.log(sc,'cases/decade',(n/N/Y*10).toFixed(2));for(const k in by){const p=pre[k];console.log(k,by[k].length,'entitled',[.1,.5,.9].map(x=>(100*med(by[k],x)).toFixed(0)).join('/'),'px 1y before',(100*med(p.map(x=>x[1]))).toFixed(0),'quarter before',(100*med(p.map(x=>x[0]))).toFixed(0),'on the day',(100*med(p.map(x=>x[2]))).toFixed(0));}
-const f=(a)=>[.05,.25,.5,.75,.95].map(x=>(100*med(a,x)).toFixed(0)).join(' ')+' mean '+(100*a.reduce((x,y)=>x+y,0)/a.length).toFixed(0);
-console.log('irr passive ',f(irr));console.log('irr blocking',f(irb));console.log('cheque $m',[.1,.5,.9].map(x=>med(usd.map(z=>z[0]),x).toFixed(0)).join('/'),'profit',[.1,.5,.9].map(x=>med(usd.map(z=>z[1]),x).toFixed(1)).join('/'));
+// what a holder earns who only buys and waits: at the offer, at the petition. node court.mjs scenario worlds years
+import {world,tick,med,mean,qs} from './model.mjs';
+const sc=process.argv[2]||'modern',N=+process.argv[3]||40,Y=+process.argv[4]||10;const of=[],pt=[],bk={},pre={},dol=[];let fc=0,fn=0,fp=0;
+for(let k=0;k<N;k++){const{S,M}=world('q'+k,sc);let hold=[];const px=[];
+ M.hook=(S,M,x,c,st)=>{if(st==='petition'||(st==='week'&&c.st==='offer'&&!c.w)){if(c.st==='offer')c.w=1;for(const b of M.bd)if(b.is===x.id&&!['ULT','STX'].includes(b.pl))hold.push({b,c,k0:b.k,p:null,d:S.day,st:c.st==='offer'?'offer':'petition',est:c.cls[b.pl].est});}
+  if(st==='week'&&c.st==='offer'){c.pr=c.pr||[];}};
+ for(let d=1;d<=Y*260;d++){const open=M.cases.filter(c=>c.st==='offer').map(c=>[c,M.is[c.is]]);tick(S,M);for(const h of hold)if(h.p==null){h.k0=h.b.k;h.p=h.b.px*1.018;}if(d%65===0)px.push(M.bd.map(b=>b.px*b.k));for(const[c]of open)if(c.p1!=null&&!c.cnt){c.cnt=1;fn++;fp+=c.p1;if(c.out==='exchange')fc++;}
+  for(const h of[...hold]){const over=h.st==='offer'?(h.c.st!=='offer'||h.c.out):h.c.out;if(over){if(h.d===S.day)continue;const v=h.b.px*h.b.k/h.k0*.985;const g=v/h.p-1,t=Math.max((S.day-h.d)/260,.05);(h.st==='offer'?of:pt).push(h.st==='offer'?g:(1+g)**(1/t)-1);if(h.st!=='offer'){(bk[h.b.pl]||=[]).push(h.est);}hold=hold.filter(z=>z!==h);}}}}
+console.log(sc,'offers',fn,'carried',(100*fc/fn).toFixed(0)+'%','shown',(100*fp/fn).toFixed(0)+'%');
+console.log('bought when the offer opens, held to its close, net of dealer',qs(of));console.log('bought at the petition, held to the end, a year net of dealer',qs(pt));
+console.log('estimates at the petition',Object.entries(bk).map(([k,v])=>k+' '+[.1,.5,.9].map(q=>(100*med(v,q)).toFixed(0)).join('/')+' ('+v.length+')').join('  '));
