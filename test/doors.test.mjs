@@ -178,7 +178,7 @@ const WRITES = {
   'legal.js': 1, // a court takes a pill away, at most once a year
   'manage.js': 1, // the rating after a distressed tender, by size
   'market.js': 5, // the tape
-  'muni.js': 2, // a town's rating, not a company's: once a month at most, and no price reads it
+  'muni.js': 2, 'c9.js': 1, // a town's rating, not a company's: once a month at most and when it settles, and no price reads it
   'sim.js': 1 /* old saves, once: carryOver */, 'sway.js': 2,
 };
 const DIVISIONS = {
