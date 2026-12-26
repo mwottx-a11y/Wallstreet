@@ -599,7 +599,10 @@ A player with $5m has the same decisions at his size: a $1m piece of a loan with
 
 ## 15. Building it
 
-Four steps. Each ends with every old test passing, the tests named here added to `test/private.test.mjs` unless said otherwise, the scripted players of that step played, and something worth releasing.
+Four steps, released as docs/EXPANSION.md section 8 has it: steps 1 and 2 together, then 3, then 4. Until step 3 a covenant that breaks is answered by the club, whatever the player holds, and the letter says that the agent has done it. Until step 4 the page has no *Raising money*, no blocks and no preferred: founders' companies can be bought whole, and are described without their series.
+A later edition opens a register it finds at `S.pv.v` 1: step 4 gives quiet founders' companies their series and leaves alone any that are in play. A save of each release is a fixture for the next.
+
+Each step ends with every old test passing, the tests named here added to `test/private.test.mjs` unless said otherwise, the scripted players of that step played, and something worth releasing.
 
 **Step 1. The register.** `private.js` data, `open`, `within`, quiet life, clocks, `legalFT`, `hurt` with its quiet endings, processes that resolve among sponsors, the wire, `known`, `eyes`, the gate, the Private page (On offer to read, Everybody), company page, codex, `vc`, `debtPx`, `adj`. Nothing to buy yet.
 1. The world does not move: four scenarios, two years, with and without the register: everything but `S.pv`, its companies and loans, and letters numbered from 5,000,000 is the same JSON. Once more with the municipal market registered too (`test/join.test.mjs`).
