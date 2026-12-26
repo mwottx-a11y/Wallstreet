@@ -9,7 +9,7 @@ applies comes from. Written for readers who have sat through a confirmation hear
   super-priority tiers, silos with structural seniority, double-dip claims, unencumbered value, deficiency claims
   sharing with the notes, and contractual turnover. Two court-made adjustments sit on top: `c.pot` is a carve-out
   the secured lenders conceded in a settlement, paid for by the lenders who made it (`c.pots`); `c.av` is
-  avoidance recoveries, which are nobody's collateral. The fulcrum is read before any carve-out. When the result is to be set beside a
+  avoidance recoveries, which are nobody's collateral (for a private company they go down with the unencumbered value, so that a lender who is short shares in them: docs/PRIVATE_MODEL.md, section 8). The fulcrum is read before any carve-out. When the result is to be set beside a
   plan, the shares that plan gives management are passed in as one more cost of the exit (`grant`).
 - **`evalPlan(S, c, plan, V)`** asks what a plan *gives* each class at V. Share counts are fixed at plan value, so
   a higher court value enriches whoever took equity. That is why valuation is worth fighting about. Management's part of the new shares

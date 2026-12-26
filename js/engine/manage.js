@@ -592,7 +592,7 @@ function slate(S, co) { // same four names all quarter; est is what the search f
 }
 export function searchCeo(S, co) {
   co = asSeen(S, C(S, co)); const err = shut(S, co); if (err) return { ...no(err), candidates: [] }; const T = CEO_TRAITS.find((t) => t.id === co.ceo.trait);
-  return { ok: true, why: null, warn: [], current: { name: co.ceo.name, trait: co.ceo.trait, traitName: T?.name || co.ceo.trait, blurb: T?.blurb || '', loyal: co.ceo.loyal, tenure: (S.day - (co.ceo.since || 0)) / DAYS_YR }, severance: severance(co),
+  return { ok: true, why: null, warn: [], current: { name: co.ceo.name, trait: co.ceo.trait, traitName: T?.name || co.ceo.trait, blurb: co.ceo.first && root(S, co.id) === 'P' ? 'Owned it, or a part of it, until you bought it, and is still at the desk. Knows every customer by name, and which of them to ring.' : T?.blurb || '', loyal: co.ceo.loyal, tenure: (S.day - (co.ceo.since || 0)) / DAYS_YR }, severance: severance(co),
     candidates: slate(S, co).map((c) => ({ i: c.i, name: c.name, trait: c.t.id, traitName: c.t.name, blurb: c.t.blurb, est: c.est, err: .22, pay: wage(co, c.est), cost: c.t.cost, grow: c.t.grow, loyal: c.t.loyal, hint: SKILL.find(([k]) => c.est >= k)[1] })) };
 }
 // A new face is news once. The next one takes back what was left of the last one's welcome, so changing them every quarter does not add up.

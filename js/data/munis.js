@@ -234,7 +234,7 @@ export const HEADLINES = {
     { h: 'No court for {is}, and no quick answer', b: 'Holders will have to agree among themselves. People who have done this before put the end at about {date}.' },
   ],
   m_out: [
-    { h: '{is} settles with its bondholders at {cents} cents', b: 'Holders of the old bonds get new ones due in {year}. The average is {cents} cents on the dollar, and some classes did better than others.' },
+    { h: 'New bonds for old at {is}, worth {cents} cents on the dollar', b: 'Holders of the old bonds get new ones due in {year}. {cents} cents is the average over everything that was dealt with.' },
     { h: '{is} pays again, after a fashion', b: 'New bonds replace the old at an average of {cents} cents on the dollar. The first coupon began today.' },
   ],
   m_call: [
