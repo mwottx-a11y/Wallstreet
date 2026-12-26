@@ -6,18 +6,17 @@
 // Dice here are the register's own (S.pv). Letters that answer something he did take a public number; those that nobody asked for are written in post(), on the private counter.
 import { IND } from '../data/industries.js';
 import { FIRMS } from '../data/people.js';
-import { hash, mkRng, rnd, rndn, rrange, rint, chance, pick, clamp, sig, sum, money, pct, cents, fmtDate, DAYS_YR } from './util.js';
+import { hash, mkRng, rnd, rndn, rint, chance, pick, clamp, sig, sum, money, pct, cents, fmtDate, DAYS_YR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { uid, ent, isCo, cash, moveShares, transferShares, cashOutEquity, moveDebt, reduceDebt, addDebt, debtsOf, totalDebt, root, nameOf, groupStake, groupOf, pos, refreshControl, accrued } from './ledger.js';
-import { capital, equityValue, marketEV, fundEV, trueEbitda, estEbitda, coRev, assetBeta, assetVol, annuity, yld, eyes, asKnown, known, waterfall, worth, carry, rankName } from './valuation.js';
-import { quoteDebt, runGrowth, minCash } from './company.js';
-import { account } from './market.js';
+import { capital, equityValue, marketEV, trueEbitda, estEbitda, coRev, assetBeta, assetVol, annuity, yld, eyes, asKnown, known, waterfall, worth, carry, rankName } from './valuation.js';
+import { runGrowth, minCash } from './company.js';
 import { whole, PVP, startDeal, finPlan, purse, shoppers, stays, SELLER, newRegister } from './deals.js';
 import { petition, tradeClaims } from './ch11.js';
 import { mark as remark } from './manage.js';
 import * as AI from './ai.js';
-import { within, MIX, FLAW, TRADE, SAW, wire, about, list, drop, procOf, ownerOf, rate, limit, floorOf, best, accounts, middling, handOver, dry, bizOf, moreTime, swell, trim, club, mark, breach, cleared, passTo, isQuiet } from './priv.js';
+import { within, FLAW, TRADE, SAW, about, list, drop, procOf, ownerOf, rate, limit, floorOf, best, accounts, middling, handOver, dry, bizOf, moreTime, swell, trim, club, mark, breach, cleared, passTo } from './priv.js';
 
 const no = (why, x = {}) => ({ ok: false, why, msg: why, warn: [], ...x }), C = (S, id) => (typeof id === 'string' && Object.hasOwn(S.cos, id) && S.cos[id].pv ? S.cos[id] : null), procById = (S, id) => S.pv?.live.find((p) => p.id === id) || null;
 const day = (S, d) => fmtDate(S, d).replace(/ \d{4}$/, ''), days = (n) => `${n} trading day${n === 1 ? '' : 's'}`, cap1 = (t) => t[0].toUpperCase() + t.slice(1), first = (n) => n.replace(/^(Captain|Dr) /, '');

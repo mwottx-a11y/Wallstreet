@@ -99,7 +99,7 @@ let raf = 0, cost = 0; // cost: smoothed ms per repaint; slow devices repaint le
 function render(now) { if (now) { cancelAnimationFrame(raf); raf = 0; paint(); return; } raf ||= requestAnimationFrame(() => { raf = 0; paint(); }); }
 function paint() { const t0 = performance.now(); paint1(); cost = cost * .7 + (performance.now() - t0) * .3; }
 function paint1() {
-  if (V.id === 'loading') return;
+  if (V.id === 'loading') return; const now = G.S?.pv?.was?.[V.p]; if (now) V.p = now; // a private company that was floated has a ticker now
   if (V.id === 'title') { const n = h('div.titlepage', SCREENS.title.render()); if (app.firstChild?.className === 'titlepage') morph(app.firstChild, n); else { app.style.display = 'block'; app.style.overflow = 'auto'; app.replaceChildren(n); } paintAll(app); return; }
   if (!$('main')) shell(); drawTop(); if (phoneShell()) { drawDock(); drawSub(); } else { drawRail(); $('sub').hidden = true; } drawTape(); document.body.classList.toggle('running', !!(T.speed || T.skip));
   const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); const more = related(V.id, V.p, V.x); if (more) n.append(more); linkify(n, selfKey(V.id, V.p)); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }

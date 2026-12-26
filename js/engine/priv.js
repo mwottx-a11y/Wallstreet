@@ -12,7 +12,7 @@ import { news, inbox, fillTpl } from './news.js';
 import { uid, cash, addDebt, reduceDebt, removeDebt, drawDebt, payHolders, debtsOf, totalDebt, cpnOf } from './ledger.js';
 import { segEV, marketEV, trueEbitda, estEbitda, coRev, capital, equityValue, hazard, repriceDebt, eyes, known, informed, closedBook, veiled } from './valuation.js';
 import { makeCompany, newSeg, newCeo, genDocs } from './state.js';
-import { opsWeekly, closeQuarter, refreshLiquidity, cashYield, minCash, fcfRun, payDividend, distress, quoteDebt, issueDebt, fatNorm, OVERHEAD, OUTLOOK } from './company.js';
+import { opsWeekly, closeQuarter, refreshLiquidity, cashYield, minCash, fcfRun, payDividend, distress, quoteDebt, issueDebt, OVERHEAD, OUTLOOK } from './company.js';
 import { settleNew, killCompany } from './corp.js';
 import { solvency } from './manage.js';
 import { whole, PVP } from './deals.js';

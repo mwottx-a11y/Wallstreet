@@ -5,9 +5,9 @@
 import { h, G, local, phone, panel, tabs, table, chip, note, empty, kv, term, btn, kpi, kpis, seg, slider, field, select, check, modal, closeModal, drawModal, confirmBox, chg } from '../kit.js';
 import { Seal, wire, goCo } from '../parts.js';
 import { known, closedBook, swell, hearsay, book, owed, paidOut, whyHurt, about, funds, ageOf, procOf } from '../../engine/priv.js';
-import { previewSign, previewDig, previewLook, previewCall, previewBid, previewStep, previewTake, previewOut, DIG, LIKES, MOST, EARN, COVER, CUTS, askFor, askOf, claims, judged, holdings, afoot, waiting, laterPay, seen, signed } from '../../engine/room.js';
+import { previewSign, previewDig, previewLook, previewCall, previewBid, previewStep, previewTake, previewOut, DIG, LIKES, MOST, EARN, askOf, claims, judged, holdings, afoot, waiting, laterPay, seen, signed } from '../../engine/room.js';
 import { overheads } from '../../engine/manage.js';
-import { totalDebt, debtsOf, groupOf, ent } from '../../engine/ledger.js';
+import { totalDebt, debtsOf, groupOf } from '../../engine/ledger.js';
 import { worksIn } from './company.js';
 import { eyes, rankName, worth, carry } from '../../engine/valuation.js';
 import { purse } from '../../engine/deals.js';
