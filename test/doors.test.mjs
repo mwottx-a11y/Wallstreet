@@ -179,6 +179,7 @@ const WRITES = {
   'manage.js': 1, // the rating after a distressed tender, by size
   'market.js': 5, // the tape
   'priv.js': 2, // the register of private companies, which nobody can trade: both are nought, once a quarter
+  'muni.js': 2, 'c9.js': 1, // a town's rating, not a company's: once a month at most and when it settles, and no price reads it
   'sim.js': 1 /* old saves, once: carryOver */, 'sway.js': 2,
 };
 const DIVISIONS = {

@@ -4,6 +4,7 @@
 // Not advice. The documents control, and so do the courts, usually in that order.
 
 import { CODEX_PRIVATE } from "./codex-private.js";
+import { CODEX_MUNI } from './codex-muni.js';
 
 export const CODEX_CATS = [
   "Equity",
@@ -14,6 +15,7 @@ export const CODEX_CATS = [
   "Derivatives",
   "Commodities",
   "Private markets",
+  "Municipal debt",
   "Macro",
   "Accounting",
   "Law & regulators",
@@ -1560,9 +1562,10 @@ export const CODEX = [
     see: ["net-worth", "rival-raiders", "investigation-risk"] },
   { id: "simplifications", term: "What the game leaves out", cat: "Game rules", aka: ["not legal advice", "simplifications", "game versus reality"],
     s: "The Codex describes real concepts; the game simplifies them, and neither one is legal or investment advice.",
-    l: "Statutes, thresholds and case law change, courts disagree, and outcomes depend on documents and facts that no tooltip contains. Taxes, procedure and corporate structure are reduced to what makes a decision interesting. Every company, fund and financier in the game is invented. If you find yourself in one of these situations in earnest, consult counsel, preferably before signing.",
+    l: "Statutes, thresholds and case law change, courts disagree, and outcomes depend on documents and facts that no tooltip contains. Taxes, procedure and corporate structure are reduced to what makes a decision interesting. Every company, fund and financier in the game is invented. Places are real, and their finances are invented. If you find yourself in one of these situations in earnest, consult counsel, preferably before signing.",
     see: ["generated-documents", "trading-calendar", "recovery-model"] },
   ...CODEX_PRIVATE,
+  ...CODEX_MUNI,
 ];
 
 const norm = (v) => String(v == null ? "" : v)

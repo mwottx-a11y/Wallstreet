@@ -52,8 +52,8 @@ function above(f, i, y) { // odds of ending above y, read off the percentiles
 }
 const aboveH = (hist, y) => { let b = 0; for (const x of hist) b += x.x1 <= y ? x.y : x.x0 < y ? x.y * (y - x.x0) / (x.x1 - x.x0) : 0; return 1 - b; };
 const fpCo = (c) => [c.status, c.debt.length, c.shares.toFixed(1), c.segs.length, c.ctrl || '', G.S.flags.research?.[c.id]?.d ?? ''].join('/');
-const fpBook = (e) => { const p = e.port, o = []; for (const k in p.eq) o.push(k + sig(p.eq[k].q, 3)); for (const k in p.debt) o.push(k + sig(p.debt[k].q, 3)); for (const k in p.gov) o.push(k + sig(p.gov[k].q, 3)); for (const x of [...p.opt, ...p.fut]) o.push(x.id + x.q); for (const x of p.swp) o.push(x.id); return o.join(); };
-const holds = (e) => { const p = e.port; return Object.keys(p.eq).length + Object.keys(p.debt).length + Object.keys(p.gov).length + p.opt.length + p.fut.length + p.swp.length; };
+const fpBook = (e) => { const p = e.port, o = []; for (const k in p.eq) o.push(k + sig(p.eq[k].q, 3)); for (const k in p.debt) o.push(k + sig(p.debt[k].q, 3)); for (const k in p.gov) o.push(k + sig(p.gov[k].q, 3)); for (const k in p.muni) o.push(k + sig(p.muni[k].q, 3)); for (const x of [...p.opt, ...p.fut]) o.push(x.id + x.q); for (const x of p.swp) o.push(x.id); return o.join(); };
+const holds = (e) => { const p = e.port; return Object.keys(p.eq).length + Object.keys(p.debt).length + Object.keys(p.gov).length + Object.keys(p.muni || {}).length + p.opt.length + p.fut.length + p.swp.length; };
 
 // ---------- subjects and questions ----------
 const ASK = {

@@ -18,4 +18,6 @@ export const H = {
   // onBought(S, co, d)          the purchase d of a private company has closed: priv.js starts the cover and the earn-out
   // onClosure(S, co, seg, dRev) the owner has shut a works, and dRev of the company's sales went with it
   // lent                        not a call: whose stream, counter and lists S is running on ('private', 'municipal'), or absent. Neither half runs inside the other
+  // sellMuni(S, id, q)          the broker sells his municipal bonds
+  // muniReq(S, b)               what the broker wants held against a municipal bond, as a share of its value
 };

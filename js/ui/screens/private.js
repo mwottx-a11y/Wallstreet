@@ -7,6 +7,7 @@ import { Seal, wire, goCo } from '../parts.js';
 import { known, closedBook, swell, hearsay, book, owed, paidOut, whyHurt, about, funds, ageOf, procOf } from '../../engine/priv.js';
 import { overheads } from '../../engine/manage.js';
 import { totalDebt } from '../../engine/ledger.js';
+import { worksIn } from './company.js';
 import { eyes, rankName } from '../../engine/valuation.js';
 import { RESERVES, PRIVATE, houseShort } from '../../data/private.js';
 import { IND } from '../../data/industries.js';
@@ -67,7 +68,7 @@ const closed = (S, c, what) => panel(null, empty(what, `${closedBook(S, c.id)} T
 const TABS = {
   overview(S, c) {
     const k = known(S, c), g = hearsay(S, c), v = c.pv, W = S.pv.wire.filter((n) => n.cos.includes(c.id)).slice(-8).reverse(), b = k >= 1 ? book(S, c) : null;
-    return h('div.grid', panel('What it does', h('div.col', h('p.pv-say', c.desc), v.hook && HOOK[c.id] && h('p.sm.mut', { style: { margin: 0 } }, 'Said over lunch: ', HOOK[c.id]), kv([['Trade', IND[c.ind].name], ['Town', c.hq], ['Founded', String(c.founded)], ['Run by', c.ceo.name], ['Sales, roughly', about(g.sales)], ['Worth, people guess', range(g)]])), { w: b ? 6 : 7 }),
+    return h('div.grid', panel('What it does', h('div.col', h('p.pv-say', c.desc), v.hook && HOOK[c.id] && h('p.sm.mut', { style: { margin: 0 } }, 'Said over lunch: ', HOOK[c.id]), kv([['Trade', IND[c.ind].name], ['Town', c.hq], ['Founded', String(c.founded)], ['Run by', c.ceo.name], ['Sales, roughly', about(g.sales)], ['Worth, people guess', range(g)]]), worksIn(S, c)), { w: b ? 6 : 7 }),
       b && panel(h('span', 'What the ', term('teaser-and-book', 'book'), ' says'), h('div.col', kv([['Sales', money(b.sales)], [term('quality-of-earnings', 'EBITDA as the seller has it'), money(b.stated)], ['of which added back', money(b.adds)], ['EBITDA without them', money(b.ebitda)], ['Debt', b.debt > .05 ? money(b.debt) : 'none'], ['The banker’s range, debt included', `${money(b.lo)} to ${money(b.hi)}`]]), h('p.sm.mut', { style: { margin: 0 } }, 'What is added back is what the seller says will not happen again. A book is written by the side that wants the money.')), { w: 6 }),
       panel('On the private wire', W.length ? wire(W, { bodies: true }) : h('p.mut', 'Nobody has written about it lately. It has not complained.'), { w: b ? 12 : 5 }));
   },

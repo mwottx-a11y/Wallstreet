@@ -15,7 +15,7 @@
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
 import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen, closedBook } from '../engine/valuation.js';
-import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
+import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos, muniBasis, muniGain } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
 import { vixOf } from '../engine/macro.js';
@@ -23,6 +23,8 @@ import * as F from './forecast.js';
 import * as RISK from './risk.js';
 import * as DEALS from '../engine/deals.js';
 import * as DV from '../engine/derivs.js';
+import * as MU from '../engine/muni.js';
+import { ISSUER, PLEDGE, REAL } from '../data/munis.js';
 import * as LMT from '../engine/lmt.js';
 import * as CH from '../engine/ch11.js';
 import * as LEGAL from '../engine/legal.js';
@@ -612,7 +614,17 @@ function curve(S) {
             'roll|Return over a year or to maturity, curve unchanged|pct|hide'], G)],
     act: y(10) < y(2) ? 'An inverted curve charges you to own long bonds, so own them for the cut in rates and not for the income. Bills pay more to do nothing.' : `Holding long bonds pays if nothing happens. The two-year yields ${bps(y(2) - S.mac.short)} over the policy rate and the ten-year ${bps(y(10) - S.mac.short)}, for about four times the risk.` };
 }
+// One municipal bond: what it leaves after his tax, against the Treasury of its length, and what rates would do to it.
+function muniBond(S, id) {
+  const b = S.muni.bd[id], x = S.muni.is[b.is], I = ISSUER[b.is], W = MU.afterTax(S, b), P = PLEDGE[b.pl], tsy = yld(S, W.T), steps = [-.02, -.015, -.01, -.005, 0, .005, .01, .015, .02], px = steps.map((d) => MU.view(F.shockView(S, { rates: d }), S.muni).bd[id].px), h = S.muni.hist.d.slice(-b.w.length), c = b.stop && S.muni.cases.find((k) => k.is === b.is), est = c ? MU.expects(S.muni, b) : null;
+  return { title: MU.bondName(S, b), summary: `${REAL} ${c ? `The issuer has stopped paying. The bond is at ${cents(b.px)}, against an estimate of ${cents(est)} for its class, and nothing is paid until the talks end, about ${fmtMY(S, c.next)}.` : `At ${cents(b.px)} it yields ${pct(W.y, 2)} ${W.call ? `to the call in ${fmtMY(S, W.to)}` : 'to maturity'}${b.tx ? ', and the interest is taxed' : `, which leaves you as much as a taxed bond at ${pct(W.tey, 2)}`}. The Treasury of that length pays ${pct(tsy, 2)}, or ${pct(tsy * (1 - PTAX.ord), 2)} after your tax. A hundred basis points more on every rate would take it to ${cents(px[6])}.`}`,
+    kpis: [kpi('Price', cents(b.px)), c ? kpi('Estimate', cents(est)) : kpi('Yield to worst', pct(W.y, 2), W.call ? `called ${fmtMY(S, W.to)}` : 'at maturity'), !c && kpi('Left after your tax', pct(W.net, 2), `Treasury ${pct(tsy * (1 - PTAX.ord), 2)}`), kpi('Rating', c ? 'In default' : MU.RATE[x.rat]), !c && kpi('Duration', num(MU.duration(b), 2)), kpi('Pledge', P.s)],
+    sections: [!c && line('Price against rates', steps, [{ name: 'Price', y: px }], { xf: 'bps', yf: 'cents', numx: true, note: b.call ? 'It rises less than it falls: a borrower who can repay at par will.' : 'No call, so what falls can also rise.' }), b.w.length > 4 && line('Price history', h, [{ name: 'Price', y: b.w }], { xf: 'my', yf: 'cents' }),
+      table('The terms', ['k|Term', 'v|What it says|text|main'], [['Issuer', I.name], ['Pledge', P.n], ['Coupon', pct(b.cpn, 2)], ['Matures', fmtDate(S, b.mat)], ['Callable at par', b.call ? `from ${fmtDate(S, b.call)}` : 'no'], ['Outstanding', money(b.f)], ['Interest', b.tx ? 'taxed: borrowing to invest is arbitrage, section 148' : 'exempt, section 103'], b.esc && ['Paid from', 'Treasuries in escrow, at the call'], I.psf && ['Guaranteed by', 'the Permanent School Fund']].filter(Boolean).map(([k, v]) => ({ k, v })))],
+    act: c ? 'Buy it only for what the talks will bring, and only with money that can wait.' : b.tx ? 'Compare it with a corporate bond of the same rating. Nothing here is exempt.' : W.net > tsy * (1 - PTAX.ord) ? 'It leaves you more than the Treasury does, for more risk and a dealer’s spread. Hold it to the call and the spread is paid once.' : 'It leaves you less than the Treasury does. The exemption is not worth having at any price.' };
+}
 function bond(S, { debt }) {
+  if (S.muni && own(S.muni.bd, debt)) return muniBond(S, debt);
   const b = need(M.bondMath(S, debt)), D = S.debts[debt], co = D && S.cos[D.co],
     alt = D && debtsOf(S, co).filter((d) => d.id !== debt && d.face > .5 && d.kind !== 'RCF').map((d) => { const x = M.bondMath(S, d.id);
       return { name: d.name, px: d.px, y: x.y, z: x.z, dur: x.dur, rec: d.rec, rank: rankName(d.rank) }; });
@@ -891,6 +903,7 @@ function positions(S, eid) { // everything held, with cost, mark and gain, in $m
   for (const k in P.eq) { const p = P.eq[k], co = S.cos[k]; if (co) add(p.q < 0 ? 'Short' : 'Shares', k, co.name, p.q, p.q * co.px, p.cost, p.day, k);
     } for (const k in P.debt) { const p = P.debt[k], D = S.debts[k]; if (D) add('Debt', k, `${S.cos[D.co].name}, ${D.name}`, p.q, p.q * D.px, p.cost, p.day, D.co);
     } for (const k in P.gov) { const p = P.gov[k], g = S.govs[k]; if (g) add('Treasury', k, g.name, p.q, p.q * g.px, p.cost, p.day); }
+  if (eid === 'P') for (const k in P.muni) { const p = P.muni[k], b = S.muni?.bd[k]; if (!b) continue; add('Municipal', k, MU.bondName(S, b), p.q, p.q * b.px, muniBasis(S, b, p), p.day); out.at(-1).ord = muniGain(S, b, p, p.q, b.px).ord; } // cost: what is left of it. ord: discount that will be taxed as income
   // futures settle daily, so only today's variation is still unrealised
   for (const x of DV.derivBook?.(S, eid) || []) out.push({ kind: { opt: 'Option', fut: 'Future' }[x.kind] || 'Swap', id: x.id, co: x.co || (x.und?.t === 'eq' ? x.und.id : null),
         name: x.label, q: x.q ?? x.n, mv: x.mv, cost: x.mv - (x.kind === 'fut' ? x.mv : x.pnl), pnl: x.kind === 'fut' ? x.mv : x.pnl, all: x.pnl, day: null, held: null }); return out;
@@ -900,7 +913,8 @@ function portfolio(S, { eid, window: win }) {
   // what the position was worth n days ago, or what it cost if it is younger than that
   const e = ent(S, eid), A = account(S, eid), X = positions(S, eid), [lab, n] = WINDOW[win], start = CAREER.startCash?.(S) ?? 0, you = eid === 'P', then = (x) => {
     if (x.day != null && S.day - x.day < n) return x.cost; if (x.kind === 'Shares' || x.kind === 'Short') { const p = S.cos[x.id].pd.at(-1 - n); return p == null ? x.cost : x.q * p;
-      } if (x.kind === 'Debt') { const h = S.debts[x.id].hist, p = h.at(-1 - Math.round(n / 5)); return p == null ? x.cost : x.q * p; } return null; };
+      } if (x.kind === 'Debt') { const h = S.debts[x.id].hist, p = h.at(-1 - Math.round(n / 5)); return p == null ? x.cost : x.q * p; }
+    if (x.kind === 'Municipal') { const p = S.muni.bd[x.id].w.at(-1 - Math.round(n / 5)); return p == null ? x.cost : x.q * p; } return null; };
   for (const x of X) { const t = then(x); x.win = t == null ? null : x.mv - t; x.wt = x.mv / Math.max(Math.abs(A.nw), 1e-9); } const cf = e.cf,
     known = { inc: 'Interest and dividends received, less interest bought', int: 'Interest on cash, less margin interest', fee: 'Fees and stock borrow', deal: 'Deal costs', other: 'Everything else' },
     gain = A.nw - start, un = sum(X, (x) => x.pnl), tax = (cf.tax || 0) - A.tax, parts = Object.keys(known).filter((k) => Math.abs(cf[k] || 0) > 1e-9).map((k) => ({ label: known[k],
@@ -947,8 +961,8 @@ function outlook(S, { eid, years, scenario }) {
 }
 function taxReport(S) {
   const e = S.ents.P, t = e.tax, accr = account(S, 'P').accr, now = accruedTax(S, 'P', accr), X = positions(S, 'P').filter((x) => x.kind !== 'Future'), T = (d) => accruedTax({ ents: { P: { tax: d } }, cos: {} }, 'P', accr), hand = Math.max(0, (t.carry || 0) - t.st - t.lt),
-    long = (x) => x.held != null && x.held >= DAYS_YR && x.kind !== 'Short', st = sum(X.filter((x) => !long(x)), (x) => x.pnl), lt = sum(X.filter(long), (x) => x.pnl),
-    all = T({ ...t, st: t.st + st, lt: t.lt + lt }), loss = X.filter((x) => x.pnl < 0),
+    long = (x) => x.held != null && x.held >= DAYS_YR && x.kind !== 'Short', cap = (x) => x.pnl - (x.ord || 0), own = sum(X, (x) => x.ord || 0), st = sum(X.filter((x) => !long(x)), cap), lt = sum(X.filter(long), cap), ex = S.muni?.ex, last = ex?.last,
+    all = T({ ...t, st: t.st + st, lt: t.lt + lt, ord: t.ord + own }), loss = X.filter((x) => x.pnl < 0),
     save = now - T({ ...t, st: t.st + sum(loss.filter((x) => !long(x)), (x) => x.pnl), lt: t.lt + sum(loss.filter(long), (x) => x.pnl) }), due = S.day + (DAYS_YR - (S.day % DAYS_YR)),
     soon = X.filter((x) => x.pnl > 0 && x.held != null && x.kind !== 'Short' && x.held < DAYS_YR && DAYS_YR - x.held <= 90).map((x) => ({ ...x, wait: DAYS_YR - x.held,
           saves: x.pnl * (PTAX.st - PTAX.lt) })), left = (due - S.day) / DAYS_YR, run = (k) => t[k] / Math.max(1 - left, .05), proj = T({ ...t, ord: run('ord'), div: run('div') }), amt = (f) => t[f] + (f === 'ord' ? accr : 0), best1 = [...soon].sort(by((x) => -x.saves))[0];
@@ -960,10 +974,11 @@ function taxReport(S) {
           [['Short-term gains', 'st'], ['Long-term gains', 'lt'], ['Interest, paid and accrued', 'ord'],
             ['Dividends', 'div']].map(([k, f]) => ({ k, amt: amt(f), rate: PTAX[f], tax: Math.max(0, amt(f)) * PTAX[f] })).concat([{ k: 'Losses offset, short against long and carried',
               amt: -(t.carry || 0), rate: null, tax: now - sum(['st', 'lt', 'ord', 'div'], (f) => Math.max(0, amt(f)) * PTAX[f]) }, { k: 'Owed', amt: null, rate: null, tax: now }])),
+        ex && (ex.inc > 0 || ex.dis > 0 || own > .0005 || last?.inc > 0) && table('Municipal bonds', ['k|This year', 'amt|Amount|money|main', 'say|What happens to it|text|sub'], [{ k: 'Exempt interest', amt: ex.inc, say: 'not taxed, section 103' }, ex.dis > 0 && { k: 'Margin interest not deducted', amt: ex.dis, say: 'it carries exempt bonds, section 265(a)(2)' }, own > .0005 && { k: 'Discount earned so far', amt: own, say: 'income when sold or repaid, section 1276' }, last?.inc > 0 && { k: `Exempt interest in ${last.y}`, amt: last.inc, say: 'last year' }].filter(Boolean), { note: 'Real places, invented finances.' }),
         table('Nearly long-term', ['name|Position', 'pnl|Gain|money|sub', 'wait|Days to wait|num|main', 'saves|Tax saved by waiting|money|sub'], soon,
           { empty: 'No gain is close enough to its first birthday to be worth waiting for.', note: 'A gain held for 260 trading days is taxed at 20% rather than 37%.' }),
         table('Unrealised', ['name|Position', 'kind|Type|text|sub', 'pnl|Gain|money|main', 'term|Term|text|sub', 'tax|Tax if sold alone|money|sub'],
-          [...X].sort(by((x) => x.pnl)).map((x) => ({ ...x, term: long(x) ? 'Long' : 'Short', tax: T({ ...t, [long(x) ? 'lt' : 'st']: t[long(x) ? 'lt' : 'st'] + x.pnl }) - now })),
+          [...X].sort(by((x) => x.pnl)).map((x) => ({ ...x, term: long(x) ? 'Long' : 'Short', tax: T({ ...t, ord: t.ord + (x.ord || 0), [long(x) ? 'lt' : 'st']: t[long(x) ? 'lt' : 'st'] + cap(x) }) - now })),
           { link: 'co', empty: 'Nothing held, nothing owed on it.' }), text('For those keeping score',
           'Companies pay their own tax at 25% and deduct interest up to 30% of EBITDA. You pay again on the way out. This is called double taxation by the people who pay it and integration by nobody.')],
     act: best1 && best1.saves > .001 ? `Wait ${s1(best1.wait, 'more day')} before selling ${best1.name}: it saves ${money(best1.saves)}.` : save > .001 ? `Losses are useful until ${fmtDate(S, due)}, when this year’s bill is struck. Sell the ones you no longer believe in first.` : hand > .0005 ? (X.some((x) => x.pnl > 0) ? 'A gain you have been putting off can be taken now at no cost.' : 'Losses are worth something only to someone who goes on to make a gain.') : now > .001 ? `Keep ${money(now)} where you can reach it. The Treasury collects on ${fmtDate(S, due)} and does not wait for a better market.` : 'Nothing to pay and nothing to plan. Gains held for 260 trading days will be taxed at 20% and not 37%.' };
@@ -1112,7 +1127,7 @@ const TYPES = {
           v) ? closedBook(S, v) || `${S.cos[v].name} no longer exists. The file has been moved to the basement.` : 'No such company.')), industry: (S, d, v) => (own(IND, v) ? v : refuse('No such industry.')),
     commodity: (S, d, v) => (own(S.cmd, v) ? v : refuse('No such commodity.')),
   raider: (S, d, v) => (own(S.ents, v) && S.ents[v].kind === 'raider' ? v : refuse('No file exists on that person.')),
-    debt: (S, d, v) => (own(S.debts, v) && !closedBook(S, S.debts[v].co) || own(S.govs, v) ? v : refuse(own(S.debts, v) ? closedBook(S, S.debts[v].co) : 'No such issue.')),
+    debt: (S, d, v) => (own(S.debts, v) && !closedBook(S, S.debts[v].co) || own(S.govs, v) || S.muni && own(S.muni.bd, v) ? v : refuse(own(S.debts, v) ? closedBook(S, S.debts[v].co) : 'No such issue.')),
     account: (S, d, v) => (v === 'P' || (own(S.cos, v) && controls(S, 'P', v)) ? v : refuse('You may only inspect accounts you run.')),
   select: (S, d, v) => (optionsOf(S, d).some((o) => o[0] === v) ? v : refuse(`${d.label}: that is not one of the choices.`)),
 };
@@ -1125,7 +1140,8 @@ export function paramOptions(S, d) {
   if (d.type === 'raider') return names(Object.values(S.ents).filter((e) => e.kind === 'raider'));
   if (d.type === 'account') return [['P', 'Yourself'], ...names(groupOf(S, 'P').map((i) => S.cos[i]))];
   if (d.type === 'debt') return [...Object.values(S.govs).sort(by((g) => g.mat)).map((g) => [g.id, g.name]),
-      ...alive(S).flatMap((co) => debtsOf(S, co).filter((x) => x.face > .5 && x.kind !== 'RCF').map((x) => [x.id, `${co.name}, ${x.name}`])).sort(by((x) => x[1]))]; return [];
+      ...alive(S).flatMap((co) => debtsOf(S, co).filter((x) => x.face > .5 && x.kind !== 'RCF').map((x) => [x.id, `${co.name}, ${x.name}`])).sort(by((x) => x[1])),
+      ...Object.values(S.muni?.bd || {}).map((b) => [b.id, `${MU.bondName(S, b)}, ${low(PLEDGE[b.pl].s)}`]).sort(by((x) => x[1]))]; return [];
 }
 export function defaults(S, id) { const r = reportById(id), p = {}; for (const d of r?.params || []) p[d.key] = typeof d.def === 'function' ? d.def(S, p) : d.def; return p; }
 // charts read null as a gap

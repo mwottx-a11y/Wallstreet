@@ -18,7 +18,7 @@ const same = (a, b) => a.id === b.id && JSON.stringify(a.params) === JSON.string
 const pins = () => G.S.flags.pinned || [];
 const live = (p) => !p?.co || (G.S.cos[p.co] && G.S.cos[p.co].status !== 'dead');
 const coOf = (r) => (r.params?.co && G.S.cos[r.params.co] ? r.params.co : null);
-const holdsAny = (e) => { const p = e.port; return Object.keys(p.eq).length + Object.keys(p.debt).length + Object.keys(p.gov).length + p.opt.length + p.fut.length + p.swp.length > 0; };
+const holdsAny = (e) => { const p = e.port; return Object.keys(p.eq).length + Object.keys(p.debt).length + Object.keys(p.gov).length + Object.keys(p.muni || {}).length + p.opt.length + p.fut.length + p.swp.length > 0; };
 
 // ---------- the front ----------
 function suggested() { // what this player should probably read next, and why
