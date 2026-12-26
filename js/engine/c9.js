@@ -19,7 +19,7 @@ export const Q = {
 };
 export const LEFT = { offer: 1.45, filing: 1.4, petition: 1.05, relief: .75, bargain: .45, vote: .3, modified: .25, effective: 0, nocourt: 0 }; // years a holder still waits after the stage he is in has run its course
 const N0 = { ULT: 'unlimited-tax', LT: 'limited-tax', STX: 'sales-tax', REV: 'revenue', COP: 'appropriation', POB: 'pension-bond', PEN: 'pensions', GUC: 'everybody else' }, ORDER = ['ULT', 'LT', 'STX', 'REV', 'COP', 'POB'], logit = (z) => 1 / (1 + Math.exp(-z)), c0 = (x) => (100 * x).toFixed(0);
-export const nameOf = (k) => N0[k];
+export const nameOf = (k) => N0[k], paperOf = (k) => (k === 'POB' ? 'pension bonds' : `${N0[k]} bonds`);
 export const caseOf = (S, is) => S.muni?.cases.find((c) => c.is === is) || null, caseById = (S, id) => S.muni?.cases.find((c) => c.id === id) || null;
 export const filer = (I) => I.filer || I.name, small = (I) => (I.fw || I.w);
 export const secured = (I, k) => k === 'REV' || k === 'STX' || muni.lienOn(I, k); // a lien that a petition does not cut off
@@ -180,7 +180,7 @@ export function previewOffer(S, { case: id, cls, x } = {}) {
 function offer(S, a) {
   const p = previewOffer(S, a); if (!p.ok) return { ok: false, msg: p.msg }; const c = p.c, I = ISSUER[c.is], m = (c.mine[a.cls] ||= {}), M = S.muni; if (p.cost > 0) cash(S, 'P', -p.cost, 'fee'); m.tries = (m.tries || 0) + 1; const yes = rnd(M) < p.odds, ucc = a.cls === 'UCC', left = p.left - 1, who = c.kind === 't3' ? 'The Oversight Board' : `The ${small(I)}`, f = ucc ? `${c0(a.x)}% of the estimate more for every unsecured class` : `${(100 * a.x).toFixed(1)} cents`;
   if (!yes) { say(S, c, `${ucc ? 'The committee' : 'You'} ask${ucc ? 's' : ''} for ${f}. ${who} declines.`); return { ok: true, yes: false, msg: `${who} says no to ${f}. ${left ? `You may ask ${left === 1 ? 'once' : left === 2 ? 'twice' : `${left} times`} more.` : 'That was the last time they would hear it.'}` }; }
-  if (c.stage === 'offer') { c.est[a.cls].off = sig(a.x, 5); m.ans = 'yes'; pledge(S, c); say(S, c, `Better terms: ${f} for the ${nameOf(a.cls)} bonds. Everybody in the class gets them, and yours are pledged.`); }
+  if (c.stage === 'offer') { c.est[a.cls].off = sig(a.x, 5); m.ans = 'yes'; pledge(S, c); say(S, c, `Better terms: ${f} for the ${paperOf(a.cls)}. Everybody in the class gets them, and yours are pledged.`); }
   else { for (const k of ucc ? p.ks : [a.cls]) { const e = c.est[k]; e.off = sig(ucc ? e.off + a.x * e.est : a.x, 5); e.deal = e.yes = 1; if (mineOf(S, c, k) > 0) (c.mine[k] ||= {}).yes = 1; } if (ucc) m.deal = 1; say(S, c, `${ucc ? 'The committee settles' : `The ${nameOf(a.cls)} class settles`} at ${f}. You are bound to vote for the plan.`); }
   const k = ucc ? null : a.cls; wire(S, c, 'm_settle', { cls: k ? nameOf(k) : 'unsecured', cents: c0(k ? a.x : sum(p.ks, (j) => c.est[j].claim * c.est[j].off) / sum(p.ks, (j) => c.est[j].claim)) }, { imp: 1, tone: 1 }); return { ok: true, yes: true, msg: `${who} agrees to ${f}. Everybody in ${ucc ? 'those classes' : 'the class'} gets it, and you have signed.` };
 }
