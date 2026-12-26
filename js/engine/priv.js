@@ -220,7 +220,7 @@ export function paidOut(S, co) { // each payment out of new loans by itself, and
 
 // ---------- the days ----------
 function letter(S) { // one, to a player who has just arrived. Written on the private counter, so that it moves nothing
-  inbox(S, { from: pick(S, FIRMS.bank), subj: 'A market without a tape', kind: 'private', pause: false, exp: S.day + 40, acts: [{ label: 'See the page', act: { type: 'ui.go', to: ['private'] } }],
+  inbox(S, { from: pick(S, FIRMS.bank), subj: 'A market without a tape', kind: 'private', pause: false, // it asks for nothing. The way to the page is put under it by inbox.js
     body: `Most companies are not listed. We keep a file on ${S.order.length} of them: families, buyout funds, founders with other people’s money, and a few that belong to whoever is on shift.\n\nThey have no ticker, no results day and no price. What there is instead is a last sale, a rumour and a banker. We are the banker.\n\nThe page is called Private, and is under Raiding, after Deals.` });
 }
 function daily(S) {

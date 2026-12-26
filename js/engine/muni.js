@@ -53,11 +53,13 @@ function seek(S, e) { // the company and division that have the works today, and
   const t = on && c.segs.find((x) => x.ind === e.ind && x.rev >= .9 * e.r); if (t) return [c, t, true]; // folded into a sister division
   const b = S.cos[on ? sold(S, e.co) : past(S, e.co)], u = b && b.status !== 'dead' && b.segs.find((x) => x.ind === e.ind); return u ? [b, u, true] : null;
 }
+// A petition by a private company he does not run is news too, and little of it: it goes on working, and how badly it does is still nobody's business. .97 keeps what he might have learnt of it under an
+// agreement from paying for two turns of the dealer, even in a town with a year or two of money left, where a larger step is worth seven points.
 const inCourt = (c) => c.status === 'ch11' || c.pv?.hurt?.stage === 'court';
 function works(S, M, e) { // how busy they are, 1 being the day the market opened. Mends the record when they change hands, so that nothing jumps by the change alone
   if (!e.gone) {
     const f = seek(S, e); if (f) {
-      const [c, s, moved] = f, open = !c.pv || c.ctrl === 'P', fat = open ? fatOf(c) : 0, k = inCourt(c) ? .85 : 1;
+      const [c, s, moved] = f, open = !c.pv || c.ctrl === 'P', fat = open ? fatOf(c) : 0, k = !inCourt(c) ? 1 : open ? .85 : .97;
       if (moved || open !== !!e.o || open && s.rev > e.r * 1.08) Object.assign(e, { co: c.id, sg: s.id, ind: s.ind, a0: e.a / k, r0: s.rev, f0: fat, p0: M.pi, o: open ? 1 : 0 }); // rev: a bolt-on elsewhere is not growth here
       e.r = s.rev; e.c = k < 1 ? 1 : 0; e.m = c.ctrl === 'P' ? 1 : 0; e.a = clamp(e.a0 * (open ? Math.pow(s.rev / (e.r0 * M.pi / e.p0), .8) * (1 - e.f0 + fat) : 1) * k, 0, 1.6); return;
     }
@@ -72,7 +74,7 @@ export const jobs = (e, a = e.a) => Math.max(10, Math.round(e.j * a / 10) * 10);
 const pension = (I, p) => I.L * (.055 + (1 - p) / 18);
 export const relief = (I, x) => clamp(1.20 - x.dn, 0, x.lev * x.dsc * Math.max(0, x.room - x.adj)); // raises the covenant will compel. All public, so the price knows them
 function score(S, M, x) {
-  const I = ISSUER[x.id], T = I.k === 'T', up = T && !isState(I) && M.is[I.st]; let ea = 0; for (const e of x.emp) ea += e.w * (e.a - 1);
+  const I = ISSUER[x.id], T = I.k === 'T', up = T && I.id !== I.st && M.is[I.st]; let ea = 0; for (const e of x.emp) ea += e.w * (e.a - 1);
   x.act = 1 + 1.25 * I.b * S.mac.gap + (T ? .8 : 1) * ea + x.x + x.gl + .5 * (I.oil || 0) * clamp(S.cmd.CL.x, -1, 1) - (up ? .1 * Math.max(0, 1 - up.act) : 0); // the last: a state in trouble sends less home
   x.rr = x.res / x.rev; let burn;
   if (T) { const d = pension(I, x.pf) - pension(I, x.pf0); x.fxn = x.fx + d; x.bal = x.act - 1 + x.adj - d - sum(M.ab, (a) => (a.is === x.id && a.to > S.day ? a.amt / x.rev : 0)); burn = -x.bal; }

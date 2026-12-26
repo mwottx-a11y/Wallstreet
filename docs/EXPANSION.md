@@ -134,13 +134,13 @@ Pages that remember a result under `S.nid` (`news.js`, `credit.js`, `deals.js`, 
 
 | Company | Town | Share | | Company | Town | Share |
 |---|---|---|---|---|---|---|
-| Crooked Kiln Glass | Toledo | 6% | | Chapel & Quoin Printing (`CHPEL`) | Rochester | 2% |
+| Crooked Kiln Glass | Toledo | 5% | | Chapel & Quoin Printing (`CHPEL`) | Rochester | 2% |
 | Tattersfield Hotels (`TTRSF`) | Savannah | 5% | | Quiet Acres Memorial | Jefferson County, AL | 1% |
 | Applegarth Department Stores | Harrisburg | 2% | | Temperate Mechanical Services | Charlotte | 1% |
 | Designated Driver Brewing (`DDRVR`) | Fort Collins | 1% | | Umbrella Brokers Group | Chicago | 0.5% |
 
-1. **The town sees only what is announced.** Sales, overheads and liquidity of a private company are secret until the player has paid to see them. A bond price that moved with them would give them away, so an employer with `co.pv` that he does not run counts as whole, .85 in court, or closed. On the town's page its trend reads "not published".
-2. **What he learns under a confidentiality agreement is worth nothing in the town's bonds.** The most that a petition of one of the eight can take from its town is .15 x .06 x .8, 0.7% of revenue: about a point on its longer bonds, which two dealers take back. A test holds that.
+1. **The town sees only what is announced.** Sales, overheads and liquidity of a private company are secret until the player has paid to see them. A bond price that moved with them would give them away, so an employer with `co.pv` that he does not run counts as whole, .97 in court, or closed; one bought by a competitor goes on where it is, under a name nobody publishes. On the town's page its trend reads "not published".
+2. **What he learns under a confidentiality agreement is worth nothing in the town's bonds.** The first design took .15 x .06 x .8 of revenue from a town for a petition and called it a point on the longer bonds. *Measured,* it was half a point in good times, and seven points after the flood, when Toledo has under three years of money left: more than the dealer takes. So a petition by a private company counts for .03 and not .15 while somebody else runs it, and Crooked Kiln has 5% of Toledo and not 6%. The most it takes then is 1.4 points, against 1.5 to 1.8 for selling and buying back. `test/join.test.mjs` sells before the petition and buys after it, for each of the eight, in four starts and in six sizes of holding, and is never better off.
 3. **When he runs one, it is an employer like any other** and the town's figures follow it. The starting level is set afresh on the day control changes or the company floats, so that nothing jumps.
 4. **Closing its works** (release 2) is where the halves really touch, and four things happen in one call: the bonds of the town fall; holders sue if he sold first; the sales lost go back into the earn-out he promised the family; and a multi-employer pension plan whose last covered works that was sends its bill (ERISA 4203(a)(2)). The sheet lists all four before the button.
 5. **An abatement travels with the company.** Bought or sold, it keeps the relief and the promise about jobs. The accounts (stage 2) show it. The rule of one a state counts for the whole group.

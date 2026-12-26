@@ -98,7 +98,7 @@ export const ISSUERS = [
   E('CHF', 'California Housing Finance Agency', 'California’s housing agency', 'agency', 'CA', 900, { dsc: 1.9, res: .8, b: .2, room: 0, q: -.4 }, [], [['REV', 350, 13], ['REV', 400, 25]], 'Lends to first-time buyers and is repaid early whenever rates fall.', { auth: 'none', cite: '', why: 'It is an arm of the State. No statute was found that lets one of those file.' }),
   T('PVD', 'City of Providence', 'Providence', 'city', 'RI', 810, { fx: .29, res: .05, b: .9, pf: .30, L: 2.4, room: .06, q: 2.2, g: -.007 }, [['HBST', .10]], [['ULT', 225, 8], ['ULT', 190, 15], ['POB', 255, 14]], 'Hills, universities, hospitals and a tax roll that goes round them.'),
   T('BRP', 'City of Bridgeport', 'Bridgeport', 'city', 'CT', 830, { fx: .27, res: .05, b: .9, pf: .52, L: 2.2, room: .05, q: 3.0, g: -.008 }, [['LOKS', .04]], [['ULT', 270, 8], ['ULT', 235, 16], ['POB', 250, 10]], 'Made sewing machines for the world. The world has nearly enough.'),
-  T('TOL', 'City of Toledo', 'Toledo', 'city', 'OH', 780, { fx: .23, res: .06, b: 1.3, pf: .66, L: 1.9, room: .06, q: 2.8, g: -.008 }, [['BKAX', .11], ['CRKIL', .06], ['GRTH', .02], ['LDLW', .01]], [['LT', 190, 8], ['LT', 220, 15], ['COP', 120, 11]], 'Glass, scales and axles, on a lake that supplies the wind.'),
+  T('TOL', 'City of Toledo', 'Toledo', 'city', 'OH', 780, { fx: .23, res: .06, b: 1.3, pf: .66, L: 1.9, room: .06, q: 2.8, g: -.008 }, [['BKAX', .11], ['CRKIL', .05], ['GRTH', .02], ['LDLW', .01]], [['LT', 190, 8], ['LT', 220, 15], ['COP', 120, 11]], 'Glass, scales and axles, on a lake that supplies the wind.'),
 ];
 export const ISSUER = Object.fromEntries(ISSUERS.map((x) => [x.id, x]));
 
