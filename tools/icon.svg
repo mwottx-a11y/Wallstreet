@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<!-- Source of the home-screen icons: a corporate raider. Photograph it at 180, 192 and 512 px; for the maskable icon of Android put transform="translate(56 52) scale(.78)" on the group "art" first. -->
+<defs><radialGradient id="bg" cx=".5" cy=".42" r=".75"><stop offset="0" stop-color="#17686b"/><stop offset="1" stop-color="#0b3a3d"/></radialGradient><clipPath id="hd"><path d="M256 168C334 168 382 206 378 268 C374 318 350 344 342 392 C336 440 304 470 256 470 C208 470 176 440 170 392 C162 344 138 318 134 268 C130 206 178 168 256 168Z"/></clipPath></defs>
+<rect width="512" height="512" fill="url(#bg)"/>
+<g id="art">
+<!-- the chart behind him, going the right way -->
+<path d="M-10 452 L70 392 L118 424 L196 340 M330 330 L402 262 L432 292 L530 178" fill="none" stroke="#2f9a94" stroke-width="16" stroke-linejoin="round" stroke-linecap="round" opacity=".55"/>
+<!-- ears -->
+<path d="M142 268 C96 252 62 268 48 300 C82 322 122 318 152 300Z" fill="#8c3b2c"/><path d="M370 268 C416 252 450 268 464 300 C430 322 390 318 360 300Z" fill="#8c3b2c"/>
+<path d="M134 280 C106 272 86 280 76 296 C98 306 120 302 140 294Z" fill="#f0a58c"/><path d="M378 280 C406 272 426 280 436 296 C414 306 392 302 372 294Z" fill="#f0a58c"/>
+<!-- horns -->
+<path d="M158 226 C88 226 42 178 46 92 C78 142 118 160 178 162Z" fill="#fbe9dc" stroke="#e3bfa9" stroke-width="5" stroke-linejoin="round"/><path d="M354 226 C424 226 470 178 466 92 C434 142 394 160 334 162Z" fill="#fbe9dc" stroke="#e3bfa9" stroke-width="5" stroke-linejoin="round"/>
+<!-- head -->
+<path d="M256 168 C334 168 382 206 378 268 C374 318 350 344 342 392 C336 440 304 470 256 470 C208 470 176 440 170 392 C162 344 138 318 134 268 C130 206 178 168 256 168Z" fill="#a84a36"/>
+<!-- muzzle -->
+<ellipse cx="256" cy="398" rx="98" ry="72" fill="#f4b9a0"/>
+<path d="M206 384 q14 -20 30 -4 q-6 18 -22 16 Z M306 384 q-14 -20 -30 -4 q6 18 22 16 Z" fill="#7a2c22"/>
+<path d="M196 426 Q262 474 326 416" fill="none" stroke="#7a2c22" stroke-width="10" stroke-linecap="round"/>
+<path d="M283 446 L305 434 L307 450 Q298 461 287 457Z" fill="#ffc83d" stroke="#7a2c22" stroke-width="3" stroke-linejoin="round"/>
+<!-- ring -->
+<path d="M237 388 a21 22 0 1 0 38 0" fill="none" stroke="#ffc83d" stroke-width="11" stroke-linecap="round"/>
+<!-- eye and brow -->
+<ellipse cx="312" cy="290" rx="27" ry="29" fill="#fffaf3"/><circle cx="305" cy="295" r="14" fill="#1d1512"/><circle cx="300" cy="289" r="5" fill="#fff"/>
+<path d="M276 256 L344 240" stroke="#5d2218" stroke-width="15" stroke-linecap="round"/>
+<!-- patch -->
+<path d="M120 247 L392 211" stroke="#1d1512" stroke-width="12" clip-path="url(#hd)"/>
+<path d="M160 256 Q200 236 240 250 Q242 318 200 326 Q160 316 160 256Z" fill="#1d1512"/>
+<text x="200" y="301" font-family="Georgia,serif" font-weight="700" font-size="50" text-anchor="middle" fill="#ffc83d">$</text>
+<!-- hat -->
+<path d="M84 214 C98 128 166 50 256 50 C346 50 414 128 428 214 C376 180 318 170 256 170 C194 170 136 180 84 214Z" fill="#c8163f"/>
+<path d="M84 214 C136 180 194 170 256 170 C318 170 376 180 428 214" fill="none" stroke="#ffc83d" stroke-width="13" stroke-linecap="round"/>
+<!-- on the hat, a skull over two crossed pens -->
+<g stroke="#fbe9dc" stroke-width="12" stroke-linecap="round"><path d="M212 146 L300 92"/><path d="M300 146 L212 92"/></g>
+<path d="M256 76 c24 0 37 16 37 35 c0 13 -7 21 -15 25 l0 15 l-44 0 l0 -15 c-8 -4 -15 -12 -15 -25 c0 -19 13 -35 37 -35Z" fill="#fbe9dc" stroke="#c8163f" stroke-width="5"/>
+<circle cx="243" cy="113" r="8" fill="#c8163f"/><circle cx="269" cy="113" r="8" fill="#c8163f"/><path d="M249 140 v11 M263 140 v11" stroke="#c8163f" stroke-width="4"/>
+</g></svg>
