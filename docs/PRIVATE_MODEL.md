@@ -527,8 +527,8 @@ Extended: `preferred-stock` and `absolute-priority-rule` with 1129(b)(2)(C) (the
 | **Lend and sell the loan** | `D.pv.ill`, the cap at par, the fee back within 130 days, carried at cost. *Measured:* no loan of 299 sold above cost |
 | **Pay down the debt and then sell** | `whole` is on the business; `co.fresh` for every other company, where the live game pays $1.35 for it today |
 | **Step into it and buy it in court** | Bidders there pay what bidders elsewhere pay, less a little; nothing in it is on its way up (sections 5 and 8). *Measured:* below |
-| **Ring whoever has just lost a customer** | The damage is priced as it will heal |
-| **Float it and sell it the same day** | The clock begins again |
+| **Ring whoever has just lost a customer** | The damage is priced as it will heal. *Measured:* bought in the week of the news, floated and sold after eighteen months, 28 purchases ended 47% over the index; 21 played again end 21% behind it |
+| **Float it and sell it the same day** | The clock begins again. *Measured,* eight worlds a run, points a year over the index: families left alone and floated after eighteen months −0.8 and +2.7 before, −13 now; neglected ones run well and floated +6.6 before, −7 now |
 | **Put the money in by way of a shell** | `putIn` counts whatever he sells to his own company for less than its worth. A dollar came back as $1.34, and comes back as $0.98 |
 | **Be paid twice for a fault** | The escrow leaves out what was found, and he has to say so when he sells |
 | **Float it before the later payment is due** | It falls due that day |
@@ -593,6 +593,18 @@ Twelve worlds put a middle within two or three points a year. `tools/simulate.mj
 | Suppliers' claims, the same. Present day; After the flood | 15, 3; 17, 3 | | +2.0; +2.5 |
 
 *Played again on the tree with both halves in it* (docs/BALANCE.md): every run above that was repeated came out the same to the last figure, but for the neglected families after the flood, +0.8 in the middle and +0.6 pooled on sixteen purchases.
+*Played again after release 1 was attacked,* when margins had stopped mending for nothing and the court bid what others bid:
+
+| Player | Purchases, worlds | Middle, by run | Pooled, by run |
+|---|---|---|---|
+| Neglected families, three years. Present day | 48, 12 | +2.4, +2.1, +1.1 | +5.5, −2.4, −2.8 |
+| Any family, run the same way | 16, 4 | +6.7 | +0.6 |
+| Families and funds' companies, left alone three years | 16, 4 | −3.5 | +0.5 |
+| Loans of companies in trouble, held to the end. Present day; After the flood | 11, 3; 14, 3 | | −1.3; −1.1 |
+| Suppliers' claims, the same. Present day | 7, 3 | | −2.2 |
+
+**Stepping in and buying in court,** a Partner's whole account over 640 days, against the index: bidding up to 1.06 of the value on the page he wins 4 times in 24 worlds and ends 9% behind it on average over all of them (it was 13 times, and 15.5% ahead); after the flood 3 in 12, and 22% behind (31% ahead). Bidding up to 1.25 times he wins 11 times in 16, and those 11 end 12% behind. Bought and put up for sale the same day, over the index: at 1.06, sixteen purchases of 57 cases, +8% on average, a tenth of them under −8%, less $42m of lawyers on the cases he lost, which is where a buyer who will not pay the price wins only when nobody else saw what he saw; at 1.25, forty of 46, −9%.
+
 One run in four worlds put a middle at +8.3, with +1.4 pooled; over the twelve worlds it is about +5 and +2.8. Cutting where there is no fat costs money, which is the reason the accounts show overheads beside those of the trade.
 **What diligence is worth cannot be read off whole careers.** Seven runs of two years' auctions came out the wrong way round: -10 to -27 a year with it, -3 to -10 without, on 5 to 28 purchases a run, because the luck of a dozen businesses is ten times the thing measured. So it was taken two other ways. The same 350 auctions decided three times on the day, once for each depth of knowledge: at a bid 18% over what the bidder thinks it is worth, the cheque loses 20% on the book, 15% with the quality of earnings and 13% with everything, fees on lost auctions included. And the same purchase played twice for two years, with the dossier and with it deleted: the two worlds are equal to the bit, sale price included, so nothing in the engine punishes the man who looked. The first of these is a test.
 

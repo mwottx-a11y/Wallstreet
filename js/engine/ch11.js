@@ -798,7 +798,7 @@ function priorPay(S, co, c) { // [{d, amt, to, k}] (k scales the odds) dividends
   return Object.values(m).filter((x) => x.amt > Math.max(.3, .008 * c.D0)).sort((a, b) => (b.to != null) - (a.to != null) || b.amt - a.amt).slice(0, 2).map((x) => ({ ...x, k: x.w / x.amt }));
 }
 // What a private company's estate may expect to have back of what its owner took out: the middle of the odds buildChallenge draws from, less the cost and the wait. The payments are on its page for anybody to read, so whoever sells a claim on it has reckoned with them.
-export const inPlay = (S, co) => { const c = blankCase(S, co, 'free-fall'); return STEPS * sum(priorPay(S, co, c), (f) => f.amt * Math.min(.9, (c.d0 - f.d <= LOOKBACK ? .45 : .21) * f.k)); };
+export const inPlay = (S, co) => { if (!co.legalFT?.length) return 0; const c = blankCase(S, co, 'free-fall'); return STEPS * sum(priorPay(S, co, c), (f) => f.amt * Math.min(.9, (c.d0 - f.d <= LOOKBACK ? .45 : .21) * f.k)); };
 // Old debt repaid early to whoever controlled the company, from the list ledger.js keeps (co.insPref). What comes back revives as a claim (502(h)),
 // so the estate is better off by the payment less what that claim would collect at today's value; and there is no preference at all if a
 // chapter 7 would have paid it anyway (547(b)(5)). Money lent again afterwards is new value only so far as no good lien secures it (547(c)(4)(A)):
