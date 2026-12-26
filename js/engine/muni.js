@@ -221,7 +221,9 @@ function after(S, id, e, a, co) {
 const chained = H.after; H.after = (S, was) => { chained?.(S, was); if (S.muni) closeOut(S, true, his(S.muni)); };
 
 // ---------- yields ----------
-export function yieldFor(c, p, T, end = 1) { let lo = -.5, hi = 5; const f = (y) => c * annuity(y, T) + end * Math.exp(-y * T); for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (f(m) > p) lo = m; else hi = m; } return (lo + hi) / 2; }
+export function yieldFor(c, p, T, end = 1) { // price falls and flattens as yield rises, so Newton's steps from below never overshoot
+  let y = -.02; for (let i = 0; i < 60; i++) { const e = Math.exp(-y * T), A = annuity(y, T), d = c * (Math.abs(y) < 1e-6 ? T * T / 2 : (A - T * e) / y) + T * end * e, z = (c * A + end * e - p) / d; y += z; if (Math.abs(z) < 1e-12) break; } return y;
+}
 export function worst(S, b, p = b.px) { // the lower of the yields to the call and to the end. to: the day it is reckoned to
   if (b.stop) return { y: null, to: b.mat, T: YL(S, b.mat), call: false }; const Tm = YL(S, b.mat), a = { y: yieldFor(b.cpn, p, Tm), to: b.mat, T: Tm, call: false }; if (!b.call) return a; const T = Math.max(YL(S, b.call), .1), c = { y: yieldFor(b.cpn, p, T), to: Math.max(b.call, S.day), T, call: true }; return b.esc || c.y < a.y ? c : a;
 }

@@ -58,33 +58,35 @@ plan offers 33.0 with pensions at 77. Counsel puts the chance of confirming it o
 weather, distance, traffic, budgets everywhere, and the game's own companies. No sentence says that an invented figure is the real one; real events appear only in the codex, as history. A data test fails on `governor|mayor|council|alderman|senator|commissioner` in any template that takes a place, except in `LAW[..].ask` and codex entries.
 
 ### The law by state
-`auth`: *yes*, the statute authorises it; *evaluate*, after neutral evaluation or a declared emergency; *ask*, somebody named must agree; *none*, no statute, so no eligibility under section 109(c)(2); *never*, a statute forbids it. **Sure** A: the text or a case quoting it was found by search in December 2026. B: from memory and surveys; read before release.
+`auth`: *yes*, the statute authorises it; *evaluate*, after neutral evaluation or a declared emergency; *ask*, somebody named must agree; *none*, no statute, so no eligibility under section 109(c)(2); *never*, a statute forbids it. **Sure** A: the text or a quotation of it was found in December 2026. B: only surveys, which agree; the page then says no more than that nothing was found.
+The table was checked against texts and quotations on 26 December 2026, and what follows is as corrected; `LAW` in `js/data/munis.js` has the words as printed. The largest correction: **Kentucky gives local bonds a statutory lien** (KRS 66.400), limited-tax ones included, so Harlan County's bonds come off the top in `estimate`, as California's and Rhode Island's do.
 
 | | auth | Statute and who is asked | Lien, pensions, oversight | Sure |
 |---|---|---|---|---|
 | AL | yes | Ala. Code 11-81-3. That it is not limited to towns with refunding bonds: *City of Prichard v. Balzer*, 95 So. 3d 1 (Ala. 2012); *In re Jefferson County*, 469 B.R. 92 (Bankr. N.D. Ala. 2012) | - | A; the Alabama holding B |
 | CA | evaluate | Gov. Code 53760, 53760.3: neutral evaluation of up to 60 days, or a declared fiscal emergency (53760.5) | **Statutory lien** on taxes levied for local general obligation bonds, Gov. Code 53515 | A |
-| CO | none | Only special districts, C.R.S. 32-1-1403 | - | B |
-| CT | ask | Conn. Gen. Stat. 7-566: the Governor's prior written consent. *In re City of Bridgeport*, 129 B.R. 332 (Bankr. D. Conn. 1991), dismissed: not insolvent | - | A; the reason B |
+| CO | none | Special districts, C.R.S. 32-1-1403, and irrigation and drainage districts, 37-32-102. No statute found for a city | - | A |
+| CT | ask | Conn. Gen. Stat. 7-566: the Governor's prior written consent. *In re City of Bridgeport*, 129 B.R. 332 (Bankr. D. Conn. 1991), dismissed: not insolvent | - | A |
 | GA | never | O.C.G.A. 36-80-5 | - | A |
 | IL | none | Only the Illinois Power Agency, 20 ILCS 3855/1-20(b)(15). *In re Slocum Lake Drainage Dist.*, 336 B.R. 387 (Bankr. N.D. Ill. 2006) | Pensions may not be diminished, Const. art. XIII, s. 5. Home rule, art. VII, s. 6 | A |
-| KY | ask | KRS 66.400: for a county, the state local debt officer and the state local finance officer approve the plan first. Not open to one in default to its retirement system | - | A |
-| LA | ask | La. R.S. 39:619: the state, through the governor and the attorney general | Pensions, Const. art. X, s. 29 | A; pensions B |
+| KY | ask | KRS 66.400: for a county, the state local debt officer and the state local finance officer approve the plan before the petition. Not open to one in default to its retirement system | **Statutory lien** on the tax revenues pledged for bonds, by operation of law, KRS 66.400 | A |
+| LA | ask | La. R.S. 39:619: the consent of the State. Who gives it was found only in secondary works, so the page does not say | - | A |
 | MI | ask | MCL 141.1558 (Act 436 of 2012): an emergency manager recommends, the governor approves in writing | Const. art. IX, s. 24, a contract that chapter 9 can impair: *In re City of Detroit*, 504 B.R. 97 (Bankr. E.D. Mich. 2013) | A |
 | MN | yes | Minn. Stat. 471.831 | - | A |
 | MO | yes | Mo. Rev. Stat. 427.100 | - | A |
 | NC | ask | N.C.G.S. 23-48: the Local Government Commission | The same commission approves local borrowing, ch. 159 | A |
-| NE | yes | Neb. Rev. Stat. 13-402, any political subdivision; cities with under-funded pensions are barred | - | A |
-| NV | none | - | No state income tax | B |
-| NY | yes | Local Finance Law 85.80: the municipality or its control board | Pensions, Const. art. V, s. 7 | A; pensions B |
-| OH | ask | R.C. 133.36: the tax commissioner approves | Fiscal emergency commission, R.C. ch. 118 | A |
-| PA | ask | Act 47 of 1987, 53 P.S. 11701.261, through the state's recovery process. *In re City of Harrisburg*, 465 B.R. 744 (Bankr. M.D. Pa. 2011), dismissed: not authorised | Act 47 | A |
-| RI | ask | R.I. Gen. Laws 45-9-7: a receiver appointed under state law files | **Statutory first lien** on taxes and general revenues for general obligation bonds, 45-12-1 | A |
+| NE | yes | Neb. Rev. Stat. 13-402, any political subdivision; a city or village whose pension plan is funded below a stated share is barred | - | A |
+| NV | none | No statute found | No state income tax | B |
+| NY | yes | Local Finance Law 85.80: the municipality or its control board | Pensions, Const. art. V, s. 7 | A |
+| OH | ask | R.C. 133.36: the tax commissioner approves | A fiscal emergency law, cited without its chapter until somebody reads it | A |
+| PA | ask | Act 47 of 1987: a receiver, with the written authorisation of the Secretary of Community and Economic Development. *In re City of Harrisburg*, 465 B.R. 744 (Bankr. M.D. Pa. 2011), dismissed: a 2011 Act forbade it | Act 47 | A |
+| RI | ask | R.I. Gen. Laws 45-9-7: a receiver appointed under state law files | **Statutory first lien** on taxes and general revenues for general obligation bonds, limited or not, 45-12-1; never tested in court | A |
 | SC | yes | S.C. Code 6-1-10. *In re Connector 2000 Ass'n*, 447 B.R. 752 (Bankr. D.S.C. 2011) | - | A |
-| TX | yes | Loc. Gov't Code 140.001; a municipal utility district must first ask the environmental commission, Water Code 49.456 (so DMU is *ask*) | School bonds guaranteed by the Permanent School Fund. No state income tax | A |
+| TX | yes | Loc. Gov't Code 140.001; section 140.001 does not reach a municipal utility district, whose road is Water Code 49.456 alone, with the environmental commission's written authorisation (so DMU is *ask*) | School bonds guaranteed by the Permanent School Fund. No state income tax | A |
 | AK, NJ, WA | - | Only the State itself is in the atlas, and a State is not a municipality (sections 101(40), 109(c)(1)). AK: no state income tax; pensions, Const. art. XII, s. 7 | | A; AK pensions B |
 | PR | board | Outside chapter 9: section 101(52). PROMESA, section 10 | Exempt in every state, 48 U.S.C. 745 | A |
 
+**Arms of the State.** The Pennsylvania Turnpike, the University of Michigan and the California housing agency are not local governments, and no statute was found that lets them file: `auth: 'none'` of their own. The Jefferson County sewers and the Charlotte airport are no debtors either; the County and the City would file, and their pages say so.
 Where a cell is "-" the page prints nothing. Pages print the statute only where it is marked A or has since been read.
 
 ### The issuers
@@ -139,7 +141,7 @@ Revenue a year; `fx` share of revenue going to debt service and pensions; `res` 
 | TOL | City of Toledo | OH | 780 | fx .23 res .06 b 1.3 pf .66 L 1.9 room .06 q 2.8 g -.008 | BKAX .11, CRKIL .06, GRTH .02, LDLW .01 | LT 190/8, LT 220/15, COP 120/11 | BBB |
 
 One works is not a head office: OSTR in Springfield, Ohio. Pledges: `ULT` unlimited-tax general obligation, `LT` limited-tax, `STX` a sales tax pledged by statute, `REV` revenue, `COP` certificates of participation or other debt subject to annual appropriation, `POB` pension obligation bonds, **taxable** (borrowing to invest is arbitrage, section 148).
-Also in data: `ins` for nine issues (DET ULT, TOL's longer LT, ROC's and BRP's and PVD's longer ULT, CHI's 24-year, SAC COP, both CHS); `esc` for PTK's and UMI's shorter bonds, refunded earlier with taxable bonds and escrowed in Treasuries to the call: priced as triple-A to that date and in nobody's bankruptcy.
+Also in data, **from step 4**, when there are insurers to price them by: `ins` for nine issues (DET ULT, TOL's longer LT, ROC's and BRP's and PVD's longer ULT, CHI's 24-year, SAC COP, both CHS); `esc` for PTK's and UMI's shorter bonds, refunded earlier with taxable bonds and escrowed in Treasuries to the call, two to five years out: priced as triple-A to that date and in nobody's bankruptcy.
 Calls: anything over 10.5 years may be called at par from a date two to nine years out; new long bonds, ten years after issue.
 
 At `ensure` each issuer's `res`, `room` and `dsc` are multiplied by e^(.10z), e^(.10z), e^(.03z) and `q` moves by .4z, drawn from `M.rng` and shown from the first day, so that no name is a standing first-day trade.
@@ -200,12 +202,12 @@ One new key, `S.muni`, called M. The player's portfolio gains `muni` the first t
 
 ```
 M = { v:1, rng, nid (from 7e6), d0, pi (price level since), rho, fl, rw, cr0, ix, hist:{d,ix,r10,rho,hy} (weekly, 520),
-  ex:{y, inc, dis}            this tax year's exempt interest and disallowed margin interest
+  ex:{y, inc, dis, last}      this tax year's exempt interest and disallowed margin interest, and last year's
   is:{id:Issuer}, bd:{id:Bond}, ins:[{id,s,paid,st}], cases:[Case], done:[summary, last 12],
   ab:[Stream], ask:{state:{d,co}}, tr:[{d,b,is,f,px}] (his trades, 65 days), news:[…160], lock:{issuer:{till,why}}, seeded:1 }
 Issuer = { id, x (local luck), gl (drift so far), adj, res ($m), rev ($m now), pf, q, room, dsc, dn, bal, rr, yrs, act, s, rat, dir (day of last direction), pend:{d,till}|null,
-  st: 0 sound|1 watch|2 oversight|3 offer|4 in court|5 no court|6 out within three years, since, emp:[{co,sg,w,r0,a0,f0,a,gone?}], h:[score weekly, 104] }
-Bond = { id:'HBG2', is, pl, f, cpn, mat, call, ins?, esc?, tx?, iss, px, y, stop?, tb, ts, td (his buying and selling lately, face, and the day), h:{holder:face}, w:[px weekly, 104] }
+  st: 0 sound|1 watch|2 oversight|3 offer|4 in court|5 no court|6 out within three years, since, emp:[{co,sg,ind,w,r (sales last seen),r0,a0,f0,p0 (price level then),a,o (published),c (in court),m (his),j (jobs),gone?,gd,a1}], ov? (oversight's one loan given), aud:{d,z}, h:[score weekly, 104] }
+Bond = { id:'HBG2', is, pl, f, cpn, mat, call, ins?, esc?, tx?, iss, px, y, stop?, T (years to the date the price is reckoned to), tb, td (his net buying lately, face, and the day), h:{holder:face}, w:[px weekly, 104] }
 Case = { id, is, kind:'c9'|'t3', d0, stage, next, est:{cls:{claim,est,off,yes?,no?,lim?}}, view, pen, guc, ch (chance now), rows:[{k,p,ok?}], mine:{cls:{x,tries,obj}}, seat?, ucc:{d,members}, log:[…12], out? }
 port.muni = { bondId:{ q, cost, day, ad (basis adjusted to) } }        the player only
 Stream = { co, sg, is, amt (a year), from, to, a0 }
@@ -232,7 +234,7 @@ buyer took it. On (2) and (3) rebase `r0`, `a0` so that nothing jumps. `a = a0·
 **Tax-backed.** Pension cost `L(.055 + (1 − pf)/18)`; `pf` moves with 55% of the index's return less 5.6% a year, and closes 2% of its gap a year. `bal = act − 1 + adj − (pension cost − the opening one) − abatements/rev`. Quarterly `res += bal·rev/4` (cap 45% of revenue); if `bal < −.004`, `adj` rises by 17% of the hole until `room` is used; if `bal > .02`, a quarter of
 the excess, at most .005, goes back to the voters.
 **Authority.** `dn = dsc·(1 + (act − 1 + adj)·lev)`, `lev = clamp(rev/(dsc·ds), 1, 3.2)`, `ds` = 6.8% of the bonds. Reserves take the surplus over 1.0, less a fifth when `dn > 1.35`; cap 110% of revenue. Under 1.20, the rate covenant, `adj` rises by `.02·(1.25 − dn)/.25` a quarter while there is room.
-**Accounts.** Once a year, on the day `13·k mod 260` for the k-th issuer, the audited accounts come out: a surprise N(0, 1.2% of revenue) is drawn that day, moves `res` and `x`, and is news over 1.5%.
+**Accounts.** Once a year, on the day `13·k mod 260` for the k-th issuer, the audited accounts come out: a surprise N(0, 1.2% of revenue) is drawn that day, moves `res` by itself and `x` by half of itself, and is news over 1.5%.
 **State aid.** A tenth of the fall in a state's `act` below 1 passes to its cities and schools in the atlas.
 
 **Score**, 0 best to 21 worst, one point a notch:
@@ -244,7 +246,7 @@ rates:  s = q + 11.6 − 13.5·ln(clamp(dn + c·relief, .55, 3)) − 5(min(rr, 1
 ```
 `rat` moves one notch a month towards `round(s)` with chance .35 and is news. Nothing is priced or margined off it.
 
-**Status.** 1 at s ≥ 12. 2 at s ≥ 15.5 or under two months of cash where the state has an oversight law (MI, NC, OH, PA, RI): `room + .02`, a state loan of 4% of revenue once, both announced. **Runs out** when `res < −3%` of revenue, the room is used and `bal < −1%` (authority: `res < 0` and `dn < 1`): `c9.openCase`. States never do: their score stops at 15.
+**Status.** 1 at s ≥ 12. 2 at s ≥ 15.5, or when `yrs` is under two months, where the state has an oversight law (until s < 12) (MI, NC, OH, PA, RI): `room + .02`, a state loan of 4% of revenue once, both announced. **Runs out** when `res < −3%` of revenue, the room is used and `bal < −1%` (authority: `res < 0` and `dn < 1`): `c9.openCase`. States never do: their score stops at 15. Nor do the schools whose bonds the state's fund guarantees.
 
 ## 6. Prices
 
@@ -281,13 +283,13 @@ Year ahead by score, Present day, mean: 0 to 7, 2.5 to 3.1%; 8 to 15, 0.5 to 2.9
 ## 7. Dealing, tax, margin
 
 **Dealer.** `half = clamp((.0015 + .001·T/10 + .03(1 − min(p, 1)) + odd + (s ≥ 9.5 ? .004 : 0))·(1 + min(2, max(0, rho)/.0025)), .0015, .04)`; `odd` .0125 under $100,000, .004 under $1m. Size: `z` is his net trading in the bond as a share of the issue, fading 3% a day; the next n pays `.06·(z + (z + n))` more on average, so forty slices cost what one order does.
-On offer at once: 10% of the issue less his tally, 15% when `rho > .0025`, 30% in trouble, never more than 85% of the dispersed part plus half of what funds hold. There is always a bid.
+On offer at once: 10% of the issue less his tally, 15% when `rho > .0025`, 30% in trouble, never more than 85% of the dispersed part plus half of what funds hold. There is always a bid. Nothing under $5,000 changes hands, except the last of a position. The tally is one number, bought less sold, and unwinding is not rewarded: he pays the mark's distance both ways.
 
 **Tax**, in `moveMuni` and `retireMuni`. A cost over par runs down in a straight line to par at the call, or at maturity if the call has passed: no loss, no deduction. (The Code uses a constant yield; the codex says so.) Bought under par: if the discount is ¼ point or more for each full year left, gain up to the discount accrued in a straight line since purchase is
-ordinary (sections 1276, 1278(a)(2)(C)); the rest, and all of it under that line, is capital by holding period. An exchange or a plan is a sale at the value received.
+ordinary (sections 1276, 1278(a)(2)(C)); the rest, and all of it under that line, is capital by holding period. An exchange or a plan is a sale at the value received. The premium on a taxable bond is left alone and comes out as a capital loss.
 
 **Margin interest.** In `carryDaily`, for P, when `e.cash < 0`: `share = min(1, (market value of his exempt bonds) / (−e.cash))`; of the day's interest x, `e.tax.ord −= x·(1 − share)` and `M.ex.dis += x·share`. No two per cent allowance: Rev. Proc. 72-18, section 3.03, treats exempt bonds pledged for a loan as direct evidence of a purpose to carry them, and in a margin
-account everything is pledged. Section 7 of the procedure has a kinder formula (a share of all assets) for debt that cannot be traced, which *McDonough v. Commissioner*, 577 F.2d 234 (4th Cir. 1978), saw applied to brokerage accounts; the codex says the game takes the stricter reading. Taxable POBs are outside it.
+account everything is pledged. Section 7 of the procedure has a kinder formula (a share of all assets) for debt that cannot be traced, which nobody was found to have applied to a margin account; *McDonough v. Commissioner*, 577 F.2d 234 (4th Cir. 1978), upheld a disallowance there. That everything in a margin account is pledged for the loan is the game's step, and the codex says so. Taxable POBs are outside it.
 
 **Margin requirement.** Paying and s < 9.5: `.12 + .0065·duration`; s < 13.5: .35; s < 17: .60; worse, or not paying: 1. Times `clamp(sqrt(cr), 1, 1.7)`, times 1.5 over a tenth of an issue, at most 1. To buy: 1.25 times it, at least .25.
 
@@ -309,6 +311,8 @@ On the loan that an equal book of shares supports, against the shares alone: −
 - **Better terms.** With 20% or more of what is asked he may propose x × est for his classes: odds `1/(1 + e^((x − 1.15)/.02))`, three tries. A yes binds his bonds until the close, and everybody in the class gets it.
 - **If it carries**, holdouts keep the old bonds. Under 5% of the claims, the town pays them, last on its calendar, and they are priced at no more than the new bond plus 3 points; over that it closes the offer and files.
 - **If it fails**: *yes* and *evaluate* file in 5 days; *ask* files in 15 if the state agrees (chance .75, drawn and announced at once: "The state agrees", "The state does not"); *none*, *never* and a refusal go to **no court**.
+
+**Until chapter 9 exists (step 1)** every issuer that runs out goes straight here: all of its bonds but those in escrow stop, the end of the talks is drawn and printed the same day, `Case.stage` is `'nocourt'`, and at the end one new issue of 25 years replaces them all, in the amount that makes it worth what each class agreed. The page says that nothing has been filed and that no creditor can file, which is so in every state, and says on its Law tab who could. A case begun this way runs to its end under later builds.
 
 **No court** (status 5): a refusal, Georgia, Illinois, or a dismissal. Holders of unlimited-tax bonds ask a state court to order a levy (mandamus), the state may intercept aid, the rest wait 260 to 520 days (300 to 560 after a dismissal) for a settlement at `est ×` 1.10 for ULT, 1.00 for REV and STX, .90 for others, within 10%.
 
@@ -447,7 +451,7 @@ links only if `r.co`); `fileSuit({kind:'claim', plf:'ST', who:'Holders who bough
 |---|---|
 | `engine/index.js` | import and register `muni` last, after career; it merges the actions of `c9.js` and `town.js` |
 | `engine/muni.js` (new, ~420 lines) | `ensure`, `own(S, f)`, `rnd` on M, `works`, `score`, `price`, `aaa`, `mark`, `view(V)`, `basis`, `previewMuni`, `tradeMuni`; `daily`, `weekly`, `quarterly`, `yearly`; chained `H.after`; actions `muni.trade`, `muni.direct` |
-| `engine/c9.js` (~380) | `openCase`, `STAGES`, `cases`, `estimate`, `chance`, `lim`, `pc`, `rows`, `ballots`, `closeCase`; `previewTender`, `previewObject`, `previewOffer`, `previewSeat`, `previewVote`; actions `muni.tender`, `c9.object`, `c9.offer`, `c9.seat`, `c9.vote` |
+| `engine/c9.js` (~380; in step 1 only `openCase`, `cases` and the talks. It imports `muni.js` and is imported by it, for functions called at play and not while loading) | `openCase`, `STAGES`, `cases`, `estimate`, `chance`, `lim`, `pc`, `rows`, `ballots`, `closeCase`; `previewTender`, `previewObject`, `previewOffer`, `previewSeat`, `previewVote`; actions `muni.tender`, `c9.object`, `c9.offer`, `c9.seat`, `c9.vote` |
 | `engine/town.js` (~130), `data/munis.js` (~280) | section 11, section 3 |
 | `engine/ledger.js` | four functions, `income` kind `'ex'`, `audit` |
 | `engine/hooks.js` | `H.sellMuni(S, id, q)`, `H.muniReq(S, b)`: market.js may not import muni.js |
@@ -547,6 +551,7 @@ Four steps, each playable, each committed with its tests green and the 508 old o
 Until step 3 the employers move the towns and nobody can move an employer on purpose, except by what the game allows already; so `after` belongs to step 1.
 
 **1. The market.** `data/munis.js` with the law records, `muni.js`, ledger, audit, trade, tax, margin, `account`; market page, issuer, ticket; desk, tax report, risk, Lab; news; old saves. An issuer that runs out goes to *no court*. Tests, `test/muni.test.mjs`:
+*Built.* `test/muni.test.mjs`, `test/muni-bands.test.mjs` (item 7, a minute by itself), `test/muni-ui.test.mjs`; `test/muni-lite.mjs` is the game's economy without the rest of the engine, `test/muni-world.mjs` one world in a process of its own; `test/fixtures/live-dec-2026.json.gz` the save. Measured on the module: 0.42 ms a day, 0.24 of it `mark`; 36 KB on the first day and 138 KB after 400 days.
 1. Two worlds, 400 days, with the module and with it unregistered: equal after deleting `S.muni`. The same through `startGame`, after which `S.muni` does not exist until the next day. Once more with the private register beside it (`test/join.test.mjs`).
 2. A save of the present release kept as a fixture: loads, `audit` empty, every price, cash and net worth the same before and after `ensure`, plays 260 days.
 3. `audit` empty after 2,000 random municipal actions over three years in each scenario; every preview pure and equal to its action to 1e-9.

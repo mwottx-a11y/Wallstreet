@@ -30,6 +30,8 @@ engine/legal      suits, SEC, inside information
 engine/ai         rivals and credit funds
 engine/events     company events, colour news, IPO pipeline, tips
 engine/career     missions, achievements, reputation, score, endings
+engine/muni       municipal bonds: issuers' money, their prices, the dealer, the day. Its own generator and wire
+engine/c9         what happens to an issuer that cannot pay
 analytics/*       forecasts, deal maths, risk, reports, screener
 ```
 
@@ -185,3 +187,14 @@ narrows your estimate of true run-rate; stored at `S.flags.research[co]={d,est,e
 
 Import cycles between feature modules are fine as long as nothing is *called* at module load except
 `onSuit(...)`, assignments to `H`, and constants.
+
+## Municipal bonds (`muni.js`, `c9.js`, `data/munis.js`; the model is docs/MUNI_MODEL.md)
+- **Everything is in `S.muni` (M)**, opened by `ensure(S)` in `G.start` or in the first `daily`, never in the prologue. M has its own `rng` and its own `nid` from 7,000,000; pass M to `rnd()`. Nothing outside M is written until the
+  player deals, so a world with the module and one without are the same string of JSON (`test/muni-world.mjs`). Shared code that draws or numbers something (`fileSuit`, `inbox`, `addHeat`) runs inside `own(S, f)`.
+- **`mark(S)` sets every price** and has no dice: run twice, it changes nothing. It is the end of the module's day, which is last, and of every decision of the player's (`H.after`, chained). Add a cause to `score` or `reprice`, never a price.
+- **What the price uses is on a page.** Of an employer: sales, overheads (both in its accounts) and whether it is in court. Never margins or `hid`. Of a private company (`co.pv`) he does not run: only what is announced.
+- **Holdings:** `b.h[eid]` in M, and `P.port.muni[id] = {q, cost, day, ad}` for the player alone, made at his first purchase. `moveMuni`, `retireMuni`, `issueMuni`, `swapMuni` in ledger.js are the only writers; `muniBasis` and `muniGain` do the tax. `income(S, 'P', x, 'ex')` is exempt interest.
+- **For the Lab and the risk desk:** `view(V)` is M marked in another world, `pather(S, b)` one bond along a path. Both work on copies.
+- **An issuer is not a company.** Its id may be somebody's ticker (`DET`). Never look one up in `S.cos`; headlines and letters carry `is`, not `cos`.
+- **Its wire** is `M.news`, because `S.news` is capped and feeds the paper. `bothWires(S, f)` in parts.js puts the two in order of day. A page that remembers something under `S.nid` adds `S.muni?.nid`.
+- **Words:** real places, so `REAL` ("Real places, invented finances.") on every page, sheet and report that shows a town's figures, nothing about anybody in a real office, nothing quoted. `test/muni.test.mjs` reads the templates.
