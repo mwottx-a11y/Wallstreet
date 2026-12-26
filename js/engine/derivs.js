@@ -204,6 +204,7 @@ const track = (S, coId) => { const co = S.cos[coId], o = (S.flags.otc ||= {}); i
 // it would without the squeeze, since everybody on the other side knows whose squeeze it is.
 const terms = (S, o) => { if (o.und.t !== 'eq') return o.sq ? { ...o, k: o.k * Math.exp(o.sq), mult: o.mult * Math.exp(-o.sq) } : o; const a = adj(S, o.und.id); return a.n === 1 && !a.special ? o : { ...o, k: (o.k - a.special) / a.n, mult: o.mult * a.n }; };
 function applyActions(S, paid = null) { // paid: a company that has just paid a special dividend, which counts as one however small it is. Otherwise twenty small ones would do what a large one may not
+  if (H.lent === 'private') return; // a quiet company is being sold or wound up behind the scenes, with nobody else in the room (priv.js within). Nothing has happened to a listed share, and tidying up now would throw away what everybody's contracts have been adjusted for
   if (!books(S).length) { delete S.flags.otc; return; } const seen = new Set(), A = {}, get = (id) => { seen.add(id); return (A[id] ||= id === paid ? { ...adj(S, id), special: adj(S, id).div } : adj(S, id)); };
   for (const [eid, e] of books(S)) {
     for (const o of e.port.opt) if (o.und.t === 'eq') { const a = get(o.und.id); if (a.n === 1 && !a.special) continue; o.k = sig((o.k - a.special) / a.n, 8); if (a.n > 1 && Number.isInteger(+a.n.toFixed(4))) o.q *= Math.round(a.n); else o.mult *= a.n; o.avg /= a.n; }

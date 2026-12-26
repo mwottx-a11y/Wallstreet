@@ -13,6 +13,7 @@ import { payDividend } from '../js/engine/company.js';
 import { inbox } from '../js/engine/news.js';
 import { RAIDERS } from '../js/data/people.js';
 import { preset } from '../js/analytics/screener.js';
+import { ensure } from '../js/engine/muni.js';
 
 const RIDS = RAIDERS.map((r) => r.id);
 if (!isMainThread) { // one ten-year autonomous game per worker
@@ -160,6 +161,11 @@ if (!isMainThread) { // one ten-year autonomous game per worker
     const S = game('adv', 60), say = () => career.advice(S).map((a) => a.text).find((t) => /of you is cash/.test(t)) || '', c = S.order.map((k) => S.cos[k]).find((x) => x.status === 'public' && !x.ctrl && !x.deal && x.px * x.shares > 5000); S.watch = [];
     assert.match(say(), /^All of you is cash/); const n = netWorth(S, 'P'); assert.ok(tradeEq(S, 'P', c.id, n * .02 / c.px).ok); assert.match(say(), /^Nearly all of you is cash/);
     assert.ok(tradeEq(S, 'P', c.id, -n * .4 / c.px).ok); assert.ok(pos(S, 'P', c.id) < 0); assert.doesNotMatch(say(), /^All|1\d\d%/); // what a short sale brings in is owed
+  });
+
+  test('nor when he holds a town’s bonds, and accountants are plural', () => {
+    const S = game('adv', 60); S.watch = []; ensure(S); const text = () => career.advice(S).map((a) => a.text).join(' '), b = Object.values(S.muni.bd).find((x) => !x.stop && x.px > .8 && x.f > 5); assert.match(text(), /All of you is cash/); const r = act(S, { type: 'muni.trade', b: b.id, face: .5 }); assert.ok(r.ok, r.msg); assert.doesNotMatch(text(), /All of you is cash/);
+    const ask = (from) => { S.inbox.push({ id: 'mZ', d: S.day, from, subj: 'A binder', body: '', exp: S.day + 2, acts: [{ label: 'Read', act: { type: 'ui.go', to: ['desk'] } }] }); const t = text(); S.inbox.pop(); return t; }; assert.match(ask('Your accountants'), /Your accountants are waiting/); assert.match(ask('Counsel'), /Counsel is waiting/);
   });
 
   test('a share said to trade below the bid is below it by that much of the bid', () => {

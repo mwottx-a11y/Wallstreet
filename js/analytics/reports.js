@@ -143,6 +143,7 @@ function catalysts(S, co) {
   return out.sort(by((x) => x.d)).slice(0, 8);
 }
 function research(S, { co: id }) {
+  if (S.cos[id].pv && inCourt(S.cos[id])) refuse(`${S.cos[id].name} is private and in chapter 11. It has no shares to recommend, or to avoid. The capital structure report shows who would get what.`);
   const co = S.cos[id], st = stance(S, id), V = st.V || fairValue(S, co), f = V.f, A = argument(S, co, f, V.C), I = IND[co.ind], h = weekly(S, co.pw, 104),
     ix = S.hist.idx.slice(-h.y.length), P = inCourt(co) ? null : F.projectCompany?.(S, id, { years: 3 }), own4 = ownersOf(S, co).slice(0, 6);
   const act = ttmYears(S, co).slice(-2), est = P?.ok ? P.y.map((y) => ({ yr: `${y.label}, forecast`, rev: y.rev, ebitda: y.ebitda, margin: y.margin, ni: y.ni, eps: y.eps, fcf: y.fcf,
@@ -916,7 +917,8 @@ function portfolio(S, { eid, window: win }) {
       } if (x.kind === 'Debt') { const h = S.debts[x.id].hist, p = h.at(-1 - Math.round(n / 5)); return p == null ? x.cost : x.q * p; }
     if (x.kind === 'Municipal') { const p = S.muni.bd[x.id].w.at(-1 - Math.round(n / 5)); return p == null ? x.cost : x.q * p; } return null; };
   for (const x of X) { const t = then(x); x.win = t == null ? null : x.mv - t; x.wt = x.mv / Math.max(Math.abs(A.nw), 1e-9); } const cf = e.cf,
-    known = { inc: 'Interest and dividends received, less interest bought', int: 'Interest on cash, less margin interest', fee: 'Fees and stock borrow', deal: 'Deal costs', other: 'Everything else' },
+    known = { inc: 'Interest and dividends received, less interest bought', int: 'Interest on cash, less margin interest', fee: 'Fees and stock borrow', other: 'Everything else' }, // not 'deal': the price of a company bought whole is in there with the lawyers, and is not lost. It stays in what is left over, against the shares it bought
+   
     gain = A.nw - start, un = sum(X, (x) => x.pnl), tax = (cf.tax || 0) - A.tax, parts = Object.keys(known).filter((k) => Math.abs(cf[k] || 0) > 1e-9).map((k) => ({ label: known[k],
           v: cf[k] })), real = gain - un - tax - A.accr - sum(parts, (p) => p.v);
   const S1 = [...X].sort(by((x) => -x.mv)), W = X.filter((x) => x.win != null), best = [...W].sort(by((x) => -x.win)), kinds = {};
@@ -929,7 +931,7 @@ function portfolio(S, { eid, window: win }) {
         kpi(A.cash < 0 ? 'Margin loan' : 'Cash', money(Math.abs(A.cash)), null, A.cash < 0 ? 'warn' : null), kpi('Unrealised gain', money(un), null, dir(un)),
         kpi(`Last ${lab.replace(/^an? /, '')}`, money(tw), null, dir(tw)), you && (A.excess < 0 ? kpi('Margin call', money(-A.excess), 'outstanding', 'down') : kpi('Room before a margin call', money(A.excess), null, A.excess < A.nw * .1 ? 'down' : null)),
         you && kpi('Accrued tax', money(A.tax))],
-    sections: [you && falls('Where the money came from', [{ label: 'Starting cash', v: start, total: true }, { label: 'Realised gains, after dealing costs', v: real },
+    sections: [you && falls('Where the money came from', [{ label: 'Starting cash', v: start, total: true }, { label: 'Realised gains, after the costs of dealing and of bids', v: real },
             { label: 'Unrealised gains', v: un }, ...parts, ...(Math.abs(A.accr) > 1e-9 ? [{ label: 'Interest earned, not yet paid', v: A.accr }] : []), { label: 'Tax, paid and accrued', v: tax }, { label: 'Net worth', v: A.nw, total: true }]),
         table('Holdings', ['name|Position', 'kind|Type|text|sub', 'mv|Value|money|main', `wt|${you ? 'Of net worth' : 'Of the book'}|pct|sub`, 'cost|Cost|money|hide', 'pnl|Gain|money|sub',
             `win|Over ${lab}|money|sub`, 'held|Days held|num|hide'], S1, { link: 'co', empty: 'Nothing. Buy something, or sell something you do not have.', note: A.accr > .0005 ? `Bonds and loans are shown at their quoted price. The ${money(A.accr)} of interest they have earned and not yet paid is ${you ? 'in your net worth' : 'in the total'} as well.` : '' }),
