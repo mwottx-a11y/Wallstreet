@@ -542,7 +542,8 @@ An Heir is held back by the size of the classes, which is as it should be. The s
 
 ## 18. Building it
 
-Four steps, each playable, each committed with its tests green and the 508 old ones untouched.
+Four steps, each playable, each committed with its tests green and the 508 old ones untouched. Before the first, merge the live branch (84983d6: no company can be listed as ST), which this tree does not have. Released as docs/EXPANSION.md section 8 has it: steps 1 and 2 together, then 3, then 4 but for the insurers' failure, which may wait for good.
+Until step 3 the employers move the towns and nobody can move an employer on purpose, except by what the game allows already; so `after` belongs to step 1.
 
 **1. The market.** `data/munis.js` with the law records, `muni.js`, ledger, audit, trade, tax, margin, `account`; market page, issuer, ticket; desk, tax report, risk, Lab; news; old saves. An issuer that runs out goes to *no court*. Tests, `test/muni.test.mjs`:
 1. Two worlds, 400 days, with the module and with it unregistered: equal after deleting `S.muni`. The same through `startGame`, after which `S.muni` does not exist until the next day. Once more with the private register beside it (`test/join.test.mjs`).
@@ -593,7 +594,7 @@ No statute or opinion could be opened from the design session, only search resul
 | Power authority of Puerto Rico | Its real case is open. The water system stands in |
 | Cities of Tennessee, West Virginia, Virginia, Massachusetts, Iowa, Montana, Idaho | Their law could not be confirmed, or excludes the place (Montana, consolidated city-counties), or adds nothing to the regimes here |
 | State income tax and home-state premium | No residence; tenths of a point |
-| Conduit bonds for a company's works; alternative minimum tax | Most trades do not qualify (142(a)); a real state's volume cap needs its population; worth $0.3m a year. Codex only |
+| Conduit bonds for a company's works; alternative minimum tax | Most trades do not qualify (142(a)); a real state's volume cap needs its population; worth $0.3m a year. A small manufacturer may borrow up to $10m this way (section 144(a)), which would suit a private company and is the first thing to add later. A hospital owned for profit has no use of section 145 at all. Codex only |
 | Order periods and a new-issue calendar | Teaches little, costs a tab and a letter a fortnight |
 | Purses for the rivals' trusts | Two sets of books for one line on a card |
 | A saving on the local bill when a works closes | The bill was never charged |
