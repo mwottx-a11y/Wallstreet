@@ -6,7 +6,7 @@ import { rnd, rndn, chance, rrange, clamp, sig, sum, money, pct, spct, px as fpx
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { cash, ent, isCo, income, addDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, publicFloat, retireShares, issueShares, root, groupStake, moveShares, cpnOf, paidTo, owedBy, payOwed } from './ledger.js';
-import { trueEbitda, coRev, hqCost, spread, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX } from './valuation.js';
+import { trueEbitda, coRev, hqCost, spread, estEbitda, capital, hazard, repriceDebt, shadowNotch, RATINGS, isIG, yld, annuity, waterfall, defaultEV, portMV, RANK, segEV, equityValue, toll, EASE, tide, push, growX, spendOn, informed } from './valuation.js';
 import { genDocs, assignLenders, depLife, newCeo } from './state.js';
 import { done, sway, dealt, placing, soldBack, takeBack, unknocked, BACK } from './sway.js';
 
@@ -51,7 +51,7 @@ export function opsWeekly(S, co) {
     const grow = I.g * GROW.ind + infl * GROW.infl + I.cyc * (m.gdp - .021) * 1.6 + x.g + s.g + lift - bust * .09;
     s.rev *= Math.max(.9, 1 + grow * W + z * idio * .35);
     s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W; // the news in it arrives daily: outlookDaily
-    const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, load) + push(S, s.ind) - bust * I.mgn * .12; // the market sees the last two coming: valuation.js ahead
+    const t = runMargin(I, s.q, tide(S, s.ind), g, ceo, load) + push(S, s.ind) - bust * I.mgn * .12 - spendOn(s); // the market sees the last two coming: valuation.js ahead
     const dn = I.mgn * .30 * idio * z2;
     s.mgn += (t - s.mgn) * EASE + dn; s.mgn = clamp(s.mgn, -.5, .82);
     s.q = clamp(s.q + (drift(s.q, g, ceo, fat) - bust * .04) * W + rndn(S) * .035 * Math.sqrt(W), .03, .98);
@@ -168,7 +168,7 @@ export function closeQuarter(S, co) {
   const lastEps = q0?.eps;
   const rec = { d: S.day, rev, ebitda, est, da, int, inc: intInc + co.qx.int + co.qx.div, gain: co.qx.inv, one: co.qx.one - co.qx.fee, ebt, tax, ni, sh: co.shares, eps: ni / co.shares, capex, dnwc: dn, segs: co.segs.map((s) => ({ n: s.name, i: s.ind, rev: sig(s.rev / 4, 4), e: sig(s.rev * s.mgn / 4, 4) })) };
   // surprise: what the market believed versus what happened. The reveal *is* the price reaction.
-  const surp = co.hid; co.hid = rndn(S) * .012;
+  const surp = co.hid; co.hid = co.pv && !informed(S, co) ? co.hid * .8 - .004 + rndn(S) * .03 : rndn(S) * .012; // a private company reports to nobody, so nobody finds out; the book goes on flattering it by about two per cent
   const qx0 = { ...co.qx }; // whatever financing() now spends on fees belongs to the next quarter's income statement, and its tax
   if (co.status !== 'ch11') { if (!co.mg.manual) financing(S, co, missed); else if (missed) distress(S, co, 'missed', missed); }
   if (co.cash < 0 && co.status !== 'ch11' && co.status !== 'dead') for (const R of debtsOf(S, co)) if (R.kind === 'RCF' && co.cash < 0) drawDebt(S, R, minCash(co) - co.cash);

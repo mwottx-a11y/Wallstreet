@@ -6,12 +6,13 @@
 // a preview draws S.rng or writes to S. Actions call their preview first and refuse whatever it refuses.
 import { IND, CMD } from '../data/industries.js';
 import { CEO_TRAITS, FIRST, LAST } from '../data/people.js';
+import { HOUSES } from '../data/private.js';
 import { rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, sum, mkRng, money, pct, mult, cents, shs, px as fpx, qtrIdx, fmtDate, fmtMY, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { income, paidTo, ent, realize } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, hqCost, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, hqCost, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda, spendOn } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, mixFat, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, onOffer, seo, heard, declare } from './company.js';
 import { done, sway, dealt, placing, hedged, soldBack, takeBack, unknocked, perShare, OFFER, BACK } from './sway.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid, lean as pressed } from './market.js';
@@ -210,7 +211,7 @@ export function project(S, co, { mg = co.mg, ceo = null, years = 5, off = false 
       const I = IND[s.ind], x = S.ind[s.ind];
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
       s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W;
-      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, borne(co, fat)) + push(Y, s.ind);
+      const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, borne(co, fat)) + push(Y, s.ind) - spendOn(s);
       s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
       rq += s.rev * W; eq += s.rev * (s.mgn - hq) * W;
     }
@@ -614,9 +615,9 @@ function runHire(S, a) {
 // ---------- divisions: value, buyers, sale ----------
 export const segMV = (S, seg) => segEV(S, seg) * Math.exp(IND[seg.ind].beta * S.mac.mkt); // to a buyer who does not care who owns it now
 // Private assets carry a full margin requirement, so a person can spend only their excess on one.
+const PE = HOUSES.slice(0, 6); // the funds that bid for divisions. The other six buy out of court (ch11.js); all twelve own private companies (priv.js)
 const purseOf = (S, id) => buyingPower(S, id, { shares: 1, status: 'private', px: 10, segs: [] });
 export const seenSeg = (S, co, seg) => segsSeen(S, co).find((s) => s.id === seg.id); // a division as the player knows it: from the accounts if the company is his, otherwise from the market's estimate
-const PE = ['Halyard Crest Partners', 'Tern & Dunlin Capital', 'Marrowstone Equity', 'Ninth Acre Partners', 'Copperlock Group', 'Sable Quay Capital'];
 function affords(S, B, price, seg) { // could this company pay, borrowing if it must?
   const need = price - Math.max(0, B.cash - minCash(B) * 2 - restrictedCash(S, B)); if (need <= 0) return { ok: true, need: 0 };
   const ig = isIG(B.rat), spec = { kind: ig ? 'NOTE' : 'TL', fix: ig, rank: ig ? RANK.UN : RANK.L1, amt: need * 1.04, T: 7, use: 'cash' }, q = quoteDebt(S, B, spec), e = earns(B) + Math.max(0, seg.rev * seg.mgn);

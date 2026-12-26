@@ -7,6 +7,7 @@
 // 1129. Everything else is calendar, votes and invoices. See docs/CH11_MODEL.md for the simplifications.
 import { IND } from '../data/industries.js';
 import { FIRMS } from '../data/people.js';
+import { HOUSES } from '../data/private.js';
 import { rnd, rndn, rrange, rint, chance, pick, clamp, lerp, sig, sum, money, pct, px as fpx, cents, mult, ncdf, hash, mkRng, fmtDate } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
@@ -49,8 +50,8 @@ export const JUDGES = [
   { name: 'Hon. Rufus Applethwaite', city: 'Chicago', lean: 'debtor', val: .34, chal: 0, roll: 1.25, pace: 1.05, excl: .28, blurb: 'Encourages the parties to settle, then encourages them again, then sets the trial for a Friday.' },
 ];
 export const STAGES = { first: 'First days', case: 'Administration', plan: 'Plan on file', vote: 'Solicitation', hearing: 'Voted, awaiting the combined hearing', confirm: 'Confirmed, awaiting effective date', sale: 'Sale process', closed: 'Closed' };
+const SPONSORS = HOUSES.slice(6); // funds that buy companies out of court
 const VENDORS = ['Ormolu Fastener Company', 'Thrupp & Daughter Freight', 'Quayside Pallet and Crate', 'Pemberwick Retail Properties', 'Hexham Industrial Gases', 'Allied Uniform and Linen', 'Marchbanks Print Works', 'Saltmarsh Staffing', 'The Pension Guaranty Trust', 'Copperfield Logistics', 'Greyfriars Utilities', 'Dovecote Packaging'];
-const SPONSORS = ['Harbinger Lane Partners', 'Ninth Meridian Equity', 'Foxglove Capital Partners', 'Bright Anchor Equity', 'Stonecrop Buyout Partners', 'Larch & Lintel'];
 
 // ---------- lookups ----------
 export const caseOf = (S, coId) => S.cases.find((c) => c.co === coId && !c.outcome) || null;

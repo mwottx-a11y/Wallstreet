@@ -3,7 +3,7 @@
 // on management accounts, because the player has them.
 import { IND, SECTORS } from '../data/industries.js';
 import { clamp, sum, by, median, pct, mult, num, money, bps, cents, px as fpx, DAYS_YR } from '../engine/util.js';
-import { segEV, RATINGS, isIG, spreadOf, unfiled } from '../engine/valuation.js';
+import { segEV, RATINGS, isIG, spreadOf, unfiled, closedBook } from '../engine/valuation.js';
 import { debtsOf, publicFloat, root, nameOf, groupStake, groupOf } from '../engine/ledger.js';
 import { TAX } from '../engine/company.js';
 import * as DV from '../engine/derivs.js';
@@ -127,7 +127,7 @@ const ctx = (S, co) => ({ get v() { const v = eyes(S, co); Object.defineProperty
 const get = (S, co, f, x) => { const v = f.get(S, co, x); return typeof v === 'number' && !Number.isFinite(v) ? null : v ?? null; };
 // metric(S, co) -> {field: value} for every field; metric(S, co, 'evx') -> one number. co may be an id.
 export function metric(S, co, id = null) {
-  co = typeof co === 'string' ? (Object.hasOwn(S.cos, co) ? S.cos[co] : null) : co; if (!co || co.status === 'dead') return id ? null : {}; const x = ctx(S, co);
+  co = typeof co === 'string' ? (Object.hasOwn(S.cos, co) ? S.cos[co] : null) : co; if (!co || co.status === 'dead' || closedBook(S, co.id)) return id ? null : {}; const x = ctx(S, co);
   if (id) { const f = field(id); return f ? get(S, co, f, x) : null; } const o = {}; for (const f of FIELDS) o[f.id] = get(S, co, f, x); return o;
 }
 
@@ -138,7 +138,7 @@ export const OPERATORS = Object.keys(OPS);
 export const UNIVERSES = [['public', 'Listed companies'], ['all', 'Everything, including private and bankrupt'], ['watch', 'Watch list'], ['mine', 'Held or controlled by you'],
     ['open', 'Listed, with nobody in control'], ...SECTORS.map((s) => [s, s])];
 function pool(S, u) {
-  const all = S.order.map((i) => S.cos[i]).filter((c) => c.status !== 'dead'), pub = all.filter((c) => c.status === 'public');
+  const all = S.order.map((i) => S.cos[i]).filter((c) => c.status !== 'dead' && !closedBook(S, c.id)), pub = all.filter((c) => c.status === 'public');
   if (Array.isArray(u)) return all.filter((c) => u.includes(c.id)); if (u == null || u === 'public') return pub; if (u === 'all') return all;
   if (u === 'watch') return all.filter((c) => S.watch.includes(c.id)); if (u === 'open') return pub.filter((c) => !c.ctrl);
   if (u === 'mine') { const g = new Set([...groupOf(S, 'P'), ...Object.keys(S.ents.P.port.eq)]); for (const k in S.ents.P.port.debt) if (S.debts[k]) g.add(S.debts[k].co);

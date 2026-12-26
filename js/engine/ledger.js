@@ -222,9 +222,10 @@ export function accruedTo(S, eid) { // everything a holder has earned and not ye
 
 // ---------- integrity (used by tests and by the debug panel) ----------
 export function audit(S) {
-  const bad = [];
-  for (const id of S.order) {
-    const co = S.cos[id]; if (co.status === 'dead') continue;
+  const bad = [], quiet = S.pv?.order || []; // private companies nobody named has a hand in stand on a list of their own (priv.js)
+  for (const id of quiet) { const co = S.cos[id]; if (!co) { bad.push(`${id}: on the private register and nowhere else`); continue; } if (S.order.includes(id)) bad.push(`${id}: on both lists`); const named = Object.keys(co.holders).concat(co.debt.flatMap((i) => Object.keys(S.debts[i]?.holders || {}).filter((k) => k !== 'ST'))); if (named.length) bad.push(`${id}: quiet, and ${named[0]} holds some of it`); }
+  for (const id of quiet.length ? [...S.order, ...quiet] : S.order) {
+    const co = S.cos[id]; if (!co || co.status === 'dead') continue;
     let l = 0; for (const k in co.holders) { l += co.holders[k]; const q = ent(S, k)?.port.eq[id]?.q || 0; if (Math.abs(q - co.holders[k]) > 1e-6) bad.push(`${id}: registry ${k} ${co.holders[k]} != portfolio ${q}`); }
     if (l > co.shares + (co.short || 0) + 1e-6) bad.push(`${id}: holders own ${l} of ${co.shares} shares`);
     if (!(co.shares > 0)) bad.push(`${id}: shares ${co.shares}`);

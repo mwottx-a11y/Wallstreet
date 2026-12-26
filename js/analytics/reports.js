@@ -14,7 +14,7 @@
 // Nothing here mutates S or draws S.rng, and nothing reads co.hid.
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen } from '../engine/valuation.js';
+import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen, closedBook } from '../engine/valuation.js';
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
@@ -83,7 +83,7 @@ function fairValue(S, co) {
       spread: rows.length > 1 && value ? (Math.max(...rows.map((r) => r.mid)) - Math.min(...rows.map((r) => r.mid))) / value : null };
 }
 export function stance(S, coId) { // {word:'Buy'|'Hold'|'Avoid', target, upside, conviction, why}: the house view, from public estimates only
-  const co = S.cos[coId]; if (!co || co.status === 'dead') return null; const d = co.deal && S.deals.find((x) => x.id === co.deal && x.announced && x.kind !== 'proxy');
+  const co = S.cos[coId]; if (!co || co.status === 'dead' || closedBook(S, coId)) return null; const d = co.deal && S.deals.find((x) => x.id === co.deal && x.announced && x.kind !== 'proxy');
   if (co.status === 'ch11') return { word: 'Avoid', target: 0, upside: -1, conviction: 'high', why: 'In chapter 11 the shares are a lottery ticket held behind the creditors.' }; const X = offerOut(S, co);
   if (d) { const q = DEALS.dealSpread?.(S, d); if (q) return { word: 'Hold', target: q.offer, upside: q.offer / co.px - 1, conviction: 'medium',
         why: `In play at ${fpx(q.offer)}. The price now depends on lawyers.` }; }
@@ -1108,11 +1108,11 @@ export const reportById = (id) => REPORTS.find((r) => r.id === id) || null;
 
 // ---------- running one ----------
 const TYPES = {
-  company: (S, d, v) => (own(S.cos, v) && S.cos[v].status !== 'dead' ? v : refuse(own(S.cos,
-          v) ? `${S.cos[v].name} no longer exists. The file has been moved to the basement.` : 'No such company.')), industry: (S, d, v) => (own(IND, v) ? v : refuse('No such industry.')),
+  company: (S, d, v) => (own(S.cos, v) && S.cos[v].status !== 'dead' && !closedBook(S, v) ? v : refuse(own(S.cos,
+          v) ? closedBook(S, v) || `${S.cos[v].name} no longer exists. The file has been moved to the basement.` : 'No such company.')), industry: (S, d, v) => (own(IND, v) ? v : refuse('No such industry.')),
     commodity: (S, d, v) => (own(S.cmd, v) ? v : refuse('No such commodity.')),
   raider: (S, d, v) => (own(S.ents, v) && S.ents[v].kind === 'raider' ? v : refuse('No file exists on that person.')),
-    debt: (S, d, v) => (own(S.debts, v) || own(S.govs, v) ? v : refuse('No such issue.')),
+    debt: (S, d, v) => (own(S.debts, v) && !closedBook(S, S.debts[v].co) || own(S.govs, v) ? v : refuse(own(S.debts, v) ? closedBook(S, S.debts[v].co) : 'No such issue.')),
     account: (S, d, v) => (v === 'P' || (own(S.cos, v) && controls(S, 'P', v)) ? v : refuse('You may only inspect accounts you run.')),
   select: (S, d, v) => (optionsOf(S, d).some((o) => o[0] === v) ? v : refuse(`${d.label}: that is not one of the choices.`)),
 };

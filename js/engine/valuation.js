@@ -27,6 +27,9 @@ export function fwdShort(S, T) { const e = .02; return Math.max(0, (yld(S, T + e
 
 // ---------- segments and enterprise value ----------
 export const growX = (g) => clamp(1 + g * 2.6, .7, 1.45); // what expected growth is worth. A little more than the growth that arrives, because people get carried away in both directions
+// A business with seg.vc spends its margin on growth: spendOn is what that takes out of the margin (opsWeekly works towards the rest). Whoever values it puts the spending back and pays growVC for
+// the growth, which is what the engine's own future is worth when one such company in eleven fails each year. No division of a listed company carries the flag.
+export const spendOn = (seg) => (seg.vc && seg.g > 0 ? 6 * seg.g * IND[seg.ind].mgn * (.72 + .56 * seg.q) : 0), growVC = (g) => 1 + 1.6 * g * g;
 export function segMult(S, seg) { // EV / EBITDA the market should pay for this segment today
   const I = IND[seg.ind], x = S.ind[seg.ind];
   const g = growX(seg.g || 0), q = .8 + .4 * seg.q, sz = clamp(.94 + .025 * Math.log10(Math.max(1, seg.rev) / 500), .86, 1.08);
@@ -60,7 +63,7 @@ export function ahead(S, seg) { // points of margin the market adds to today's, 
   return v;
 }
 export function segEV(S, seg, mgn = seg.mgn) { // mgn: what it earns today, or is believed to
-  const I = IND[seg.ind], m = segMult(S, seg); mgn = clamp(mgn + ahead(S, seg), -.5, .82);
+  const I = IND[seg.ind]; let m = segMult(S, seg); if (seg.vc && seg.g > 0) { mgn += spendOn(seg); m *= growVC(seg.g) / growX(seg.g); } mgn = clamp(mgn + ahead(S, seg), -.5, .82);
   // Earnings value, but never below option value on revenue; smooth between the two.
   const ev = mgn * m, fl = I.floor * .55 * (.6 + .8 * seg.q) * Math.exp(S.ind[seg.ind].lvl), w = .12 * I.mgn * I.mult;
   return seg.rev * (Math.log(Math.exp((ev - fl) / w) + 1) * w + fl);
@@ -76,11 +79,19 @@ export const trueEbitda = (co) => { let e = 0, r = 0; for (const s of co.segs) {
 export const estEbitda = (co) => { const t = trueEbitda(co); return t - Math.abs(t) * (Math.exp(co.hid) - 1); }; // what the market believes (co.hid = hidden log surprise)
 // The market has one belief about a company, estEbitda, and spreads it over the divisions evenly: so many points of margin more or less than they really earn.
 export const belief = (co) => { const R = coRev(co); return R > 0 ? (estEbitda(co) - trueEbitda(co)) / R : 0; };
+// ---------- private companies: who may see what ----------
+// 0 hearsay, 1 the seller's book (a confidentiality agreement, for a year), 2 the accounts (diligence while it is good, or rights to information), 3 everything. S.pv.seen is what the player has signed and paid for (priv.js).
+export const informed = (S, co) => controls(S, 'P', co.id) || co.debt.some((i) => { const D = S.debts[i]; if (D?.pv) for (const k in D.holders) if (root(S, k) === 'P') return true; return false; });
+export function known(S, co) {
+  if (!co?.pv || controls(S, 'P', co.id)) return 3; if (informed(S, co)) return 2; const x = S.pv?.seen?.[co.id]; return !x || S.day > (x.ca ?? -999) + DAYS_YR ? 0 : x.lvl >= 2 && S.day <= x.exp ? 2 : 1;
+}
+// The one gate for everything that reads the accounts: null, or the sentence that refuses.
+export const closedBook = (S, id) => { const co = S.cos[id]; return co?.pv && co.status !== 'dead' && known(S, co) < 2 ? `${co.name} is private. Its accounts are not published, and you have not been shown them.` : null; };
 // What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market believes. pts is what that puts on
 // every division's margin, or takes off it (kSeg is the same as a multiple). Anything shown or quoted to him about earnings goes through here.
 export function eyes(S, co) {
   const t = trueEbitda(co), R = coRev(co), raw = t + R * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
-  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
+  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (co.pv) { const x = S.pv?.seen?.[co.id]; if (known(S, co) === 2 && Number.isFinite(x?.e)) { e = x.e; src = 'your accountants'; err = x.err ?? null; } else src = 'the seller’s book'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
   return { ebitda: e, src, err, pts: R > 0 ? (e - t) / R : 0, kSeg: Math.abs(raw) > 1e-6 ? (e + R * hqCost(co)) / raw : 1 };
 }
 export const segsSeen = (S, co, pts = eyes(S, co).pts) => co.segs.map((s) => ({ ...s, mgn: s.mgn + pts })); // its divisions on the same view
@@ -224,12 +235,13 @@ export const toll = (S, h, R = 0) => tollAt(S.mac.cr, h, R), tollAt = (cr, h, R)
 export function debtPx(S, D, h, R, day = S.day) {
   const T = Math.max((D.mat - day) / DAYS_YR, .02), y = yld(S, T);
   const liq = (D.rank < 40 ? .0045 : .006) * S.mac.cr + (D.co && S.cos[D.co]?.small ? .006 : 0);
-  const r = y + liq + toll(S, h, R), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
+  const r = y + liq + toll(S, h, R) + (D.pv?.ill || 0), c = D.fix ? D.cpn : swapFast(S, T) + D.cpn, a = annuity(r + h, T);
   let p = c * a + Math.exp(-(r + h) * T) + Math.min(R, 1) * h * a;
   if (D.callPrem != null && D.callDay != null && D.mat - day > 65) { // issuer's call caps the upside
     const cap = 1 + D.callPrem + Math.max(0, (D.callDay - day) / DAYS_YR) * .012 + .01; if (p > cap) p = cap + (p - cap) * .15;
   }
   if (D.conv) { const co = S.cos[D.co], par = co.px / D.conv.px, v = .35 * Math.sqrt(Math.min(T, 3)); p = Math.max(p, 0) + bsCall0(par, Math.max(p, .2), v); }
+  if (D.pv) p = Math.min(p, 1); // a private loan may be repaid at par, and will be if it is worth more
   return clamp(p, .005, 6);
 }
 const swapFast = (S, T) => yld(S, T * .55) * .5 + yld(S, T) * .5;
