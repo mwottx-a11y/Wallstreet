@@ -31,6 +31,7 @@ engine/ai         rivals and credit funds
 engine/events     company events, colour news, IPO pipeline, tips
 engine/career     missions, achievements, reputation, score, endings
 engine/priv       private companies: the register, its owners' clocks, sales, trouble, and what anybody may know
+engine/room       the same once somebody named takes an interest: signing, diligence, sealed bids, calls, stepping in, and what a purchase leaves behind
 engine/muni       municipal bonds: issuers' money, their prices, the dealer, the day. Its own generator and wire
 engine/c9         what happens to an issuer that cannot pay
 analytics/*       forecasts, deal maths, risk, reports, screener
@@ -130,6 +131,12 @@ is written inside it, because one extra number from `S.nid` moves the whole publ
 A company here is quiet (`co.pv.quiet`) while nobody named holds any of it; `audit` checks that. `known(S, co)` (valuation.js) says how much the player has been shown, 0 to 3, and **`closedBook(S, id)` stands at the head of every analytic
 and tab that reads accounts**: put it at the head of any new one. `noMarket`, applied in index.js, refuses every action but `pv.` ones on a quiet company. Its quarters are stored short: read them with `swell(co)`.
 `seg.vc` marks a business that spends its margin on growth (`spendOn`, `growVC`), and `D.pv` a loan that cannot be sold. The model is docs/PRIVATE_MODEL.md.
+**In play.** `wake(S, id)` (room.js) puts a company at the end of `S.order` when somebody named buys into it or signs for it, and from then on it is an ordinary private company on the public dice; `tend` sends it back with `sleep` in the week when nobody named has anything left in it. A company in play still has `co.pv` until it dies or floats.
+`veiled(S, co)` says that it belongs to somebody else and is seen on its own page only; the tape's actions refuse it. What a holder carries it at is `worth` (a share) and `carry` (a loan): use them, and not `co.px` and `D.px`, wherever a holding is valued.
+- **A purchase** is `startDeal` with `agreed: true` (nobody is asked, it signs at once) and `roll`, `note`, `ins`, `terms`. `terms.ev` is the price of the business; `trueUp` turns it into a price for the shares on the day of the closing. `finPlan`, `closeFull` and the previews read the same plan as for any other deal.
+- **Prices** of a private company go on the business: `whole(S, co, premium)`. `limit` is what one bidder would pay, on the accounts; `field` in room.js draws the same thing from what the player knows, and `test/room.test.mjs` holds the one to the other. Change them together.
+- **Dice.** In room.js they are `S.pv`'s. Letters nobody asked for are written in `post`, inside `within`; answers to something he did may take a public number.
+- **Money put in before a sale** (`putIn`, `co.fresh`) is sold at a dollar for a dollar, in a listed company too.
 
 ## Documents (`Debt.docs`, from `genDocs`)
 | field | meaning |
