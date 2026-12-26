@@ -263,7 +263,7 @@ perform  = min(p0(T, y(T)), p0(Tcall, y(Tcall)) if callable)
 LAM(s)   = min(1.1, cr^.25·.33·ln(1 + e^((s − 15.9)/1.1))),  t = min(1, T),  Q = s < 8 ? 0 : 1 − e^(−LAM·t)·(1 − (1 − t)·Φ((s − 16)/(.05 + 2·sqrt(t))))        the last not for a State
 px       = (1 − Q)·perform + Q·1.06·Rec
 in court = .98·v·e^(−.13·cr^.1·years left)        v: the agreed or offered figure once the class has settled or an amended plan is on file, else the estimate; × 1.10 / 1.00 / .90 without a court, and the terms once there are any
-           from v = .90 up the wait costs less, .065 at v = 1. A class that is left as it was: what its bonds will be worth on the day, with the interest they missed
+           from v = .90 up the wait costs less, .065 at v = 1. A class that is left as it was, or has a lien or a revenue good for all of its claim: .98·e^(−.065·years)·(what its bonds will be worth on the day, with the interest they will have missed by then), which pays 8 to 10% a year; .995 for .98 once confirmed
 offered  = .985·(ch·value of the new bond + (1 − ch)·in court) ; ULT and STX  ch·.97 + (1 − ch)·in court
 ```
 Q is a toss between par and the plan. Years left: from the calendar in section 9, plus 1.45 on the day of the offer, 1.05 at eligibility, .75 before the plan, .45 while bargaining. Guaranteed school bonds: score 0. Escrowed: `aaa(Tcall)`. Insured and paying: at `min(s, ins.s)`; if the issuer has stopped and the insurer has not, the insurer pays and the bond is priced
