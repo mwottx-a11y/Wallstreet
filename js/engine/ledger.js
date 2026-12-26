@@ -33,6 +33,7 @@ export function income(S, eid, amt, kind = 'ord') { // interest and dividends, c
   const e = ent(S, eid); if (!e) return;
   if (isCo(S, eid)) { cash(S, eid, amt, 'inv'); e.qx[kind === 'div' ? 'div' : 'int'] += amt; return; }
   cash(S, eid, amt, 'inc');
+  if (kind === 'ex') { if (S.muni) S.muni.ex.inc += amt; return; } // from a municipal bond: exempt (section 103), and counted only so that it can be shown
   if (e.tax) e.tax[kind === 'div' ? 'div' : 'ord'] += amt;
 }
 
@@ -220,6 +221,38 @@ export function accruedTo(S, eid) { // everything a holder has earned and not ye
   for (const id of S.order) s += S.cos[id].owed?.[eid] || 0; return s;
 }
 
+// ---------- municipal bonds ----------
+// S.muni.bd[id].h[eid] = face held; 'ST' is everybody without a name. Only the player has a portfolio of them (port.muni, from his first purchase): funds and trusts exist in h alone.
+// A position is { q, cost, day, ad }. A cost over par on an exempt bond runs down to par in a straight line by the call, or by maturity once the call has passed, and is nobody's loss
+// (section 171(a)(2)): cost is the basis as it stood on day ad.
+export function muniBasis(S, b, p) { const over = p.cost - p.q; if (over <= 0 || b.tx) return p.cost; const end = b.call && b.call > p.ad ? b.call : b.mat; return p.q + over * Math.min(1, Math.max(0, (end - S.day) / Math.max(end - p.ad, 1))); }
+// Selling face at px. A bond bought at a discount of a quarter point or more for each full year left earns the discount as income, by the day; the rest is capital (sections 1276, 1278(a)(2)(C)).
+export function muniGain(S, b, p, face, px) {
+  const c = muniBasis(S, b, p) / p.q, gain = face * (px - c), left = Math.max(b.mat - p.day, 1), d = 1 - p.cost / p.q, ord = gain > 0 && d > 1e-9 && d >= .0025 * Math.floor(left / DAYS_YR) ? Math.min(gain, face * d * Math.min(1, (S.day - p.day) / left)) : 0; return { gain, ord, cap: gain - ord };
+}
+function unload(S, b, face, px) { // his side of a sale, a repayment or an exchange. The caller moves the cash
+  const e = S.ents.P, P = e.port.muni, p = P[b.id], t = muniGain(S, b, p, face, px); realize(S, 'P', t.cap, S.day - p.day); if (t.ord) { e.tax.ord += t.ord; e.stats.realized += t.ord; }
+  p.cost = muniBasis(S, b, p) * (1 - face / p.q); p.ad = S.day; p.q -= face; if (p.q < 1e-7) delete P[b.id]; return t;
+}
+function load(S, b, face, px) { const P = (S.ents.P.port.muni ||= {}), p = P[b.id]; if (!p) { P[b.id] = { q: face, cost: face * px, day: S.day, ad: S.day }; return; } p.cost = muniBasis(S, b, p) + face * px; p.ad = S.day; p.day = (p.day * p.q + S.day * face) / (p.q + face); p.q += face; }
+const give = (b, k, d) => { const v = (b.h[k] || 0) + d; if (v > 1e-7) b.h[k] = v; else delete b.h[k]; };
+export function moveMuni(S, from, to, b, face, px) { // returns what he realised, if he was the seller
+  face = Math.min(face, b.h[from] || 0); if (!(face > 0)) return null; const t = from === 'P' ? unload(S, b, face, px) : null; give(b, from, -face); give(b, to, face); if (to === 'P') load(S, b, face, px); return t;
+}
+export function retireMuni(S, b, face, px) { // repaid pro rata
+  face = Math.min(face, b.f); const k = b.f > 0 ? face / b.f : 0; if (b.h.P > 0) { const f = b.h.P * k; unload(S, b, f, px); cash(S, 'P', f * px, 'trade'); } for (const e in b.h) give(b, e, -b.h[e] * k); b.f -= face; if (b.f < 1e-6) delete S.muni.bd[b.id];
+}
+export function issueMuni(S, spec) { const b = { w: [], ...spec, px: 1, y: 0, T: 0, h: spec.f > 0 ? { ST: spec.f } : {} }; S.muni.bd[b.id] = b; return b; }
+export function swapMuni(S, b, to, v) { // an exchange or a plan: each dollar of b becomes v dollars' worth of the new bond. For him it is a sale at that value, and a purchase
+  const k = v / to.px; for (const e in b.h) { const f = b.h[e] * k; if (e === 'P') { unload(S, b, b.h.P, v); load(S, to, f, to.px); } give(to, e, f); to.f += f; } delete S.muni.bd[b.id];
+}
+function auditMuni(S, bad) {
+  const M = S.muni, P = S.ents.P.port.muni; for (const m of [S.ents, S.cos]) for (const k in m) if (k !== 'P' && m[k].port.muni) bad.push(`${k}: holds municipal bonds`); if (!M) { if (P) bad.push('P: municipal bonds and no market'); return; }
+  for (const k in M.bd) { const b = M.bd[k], s = Object.values(b.h).reduce((a, c) => a + c, 0); if (s > b.f + 1e-6 * Math.max(1, b.f)) bad.push(`${k}: holders ${s} > face ${b.f}`); if (!isFinite(b.f) || b.f < 0 || !isFinite(b.px) || !(b.px > 0)) bad.push(`${k}: face ${b.f} px ${b.px}`); if (Math.abs((P?.[k]?.q || 0) - (b.h.P || 0)) > 1e-6 * Math.max(1, b.f)) bad.push(`${k}: portfolio ${P?.[k]?.q} != registry ${b.h.P}`); }
+  for (const k in P) if (!M.bd[k]) bad.push(`P: holds dead municipal bond ${k}`); else if (!isFinite(P[k].cost)) bad.push(`P: ${k} cost ${P[k].cost}`); for (const k in M.is) if (!isFinite(M.is[k].res) || !isFinite(M.is[k].s)) bad.push(`${k}: reserves ${M.is[k].res} score ${M.is[k].s}`);
+  const seen = {}; for (const c of M.cases) { if (seen[c.is]) bad.push(`${c.is}: two open cases`); seen[c.is] = 1; for (const k in c.est) { let f = 0, n = 0; for (const i in M.bd) if (M.bd[i].is === c.is && M.bd[i].pl === k) { f += M.bd[i].f; n++; } if (n && Math.abs(f - c.est[k].claim) > 1e-4 * Math.max(1, f)) bad.push(`${c.is}: ${k} claims ${c.est[k].claim} != bonds ${f}`); } }
+}
+
 // ---------- integrity (used by tests and by the debug panel) ----------
 export function audit(S) {
   const bad = [];
@@ -237,5 +270,6 @@ export function audit(S) {
     for (const c in e.port.eq) if (!S.cos[c] || S.cos[c].status === 'dead') bad.push(`${eid}: holds dead equity ${c}`); else if (e.port.eq[c].q > 0 && !S.cos[c].holders[eid]) bad.push(`${eid}: unregistered ${c}`);
     for (const d in e.port.debt) if (!S.debts[d]) bad.push(`${eid}: holds dead debt ${d}`); else if (Math.abs((S.debts[d].holders[eid] || 0) - e.port.debt[d].q) > 1e-4) bad.push(`${eid}: debt ${d} mismatch`);
   }
+  auditMuni(S, bad);
   return bad;
 }

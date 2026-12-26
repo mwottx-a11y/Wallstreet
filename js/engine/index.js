@@ -10,8 +10,9 @@ import ch11 from './ch11.js';
 import events from './events.js';
 import ai from './ai.js';
 import career from './career.js';
+import muni from './muni.js';
 
-for (const m of [trade, derivs, deals, manage, legal, lmt, ch11, events, ai, career]) register(m);
+for (const m of [trade, derivs, deals, manage, legal, lmt, ch11, events, ai, career, muni]) register(m); // muni last: its daily marks towns after everything that moves an employer
 
 export { newGame, SCENARIOS, DIFFICULTY } from './state.js';
 export { startGame, prologue } from './prologue.js';

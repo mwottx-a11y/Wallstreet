@@ -186,9 +186,10 @@ export function account(S, eid) { // snapshot: assets, loan, requirement, excess
   for (const k in P.eq) { const co = S.cos[k]; if (!co) continue; const v = P.eq[k].q * co.px; if (v >= 0) eqL += v; else eqS += v; req += Math.abs(v) * eqReq(S, co, P.eq[k].q); }
   for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const v = P.debt[k].q * D.px; debt += v; req += v * debtReq(S, D); }
   for (const k in P.gov) { const g = S.govs[k]; if (!g) continue; const v = P.gov[k].q * g.px; gov += v; req += v * clamp(.01 + g.T * .0025, .01, .08); }
+  let muni = 0; for (const k in P.muni) { const b = S.muni?.bd[k]; if (!b) continue; const v = P.muni[k].q * b.px; muni += v; req += v * H.muniReq(S, b); }
   const accr = accruedTo(S, eid), deriv = H.derivMV?.(S, e) || 0, dreq = H.derivMargin?.(S, e) || 0, tax = accruedTax(S, eid, accr); req += dreq; debt += accr; // interest earned but not yet paid is an asset, and is taxed like the coupon it will become
-  const equity = e.cash + eqL + eqS + debt + gov + deriv;
-  return { cash: e.cash, eqL, eqS, debt, accr, gov, deriv, dreq, equity, req, excess: equity - req - tax, tax, nw: equity - tax, loan: Math.max(0, -e.cash) };
+  const equity = e.cash + eqL + eqS + debt + gov + muni + deriv;
+  return { cash: e.cash, eqL, eqS, debt, accr, gov, muni, deriv, dreq, equity, req, excess: equity - req - tax, tax, nw: equity - tax, loan: Math.max(0, -e.cash) };
 }
 export const netWorth = (S, eid) => account(S, eid).nw;
 export function buyingPower(S, eid, asset = null) {
@@ -197,6 +198,7 @@ export function buyingPower(S, eid, asset = null) {
   if (e.kind === 'credit') return 1e9;
   const a = account(S, eid), sh = asset?.shares ? Math.max(0, -pos(S, eid, asset.id)) * asset.px : 0; if (sh > 0) return sh * 1.3 + Math.max(0, a.excess + sh * eqReq(S, asset, -1)) / Math.max(.5, eqReq(S, asset, 1)) * .98; // buying back a short frees its requirement, so a margin call never stands in the way
   if (a.excess <= 0) return Math.max(0, Math.min(e.cash, a.excess));
+  if (asset?.pl) return Math.max(0, a.excess / clamp(1.25 * H.muniReq(S, asset), .25, 1) * .98); // a municipal bond
   let r = .5; if (asset?.cpn !== undefined && asset.bench) r = clamp(.01 + asset.T * .0025, .02, .1); else if (asset?.rank !== undefined) r = Math.max(debtReq(S, asset), .2); else if (asset?.shares) r = Math.max(.5, eqReq(S, asset, 1));
   return Math.max(0, a.excess / r * .98);
 }
@@ -209,6 +211,8 @@ export function settleTax(S, eid) { // annual, on the last trading day of the ye
 export function borrowFee(co, more = 0) { const u = ((co.short || 0) + more) / Math.max(publicFloat(co) + more, 1e-6); return .004 + (u > .1 ? (u - .1) * 1.2 : 0); } // what lenders of the shares charge a year. more: shares about to be sold short, which whoever buys them will lend again
 export function carryDaily(S, eid) { // interest on cash balances, stock borrow
   const e = ent(S, eid); if (e.kind === 'credit' || e.kind === 'block') return; const s = S.mac.short, d = 1 / DAYS_YR;
+  // Interest on a loan that carries exempt bonds is not deductible (section 265(a)(2)). In a margin account everything is pledged, which is direct evidence of the purpose (Rev. Proc. 72-18, section 3.03): every dollar of loan up to their value counts.
+  if (e.cash < 0 && e.port.muni) { let v = 0; for (const k in e.port.muni) { const b = S.muni?.bd[k]; if (b && !b.tx) v += e.port.muni[k].q * b.px; } const x = -e.cash * (s + (e.cash < -500 ? .0125 : .02)) * d * Math.min(1, v / -e.cash); e.tax.ord += x; S.muni.ex.dis += x; } // put back, because the line below takes all of it off
   if (e.cash > 0) { const x = e.cash * Math.max(0, s - .003) * d; e.cash += x; e.tax.ord += x; e.cf.int = (e.cf.int || 0) + x; } else if (e.cash < 0) { const x = -e.cash * (s + (e.cash < -500 ? .0125 : .02)) * d; e.cash -= x; e.tax.ord -= x; e.cf.int = (e.cf.int || 0) - x; }
   for (const k in e.port.eq) { const p = e.port.eq[k]; if (p.q < 0) { const co = S.cos[k], x = -p.q * co.px * borrowFee(co) * d; e.cash -= x; e.cf.fee = (e.cf.fee || 0) - x; } }
 }
@@ -223,6 +227,7 @@ export function liquidate(S, eid, need) { // broker sells the most liquid things
   const L = Object.keys(e.port.eq).map((k) => ({ co: S.cos[k], q: e.port.eq[k].q })).filter((x) => x.co.status !== 'private').sort((a, b) => Math.abs(a.q) / a.co.adv - Math.abs(b.q) / b.co.adv);
   for (const x of L) { if (account(S, eid).excess > 0) break; const r = eqReq(S, x.co, x.q), v = Math.abs(x.q) * x.co.px, f = clamp(need / Math.max(v * r, 1e-6), .1, 1); const t = tradeEq(S, eid, x.co.id, -x.q * f, { force: true }); if (t.ok) { n++; need -= v * f * r; did.push(`${t.q > 0 ? 'bought back' : 'sold'} ${shs(Math.abs(t.q))} ${x.co.name} at ${fpx(t.avg)}`); } }
   for (const k of Object.keys(e.port.debt)) { if (account(S, eid).excess > 0) break; const q0 = e.port.debt[k].q, D = S.debts[k]; if (tradeDebt(S, eid, k, -q0).ok) { n++; did.push(`sold ${money(q0)} face of ${S.cos[D.co].name} ${D.name}`); } }
+  for (const { k, v } of Object.keys(e.port.muni || {}).map((k) => ({ k, v: e.port.muni[k].q * S.muni.bd[k].px })).sort((x, y) => y.v - x.v)) { if (account(S, eid).excess > 0) break; const r = H.sellMuni(S, k, e.port.muni[k].q); if (r.ok) { n++; did.push(r.msg.split(', for')[0].split('. ')[0].replace(/^Sold/, 'sold')); } }
   if (eid === 'P' && did.length) inbox(S, { from: 'Prime brokerage', subj: 'We have closed some of your positions', kind: 'margin', body: `The call went unanswered, so we ${did.join('; ')}. The account is ${account(S, eid).excess >= 0 ? 'back above its requirement' : 'still short, and we shall go on tomorrow'}.` });
   if (eid === 'P' && n) S.log.push({ d: S.day, t: `Prime broker sold down ${n} position${n > 1 ? 's' : ''} to meet a margin call.` });
 }
