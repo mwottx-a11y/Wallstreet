@@ -1429,7 +1429,7 @@ function closeSale(S, c) {
   if (w.kind === 'credit') {
     const q = creditPlan(S, c, w); if (!q.plan) return again(q.why); return emerge(S, c, q.plan);
   }
-  const B = S.cos[w.by], loan = B ? 0 : Math.min((w.debt || 0) * w.amt, acqDebt(S, co, w.amt)), cost = w.amt - loan, you = stakeOf(S, c);
+  const B = S.cos[w.by], loan = B ? 0 : Math.min((w.debt || 0) * w.amt, co.pv ? .45 * w.amt : acqDebt(S, co, w.amt)), /* a bidder for a private company comes with his lenders' commitment, and it holds: a bad fortnight between the bid and the closing is no reason to lose a deposit */ cost = w.amt - loan, you = stakeOf(S, c);
   if (B && !['public', 'private'].includes(B.status)) return again(`${w.name} is in no condition to close.`);
   if (B && !mine(S, w.by)) { const short = cost + minCash(B) - B.cash; if (short > 0) { const sp = loanFor(B, short), q = quoteDebt(S, B, sp); if (!q.ok) return again(`${w.name}’s financing fell away.`); issueDebt(S, B, sp, q); } }
   else if (S.ents[w.by]?.kind !== 'block' && avail(S, w.by) < cost - 1e-6) {
