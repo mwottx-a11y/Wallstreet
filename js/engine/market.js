@@ -140,7 +140,7 @@ export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy. avg 
   const D = S.debts[debtId], e = ent(S, eid); if (!D || !e || !face) return { ok: false, msg: 'No such bond.' };
   const co = S.cos[D.co], ds = clamp(.0015 + (1 - Math.min(D.px, 1)) * .03 + (D.face < 200 ? .004 : 0), .001, .03);
   if (D.kind === 'RCF') return { ok: false, msg: 'Revolver commitments do not trade.' };
-  if (D.pv) return { ok: false, msg: 'There is no market in it. The agent will look for somebody, if you ask on its page.' };
+  if (D.pv && co.status !== 'ch11') return { ok: false, msg: 'There is no market in it. The agent will look for somebody, if you ask on its page.' }; // in court it is a claim, and people buy claims
   if (face > 0) {
     const forSale = sum(Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')), (k) => D.holders[k] * (k === 'ST' ? .85 : .55)); face = Math.min(face, forSale); if (face < 1e-6) return { ok: false, msg: 'No one is offering.' };
     const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), ai = accrued(S, D), cost = face * avg; if (!opts.force && cost + face * ai > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost + face * ai)}.` };
