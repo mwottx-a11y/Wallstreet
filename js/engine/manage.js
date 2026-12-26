@@ -12,12 +12,12 @@ import { H } from './hooks.js';
 import { income, paidTo, ent, realize } from './ledger.js';
 import { news, inbox } from './news.js';
 import { cash, moveShares, transferShares, issueShares, retireShares, cashOutEquity, publicFloat, pos, root, refreshControl, addDebt, moveDebt, reduceDebt, drawDebt, removeDebt, payHolders, debtsOf, totalDebt, nameOf, uid, accrued, owedBy, payOwed, noteInsider } from './ledger.js';
-import { segEV, segMult, coRev, trueEbitda, hqCost, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda, spendOn } from './valuation.js';
+import { segEV, segMult, coRev, trueEbitda, hqCost, capital, equityValue, hazard, repriceDebt, shadowNotch, RATINGS, isIG, debtPx, portMV, RANK, rankName, EASE, tide, push, soak, weather, segsSeen, asSeen, estEbitda, spendOn, heal } from './valuation.js';
 import { TAX, GROW, OUTLOOK, OVERHEAD, fatOf, fatNorm, fatStep, mixFat, borne, listingBill, relist, cutBill, drift, runMargin, runGrowth, quoteDebt, issueDebt, callCost, effCpn, minCash, cashYield, fcfRun, refreshLiquidity, distress, balloting, payDividend, hasPaid, buyback, onOffer, seo, heard, declare } from './company.js';
 import { done, sway, dealt, placing, hedged, soldBack, takeBack, unknocked, perShare, OFFER, BACK } from './sway.js';
 import { PTAX, TAPE, buyingPower, tradeGov, ownBid, lean as pressed } from './market.js';
 import { SCAR } from './macro.js';
-import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker, mergeSame, putIn } from './corp.js';
+import { note, owes, pooled, segBook, sellSegment, killCompany, absorb, spinOff, distributeSpin, settleNew, goPublic, newTicker, mergeSame, putIn, owedLater } from './corp.js';
 import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js';
 import * as L from './legal.js';
 import * as LMT from './lmt.js';
@@ -212,7 +212,7 @@ export function project(S, co, { mg = co.mg, ceo = null, years = 5, off = false 
       s.rev *= Math.max(.9, 1 + (I.g * GROW.ind + infl * GROW.infl + I.cyc * (gdp - .021) * 1.6 + x.g * Math.exp(-.55 * t) + s.g + lift) * W);
       s.g += ((s.q - .5) * OUTLOOK.pull - s.g) * OUTLOOK.k * W;
       const tgt = runMargin(I, s.q, tide(Y, s.ind), mg, ceo, borne(co, fat)) + push(Y, s.ind) - spendOn(s);
-      s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
+      s.mgn = clamp(s.mgn + (tgt - s.mgn) * EASE, -.5, .82); heal(s); s.q = clamp(s.q + drift(s.q, mg, ceo, fat) * W, .03, .98);
       rq += s.rev * W; eq += s.rev * (s.mgn - hq) * W;
     }
     if (w % 13 === 0) { // the same arithmetic as closeQuarter
@@ -563,7 +563,7 @@ function runBuyback(S, a) {
 // n new shares for each old one; n < 1 consolidates. Moves nothing of value, so everything quoted per share
 // moves with it. The derivatives desk infers splits of 1.5 and up, in half steps, from shares and price, and adjusts its own contracts.
 export function splitShares(S, co, n) {
-  H.adjust?.(S); co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
+  H.adjust?.(S); co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); if (co.pv?.paid?.sh) co.pv.paid.sh /= n; co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
   for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
   for (const m of [S.ents, S.cos]) for (const k in m) { const s = m[k].port.eq[co.id]; if (s) s.q *= n; }
   for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) if (d.stock?.co === co.id) d.stock.ratio *= n; H.adjust?.(S);
@@ -689,7 +689,7 @@ export function previewSale(S, co, a = {}) {
 }
 function tuckIn(co) { // a division bought into an industry the buyer already serves is merged into the old one
   const s = co.segs[co.segs.length - 1], t = co.segs.find((x) => x !== s && x.ind === s.ind && !x.silo); if (!t) return; const w = t.rev + s.rev, f = Math.min(s.rev, t.rev) / w;
-  for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; t.q = Math.min(.98, t.q + .05 * f); if (s.rev > t.rev) t.name = s.name; t.rev = w; co.segs.pop();
+  for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (t.dent || s.dent) t.dent = ((t.dent || 0) * t.rev + (s.dent || 0) * s.rev) / w; t.q = Math.min(.98, t.q + .05 * f); if (s.rev > t.rev) t.name = s.name; t.rev = w; co.segs.pop();
 }
 const floatOf = (seg) => seg.rev * .03 + .5; // cash a division needs on its first day alone
 const divLoan = (px, lever) => ({ kind: 'TL', fix: false, rank: RANK.L1, amt: px * lever, T: 7, use: 'out' });
@@ -698,7 +698,7 @@ const canLever = (S, co, seg, px, lever) => { const G = ghostCo(S, co, [seg], { 
 // an unlisted fund. `lever` is the share of a person's price borrowed against the division itself.
 export function closeSale(S, co, segId, buyer, price, { lever = 0, name = null, sweep = 'prepay' } = {}) {
   const seg = findSeg(co, segId), T = has(S.cos, buyer) ? S.cos[buyer] : null; if (sellable(S, co, seg)) return null; let N = null; if (T && !(root(S, T.id) !== 'P' && fundIt(S, T, price, seg)) && T.cash < price) return null;
-  const bk = segBook(co, seg), tax = saleTax(co, price - bk.book), net = price * .988 - tax, sw = sweepTest(S, co, net), r = sellSegment(S, co, segId, T ? T.id : null, price); if (T) { tuckIn(T); mark(S, T); }
+  const bk = segBook(co, seg), tax = saleTax(co, price - bk.book), net = price * .988 - tax, sw = sweepTest(S, co, net), worth = T ? segMV(S, seg) : 0, r = sellSegment(S, co, segId, T ? T.id : null, price); if (T) { tuckIn(T); if (root(S, T.id) === 'P' && root(S, co.id) === 'P' && worth > price) putIn(S, T, worth - price); mark(S, T); }
   else if (has(S.ents, buyer)) {
     const nm = clean(name, childName(S, co, seg)), eq = price * (1 - lever) + floatOf(seg);
     N = makeCompany(S, { id: newTicker(S, nm), name: nm, ind: seg.ind, segs: [seg], hq: co.hq, desc: `Formerly a division of ${co.name}. Bought by ${nameOf(S, buyer)}.`, otherL: 0, cash: 0, tag: null, fat: fatOf(co), lax: co.lax || 0 }); Object.assign(N, { status: 'private', shares: 0, px: 10, p0: 10, adv: .001, vol: 0, ppe: bk.ppe, nwc: bk.nwc, intang: Math.max(0, price - bk.ppe - bk.nwc), rat: 13, parent: co.id });
@@ -819,16 +819,16 @@ export function ipoWindow(S) { const m = S.mac, x = clamp(1.12 - Math.max(0, m.v
 // a: {amt (primary, $m), sec (share of the owner's holding to sell, 0-1), px?, as?}. px and share counts are after any pre-IPO split.
 function ipoPlan(S, co, a) {
   if (co.status !== 'private') return no(`${co.name} is already listed.`); const amt = a.amt ?? 0, sec = a.sec ?? 0; if (!(typeof amt === 'number' && amt >= 0 && isFinite(amt)) || !(typeof sec === 'number' && sec >= 0 && sec <= 1)) return no('Raise a positive amount, and sell between none and all of your holding.'); if (amt + sec <= 0) return no('An offering has to offer something.');
-  const boss = root(S, co.id), who = root(S, a.as || 'P'), seller = Object.keys(co.holders).filter((k) => root(S, k) === boss).sort((x, y) => co.holders[y] - co.holders[x])[0], W = ipoWindow(S), s0 = pro(S, co, relist).after, warn = []; if (s0.eqv < 40) return no(`${co.name} is worth about ${money(s0.eqv)}. Exchanges want $40m.`); if (sec > 0 && !seller) return no('Nobody has shares to sell.');
+  const boss = root(S, co.id), who = root(S, a.as || 'P'), seller = Object.keys(co.holders).filter((k) => root(S, k) === boss).sort((x, y) => co.holders[y] - co.holders[x])[0], W = ipoWindow(S), late = owedLater(co), list_ = (c) => { relist(c); c.otherL += late; }, s0 = pro(S, co, list_).after, warn = []; if (s0.eqv < 40) return no(`${co.name} is worth about ${money(s0.eqv)}. Exchanges want $40m.`); if (sec > 0 && !seller) return no('Nobody has shares to sell.');
   const raw = s0.eqv / co.shares, n = raw < 8 || raw > 80 ? sig(raw / 20, 3) : 1, sh = co.shares * n, fair = raw / n, mid = fair * (.78 + .10 * Math.min(1, W.x)), px = a.px ?? sig(mid, 3), range = { lo: mid * .92, hi: mid * 1.08 }; if (!good(px)) return no('Name a price.');
   const q1 = amt / (px * .945), q2 = sec * (co.holders[seller] || 0) * n, free = (Math.max(0, sh - sum(Object.values(co.holders)) * n) + q1 + q2) / (sh + q1), cover = W.x * 1.6 * Math.pow(fair / px, 7) / (1 + 1.4 * (q1 + q2) / (sh + q1)); // times subscribed
-  const P = pro(S, co, (c) => { relist(c); c.shares = sh + q1; for (const k in c.holders) c.holders[k] *= n; if (q2) c.holders[seller] -= q2; c.cash += amt; }), cashOut = q2 * px * .945, t = takeOf(S, who, co, P); if (seller === who) { t.cash = cashOut; t.total += cashOut; } else if (sec > 0) { t.up = cashOut * (S.cos[seller] ? interest(S, who, S.cos[seller]) : 0); t.total += t.up; }
+  const P = pro(S, co, (c) => { list_(c); c.shares = sh + q1; for (const k in c.holders) c.holders[k] *= n; if (q2) c.holders[seller] -= q2; c.cash += amt; }), cashOut = q2 * px * .945, t = takeOf(S, who, co, P); if (seller === who) { t.cash = cashOut; t.total += cashOut; } else if (sec > 0) { t.up = cashOut * (S.cos[seller] ? interest(S, who, S.cos[seller]) : 0); t.total += t.up; }
   const why = !W.open ? W.text : free < .15 ? `Only ${pct(free, 0)} would trade. The exchange wants 15%.` : amt > s0.eqv * .8 ? 'Nobody buys a company that is mostly its own offering.' : cover < 1 ? `At ${fpx(px)} the book is ${mult(cover)} covered. It would not price.` : null; if (px < mid * .97) warn.push(`That leaves ${money((fair - px) * (q1 + q2))} on the table, to be collected by people you have never met.`); if (t.pct0 > .5 && t.pct1 <= .5) warn.push('You would no longer hold a majority.');
-  warn.push(`Being listed costs about ${money(listingBill(co))} a year in auditors, insurance and people to talk to analysts. Off the exchange it pays none of that. The price allows for it.`, 'Your remaining shares are locked up for 26 weeks.'); return { ok: !why, why, warn, window: W, fair, range, px, split: n, primary: q1, secondary: q2, amt, proceeds: cashOut, fees: (q1 + q2) * px * .055, cover, free, seller, pop: fair / px - 1, take: t, ...P };
+  warn.push(`Being listed costs about ${money(listingBill(co))} a year in auditors, insurance and people to talk to analysts. Off the exchange it pays none of that. The price allows for it.`, 'Your remaining shares are locked up for 26 weeks.'); if (late > .05) warn.push(`${co.name} still owes its old owner up to ${money(co.pv.earn.max)}, and that falls due in full on the day. The price allows for it.`); if (co.pv && boss === 'P') warn.push('Whoever buys the whole of it later will count from the day of the listing, and pay the full premium after a year and a half.'); return { ok: !why, why, warn, window: W, fair, range, px, split: n, primary: q1, secondary: q2, amt, proceeds: cashOut, fees: (q1 + q2) * px * .055, cover, free, seller, pop: fair / px - 1, take: t, ...P };
 }
 export function previewIpo(S, co, a = {}) { co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const P = strip(ipoPlan(S, co, a)); return { ...P, msg: P.why }; }
 function runIpo(S, a) {
-  const { co, boss, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = ipoPlan(S, co, a); if (!P.ok) return no(P.why); if (P.split !== 1) splitShares(S, co, P.split); goPublic(S, co, P.primary, P.seller, P.secondary, P.px); mark(S, co); co.p0 = P.px; co.pd = [P.px]; co.pw = [P.px]; // the chart begins here
+  const { co, boss, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = ipoPlan(S, co, a); if (!P.ok) return no(P.why); const wait = co.pv && H.beforeFloat?.(S, co); if (wait) return { ok: true, held: true, msg: wait }; if (P.split !== 1) splitShares(S, co, P.split); goPublic(S, co, P.primary, P.seller, P.secondary, P.px); mark(S, co); co.p0 = P.px; co.pd = [P.px]; co.pw = [P.px]; // the chart begins here
   co.lock = { until: S.day + 130, who: Object.keys(co.holders).filter((k) => root(S, k) === boss) };
   news(S, 'ipo', { co: co.name, t: co.id, amt: money((P.primary + P.secondary) * P.px), px: fpx(P.px), ind: IND[co.ind].name.toLowerCase() }, { cos: [co.id], imp: Math.max(1, bigness(S, co)) }); return { ok: true, msg: `${co.name} lists at ${fpx(P.px)} and opens at ${fpx(co.px)}. It keeps ${money(P.amt)}${P.proceeds > 0 ? `; the seller takes ${money(P.proceeds)}` : ''}. Your group holds ${pct(interest(S, boss, co))}.`, px: P.px, open: co.px };
 }
@@ -863,14 +863,14 @@ export function previewLiquidate(S, co, a = {}) {
   if (S.suits.some((s) => s.dft === co.id && s.status === 'open')) return no('A company cannot dissolve out of a live lawsuit.');
   const segs = segsSeen(S, co).map((s) => ({ name: s.name, mv: segMV(S, s), px: segMV(S, s) * (1 - hc) })), gross = sum(segs, (s) => s.px), port = sum(Object.keys(P.eq), (k) => P.eq[k].q * S.cos[k].px * .95) + sum(Object.keys(P.debt), (k) => P.debt[k].q * (S.debts[k].co === co.id ? 0 : S.debts[k].px * .98 + accrued(S, S.debts[k]))) + sum(Object.keys(P.gov), (k) => P.gov[k].q * S.govs[k].px * .99985);
   const cost = gross * .02 + coRev(co) * .012, tax = saleTax(co, gross - cost - (co.ppe + co.nwc + co.intang)), debts = debtsOf(S, co).sort((x, y) => x.rank - y.rank).map((d) => ({ id: d.id, name: d.name, rank: d.rank, pay: d.face * (1 + (d.kind === 'RCF' ? 0 : callCost(S, d)) + accrued(S, d)), accr: d.face * accrued(S, d) })), stubs = owedBy(co), owed = sum(debts, (d) => d.pay) + stubs, // interest to the day, and what is still due on paper already retired
-    net = co.cash + gross + port - cost - tax - owed - co.otherL, ps = net / co.shares, mine = interest(S, who, co), s0 = snapshot(S, co), warn = [];
-  if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL: co.otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };
+    otherL = co.otherL + owedLater(co), net = co.cash + gross + port - cost - tax - owed - otherL, ps = net / co.shares, mine = interest(S, who, co), s0 = snapshot(S, co), warn = [];
+  if (owedLater(co) > .05) warn.push(`The later payment promised to its old owner, ${money(co.pv.earn.max)}, falls due in full.`); if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };
 }
 function runLiquidate(S, a) {
   const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewLiquidate(S, co, a); if (!P.ok) return no(P.why); const id = co.id, wait = co.pv && H.onWindUp?.(S, co); if (wait) return { ok: true, held: true, msg: wait }; // a pension plan has written first, and the figures are no longer the ones he agreed to
   cash(S, id, P.gross, 'ma'); cash(S, id, -P.cost, 'fee'); cash(S, id, -P.tax, 'tax'); for (const k of Object.keys(co.port.eq)) transferShares(S, id, 'PUB', S.cos[k], co.port.eq[k].q, S.cos[k].px * .95);
   for (const k of Object.keys(co.port.debt)) { const D = S.debts[k], f = co.port.debt[k].q; if (D.co === id) continue; moveDebt(S, id, 'ST', D, f, D.px * .98); cash(S, id, f * D.px * .98, 'inv'); } for (const k of Object.keys(co.port.gov)) tradeGov(S, id, k, -co.port.gov[k].q);
-  for (const D of debtsOf(S, co)) { if (D.face > 0) reduceDebt(S, D, D.face, 1 + (D.kind === 'RCF' ? 0 : callCost(S, D))); if (S.debts[D.id]) removeDebt(S, D); } payOwed(S, co); cash(S, id, -co.otherL, 'other'); co.otherL = 0;
+  for (const D of debtsOf(S, co)) { if (D.face > 0) reduceDebt(S, D, D.face, 1 + (D.kind === 'RCF' ? 0 : callCost(S, D))); if (S.debts[D.id]) removeDebt(S, D); } payOwed(S, co); co.otherL += owedLater(co); cash(S, id, -co.otherL, 'other'); co.otherL = 0; if (co.pv) delete co.pv.earn;
   const net = Math.max(0, co.cash), ps = net / co.shares; news(S, 'liquidation', { co: co.name, amt: money(net), px: fpx(ps) }, { cos: [id], imp: Math.max(1, bigness(S, co)) }); const was = Object.keys(co.holders); cashOutEquity(S, co, ps); cash(S, id, -net, 'div'); killCompany(S, co, { kind: 'liquidation', px: ps }); markAll(S, was); return { ok: true, msg: `${co.name} is wound up. Creditors are paid in full, and holders receive ${fpx(ps)} a share, ${money(net)} in all.`, perShare: ps, net };
 }
 

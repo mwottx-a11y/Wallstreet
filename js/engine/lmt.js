@@ -809,7 +809,7 @@ function finish(S, L, part, late, d = design(S, L.spec)) {
   L.result = { raised: R.raised, rolled: R.rolled, fees: R.fees, advisers: R.adv || 0, moved: R.moved, eqPct: R.eqPct || 0, h0, h1: co.h, cured: dis && !co.dis, transfer: vt.rows.map(({ names, ...r }) => r), worse: vt.worse };
   L.out = vt.hurt; delete L.out.ST; L.lost = vt.lost; if (sp.kind === 'uptier') L.took = took; // who moved up, and by how much: they answer for it, whoever holds the paper later
   if (own?.exposed) Manage.selfDeal(S, own.boss, co, own.dmg, own.dev, 'a loan from its controller');
-  (co.lmt ||= []).push({ d: S.day, kind: L.kind, ids: L.ids, lmt: L.id }); if (co.lmt.length > 12) co.lmt.shift();
+  (co.lmt ||= []).push({ d: S.day, kind: L.kind, ids: [...L.ids], lmt: L.id }); if (co.lmt.length > 12) co.lmt.shift(); // a copy: one array in two places is one while the game runs and two after a file
   co.coops = coopsOf(co).filter((p) => classesOf(S, co).some((c) => c.id === p.cls));
   for (const s in part) if (S.ents[s]?.kind === 'credit' && (sp.by === 'P' || root(S, co.id) === 'P') && part[s] > 0) S.ents[s].rel = clamp((S.ents[s].rel || 0) + .05, -1, 1);
   if (sp.by === 'P' || root(S, co.id) === 'P') for (const a of vt.angry) if (a.loss > .5) S.ents[a.eid].rel = clamp((S.ents[a.eid].rel || 0) - .15, -1, 1);

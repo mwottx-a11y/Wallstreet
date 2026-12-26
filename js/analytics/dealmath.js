@@ -229,7 +229,7 @@ const MRG_IN = { px: [1e-4, 1e6], premium: [-.5, 5], cashPct: [0, 1], debtPct: [
 // The two run as one company, as absorb() leaves them: same-industry divisions merge, every extra division costs the
 // group 1.2% of revenue in head office, plant wears at the buyer's rate and goodwill is written down 0.4% a quarter.
 const joined = (A, B) => { const out = []; for (const s of [...A.segs, ...B.segs.map((x) => ({ ...x, silo: null }))]) { const t = !s.silo && out.find((x) => x.ind === s.ind && !x.silo); if (!t) { out.push({ ...s }); continue; }
-    const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; t.rev = w; } return out; };
+    const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (t.dent || s.dent) t.dent = ((t.dent || 0) * t.rev + (s.dent || 0) * s.rev) / w; t.rev = w; } return out; };
 // o: {px | premium, cashPct, debtPct (of the price; debt the change of control calls is refinanced on top), debt (total new
 // borrowing in $m, instead of debtPct), synergies ($m a year: nothing in the deal delivers them, so the default is none), fees}
 export function merger(S, acqId, tgtId, o = {}) {

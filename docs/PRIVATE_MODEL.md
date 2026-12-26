@@ -243,7 +243,7 @@ So twenty sponsors' companies break about two covenants in a quiet year and thre
 - `opsWeekly`, `mgnTarget` (forecast.js) and `project` (manage.js): target margin less `6 x g x normal margin`, for g above 0. At 30% growth a software company loses 27% of sales; as growth fades at 45% a year, the margin arrives.
 - `segEV`: put that spending back into the margin, and replace `growX(g)` by `1 + 1.6 g²`, which is what the engine's own future is worth with a 9% yearly chance of failure.
 
-A founder's company with less than nine months of cash raises a round of about 1.6 years of burn (median 7% to 10% of its value). If that is over 60% of its value there is no round: the employees and the product are sold for what they fetch, preferences first.
+A founder's company with less than nine months of cash raises a round of about 1.6 years of burn (median 7% to 10% of its value). If that is over 28% of its value there is no round: the employees and the product are sold for what they fetch, preferences first.
 
 ### What the whole of a company fetches
 **The premium is on the business and not on the shares.** One function in deals.js, used by the sale process, rivals' limits, owners' asks and `leave`, for every company with `co.pv`:

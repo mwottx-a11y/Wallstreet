@@ -13,6 +13,16 @@
 <meta name="apple-mobile-web-app-title" content="Covenant Lite">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/home-180.png">
+<script id="boot" data-src="js/ui/app.js">
+// Before the style sheet, which would hold it up. A phone that had the game before December 2026 has a worker that hands out new files beside old ones. It is replaced before the first of them is asked for, and the page opened again by the new one (sw.js), which marks what it hands out.
+(() => {
+  const D = document, sw = navigator.serviceWorker, go = () => { if (D.readyState === 'loading') return D.addEventListener('DOMContentLoaded', go); const s = D.createElement('script'); s.type = 'module'; s.src = D.getElementById('boot').dataset.src; s.onerror = () => { const p = D.querySelector('#app p span'); if (p) p.textContent = 'Part of the paper did not arrive. Your careers are safe. Open it again when there is a connection.'; }; D.head.append(s); };
+  if (!sw?.controller || D.documentElement.dataset.edition) return go();
+  let done = false, tried = true; const once = (f) => () => { if (!done) { done = true; f(); } }, start = once(go); try { tried = sessionStorage.getItem('cl-boot'); sessionStorage.setItem('cl-boot', '1'); } catch { /* no storage */ }
+  sw.addEventListener('controllerchange', once(() => location.reload())); setTimeout(tried ? start : once(() => location.reload()), tried ? 1500 : 5000); // a line that stalls: the old worker gives a page up after three seconds, and then hands out only what it has
+  sw.register('sw.js').then((r) => r.update().then(() => { if (!r.installing && !r.waiting && r.active === sw.controller) start(); })).catch(start);
+})();
+</script>
 <link rel="stylesheet" href="css/app.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b3a3d'/%3E%3Cg fill='none' stroke='%23f6d5c4' stroke-width='1.6'%3E%3Cellipse cx='16' cy='16' rx='11' ry='4.5'/%3E%3Cellipse cx='16' cy='16' rx='11' ry='4.5' transform='rotate(60 16 16)'/%3E%3Cellipse cx='16' cy='16' rx='11' ry='4.5' transform='rotate(120 16 16)'/%3E%3C/g%3E%3C/svg%3E">
 </head>
@@ -20,6 +30,5 @@
 <div id="cap" aria-hidden="true"></div>
 <div id="app"><p style="padding:32px;font:600 28px Newsreader,Georgia,serif">Covenant Lite<br><span style="font:16px Archivo,Arial,sans-serif">Setting the type for this morning’s edition…</span></p></div>
 <div id="modal"></div><div id="toasts" aria-live="polite"></div><div id="tip"></div>
-<script type="module" src="js/ui/app.js"></script>
 </body>
 </html>

@@ -65,6 +65,7 @@ export function rename(S, old, id) {
 }
 // Money the owner has lately put into a company he may sell. Whoever buys it pays a dollar for it, and no premium on top until it has been there as long as he has to have been there himself (deals.js shopTerms). A private company needs
 // none of this: its premium is on the business, and a dollar of cash is not business.
+// It counts by whatever road it comes: as money, or as a business of his own that the company buys from him for less than it is worth.
 export const putIn = (S, co, amt) => { if (!co.pv && amt > 0) co.fresh = [...(co.fresh || []).filter((x) => S.day - x.d < 2 * DAYS_YR), { d: S.day, amt }]; };
 // ---------- the quarter's books, for those who try things out on a copy ----------
 // The market allows at once for the tax on whatever a company does in the quarter, and for the interest owed on paper it retires
@@ -98,7 +99,7 @@ export function absorb(S, A, B, paid) {
   if (B.owed) { const o = { ...A.owed }; for (const k in B.owed) o[k] = (o[k] || 0) + B.owed[k]; A.owed = o; delete B.owed; } if (A.owed?.[A.id]) { const { [A.id]: _, ...o } = A.owed; A.owed = o; }
 }
 export function mergeSame(co) { // combine same-industry divisions, revenue-weighted
-  const out = []; for (const s of co.segs) { const t = out.find((x) => x.ind === s.ind && !x.silo && !s.silo); if (!t) { out.push(s); continue; } const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (s.rev > t.rev) t.name = s.name; t.rev = w; } co.segs = out;
+  const out = []; for (const s of co.segs) { const t = out.find((x) => x.ind === s.ind && !x.silo && !s.silo); if (!t) { out.push(s); continue; } const w = t.rev + s.rev; for (const k of ['q', 'g', 'mgn']) t[k] = (t[k] * t.rev + s[k] * s.rev) / w; if (t.dent || s.dent) t.dent = ((t.dent || 0) * t.rev + (s.dent || 0) * s.rev) / w; if (s.rev > t.rev) t.name = s.name; t.rev = w; } co.segs = out;
 }
 // Share-for-share exchange: every holder of B receives `ratio` A shares per B share (A issues them).
 export function exchangeShares(S, B, A, ratio, cashPer = 0, exclude = null) {
@@ -137,5 +138,5 @@ export function asListed(S, co) { const c = { ...co, segs: co.segs.map((s) => ({
 export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company
   if (co.status === 'private') relist(co); co.status = 'public'; co.flow = 0; delete co.did; delete co.mem; delete co.own; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
   if (secondaryQ > 0) { moveShares(S, secondaryFrom, co, -secondaryQ, px); cash(S, secondaryFrom, secondaryQ * px * .945, isCo(S, secondaryFrom) ? 'inv' : 'trade'); }
-  co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co); if (co.pv) { delete co.pv; rename(S, co.id, newTicker(S, co.name)); }
+  co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co); if (co.pv) { H.onFloat?.(S, co); co.listed = S.day; delete co.pv; rename(S, co.id, newTicker(S, co.name)); }
 }

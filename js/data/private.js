@@ -219,7 +219,7 @@ export const WIRE = {
   pv_amend: [{ h: 'Lenders give {co} two more years', b: 'The interest goes up by a point and {own} is putting in {amt}. The business is worth more than it owes, so nobody was in a hurry.' }],
   pv_file: [{ h: '{co} files for chapter 11', b: 'The lenders have agreed a plan with the company already. Suppliers are to be paid in full.' }],
   pv_363: [{ h: '{co} files for chapter 11 to be sold', b: 'There is to be an auction under section 363 in about three months, and the lenders may bid what they are owed.' }],
-  pv_plan: [{ h: 'A judge confirms the plan for {co}', b: 'The lenders own it. Debt falls to {amt}. Every class that was owed money voted for it, and the old owner, who gets nothing, was not asked.' }],
+  pv_plan: [{ h: 'A judge confirms the plan for {co}', b: 'The lenders own it. Debt falls to {amt}. The lenders voted for it. The suppliers are paid in full, and so were not asked (section 1126(f)); nor was the old owner, who gets nothing (section 1126(g)).' }],
   pv_court: [{ h: '{by} buys {co} out of chapter 11', b: 'It takes the business with {amt} of debt. The old owner and most of the unsecured creditors get nothing.' }],
   pv_keys: [{ h: '{own} hands {co} to its lenders', b: 'There was no filing. The lenders took the shares, cut the debt to {amt}, and will sell when they can.' }],
   pv_heir: [{ h: '{by} steps back at {co}', b: 'After a long time in the chair the family is one generation younger. The desk is being cleared, slowly.' }],

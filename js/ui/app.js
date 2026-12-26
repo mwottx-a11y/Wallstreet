@@ -215,7 +215,6 @@ G.showTerm = (id) => { const c = codexLookup(id); if (!c) return; modal({ title:
 setPolish((d) => linkify(d));
 try { snd.on = localStorage.getItem('cl-snd') !== '0'; } catch { /* no storage */ }
 globalThis.CL = G; // console access for the curious
-if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => { // offline play when self-hosted: tell the worker which files this page is made of, so one visit is enough
-  const fonts = [...document.styleSheets].flatMap((s) => [...s.cssRules].filter((x) => x.type === 5).map((x) => new URL(/url\("?([^")]+)/.exec(x.style.getPropertyValue('src'))[1], s.href || location.href).href)); r.active.postMessage({ keep: [...new Set([...performance.getEntriesByType('resource').map((e) => e.name), ...fonts])].filter((u) => u.startsWith(location.origin + '/')) }); }).catch(() => {});
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {}); // offline play when self-hosted. The worker finds out for itself what the page is made of
 try { history.scrollRestoration = 'manual'; } catch { /* sandboxed frame */ } // the trail knows how far down each page was; the browser would only guess
 relist().then(() => { render(true); requestAnimationFrame(frame); requestAnimationFrame(rollTape); });

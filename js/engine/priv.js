@@ -2,7 +2,7 @@
 // records run by the ordinary engine, which is lent to them for a moment at a time: within() exchanges the dice, the counter, the list, the newspaper and the people, and puts them back.
 // A company here is quiet: nobody named holds any of it. While that lasts it can move no public price, and an untouched world plays out as if the register were not there.
 // The specification is docs/PRIVATE_MODEL.md. Who may see what of one is in valuation.js: known, closedBook, eyes.
-import './ch11.js'; // whose answer to a default is wrapped at the foot of this file
+import { inPlay } from './ch11.js'; // and whose answer to a default is wrapped at the foot of this file
 import { IND } from '../data/industries.js';
 import { FIRMS } from '../data/people.js';
 import { PRIVATE, RESERVES, HOUSES, WIRE, TALK, OFFICES, houseShort } from '../data/private.js';
@@ -10,9 +10,9 @@ import { hash, mkRng, rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, 
 import { H } from './hooks.js';
 import { news, inbox, fillTpl } from './news.js';
 import { uid, cash, addDebt, reduceDebt, removeDebt, drawDebt, payHolders, debtsOf, totalDebt, cpnOf } from './ledger.js';
-import { segEV, marketEV, trueEbitda, estEbitda, coRev, capital, equityValue, hazard, repriceDebt, eyes, known, informed, closedBook, veiled } from './valuation.js';
+import { segEV, marketEV, trueEbitda, estEbitda, coRev, capital, equityValue, hazard, repriceDebt, eyes, known, informed, closedBook, veiled, tide, push, spendOn } from './valuation.js';
 import { makeCompany, newSeg, newCeo, genDocs } from './state.js';
-import { opsWeekly, closeQuarter, refreshLiquidity, cashYield, minCash, fcfRun, payDividend, distress, quoteDebt, issueDebt, OVERHEAD, OUTLOOK } from './company.js';
+import { opsWeekly, closeQuarter, refreshLiquidity, cashYield, minCash, fcfRun, payDividend, distress, quoteDebt, issueDebt, OVERHEAD, OUTLOOK, runMargin, borne, listing } from './company.js';
 import { settleNew, killCompany } from './corp.js';
 import { solvency } from './manage.js';
 import { whole, PVP } from './deals.js';
@@ -47,8 +47,14 @@ export const ageOf = (S, co, w) => (w.age ? w.age + Math.floor((S.day - co.pv.d0
 export const ownerOf = (co) => { const v = co.pv; return v.own === 'spn' ? houseShort(v.fund.n) : v.own === 'len' ? 'the lender group' : v.own === 'esop' ? 'the employees’ trust' : v.own === 'ven' ? 'its lead investor' : 'the family'; };
 
 // ---------- the first day ----------
+// A career that comes in with a broken index gets it back: a swap held to its last day by a listed company of his could turn it into nothing, and everything that follows the index with it. It goes on from the last figure there was.
+export function sound(S) {
+  const ok = Number.isFinite; for (const L of [S.idxd, S.hist?.idx]) if (L?.some((x) => !ok(x))) { let last = L.find(ok) ?? 1000; for (let i = 0; i < L.length; i++) if (ok(L[i])) last = L[i]; else L[i] = last; }
+  if (!ok(S.idx)) { S.idx = S.idxd?.at(-1) ?? S.hist?.idx?.at(-1) ?? 1000; S.idxR = 0; } if (S.idx0 != null && !ok(S.idx0)) S.idx0 = S.idx;
+}
 export function open(S) {
-  if (S.pv || S.flags.prologue || S.over) return S.pv || null; // the year before the player arrives has none: a register opened then would be a year old and nobody would have seen it
+  sound(S); if (S.pv || S.flags.prologue || S.over) return S.pv || null; // the year before the player arrives has none: a register opened then would be a year old and nobody would have seen it
+  const { ST, ...cos } = S.cos; if (ST) S.cos = cos; // a company once took the ledger's own word for a ticker (corp.js unST, on the next day). Until then the scattered lenders of these companies are not to be taken for it
   S.pv = { v: 1, d0: S.day, rng: hash(S.seed + '|private'), nid: 5e6, order: [], wire: [], live: [], seen: {}, cool: {}, call: null, was: {}, res: 0, mail: null };
   within(S, () => {
     for (const x of PRIVATE) born(S, x); const L = S.order.map((i) => S.cos[i]);
@@ -56,17 +62,17 @@ export function open(S) {
     const go = (co) => list(S, co, S.day + rint(S, 15, 55), S.day - rint(S, 5, 25)); // some sales had begun before he looked
     for (const co of L) if (!busy(S, co) && chance(S, rate(S, co) * MIX[co.pv.own].days / DAYS_YR)) go(co); while (S.pv.live.length < 4) go(pickW(S, L.filter((c) => !busy(S, c) && c.pv.own !== 'ven'), (c) => rate(S, c))); S.news.sort((a, b) => a.d - b.d);
   });
-  return S.pv;
+  if (ST) S.cos.ST = ST; return S.pv;
 }
 function born(S, x) {
-  const M = MIX[x.own], I = IND[x.i], q = clamp(M.q - (x.sick ? .28 : 0) + rndn(S) * (x.sick ? .04 : .13), .15, .9), y0 = +S.start.slice(0, 4) + Math.floor(S.day / DAYS_YR), seg = newSeg(S, x.i, I.name, x.ev / Math.max(I.mgn * (.72 + .56 * q) * I.mult, I.floor * .5), q);
+  const M = MIX[x.own], I = IND[x.i], q = clamp(M.q - (x.sick ? .34 : 0) + rndn(S) * (x.sick ? .04 : .13), .15, .9), y0 = +S.start.slice(0, 4) + Math.floor(S.day / DAYS_YR), seg = newSeg(S, x.i, I.name, x.ev / Math.max(I.mgn * (.72 + .56 * q) * I.mult, I.floor * .5), q);
   if (x.own === 'ven') { seg.vc = 1; seg.g = rrange(S, .10, .40); seg.mgn = I.mgn * (.72 + .56 * q) * (1 - 6 * seg.g); seg.rev *= x.ev / segEV(S, seg); } // spends what it earns on growing
   const lazy = x.own === 'fam' && chance(S, 1 / 3), lax = x.own === 'fam' ? (lazy ? rrange(S, .16, .24) : rrange(S, 0, .06)) : x.sick ? .13 : undefined; // a third of families have not looked at the overheads in years. It shows in the accounts, and nowhere before
   const co = makeCompany(S, { id: x.t, name: x.n, ind: x.i, hq: x.hq, founded: x.y < y0 - 3 ? x.y : y0 - Math.max(3, 2026 - x.y), desc: x.d, segs: [seg], tag: x.own === 'spn' ? 'lbo' : x.own === 'fam' ? 'family' : null, lax, rd: rint(S, 0, 12) * 5 + hash(x.t) % 5 }); // its books close on its own weekday
-  if (x.own === 'fam') { const v0 = segEV(S, seg); seg.mgn -= I.mgn * (co.fat - OVERHEAD.base); seg.rev *= v0 / segEV(S, seg); }
+  if (x.own !== 'ven' && !x.sick) { const v0 = segEV(S, seg); seg.mgn -= I.mgn * (co.fat - listing(co) - OVERHEAD.base); seg.rev *= v0 / segEV(S, seg); } // its overheads are in its margin on the first day, and the cost of being listed is not, so that nothing is on its way that the price does not have
   Object.assign(co, { status: 'private', sent: 0, flow: 0, hid: clamp(rndn(S) * .06 - .02, -.3, .3), shares: 10, px: 1, p0: 1, adv: .001, small: coRev(co) < 700 }); co.mg.pay = M.pay; co.mg.bb = 0; co.mg.lev = .1; // surplus goes to the lenders first. When it is borrowed again, that is an owner's decision and is made below
   const v = co.pv = { own: x.own, who: (x.who || [{ n: HOUSES[x.fund.h], r: 'the fund', w: 1 }]).map((w) => ({ ...w })), quiet: 1, d0: S.day, last: null, adj: sig(rrange(S, ...M.adj), 3), flaw: chance(S, .2) ? flawed(S, x.i) : null, hook: 1 }; if (x.feud) v.feud = 1; const boss = v.who.find((w) => /^(president|founder$|chair$)/.test(w.r) && !/^the /.test(w.n)); if (boss) co.ceo.name = boss.n;
-  const last = S.day - ((((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR), wk = Math.round((S.day - last) / 5), e = trueEbitda(co), R = coRev(co); if (x.sick) seg.mgn = I.mgn * (.72 + .56 * q + OVERHEAD.base - co.fat) * .88; // the two that open in trouble earn a good deal less than when the loan was made, for reasons that will not mend themselves: poor work and too many managers. They owe about what they are worth
+  const last = S.day - ((((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR), wk = Math.round((S.day - last) / 5), e = trueEbitda(co), R = coRev(co); if (x.sick) seg.mgn = runMargin(I, q, tide(S, x.i), co.mg, co.ceo, borne(co)) + push(S, x.i); // the two that open in trouble earn a good deal less than when the loan was made, for reasons that will not mend themselves: poor work and too many managers. So they start at the margin the engine would keep them at, or their buyer would be paid for waiting. They owe about what they are worth
   co.ac = { rev: R * wk / 52, ebitda: trueEbitda(co) * wk / 52, cx: R * I.cap * wk / 52, wk, ci: 0 };
   if (x.own === 'ven') co.cash = Math.max(1, -e * rrange(S, .8, 1.8)) + R * .08; else { const c = sig(Math.max(e * .6, R * .03), 3); addDebt(S, co, { kind: 'RCF', name: `Revolver due ${yearOf(S, at(S, 4))}`, rank: 20, face: 0, commit: c, lenders: { ST: 1 }, fix: false, cpn: .0375, mat: at(S, rrange(S, 2, 4.5)), docs: { ...genDocs(S, co, 'RCF'), cov: { max: 99, spring: true } } }); debtsOf(S, co)[0].name = `Revolver due ${yearOf(S, debtsOf(S, co)[0].mat)}`; }
   const lv = rrange(S, ...M.lev) * turns(I), D = x.sick ? marketEV(S, co) * rrange(S, 1, 1.18) : Math.min(Math.max(0, e) * lv, marketEV(S, co) * .68); past(S, co, last, e, R, D, x.sick); settleNew(S, co); refreshLiquidity(S, co);
@@ -105,7 +111,7 @@ const recorded = (S, co, amt, kind) => { const v = co.pv; if (!(amt > .01)) retu
 
 // ---------- a week in the life of one ----------
 const busy = (S, co) => S.pv.live.find((p) => p.co === co.id) || null; export const procOf = (S, id) => S.pv?.live.find((p) => p.co === id) || null;
-export const drop = (S, p) => { S.pv.live = S.pv.live.filter((x) => x !== p); };
+export const drop = (S, p) => { S.pv.live = S.pv.live.filter((x) => x !== p); if (p.kind === 'sale') for (const m of S.inbox) if (m.kind === 'private' && m.co === p.co && !m.done && !m.out && m.acts?.length && m.d < S.day) Object.assign(m, { done: true, lapsed: true, result: 'Overtaken by events.' }); }; // the letters about a sale end with it
 export function mark(S, co, all) { refreshLiquidity(S, co); const k = capital(S, co); co.ev = k.EV; co.v = k.V; co.h = hazard(S, k.V, k.D, k.vol, co.liq); co.p0 = co.px; co.px = Math.max(k.V * .0015, equityValue(k.V, k.D, k.vol)) / co.shares; if (all) repriceDebt(S, co, k); return k; }
 export function trim(S, co) { // seven figures are enough for a company nobody is looking at
   const cut = (o) => { for (const k in o) if (typeof o[k] === 'number') o[k] = sig(o[k], 7); }; cut(co); cut(co.ac); cut(co.mg); cut(co.ceo); cut(co.ip); co.segs.forEach(cut); for (const d of debtsOf(S, co)) { cut(d); for (const h in d.holders) d.holders[h] = d.face; d.hist = []; } while (co.q.length > 4) co.q.shift(); co.q = co.q.map((q) => slim(co, q)); co.pd = []; co.pw = [];
@@ -121,8 +127,9 @@ function week(S, co) {
   if (s.vc && !v.hurt && runway(S, co)) return;
   if (shut) { closeQuarter(S, co); closed(S, co); } mark(S, co, shut || !!v.hurt); if (shut) trim(S, co); if (v.hurt || busy(S, co)) return; clock(S, co);
 }
+// What a lost customer costs for a while (the people hired for him, and at a founder’s company the money still being spent on growth that is not coming) is seg.dent, and the price allows for its passing (valuation.js)
 function shock(S, co) { // drawn whatever happens, so that one company's luck does not depend on another's
-  const v = co.pv, z = SHOCK[v.own], u = rnd(S) * 52, x = rrange(S, ...z.x), y = rrange(S, .08, .22); if (u < z.p) { for (const s of co.segs) { s.rev *= 1 - x; s.mgn -= z.m * x * IND[s.ind].mgn; if (z.q) { s.q = Math.max(.05, s.q - z.q); s.g *= .5; } } wire(S, 'pv_lost', co, { pct: pct(sig(x, 1), 0) }, -1); } else if (u < z.p + z.w) { for (const s of co.segs) s.rev *= 1 + y; wire(S, 'pv_won', co, { pct: pct(sig(y, 1), 0) }, 1); }
+  const v = co.pv, z = SHOCK[v.own], u = rnd(S) * 52, x = rrange(S, ...z.x), y = rrange(S, .08, .22); if (u < z.p) { for (const s of co.segs) { s.rev *= 1 - x; const m = z.m * x * IND[s.ind].mgn, was = spendOn(s); s.mgn -= m; if (z.q) { s.q = Math.max(.05, s.q - z.q); s.g *= .5; } s.dent = (s.dent || 0) + m + was - spendOn(s); } wire(S, 'pv_lost', co, { pct: pct(sig(x, 1), 0) }, -1); } else if (u < z.p + z.w) { for (const s of co.segs) s.rev *= 1 + y; wire(S, 'pv_won', co, { pct: pct(sig(y, 1), 0) }, 1); }
 }
 function closed(S, co) { // after the engine has closed the quarter
   const v = co.pv, rec = co.q.at(-1); co.sent = 0; co.flow = 0; delete co.did; delete co.own; for (const D of debtsOf(S, co)) if (D.kind !== 'RCF' && !D.pv) { D.cpn += LOAN.ill; D.docs = { ...D.docs, ...LOAN.docs }; club(S, co, D); } // refinanced by the treasurer
@@ -137,7 +144,7 @@ export function breach(S, co, D, r, L) { // the club answers: the owner mends it
 }
 function runway(S, co) { // a founder's company lives from round to round. Returns true if this one does not
   const v = co.pv, burn = -fcfRun(S, co); if (!(burn > 0) || co.cash >= burn * .75) return false; const k = capital(S, co), E = Math.max(equityValue(k.V, k.D, k.vol), .01), need = burn * 1.6 + coRev(co) * .04;
-  if (need > E * .6) { leave(S, co, 'shut'); return true; }
+  if (need > E * .28) { leave(S, co, 'shut'); return true; }
   const p = E / co.shares * .97, up = p >= (v.rpx || 0), f = E * .97 / (E * .97 + need); co.shares += need / p; cash(S, co.id, need, 'eqiss'); v.rpx = sig(p, 4); v.last = { d: S.day, v: sig(E * .97 + need, 4), how: 'round' }; for (const w of v.who) w.w = sig(w.w * f, 4); const b = v.who.at(-1); b.w = sig(b.w + 1 - f, 4); v.rounds = (v.rounds || 0) + 1;
   wire(S, up ? 'pv_round' : 'pv_down', co, { amt: about(need), val: about(v.last.v) }, up ? 1 : -1); return false;
 }
@@ -200,7 +207,7 @@ const WHY = { missed: 'It has missed an interest payment.', maturity: 'Its loan 
 export const whyHurt = (x) => WHY[x?.why] || WHY.maturity;
 export function trouble(S, co, why, days = rint(S, 30, 45)) {
   const v = co.pv; if (v.hurt) return; const p = busy(S, co); if (p) { drop(S, p); wire(S, 'pv_pull', co, {}, -1); if (S.pv.seen[co.id]?.ca != null) ROOM.told(S, co, p, undefined); }
-  v.hurt = { d: S.day, due: S.day + days, why: WHY[why] ? why : 'maturity', stage: 'offer' }; for (let i = 0; i < 2; i++) mark(S, co, true); S.pv.live.push({ id: uid(S, 'v'), co: co.id, kind: 'hurt', d0: S.day, due: v.hurt.due, stage: 'open', sells: sellers(S, co), mine: null }); wire(S, 'pv_hurt', co, { why: WHY[v.hurt.why] }, -1, 2); // marked twice: the first says how likely it is to fail, and only then does nobody count on its loan being renewed
+  v.hurt = { d: S.day, due: S.day + days, why: WHY[why] ? why : 'maturity', stage: 'offer', av: sig(.6 * inPlay(S, co), 4) }; for (let i = 0; i < 2; i++) mark(S, co, true); S.pv.live.push({ id: uid(S, 'v'), co: co.id, kind: 'hurt', d0: S.day, due: v.hurt.due, stage: 'open', sells: sellers(S, co), mine: null }); wire(S, 'pv_hurt', co, { why: WHY[v.hurt.why] }, -1, 2); // marked twice: the first says how likely it is to fail, and only then does nobody count on its loan being renewed
 }
 // Two of the people it owes would sooner have money today: a lender with a piece of the first lien, and a supplier. off: how far under the price of the loan he would go
 function sellers(S, co) {

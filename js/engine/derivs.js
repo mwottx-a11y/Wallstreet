@@ -542,7 +542,7 @@ const hz = (co, T) => co.h * clamp(Math.max(T, .25) / 3, .3, 3) ** clamp(.15 - 2
 // years that company is expected to last. Insured bond and Treasury then earn the same, and the hedge still hedges when the toll moves.
 const rpv = (S, co, T) => annuity(yld(S, T) + hz(co, T), T); // a dollar a year until default or the end
 function premium(S, co, T) {
-  const D = refOb(S, co), R = recov(S, co, D), x = toll(S, co.h, R); if (!(x > 0)) return 0;
+  const D = refOb(S, co), R = recov(S, co, D), x = toll(S, co.h, R); if (!(x > 0) || !(T > 0)) return 0; // on its last day a swap has no years left to spread the toll over
   const h = hz(co, T), y = yld(S, T), c = D ? (D.fix ? D.cpn : S.mac.short + D.cpn) : .08, P = (z) => (c + h * R) * annuity(z + h, T) + Math.exp(-(z + h) * T); return (P(y) - P(y + x)) / annuity(y + h, T);
 }
 const parCds = (S, co, T) => hz(co, T) * (1 - recov(S, co)) * (1 + .03 * (S.mac.cr - 1)) + premium(S, co, T) + .0008; // the loss leg, the toll, and a small basis

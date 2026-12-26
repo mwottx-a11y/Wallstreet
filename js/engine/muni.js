@@ -4,7 +4,7 @@
 //
 // Everything lives in S.muni, with a generator and a counter of its own, and nothing outside it is written until the player deals, so a world with this module and one without are the same world.
 // Nothing hidden is read, and nothing hidden is kept: a surprise is drawn on the day it is published. mark() is the only place a price is set and has no dice in it: run twice, it changes nothing.
-import { rnd, rndn, chance, pick, clamp, hash, sig, sum, money, pct, cents, ncdf, fmtMY, dateOf, DAYS_YR, DAYS_QTR } from './util.js';
+import { rnd, rndn, chance, pick, clamp, hash, sig, sum, money, pct, cents, ncdf, fmtMY, fmtDate, dateOf, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { ent, isCo, cash, income, controls, moveMuni, retireMuni, issueMuni, muniBasis, muniGain } from './ledger.js';
 import { yld, annuity, coRev } from './valuation.js';
@@ -132,7 +132,7 @@ export function pather(S, b) {
 
 // ---------- the week, the quarter, the year ----------
 function week(S, M) {
-  const dt = 1 / 52, ret = S.idx / M.i0 - 1 + .02 * dt; M.i0 = S.idx; M.pi *= Math.exp(S.mac.infl * dt); // the index leaves dividends out
+  const dt = 1 / 52, up = S.idx / M.i0 - 1, ret = (Number.isFinite(up) ? up : 0) + .02 * dt; M.i0 = S.idx; M.pi *= Math.exp(S.mac.infl * dt); // the index leaves dividends out
   M.fl = clamp(M.fl * .945 + .225 * clamp(22 * M.rw - 4.8 * Math.max(0, S.mac.cr - M.cr0), -1.6, .7) + .16 * rndn(M), -5, 2); M.cr0 = S.mac.cr; M.rw = 0;
   if (M.fl < -3) for (const k in M.bd) { const h = M.bd[k].h; if (h.F13 > .01) { const f = h.F13 * .1; h.F13 -= f; h.ST = (h.ST || 0) + f; } } // the fund that owns what yields has to pay out like the rest
   if (M.fl < -3 && !M.pan) { M.pan = 1; wireM(S, 'm_panic', null, {}, { imp: 2, tone: -1 }); } else if (M.fl > -1) M.pan = 0;
@@ -196,8 +196,14 @@ export function ensure(S) {
 }
 
 // ---------- the day ----------
+// Nobody goes looking for a market he has not been told of, and the offer of the first day closes in a month. Only in a new game; an old hand has the card on the desk. Written on the private counter, like every letter here.
+function hello(S) {
+  const M = S.muni; if (S.day !== M.d0 + 1 || M.d0 > (S.flags.t0 || 0) + 1) return; const o = M.cases.find((c) => c.stage === 'offer'), k = M.cases.find((c) => c !== o), sh = (c) => ISSUER[c.is].sh; if (!o || !k) return; const date = fmtDate(S, o.next).replace(/ \d{4}$/, '');
+  own(S, () => { inbox(S, { from: 'Octavia Brandreth, restructuring counsel', kind: 'muni', subj: `Two towns in trouble, and one wants an answer by ${date}`, pause: false, exp: o.next, acts: [{ label: `The offer from ${sh(o).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', o.id] } }, { label: `The case of ${sh(k).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', k.id] } }],
+    body: `${sh(o)} has run out of money and offers its bondholders less than they are owed. The answer is wanted by ${date}. ${sh(k)} has gone further, into chapter 9, where there is no sale and no liquidation, and creditors have a vote and not much else.\n\nYou hold nothing in either yet. Both sets of bonds can be bought, and a third of a class is a voice. The page is called Munis and is under Markets, after Credit. The other bonds on it pay, which is most of what can be said for them.` }); });
+}
 function daily(S) {
-  if (!S.muni) { ensure(S); return; } if (!S.muni.seeded) { c9.funds(S); c9.seed(S); }
+  if (!S.muni) { ensure(S); return; } if (!S.muni.seeded) { c9.funds(S); c9.seed(S); } hello(S);
   const M = S.muni, wk = S.day % 5 === 0, mine = his(M), was = {}, fin = (k) => { const b = M.bd[k]; return b.stop ? 2 : M.is[b.is].s < RATED ? 0 : 1; }; for (const k in M.bd) was[k] = [M.bd[k].px, fin(k), M.bd[k].f];
   if (wk) { week(S, M); mark(S, M); } if (S.day % DAYS_QTR === 0) quarter(S, M); audited(S, M); due(S, M); c9.cases(S); M.rho += (-K.push * M.fl - M.rho) * .25; const mv = [0, 0], r = [0, 0]; closeOut(S, false, mine);
   for (const k in was) { const b = M.bd[k], [p, g, f] = was[k]; if (!b || g > 1) continue; const w = g ? Math.min(f * p, 500) : f * p; mv[g] += w; r[g] += w * ((b.px + (b.stop ? 0 : b.cpn / DAYS_YR)) / p - 1); }
