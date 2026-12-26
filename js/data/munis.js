@@ -139,7 +139,8 @@ export const HEADLINES = {
     { h: '{is} misses its debt service', b: 'The {w} has run out of money and of things to raise. {amt} of bonds stop paying today. It has not filed a petition, and nobody can file one for it.' },
   ],
   m_offer: [
-    { h: '{is} offers new bonds for old, and fewer of them', b: 'About {amt} is asked for, at {cents} cents on the dollar. {need} The answers are due by {date}.' },
+    { h: '{is} offers new bonds for old, and fewer of them', b: 'About {amt} is asked for, at {cents} cents on the dollar. {need} The answers are due by {date}.', if: { less: true } },
+    { h: '{is} offers new bonds for old, and longer ones', b: 'About {amt} is asked for, at par, to be paid later than was promised. {need} The answers are due by {date}.', if: { less: false } },
     { h: '{is} asks its bondholders to take {cents} cents', b: 'The {w} would issue new bonds for {amt} of old ones. {need} Holders have until {date}.' },
   ],
   m_offer_done: [
