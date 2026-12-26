@@ -200,7 +200,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   in 363(k) makes an oversecured lender bid more than the auction does. The bidder writes no cheque: an exit loan at the company pays the
   DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
   shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
-  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled.
+  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled. In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien not yet determined, a hurried process and a bid that would have frozen the auction. The price the lender had paid was not the test. The codex says so, and that no judge in the game sets such a limit.
 - **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
