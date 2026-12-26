@@ -177,7 +177,7 @@ Two worlds timed in one process slow each other down alike, and the difference a
 
 ## 7. Tests of the two together
 
-`test/join.test.mjs`, with `join-world.mjs` and `join-cost.mjs`, holds 1 to 7; `test/join-ui.test.mjs` holds what is read off a page (4, 6 and 8); 9 is in `private.test.mjs`. As far as step 1 goes, that is: nothing private can be held yet, so the company and the loan are missing from 5, and nothing floats before release 3.
+`test/join.test.mjs`, with `join-world.mjs` and `join-cost.mjs`, holds 1 to 7; `test/join-ui.test.mjs` holds what is read off a page (4, 6 and 8); 9 is in `private.test.mjs`. `test/join-career.test.mjs` plays 3, 5 and 6 at once: three years by script in each start, and three more in the career of the live release, with companies bought, sold, floated and left to fail, cases bargained over, a loan from the broker, and a save opened again every hundred days beside the career it was taken from (`join-career.mjs`, one career in a process of its own). Built as far as release 1 goes: 10 waits for `town.js`.
 1. **The world does not move.** Four scenarios, 400 days, both registered against neither: equal after removing `S.pv`, `S.muni`, the companies and loans of the register, and letters numbered 5,000,000 and up. The same through `startGame`, on whose first day neither root exists.
 2. **The owner's career.** A save made by the live release, packed, in `test/fixtures/`: `open` then `ensure`; every price, cash, tax, order, `S.rng`, `S.nid` and net worth the same; `audit` empty; 260 days, `audit` empty weekly. Each release adds its own fixture: `node tools/fixture.mjs <tree of the live release> test/fixtures/<name>.txt`, which plays a year with something of everything.
 3. No id occurs twice in `S.inbox`, `S.news`, `S.pv.wire` and `S.muni.news` over three years of random play.
@@ -248,4 +248,18 @@ Found when the two were joined, after step 1:
 | 25 | `Bond.stop` held the day a bond stopped, and day 0 read as *still paid*: a career loaded on day 5 or day 110 would have had a town in default at full price | the mark is never 0; a test |
 | 26 | A holdout from an exchange that carried would have been paid his old coupon on a price held down by a cap | bought in for cash a year later, at three cents more (MUNI_MODEL section 8) |
 | 27 | A plan that paid its only class in full failed the test that an impaired class accept | nothing impaired, nothing to accept |
-| 18 | Names: seventeen companies and six funds have real namesakes or neighbours | replaced; three of the eight employers changed name and code (section 5), so the employers' column of MUNI_MODEL changes with them |
+| 28 | Names: seventeen companies and six funds have real namesakes or neighbours | replaced; three of the eight employers changed name and code (section 5), so the employers' column of MUNI_MODEL changes with them |
+
+Found when they were joined again, after step 2:
+
+| | Found | Mended |
+|---|---|---|
+| 29 | **What a petition took off a town came back on the day the case ended,** and the court's page prints that day weeks before. After the flood Detroit's bonds rose 50 to 70% on it, Springfield's 36, Las Vegas's 20 to 31, against 2 to 5 for the dealer | it comes back over two years; a test for every listed employer in every start |
+| 30 | An employer that left court and changed hands on one day stayed marked down for ever, and one he took over while it was there would have come out busier than it went in | what a petition takes is fixed on the day it is filed, and is given back whoever has the company |
+| 31 | **In half of all worlds the offer of the first day came from a system that covered its debts:** it promised a hundred cents, traded at 72 to 82 and could end nowhere but near par | such an issuer now covers no more than .85 when the market opens |
+| 32 | A claim that is certain to be paid in full, by a statutory lien for one, was marked down for doubt as well as for the wait | the discount thins from 90 cents up (MUNI_MODEL section 6) |
+| 33 | The sheet that sells a supplier's claim failed to open once its company was out of court or had not got there, which private companies made common | no table of outcomes for a claim |
+| 34 | The liability lab said of the same claim that it was "0% of the undefined" | "A claim, which no loan document governs" |
+| 35 | The page of what he holds said that nothing is carried above cost for a year, beside a company he runs at 29% above | it says which things that is true of |
+| 36 | "Pension-bond bonds" | "pension bonds" |
+| 37 | The Lab's picture of a break-up has had no figure for debt less cash, in the live game too: it asked for a line by a name that had changed | the name; a test |

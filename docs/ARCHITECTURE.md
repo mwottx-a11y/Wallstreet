@@ -124,13 +124,13 @@ contributions, blocks, bid premiums, tickets and contracts look through it. `tes
 back and repeatedly, and its last test fails when a new write to `co.sent`, `co.flow`, `co.rat` or a division's margin, quality or growth
 appears that is not on its list.
 
-## Private companies (`priv.js`, `data/private.js`)
+## Private companies (`priv.js`, `room.js`, `data/private.js`; the model is docs/PRIVATE_MODEL.md)
 Sixty companies on a register of their own. They are ordinary records in `S.cos` with loans in `S.debts`, listed in `S.pv.order` and not in `S.order`, so nothing that walks the listed world meets one: a new loop over companies
 goes over `S.order` and is right. `within(S, f)` lends the engine to them (dice, id counter, order, news and people are exchanged, and put back even if `f` throws); `H.lent` says whose stream is in place. Anything written to a player who has done nothing
 is written inside it, because one extra number from `S.nid` moves the whole public world. `test/join.test.mjs` holds that an untouched game is the same to the last figure with the register and without it.
 A company here is quiet (`co.pv.quiet`) while nobody named holds any of it; `audit` checks that. `known(S, co)` (valuation.js) says how much the player has been shown, 0 to 3, and **`closedBook(S, id)` stands at the head of every analytic
 and tab that reads accounts**: put it at the head of any new one. `noMarket`, applied in index.js, refuses every action but `pv.` ones on a quiet company. Its quarters are stored short: read them with `swell(co)`.
-`seg.vc` marks a business that spends its margin on growth (`spendOn`, `growVC`), and `D.pv` a loan that cannot be sold. The model is docs/PRIVATE_MODEL.md.
+`seg.vc` marks a business that spends its margin on growth (`spendOn`, `growVC`), and `D.pv` a loan that cannot be sold.
 **In play.** `wake(S, id)` (room.js) puts a company at the end of `S.order` when somebody named buys into it or signs for it, and from then on it is an ordinary private company on the public dice; `tend` sends it back with `sleep` in the week when nobody named has anything left in it. A company in play still has `co.pv` until it dies or floats.
 `veiled(S, co)` says that it belongs to somebody else and is seen on its own page only; the tape's actions refuse it. What a holder carries it at is `worth` (a share) and `carry` (a loan): use them, and not `co.px` and `D.px`, wherever a holding is valued.
 - **A purchase** is `startDeal` with `agreed: true` (nobody is asked, it signs at once) and `roll`, `note`, `ins`, `terms`. `terms.ev` is the price of the business; `trueUp` turns it into a price for the shares on the day of the closing. `finPlan`, `closeFull` and the previews read the same plan as for any other deal.

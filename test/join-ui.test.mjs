@@ -28,3 +28,4 @@ test('a town hears of a petition, of the way out, and says whose works a competi
 test('the picture of a break-up has a figure for every bar', async () => { // one of them asked for a line by a name it no longer had, and was not a number
   const { breakup } = await import('../js/analytics/dealmath.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../js/ui/screens/lab.js', import.meta.url), 'utf8'), asked = [...src.matchAll(/\bv\['([^']+)'\]/g)].map((m) => m[1]), c = S.order.map((i) => S.cos[i]).find((x) => x.status === 'public' && x.segs.length > 2 && x.h < .02), has = breakup(S, c.id, {}).steps.map((x) => x.label); assert.ok(asked.length > 4); for (const x of asked) assert.ok(has.includes(x), x);
 });
+test('a chart that has no width yet still draws', async () => { const { ticks } = await import('../js/ui/charts.js'); assert.ok(ticks(0, 10, 0).length < 12); });

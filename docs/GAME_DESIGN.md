@@ -4,7 +4,9 @@ A hostile-takeover and capital-structure simulator in the tradition of the great
 DOS/Windows corporate-raider games. You start with a trust fund and a phone. You end, if you
 are any good, with an empire, a lawsuit, and an obituary.
 
-**Everything is fictional**: no real companies, people, funds, courts' real judges, or brands.
+**Every company, person and fund is fictional**: no real companies, people, funds, courts' real judges, or brands.
+Places are real. Private companies have their offices in real towns, and the municipal market is made of real states,
+cities and authorities with invented finances, which every page of it says. Nothing is said of anybody who holds a real office.
 Real legal/financial *concepts* (Section 363, sacred rights, J.Crew-style blockers as a term of
 art, HSR, 13D) are fine in the Codex because that is what practitioners call them.
 
@@ -18,6 +20,15 @@ art, HSR, 13D) are fine in the Codex because that is what practitioners call the
 3. **You can act as anyone you control.** Trade for yourself, or as any company you run.
 4. **Never a blind decision.** Every action has a preview: pro formas, odds, cost, consequences.
 5. **Funny, dry, literate.** Financial-newspaper deadpan. Never zany, never meme-speak.
+
+## Two markets without a ticker
+- **Private companies** (Raiding, `docs/PRIVATE_MODEL.md`): sixty owned by families, funds, founders and employees. There is no price,
+  so what one knows is what one has signed for and paid for, and buying one is an auction in which the others may know more.
+  Those that fail can be entered through a loan, a claim, or a sale in chapter 11.
+- **Municipal bonds** (Markets, `docs/MUNI_MODEL.md`): forty-four issuers, exempt interest, and dealers who charge for the trade. A town
+  that runs out of money makes an offer and then goes to chapter 9, to PROMESA or to no court, as the law of its State has it, and
+  a holder of a third of a class has work to do.
+- They meet in the towns where private companies are employers. `docs/EXPANSION.md` says how, and what each may learn from the other.
 
 ## Tone
 Deadpan financial press. "Chief executive to spend more time with his counsel." Jokes land by

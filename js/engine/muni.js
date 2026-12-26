@@ -137,7 +137,7 @@ function week(S, M) {
   if (M.fl < -3) for (const k in M.bd) { const h = M.bd[k].h; if (h.F13 > .01) { const f = h.F13 * .1; h.F13 -= f; h.ST = (h.ST || 0) + f; } } // the fund that owns what yields has to pay out like the rest
   if (M.fl < -3 && !M.pan) { M.pan = 1; wireM(S, 'm_panic', null, {}, { imp: 2, tone: -1 }); } else if (M.fl > -1) M.pan = 0;
   ISSUERS.forEach((I, n) => {
-    const x = M.is[I.id]; if (!x) return; x.x += -K.fade * x.x * dt + K.luck * Math.sqrt(dt) * rndn(M); x.gl += (I.g || 0) * dt; if (I.k === 'T') x.pf = clamp(x.pf + .55 * ret * x.pf - .056 * x.pf * dt + .02 * (1 - x.pf) * dt, .05, 1.3);
+    const x = M.is[I.id]; if (!x) return; x.x += -K.fade * x.x * dt + K.luck * Math.sqrt(dt) * rndn(M); x.gl += (I.g || 0) * dt; if (I.k === 'T') x.pf = clamp(x.pf + .55 * ret * x.pf - .068 * x.pf * dt + .02 * (1 - x.pf) * dt, .05, 1.3);
     if (x.st > 2 && x.st < 6) return; const to = rated(x); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
     if (x.st === 6 && S.day - x.since > 3 * DAYS_YR) { x.st = 0; x.since = S.day; }
     if (x.st === 6) return; const law = lawOf(I), low = !isState(I) && !I.auth && law.watch;

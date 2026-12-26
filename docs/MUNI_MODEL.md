@@ -231,7 +231,7 @@ buyer took it. On (2) and (3) rebase `r0`, `a0` so that nothing jumps. `a = a0·
 
 **Nowcast.** `act = 1 + 1.25·b·gap + k·Σw(a − 1) + x + gl + .5·oil·clamp(crude x, −1, 1)`, k = .8 for taxes, 1 for an authority; `x' = −.35x dt + .030 dW`; `gl' = g`.
 
-**Tax-backed.** Pension cost `L(.055 + (1 − pf)/18)`; `pf` moves with 55% of the index's return less 5.6% a year, and closes 2% of its gap a year. `bal = act − 1 + adj − (pension cost − the opening one) − abatements/rev`. Quarterly `res += bal·rev/4` (cap 45% of revenue); if `bal < −.004`, `adj` rises by 17% of the hole until `room` is used; if `bal > .02`, a quarter of
+**Tax-backed.** Pension cost `L(.055 + (1 − pf)/18)`; `pf` moves with 55% of the index's return less 6.8% a year, and closes 2% of its gap a year. *(It was 5.6. In the whole game the index returns more than on the scratch model, so every plan grew out of its hole, from about 65 to 76 cents in eight years, and towns with it: in ten worlds of eight years of the Present day only 1.6 issuers in ten years stopped paying, against the 7 promised in section 6. At 6.8 the plans stay about where they began and it is about 3½.)* `bal = act − 1 + adj − (pension cost − the opening one) − abatements/rev`. Quarterly `res += bal·rev/4` (cap 45% of revenue); if `bal < −.004`, `adj` rises by 17% of the hole until `room` is used; if `bal > .02`, a quarter of
 the excess, at most .005, goes back to the voters.
 **Authority.** `dn = dsc·(1 + (act − 1 + adj)·lev)`, `lev = clamp(rev/(dsc·ds), 1, 3.2)`, `ds` = 6.8% of the bonds. Reserves take the surplus over 1.0, less a fifth when `dn > 1.35`; cap 110% of revenue. Under 1.20, the rate covenant, `adj` rises by `.02·(1.25 − dn)/.25` a quarter while there is room.
 **Accounts.** Once a year, on the day `13·k mod 260` for the k-th issuer, the audited accounts come out: a surprise N(0, 1.2% of revenue) is drawn that day, moves `res` by itself and `x` by half of itself, and is news over 1.5%.
@@ -277,6 +277,7 @@ at `ins.s + 3`. Yields shown are solved from the price; in trouble the page show
 | Good bonds, a year: 5 / 50 / 95% | −2.3, 3.2, 9.0 | −5.4, 3.2, 11.0 | −6.3, 1.7, 9.8 | −5.2, 5.2, 16.8 |
 | High yield, a year | −16.8, 4.0, 22.4 | −14.2, 7.1, 44.7 | −11.6, 3.0, 18.2 | −15.3, 6.4, 29.7 |
 | Issuers that stop paying, per ten years, besides the two at the start | 7.1 | 12 | 4.6 | 7.0 |
+| The same on the module in the quick world of `muni-lite.mjs`, twelve worlds of six years | 6.1 | 10.3 | 3.5 | 6.1 |
 | Years to the first of them, middle world | 3.5 | 1.3 | 3.3 | 2.8 |
 
 Year ahead by score, Present day, mean: 0 to 7, 2.5 to 3.1%; 8 to 15, 0.5 to 2.9%; 16-17, 2% (28% stop paying); 18-19, 7% (52%); 20-21, 2% (72%). Reaching for yield does not pay by itself. Real municipal issuers stop paying far less often, and the page says so: "These are the ones worth writing about. The other fifty thousand pay."
