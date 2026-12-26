@@ -1,0 +1,5 @@
+// What a day costs in the career of a fixture, with the halves of the expansion registered or without them: node test/join-cost.mjs <none|both> <fixture> <days>. Prints each, in milliseconds. A process of
+// its own each, because two worlds of different makes in one process slow each other down alike, and the difference disappears.
+import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib'; import { register, step } from '../js/engine/sim.js'; const [, , half, f, days] = process.argv, t = [];
+for (const k of ['trade', 'derivs', 'deals', 'manage', 'legal', 'lmt', 'ch11', 'events', 'ai', 'career', ...(half === 'both' ? ['priv', 'muni'] : [])]) register((await import(`../js/engine/${k}.js`)).default);
+const S = JSON.parse(gunzipSync(Buffer.from(readFileSync(new URL(`./fixtures/${f}`, import.meta.url), 'utf8').slice(4), 'base64'))); for (let i = 0; i < +days + 40; i++) { const t0 = performance.now(); step(S); if (i >= 40) t.push(performance.now() - t0); } console.log(JSON.stringify(t.map((x) => +x.toFixed(3))));
