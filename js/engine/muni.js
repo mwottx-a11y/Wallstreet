@@ -64,6 +64,7 @@ function works(S, M, e) { // how busy they are, 1 being the day the market opene
   }
   if (e.gone === 'closed') e.a = e.a1 * (.25 + .1875 * Math.min(1, (S.day - e.gd) / (3 * DAYS_YR))); // otmine move in, a quarter of what was lost in three years
 }
+// j: the people a division of that size employs, or as many of them as the town has room for: the largest of these companies would fill it several times over.
 export const jobs = (e, a = e.a) => Math.max(10, Math.round(e.j * a / 10) * 10);
 
 // ---------- money in, money out ----------
@@ -177,7 +178,7 @@ export function ensure(S) {
   for (const I of ISSUERS) {
     const x = M.is[I.id] = { id: I.id, x: 0, gl: 0, adj: 0, act: 1, rev: I.rev, res: jig(I.res, .10) * I.rev, room: jig(I.room, .10), q: I.q + .4 * rndn(M), st: 0, since: S.day, n: 0, emp: [], h: [] };
     if (I.k === 'E') { x.dsc = jig(I.dsc, .03); x.ds = K.ds * sum(I.bonds, (b) => b[1]); x.lev = clamp(I.rev / (x.dsc * x.ds), 1, 3.2); } else { x.pf = x.pf0 = I.pf; x.fx = I.fx; }
-    for (const [co, w] of I.emp) { const c = S.cos[co], s = c && lead(c); if (!s) continue; const e = { co, sg: s.id, ind: s.ind, w, r: s.rev, a: 1, a0: 1, f0: 0, j: Math.max(10, 2.4 * s.rev) }, f = seek(S, e); if (!f) continue; const [k, t] = f, open = !k.pv || k.ctrl === 'P'; Object.assign(e, { co: k.id, sg: t.id, ind: t.ind, r: t.rev, r0: t.rev, p0: 1, f0: open ? fatOf(k) : 0, o: open ? 1 : 0 }); x.emp.push(e); }
+    for (const [co, w] of I.emp) { const c = S.cos[co], s = c && lead(c); if (!s) continue; const e = { co, sg: s.id, ind: s.ind, w, r: s.rev, a: 1, a0: 1, f0: 0, j: Math.min(2.4 * s.rev, 70 * w * I.rev) }, f = seek(S, e); if (!f) continue; const [k, t] = f, open = !k.pv || k.ctrl === 'P'; Object.assign(e, { co: k.id, sg: t.id, ind: t.ind, r: t.rev, r0: t.rev, p0: 1, f0: open ? fatOf(k) : 0, o: open ? 1 : 0 }); x.emp.push(e); }
   }
   for (const I of ISSUERS) for (const [pl, f, T, esc] of I.bonds) { const x = M.is[I.id], b = { id: I.id + ++x.n, is: I.id, pl, f, cpn: .04, mat: S.day + Math.round(T * DAYS_YR * (.85 + .3 * rnd(M))), call: 0, iss: S.day }; if (pl === 'POB') b.tx = 1; if (esc) b.esc = 1; issueMuni(S, b); }
   mark(S, M); for (const k in M.bd) { const b = M.bd[k], x = M.is[b.is], T = (b.mat - S.day) / DAYS_YR; b.call = b.esc ? S.day + Math.round(DAYS_YR * (2 + 3 * rnd(M))) : T > 10.5 ? S.day + Math.round(DAYS_YR * (2 + 7 * rnd(M))) : 0; b.cpn = Math.max(.02, Math.round((Math.max(yieldAt(S, M, x, b, T), .03) + .004 * rnd(M) + (T > 9 ? .006 : 0)) * 400) / 400); b.iss = b.call && !b.esc ? b.call - 10 * DAYS_YR : S.day - Math.round(DAYS_YR * (1 + 4 * rnd(M))); }
@@ -250,12 +251,13 @@ export function previewMuni(S, { b: id, face, as = 'P' } = {}) {
   if (typeof face !== 'number' || !isFinite(face) || !face) return no('State a face amount.'); const side = Math.sign(face), n = Math.abs(face), z = tally(S, b);
   if (side < 0 && n > have * (1 + 1e-9) + 1e-9) return { ...no(have > 0 ? `You hold ${money(have)}. Nobody lends these to be sold short.` : 'You do not own any, and nobody lends these to be sold short.'), face };
   const f = side < 0 ? Math.min(n, have) : n, half = halfSpread(S, b, f), slip = shove(side > 0 ? z : -z, f) / f / b.f, avg = b.px * (1 + side * (half + slip)), cost = side * f * avg, bp = buyingPower(S, 'P', b), W = afterTax(S, b, avg), tsy = yld(S, W.T), cls = bondsOf(M, b.is).filter((k) => k.pl === b.pl), cf = sum(cls, (k) => k.f), mine = sum(cls, (k) => held(S, k));
-  out = { ...out, face: side * f, avg, cost, half, slip, bp, y: W.y, to: W.to, call: W.call, net: W.net, tey: W.tey, tsy, tsyNet: tsy * (1 - PTAX.ord), req: muniReq(S, b, side * f), share0: mine / cf, share1: (mine + side * f) / cf, cls: cf, lock: M.lock[b.is] || null, est: b.stop ? M.cases.find((c) => c.is === b.is)?.est[b.pl]?.est ?? null : null };
+  out = { ...out, face: side * f, avg, cost, half, slip, bp, y: W.y, to: W.to, call: W.call, net: W.net, tey: W.tey, tsy, tsyNet: tsy * (1 - PTAX.ord), req: muniReq(S, b, side * f), share0: mine / cf, share1: (mine + side * f) / cf, cls: cf, lock: M.lock[b.is] || null, est: b.stop ? expects(M, b) : null };
   if (side > 0) { const e = S.ents.P, prem = Math.max(0, avg - 1); out.tax = prem > 0 ? { premium: prem * f, a: b.tx ? 0 : prem * f / Math.max(YL(S, b.call > S.day ? b.call : b.mat), 1), lost: !b.tx } : { discount: (1 - avg) * f, ord: W.ord ?? 1 - avg >= .0025 * Math.floor(YL(S, b.mat)) }; const loan = Math.max(0, cost - e.cash), ex = exempts(S) + (b.tx ? 0 : f * b.px); out.loan = loan; out.dis = loan > 0 ? Math.min(1, ex / loan) : 0; }
   else { const p = S.ents.P.port.muni[id], t = muniGain(S, b, p, f, avg); out.tax = { gain: t.gain, ord: t.ord, cap: t.cap, long: S.day - p.day >= DAYS_YR, due: Math.max(0, t.ord * PTAX.ord + t.cap * (S.day - p.day >= DAYS_YR ? PTAX.lt : PTAX.st)) }; }
   if (out.lock && out.lock.till > S.day) return no(out.lock.why); if (side > 0 && f > avail + 1e-9) return no(avail > .01 ? `Dealers can find ${money(avail)} of this today. More comes loose as holders hear that there is a buyer.` : 'Nobody is offering any more of this for the moment.');
   if (side > 0 && cost > bp + 1e-6) return no(`Not enough buying power: need ${money(cost)}, have ${money(bp)}.`); return { ...out, ok: true, msg: '' };
 }
+export const expects = (M, b) => { const c = M.cases.find((k) => k.is === b.is), e = c?.est[b.pl]?.est; return e == null ? null : c9.worth(c, b.pl, e); }; // what counsel thinks a class that is not being paid will get
 export const exempts = (S) => { const P = S.ents.P.port.muni; let v = 0; for (const k in P) { const b = S.muni?.bd[k]; if (b && !b.tx) v += P[k].q * b.px; } return v; };
 export function tradeMuni(S, a) {
   const p = previewMuni(S, a); if (!p.ok) return { ok: false, msg: p.msg }; const M = S.muni, b = M.bd[a.b], I = ISSUER[b.is], f = Math.abs(p.face), z = tally(S, b);
