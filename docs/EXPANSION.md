@@ -298,3 +298,13 @@ Found in the municipal half by five who tried to break release 1:
 | 49 | A class paid in full lost its lien and its maturity; a third plan was confirmed the day the second was refused; a committee's settlement cast its members' votes; a Title VI vote needed no court; only a tenth of a class might object | sections 1124, 930(a)(5), 1126(a), 2231(m) and 1109(b) as they stand (MUNI_MODEL sections 8 to 10) |
 | 50 | A headline about a real city could be taken for news | "invented" on each, and "Real places, invented finances" over every list and letter that holds one |
 | 51 | Whoever bought into an open offer was never asked for his answer, and the page's Buy led to a bond that dealers had none of | a letter, and another before it closes; the ticket goes from bond to bond of a class |
+
+Found when the money of the private half was counted again (the figures are in PRIVATE_MODEL sections 8 and 12):
+
+| | Found | Mended |
+|---|---|---|
+| 52 | **"Nine per cent behind the index" was the index itself.** The player who stepped into failing companies and won nothing had his money in the bank for 640 days while the index rose 19%; one who did nothing at all ended 9.3% behind in the same 24 worlds | measured with idle money at the index |
+| 53 | **The loan of a company brought to court fell from 96 cents to 75 that morning, and was repaid in full in ten weeks:** +17 points a year on the whole account, in twelve worlds of twelve | priced for a sale, and at the hammer's price once it falls |
+| 54 | **Opening every auction, to be outbid, was a living:** a fee of 3% for a bid that had cost nothing, in listed cases as well | the first bid costs 2% |
+| 55 | **The lender's file was thrown out on the morning it came,** in every career older than a year, so nobody could read before he bid | kept while it is good; the ticket in court shows his own figure beside the market's, and the overheads that no bidder pays for |
+| 56 | Whoever bought all of them in court, at any price, and left them alone came out ahead: a sick business that has been through court grows faster than its price said | rivals bid 6% more (`COURT`) |
