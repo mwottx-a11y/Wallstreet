@@ -108,7 +108,7 @@ function payAt(S, M, x, b, est, T) { // worth to somebody who waits T years, all
   const g = grade(x, b), h = hazard(S, clamp(Math.min(13.5, g) + (safe(ISSUER[x.id], b) ? 0 : PLEDGE[b.pl].d * .5), 0, 21)), y = yieldAt(S, M, x, b, T); return [flat(b.cpn, y + h, T) + h * est * annuity(y + h, T), y];
 }
 const REC = .8, recOf = (x, b, E) => REC * (grade(x, b) > 7 ? E?.[b.pl]?.est ?? .6 : .6);
-export const waiting = (S, v, left) => K.court * v * Math.exp(-K.disc * Math.sqrt(S.mac.cr) * Math.max(0, left)); // a claim nobody pays interest on
+export const waiting = (S, v, left) => { const q = clamp((v - .9) / .1, 0, 1); return (K.court + .04 * q) * v * Math.exp(-K.disc * (1 - .5 * q) * Math.sqrt(S.mac.cr) * Math.max(0, left)); }; // a claim nobody pays interest on. One that is good for all it is owed has only to be waited for, and is not marked down for doubt as well
 const fix = (x, n) => Math.round(x * n) / n; // sig() goes by way of a string, and this is done a hundred times a day
 function reprice(S, M, x, b, E) {
   const c = x.st > 2 && !b.esc ? M.cases.find((k) => k.is === x.id) : null; if (b.stop) { b.px = fix(c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5), 1e6); b.y = 0; b.T = 0; return; }
