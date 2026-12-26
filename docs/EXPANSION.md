@@ -313,3 +313,7 @@ Found when the money of the private half was counted again (the figures are in P
 | 59 | A first bidder lost his fee when somebody else defaulted | he keeps it, unless the default is his. Private cases only: a listed one still cancels it |
 | 60 | The ticket charged for a first bid, and counted it against his purse, after the day for naming one had passed | asked of the calendar |
 | 61 | The figures for the careful rule did not repeat | taken again on 72 fresh worlds |
+| 62 | **A private case bound for a plan was sold far too cheaply:** its loan at 64 cents and its suppliers at 14, for what paid 83 and 51. Nobody had to do anything but wait; +9 to +17 points a year on $250m, 24 worlds of 24 | priced on the better of the plan and of the sale that anybody can force |
+| 63 | **In the days between a loan being called and the petition** the same paper forgot that the company was in trouble, and what its owner might have to give back | `pv.called`, and `pv.av` carried into the case |
+| 64 | The player's own bid raised the price of his own paper, a bid had no ceiling, and winning without the money cost nothing | his bid is left out of the estimate; a quarter over at most; a tenth of the price forfeited. Private cases only |
+| 65 | What the first bidder offered was not read, though it tells the price: claims bought when he opened at the page's value were ahead in 100 cases of 103 | read (`OPENED`) |
