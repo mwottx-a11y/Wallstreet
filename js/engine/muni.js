@@ -7,12 +7,13 @@
 import { rnd, rndn, chance, pick, clamp, hash, sig, sum, money, pct, cents, ncdf, fmtMY, dateOf, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { ent, isCo, cash, income, controls, moveMuni, retireMuni, issueMuni, muniBasis, muniGain } from './ledger.js';
-import { yld, annuity } from './valuation.js';
+import { yld, annuity, coRev } from './valuation.js';
 import { fatOf } from './company.js';
 import { account, buyingPower, PTAX } from './market.js';
 import { fillTpl, fits, inbox } from './news.js';
 import { ISSUERS, ISSUER, LAW, PLEDGE, HEADLINES, LETTERS } from '../data/munis.js';
 import * as legal from './legal.js';
+import './derivs.js'; // sets H.before and H.after, which are chained below
 import * as c9 from './c9.js';
 
 export const K = {
@@ -160,12 +161,12 @@ function atPar(S, M, x, b) { const E = x.s > 7 ? estimate(S, M, x) : null, T = Y
 export function floatNew(S, M, x, pl, f, { T = 20, call = 10, cpn } = {}) { // sold to the market the day it is needed, and on offer at the screen price like any other
   const s = { id: x.id + ++x.n, is: x.id, pl, f, cpn: .04, mat: S.day + T * DAYS_YR, call: call ? S.day + call * DAYS_YR : 0, iss: S.day }; if (pl === 'POB') s.tx = 1; s.cpn = cpn ?? atPar(S, M, x, { ...s, h: {} }); const b = issueMuni(S, s); reprice(S, M, x, b, x.s > 7 ? estimate(S, M, x) : null); return b;
 }
-const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false) }, { is: I.id });
+const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false), w: I.w }, { is: I.id });
 function due(S, M) { // interest by the day, then whatever falls due or is called
   const P = S.ents.P.port.muni; for (const k in P) { const b = M.bd[k]; if (b && !b.stop) income(S, 'P', P[k].q * b.cpn / DAYS_YR, b.tx ? 'ord' : 'ex'); }
   for (const k of Object.keys(M.bd)) {
     const b = M.bd[k]; if (b.stop) continue; const x = M.is[b.is], end = b.mat <= S.day || b.esc && b.call <= S.day, called = !end && b.call && b.call <= S.day && S.day % 5 === 0 && payAt(S, M, x, b, recOf(x, b, null), YL(S, b.mat))[0] > 1.01; if (!end && !called) continue;
-    const I = ISSUER[b.is], q = P?.[k]?.q || 0, f = b.f; if (called) wireM(S, 'm_call', I, { bond: `${pct(b.cpn, 2)} bonds`, amt: money(f) }, { imp: 0 }); if (q > 0) note(S, called || b.esc ? 'call' : 'paid', I, b, q); retireMuni(S, b, f, 1); floatNew(S, M, x, b.pl, f);
+    const I = ISSUER[b.is], q = P?.[k]?.q || 0, f = b.f; if (called) wireM(S, 'm_call', I, { bond: `${pct(b.cpn, 2)} bonds`, amt: money(f) }, { imp: 0 }); if (q > 0) note(S, b.esc ? 'esc' : called ? 'call' : 'paid', I, b, q); retireMuni(S, b, f, 1); if (x.st < 4 || x.st > 5) floatNew(S, M, x, b.pl, f);
   }
 }
 
@@ -217,8 +218,9 @@ function after(S, id, e, a, co) {
   own(S, () => { legal.addHeat(S, 'P', pts, `well-timed ${sd > 0 ? 'purchases' : 'sales'} of ${I.sh} bonds`); const P = S.ents.P; (P.susp ||= []).push({ d: S.day, co: null, is: id, name: `${I.name} bonds`, sd, amt: sig(amt, 4), profit: sig(G, 4), r: sig(sd * top, 3), sev: .7, why: ['control'], pts: sig(pts, 3) }); if (P.susp.length > 16) P.susp.shift();
     legal.fileSuit(S, { kind: 'claim', plf: 'ST', who: sd > 0 ? 'Holders who sold' : 'Holders who bought', dft: 'P', amt: 3 * G, merit: .55, title: `Holders of ${I.name} bonds v. ${S.ents.P.name}`, src: name }); });
 }
-// The end of every decision of his. H.before has put nothing here to be read: what the last mark left is what there was.
-const chained = H.after; H.after = (S, was) => { chained?.(S, was); if (S.muni) closeOut(S, true, his(S.muni)); };
+// Every decision of his ends in a mark, if it changed anything about an employer. One that was refused changed nothing, and leaves this market as it was too.
+const sight = (S) => { let k = ''; for (const id in S.muni.is) for (const e of S.muni.is[id].emp) { const c = S.cos[e.co]; if (c) k += `${c.status}${c.ctrl === 'P'}${c.segs.length}|${coRev(c)}|${fatOf(c)};`; } return k; };
+const first = H.before, last = H.after; H.before = (S) => { const w = first?.(S) || {}; if (S.muni) w.towns = sight(S); return w; }; H.after = (S, was) => { last?.(S, was); if (was.towns != null && was.towns !== sight(S)) closeOut(S, true, his(S.muni)); };
 
 // ---------- yields ----------
 export function yieldFor(c, p, T, end = 1) { // price falls and flattens as yield rises, so Newton's steps from below never overshoot

@@ -7,7 +7,7 @@ export const REAL = 'Real places, invented finances.';
 // auth: yes, the statute authorises it; evaluate, after neutral evaluation or a declared emergency; ask, somebody named must agree; none, no statute, so no eligibility under
 // section 109(c)(2); never, a statute forbids it; board, Puerto Rico's own Act of Congress; state, only the State itself is in the atlas and a State is not a municipality.
 // Checked in December 2026 against texts and quotations of them. sure: A, the text or a quotation of it was found; B, only surveys, which agree, and the page says no more than that nothing was found.
-// lien: a statutory one, which a petition does not cut off (section 552(a) reaches only liens by agreement); on: the pledges that have it. watch: the law under which a state steps in, where there is one.
+// lien: a statutory one, which a petition does not cut off (section 552(a) reaches only liens by agreement); on: the pledges that have it. watch: how a state steps in, where it can.
 export const LAW = {
   AL: { name: 'Alabama', auth: 'yes', cite: 'Ala. Code 11-81-3', cases: 'It covers counties, cities, towns and some authorities, and not only those with refunding bonds: City of Prichard v. Balzer, 95 So. 3d 1 (Ala. 2012); In re Jefferson County, 469 B.R. 92 (Bankr. N.D. Ala. 2012).', sure: 'A' },
   CA: { name: 'California', auth: 'evaluate', cite: 'Gov. Code 53760 and 53760.3', ask: 'Neutral evaluation comes first, usually of up to 60 days, or a declared fiscal emergency (53760.5).', lien: 'A local general obligation bond has a statutory lien on the taxes levied for it, Gov. Code 53515.', on: ['ULT'], sure: 'A' },
@@ -17,17 +17,17 @@ export const LAW = {
   IL: { name: 'Illinois', auth: 'none', cite: '20 ILCS 3855/1-20(b)(15)', cases: 'That names the Illinois Power Agency. No statute names a city. In re Slocum Lake Drainage Dist., 336 B.R. 387 (Bankr. N.D. Ill. 2006), was dismissed for want of authority.', pens: 'A pension may not be diminished or impaired, Const. art. XIII, s. 5.', sure: 'A' },
   KY: { name: 'Kentucky', auth: 'ask', cite: 'KRS 66.400', ask: 'For a county, the state local debt officer and the state local finance officer approve the plan before the petition. One in default to its retirement system may not file.', lien: 'Bonds have a statutory lien on the tax revenues pledged for them, by operation of law, KRS 66.400.', on: ['ULT', 'LT'], sure: 'A' },
   LA: { name: 'Louisiana', auth: 'ask', cite: 'La. R.S. 39:619', ask: 'It needs the consent of the State.', sure: 'A' },
-  MI: { name: 'Michigan', auth: 'ask', cite: 'MCL 141.1558 (Act 436 of 2012)', ask: 'An emergency manager recommends it and the governor approves in writing.', pens: 'Accrued pensions are a contract, Const. art. IX, s. 24, and chapter 9 can impair a contract: In re City of Detroit, 504 B.R. 97 (Bankr. E.D. Mich. 2013).', watch: 'Act 436 of 2012', sure: 'A' },
+  MI: { name: 'Michigan', auth: 'ask', cite: 'MCL 141.1558 (Act 436 of 2012)', ask: 'An emergency manager recommends it and the governor approves in writing.', pens: 'Accrued pensions are a contract, Const. art. IX, s. 24, and chapter 9 can impair a contract: In re City of Detroit, 504 B.R. 97 (Bankr. E.D. Mich. 2013).', watch: 'under Act 436 of 2012', sure: 'A' },
   MN: { name: 'Minnesota', auth: 'yes', cite: 'Minn. Stat. 471.831', sure: 'A' },
   MO: { name: 'Missouri', auth: 'yes', cite: 'Mo. Rev. Stat. 427.100', sure: 'A' },
-  NC: { name: 'North Carolina', auth: 'ask', cite: 'N.C.G.S. 23-48', ask: 'It needs the approval of the Local Government Commission.', watch: 'the Local Government Commission', sure: 'A' },
+  NC: { name: 'North Carolina', auth: 'ask', cite: 'N.C.G.S. 23-48', ask: 'It needs the approval of the Local Government Commission.', watch: 'through the Local Government Commission', sure: 'A' },
   NE: { name: 'Nebraska', auth: 'yes', cite: 'Neb. Rev. Stat. 13-402', cases: 'Open to any political subdivision, except a city or village whose pension plan is funded below a stated share.', sure: 'A' },
   NV: { name: 'Nevada', auth: 'none', cite: '', cases: 'No statute was found that opens chapter 9 to anybody here.', sure: 'B' },
   NY: { name: 'New York', auth: 'yes', cite: 'Local Finance Law 85.80', ask: 'The municipality may file, or its emergency financial control board.', pens: 'A pension is a contract whose benefits may not be diminished or impaired, Const. art. V, s. 7.', sure: 'A' },
-  OH: { name: 'Ohio', auth: 'ask', cite: 'R.C. 133.36', ask: 'It needs the approval of the tax commissioner.', watch: 'the state’s fiscal emergency law', sure: 'A' },
-  PA: { name: 'Pennsylvania', auth: 'ask', cite: 'Act 47 of 1987', ask: 'A receiver may file with the written authorisation of the Secretary of Community and Economic Development.', cases: 'In re City of Harrisburg, 465 B.R. 744 (Bankr. M.D. Pa. 2011), was dismissed: an Act of that year forbade it.', watch: 'Act 47', sure: 'A' },
+  OH: { name: 'Ohio', auth: 'ask', cite: 'R.C. 133.36', ask: 'It needs the approval of the tax commissioner.', watch: 'under its fiscal emergency law', sure: 'A' },
+  PA: { name: 'Pennsylvania', auth: 'ask', cite: 'Act 47 of 1987', ask: 'A receiver may file with the written authorisation of the Secretary of Community and Economic Development.', cases: 'In re City of Harrisburg, 465 B.R. 744 (Bankr. M.D. Pa. 2011), was dismissed: an Act of that year forbade it.', watch: 'under Act 47', sure: 'A' },
   PR: { name: 'Puerto Rico', auth: 'board', cite: 'PROMESA, Pub. L. 114-187, 48 U.S.C. 2101 and following', ask: 'Section 101(52) of the Bankruptcy Code shuts chapter 9 to it. Only the Oversight Board can file, under Title III of PROMESA.', sure: 'A' },
-  RI: { name: 'Rhode Island', auth: 'ask', cite: 'R.I. Gen. Laws 45-9-7', ask: 'A receiver appointed under state law may file.', lien: 'General obligation bonds have a first lien by statute on taxes and general revenues, 45-12-1. No court has yet had to test it.', on: ['ULT', 'LT'], watch: 'chapter 45-9 of the General Laws', sure: 'A' },
+  RI: { name: 'Rhode Island', auth: 'ask', cite: 'R.I. Gen. Laws 45-9-7', ask: 'A receiver appointed under state law may file.', lien: 'General obligation bonds have a first lien by statute on taxes and general revenues, 45-12-1. No court has yet had to test it.', on: ['ULT', 'LT'], watch: 'under chapter 45-9 of the General Laws', sure: 'A' },
   SC: { name: 'South Carolina', auth: 'yes', cite: 'S.C. Code 6-1-10', cases: 'In re Connector 2000 Ass’n, 447 B.R. 752 (Bankr. D.S.C. 2011), confirmed the plan of a toll road.', sure: 'A' },
   TX: { name: 'Texas', auth: 'yes', cite: 'Loc. Gov’t Code 140.001', sure: 'A' },
   AK: { name: 'Alaska', auth: 'state', cite: '', pens: 'Accrued benefits may not be diminished or impaired, Const. art. XII, s. 7.', sure: 'A' },
@@ -124,8 +124,8 @@ export const HEADLINES = {
     { h: 'Audit finds {is} {amt} ahead of its own estimate', b: 'The accounts came out better than the budget by {pct} of a year’s revenue. Nobody has been blamed.', if: { good: true } },
   ],
   m_oversight: [
-    { h: '{is} goes under state oversight', b: 'Under {law}, the state will look over the {w}’s spending until the figures improve. That usually finds two cents in the dollar.' },
-    { h: 'State steps in at {is}', b: 'The {w} qualified under {law}. Budgets now need a second signature.' },
+    { h: '{is} goes under state oversight', b: 'Acting {law}, the state will look over the {w}’s spending until the figures improve. That usually finds two cents in the dollar.' },
+    { h: 'State steps in at {is}', b: 'It is acting {law}. The {w}’s budgets now need a second signature.' },
   ],
   m_stateloan: [
     { h: 'State lends {is} {amt}', b: 'It is a loan, and it is made once.' },
@@ -163,6 +163,7 @@ export const LETTERS = {
   stop: { from: 'Trustee', subj: '{is} has stopped paying', body: '{name} did not make today’s payment on the bonds you hold: {held} of face. It has not filed a petition and cannot be made to. Counsel’s estimate is {est} cents on the dollar, and the talks are expected to last until about {date}. No interest is paid meanwhile. You may wait, or sell to somebody who will.' },
   out: { from: 'Trustee', subj: '{is}: your new bonds', body: 'The bonds of {name} that you held, {held} of face, have been exchanged for {face} of new ones at {cpn}, due in {year}. They are worth {val} today, {cents} cents on the old dollar. For tax this counts as a sale at that value.' },
   call: { from: 'Trustee', subj: '{is} has called your bonds', body: '{name} has repaid your {held} of {bond} at par. Rates have fallen since they were sold, which is why. The cash is in your account and will have to be lent again at whatever is on offer now.' },
+  esc: { from: 'Trustee', subj: '{is}: repaid from escrow', body: 'Your {held} of {bond} from {name} has been repaid at par, out of the Treasuries that were set aside for it. Nobody at the {w} had to do anything.' },
   paid: { from: 'Trustee', subj: '{is}: repaid at maturity', body: '{name} has repaid your {held} of {bond} at par, on the day it said it would. This happens oftener than the newspapers suggest.' },
   jan: { from: 'Accountant', subj: 'Interest you may not deduct', body: 'You owed your broker money last year and held tax-exempt bonds. Interest on a loan used to carry exempt bonds is not deductible (section 265(a)(2)), and in a margin account everything is pledged for the loan. {dis} of the interest you paid therefore came off nothing. This is the only letter you will have about it; the tax report goes on counting.' },
 };

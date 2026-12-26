@@ -233,7 +233,7 @@ export function viewAt(S, M, t, i = 0, full = false) { // full: own keys through
   const Z = soaked(S, M, t);
   for (const k in S.ind) V.ind[k] = M.ind[k] ? { ...S.ind[k], lvl: M.ind[k].lvl[p], g: M.ind[k].g[p], m: M.ind[k].m[p], at: Z.at[k] } : S.ind[k];
   for (const c in S.cmd) { const q = S.cmd[c], x = M.cmd[c] ? M.cmd[c][p] : q.x; V.cmd[c] = cmdAt(q, c, x, q.trend * Math.exp(v.cum[p]), V.day); if (M.cmd[c]) { [V.cmd[c].ap, V.cmd[c].ac] = Z.cm[c]; V.cmd[c].shock = M.sh[c][p]; } }
-  markGovs(S, V); munis(S, V); return V;
+  markGovs(S, V); return V; // municipal bonds stay as they are: only a company is ever valued here, and none holds any
 }
 const cmdAt = (q, c, x, trend, day) => { const seas = season(c, day); return { ...q, x, trend, seas, px: CMD[c].px * trend * Math.exp(x + seas) }; };
 function markGovs(S, V) { for (const id in S.govs) { const g = S.govs[id], T = Math.max((g.mat - V.day) / DAYS_YR, .001), y = yld(V, T); V.govs[id] = { ...g, y, px: g.cpn * (1 - Math.exp(-y * T)) / Math.max(y, 1e-6) + Math.exp(-y * T) }; } }
