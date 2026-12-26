@@ -192,7 +192,7 @@ After those two years the listed world is the one the live code makes, to the la
 | The save when first opened; packed | 4.22 MB; 1.26 | 4.47, +6.0%; 1.31 | |
 | After 780 days; packed | 7.10; 1.96 | 7.54, +6.2%; 2.07 | |
 
-With thirteen private companies in play and a dozen towns held a day takes 9.8 to 9.9 ms, against 7.9 with neither half registered in the same tree (three runs): +25% for the middle day, +24% for the average one. **That is the limit itself, and nothing is left under it for release 2.**
+With thirteen private companies in play and a dozen towns held the middle day takes 9.5 to 9.9 ms against 8.0 to 8.3 in the live code, **about +21%** (four rounds by turns, while others used the machine; a fifth was thrown out because every one of its figures but the live one had jumped). Three or four points are left under the limit, and release 2 has to live in them.
 Eight untouched worlds (four starts, with and without the year before, 400 days) were laid beside the live code itself, every part of the public state at each quarter: the same, but for the names of the six funds. So was the fixture's career after 780 days, but for an empty list (`flags.otc`) which the live code leaves behind and which holds nothing.
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
