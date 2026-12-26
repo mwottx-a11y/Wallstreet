@@ -8,6 +8,7 @@ import commodities from './commodities.js';
 import options from './options.js';
 import swaps from './swaps.js';
 import deals from './deals.js';
+import privately from './private.js';
 import empire from './empire.js';
 import lmt from './lmt.js';
 import court from './court.js';
@@ -20,11 +21,11 @@ import career from './career.js';
 import codex from './codex.js';
 import over from './over.js';
 
-export const SCREENS = {}; for (const s of [title, desk, stocks, company, credit, commodities, options, swaps, deals, empire, lmt, court, lab, reports, rivals, news, inbox, career, codex, over]) SCREENS[s.id] = s;
+export const SCREENS = {}; for (const s of [title, desk, stocks, company, credit, commodities, options, swaps, deals, privately, empire, lmt, court, lab, reports, rivals, news, inbox, career, codex, over]) SCREENS[s.id] = s;
 export const NAV = [
   ['', ['desk', 'inbox', 'news']],
   ['Markets', ['stocks', 'credit', 'commodities', 'options', 'swaps']],
-  ['Raiding', ['deals', 'empire', 'lmt', 'court']],
+  ['Raiding', ['deals', 'private', 'empire', 'lmt', 'court']],
   ['Research', ['lab', 'reports', 'codex']],
   ['Standing', ['rivals', 'career']],
 ];
