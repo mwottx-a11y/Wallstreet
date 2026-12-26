@@ -171,7 +171,8 @@ An employee-owned company is sold by its trustee, who may not take less than ade
 
 | Field | Meaning | Size |
 |---|---|---|
-| `rng`, `nid` | own stream, seeded `hash(S.seed + '|private')`; own counter from 5,000,000 | 40 |
+| `v`, `d0` | 1, for later editions; the day it was opened | 10 |
+| `rng`, `nid` | own stream, seeded `hash(S.seed + '|private')`; own counter from 5,000,000. Municipal ids begin at 7,000,000, and both kinds of letter lie in one inbox | 40 |
 | `order` | quiet companies | 0.5 KB |
 | `wire` | last 60 private notices, in the shape of `S.news` | 12 KB |
 | `live` | processes, below | 5 x 1 KB |
@@ -553,8 +554,10 @@ Twelve worlds put a middle within two or three points a year. `tools/simulate.mj
 
 ## 13. Old saves, dice and secrets
 
-**Old saves.** `S.v` stays 1. `open(S)` runs at load, and in `weekly` for a game run without the interface. It needs nothing from the past: sixty companies are made at today's multiples, with four quarters written backwards from today's run-rate (all the fields of `closeQuarter`, growth and a point of noise) and dividends of the last four years for sponsors.
+**Old saves.** `S.v` stays 1. `open(S)` runs in `G.start`, before the first paint and before `ensure` of the municipal market, which looks for its employers here; for a game run without the interface it runs in the first `daily`. Never while `S.flags.prologue` is set, though the prologue steps every module: a market opened then would be a year old, and nobody would have seen it. It needs nothing from the past: sixty companies are made at today's multiples, with four quarters written backwards from today's run-rate (all the fields of `closeQuarter`, growth and a point of noise) and dividends of the last four years for sponsors.
 It draws nothing from `S.rng`, takes no id from `S.nid`, and touches no price, cash or order. New games open it on their first day after the prologue, by the same code.
+
+**Letters.** `inbox()` and `news()` take their number from `S.nid`, and `legal.js` reads a judge out of the number of a suit. So a letter to a player who has touched nothing (the bank on day 5, a teaser) and everything on the wire are written inside `within`, which lends the private counter. `S.inbox` is not exchanged, so they arrive.
 
 **Streams.** Quiet life, processes, rivals' limits and exits: `S.pv.rng`, passed as `S.pv` to `rnd`, `chance` and the rest. Anything asked twice (owners' moods, guesses, asking prices): `mkRng(hash(seed | co | what | quarter))`. The public dice are used only by public engines on companies in play.
 
@@ -596,7 +599,7 @@ A player with $5m has the same decisions at his size: a $1m piece of a loan with
 Four steps. Each ends with every old test passing, the tests named here added to `test/private.test.mjs` unless said otherwise, the scripted players of that step played, and something worth releasing.
 
 **Step 1. The register.** `private.js` data, `open`, `within`, quiet life, clocks, `legalFT`, `hurt` with its quiet endings, processes that resolve among sponsors, the wire, `known`, `eyes`, the gate, the Private page (On offer to read, Everybody), company page, codex, `vc`, `debtPx`, `adj`. Nothing to buy yet.
-1. The world does not move: four scenarios, two years, with and without the register: everything but `S.pv` and its companies and loans is the same JSON.
+1. The world does not move: four scenarios, two years, with and without the register: everything but `S.pv`, its companies and loans, and letters numbered from 5,000,000 is the same JSON. Once more with the municipal market registered too (`test/join.test.mjs`).
 2. An old save (fixture from the release): loads, opens, every `px`, `cash`, `S.rng`, `S.nid`, net worth the same; four years on, `audit` empty weekly.
 3. `audit` finds each planted fault: a quiet company with a named holder, one on both lists. `within` restores everything when `f` throws.
 4. Leak (`leak.test.mjs`): the twin differs in truth, flaws, neglect, rivals; same words on every page at each stage.
