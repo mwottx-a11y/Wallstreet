@@ -120,7 +120,7 @@ At 48 he gets $23.5m, and with two years of interest he is about level.
 `js/data/private.js` exports `PRIVATE`: `{ t, n, i, hq, y, d, ev, q, own, who: [{ n, r, age? }], fund?, hook }`. `t` is a code of **five letters**, an id and not a ticker: the page says "no ticker". `newTicker` makes two to four letters, so the two can never meet.
 A company that floats takes a proper ticker (section 7). No first word of a name may be one that `events.js newName` could build, or the flotation desk would draw once more: a test compares the lists, and these passed it.
 
-**Every town is real**, and nearly all are head offices the game has already, which is where a lost plant can show in a municipal issuer's tax base (section 9). Companies and people are invented. Before release each name is looked up against real companies in its trade, the one-word founders' names first; the reserves supply replacements.
+**Every town is real**, and all sixty are head offices the game has already, which is where a lost plant can show in a municipal issuer's tax base (section 9). Companies and people are invented. Before release each name is looked up against real companies in its trade, the one-word founders' names first; the reserves supply replacements.
 
 | | Code, name, trade, town, enterprise value at the start ($m) |
 |---|---|
@@ -462,6 +462,8 @@ It is for sale within a year. While it is in court the page says so and the comp
 
 ## 10. Words
 
+Towns are real, so the rule of MUNI_MODEL section 3 binds here too: no act, motive or competence of anybody who holds a real office, no figure passed off as the town's, and jokes about weather, distance, traffic and the company itself.
+
 **Letters.** At most one unsolicited letter in 30 trading days, never pausing the clock, and only for something the player could pay for.
 
 | From | When | The point |
@@ -481,10 +483,10 @@ It is for sale within a year. While it is in court the page says so and the comp
 **Headlines.** `S.news` only for companies in play: `pv_sale`, `pv_round`, `pv_down`, `pv_loan`, `pv_keys`, `pv_flaw`, three templates each, with `FACTS` for buyer, down round and who paid. The rest go to `S.pv.wire`, shown on Private, 6 to 10 a month: sales, rounds, dividend loans, extensions, continuation vehicles, filings and plans. "Tern & Dunlin sells Molar Alliance to Marrowstone. Both describe the price as attractive."
 "Halyard Crest sells Unity Closures to Halyard Crest. The price was reviewed by an adviser chosen by Halyard Crest."
 
-**Missions,** appended: *Buy something with no price* (own any part of a private company) and *Be repaid* (get money back from one, by sale, flotation, redemption or a loan repaid).
-**Distinctions:** Quality of Earnings (withdraw after diligence found something), Waterfall Feature (be paid a preference while the common gets nothing), The Keys (take a company from its owner for a loan), Down Round Survivor, Good Leaver (exit at three times cost), Project Something (lose five auctions; secret).
+**Missions,** ids `pv_part` and `pv_paid`, appended after the present fifteen and before the municipal ones: *Buy something with no price* (own any part of a private company) and *Be repaid* (get money back from one, by sale, flotation, redemption or a loan repaid).
+**Distinctions,** ids beginning `pv_`. The craft score goes on dividing by the 15 missions and 52 distinctions of today, so nobody's grade falls because the game grew: Quality of Earnings (withdraw after diligence found something), Waterfall Feature (be paid a preference while the common gets nothing), The Keys (take a company from its owner for a loan), Down Round Survivor, Good Leaver (exit at three times cost), Project Something (lose five auctions; secret).
 
-**Codex.** Category "Private markets". New: `private-market`, `confidentiality-agreement` (*Martin Marietta*), `teaser-and-book`, `data-room`, `quality-of-earnings`, `representations-and-warranties` (with *ABRY Partners v. F&W Acquisition*, 891 A.2d 1032 (Del. Ch. 2006): no contract excuses a lie in the contract), `rwi-policy`, `escrow-indemnity`, `earn-out`
+**Codex.** Category "Private markets", entries in `js/data/codex-private.js`, ids checked against those there are. Three names below are at present second names of older entries, and are taken off them: "data room" (`due-diligence`), "direct lending" (`private-credit`), "strict foreclosure" (`article-9-foreclosure`), each of which then points to the new one. New: `private-market`, `confidentiality-agreement` (*Martin Marietta*), `teaser-and-book`, `data-room`, `quality-of-earnings`, `representations-and-warranties` (with *ABRY Partners v. F&W Acquisition*, 891 A.2d 1032 (Del. Ch. 2006): no contract excuses a lie in the contract), `rwi-policy`, `escrow-indemnity`, `earn-out`
 (*Lazard Technology Partners v. Qinetiq*, 114 A.3d 193 (Del. 2015): where the contract forbids only action intended to reduce the payment, a buyer may otherwise run the business as it likes. Many contracts say more, and the game's does), `rollover-equity`, `seller-note`, `liquidation-preference`, `participating-preferred`, `anti-dilution` (the full ratchet explained here and not offered), `pre-money`,
 `board-seat-and-vetoes` (*In re Trados*, 73 A.3d 17 (Del. Ch. 2013): directors owe their duty to the common), `drag-and-tag`, `right-of-first-refusal`, `redemption-right`, `option-pricing-method` (and the hybrid method), `restricted-securities` (Rule 144; section 4(a)(7); Rule 10b-5 applies to private sales too), `direct-lending`, `esop`, `fund-life` (both clocks, extensions, continuation vehicles), `strict-foreclosure`
 (9-620 to 9-622 against 9-610), `withdrawal-liability` (4201, 4218, and the estimate an employer may ask for under ERISA 101(l)), `sponsor-dividends` (548, 544(b), 546(e)), `register-of-private-companies` (game rules).
