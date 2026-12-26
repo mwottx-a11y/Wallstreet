@@ -431,8 +431,9 @@ A closing is therefore never better than the cost programme he already has (test
 
 Six per cent more jobs adds 0 to 2 points. Harm is quick and help is slow, so nothing is made by helping.
 
-**`after(S, is, dv)`**, from `town.*`, `muni.direct`, and from `mark` when an issuer moved by over a point through an employer that he runs, or in the chained `H.after` through **any act of his**: a creditor who sells his Detroit bonds on Monday and petitions against Delavan on Tuesday has done the same thing, and does not control it. An employer in a case he petitioned for (`c.by`) counts until its first hearing. For for each trade of his in `M.tr` within 65 days on the side that gained, gain g. If Σg > .02: `addHeat` with the points formula of `reviewTrades` at severity .7; a line in `susp` (name the issuer, `co` null; `court.js` line 213 prints `r.name` and
+**`after(S, is, dv)`**, from `town.*`, `muni.direct` and `mark` when a company under his control moved an issuer by over a point: for each trade of his in `M.tr` within 65 days on the side that gained, gain g. If Σg > .02: `addHeat` with the points formula of `reviewTrades` at severity .7; a line in `susp` (name the issuer, `co` null; `court.js` line 213 prints `r.name` and
 links only if `r.co`); `fileSuit({kind:'claim', plf:'ST', who:'Holders who bought', dft:'P', amt:3g, merit:.55, title})`. Expected cost 1.1g besides fees and heat.
+**An employer he does not run.** A creditor who petitions against Delavan (section 303 of the Code) knows his own mind and nobody else's: he owes neither the company nor the town a duty, and trading on one's own intention is not misappropriation. So nobody sues him for it. The door is shut by arithmetic: he cannot be short, a petition moves the largest town by about five points and most by one, and two dealers, the size of the order and the cost of the petition take that. A test buys and sells round forty petitions and wants no profit on average.
 
 ## 12. Who else is there
 
