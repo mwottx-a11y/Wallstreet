@@ -17,7 +17,7 @@ Where it and a specification differ, this page is right; tell the other team bef
 
 | | P | M |
 |---|---|---|
-| Modules | `engine/priv.js`, `engine/pref.js` (step 4), `data/private.js`, `data/codex-private.js`, `ui/screens/private.js` | `engine/muni.js`, `engine/c9.js`, `engine/town.js` (step 3), `data/munis.js`, `data/codex-muni.js`, `ui/screens/munis.js` |
+| Modules | `engine/priv.js`, `engine/pref.js` (step 4), `data/private.js`, `data/codex-private.js`, `ui/screens/private.js` | `engine/muni.js`, `engine/c9.js`, `engine/town.js` (step 3), `data/munis.js`, `data/codex-muni.js`, `ui/screens/munis.js`, `ui/screens/towncase.js` |
 | State | `S.pv` with `v: 1`, `d0`; `co.pv`, `D.pv`, `co.pref`, `co.fresh`, `seg.vc` | `S.muni` with `v: 1`, `d0`; `P.port.muni`, on the player only |
 | Stream; first id | `hash(seed + '\|private')`; **5,000,000** | `hash(seed + '\|muni\|' + scenario)`; **7,000,000** |
 | Opens with | `open(S)` | `ensure(S)` |
@@ -170,6 +170,7 @@ The limit given is 25%, for the day and for the save, both halves together. New 
 | The same two years on; packed | 6.18; 1.73 | 6.59; 1.83 | +6.7%; +5.7% |
 
 P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the engine walking and copying a longer list of companies and loans (`street`, `books`, the coupons in `macro.js`). **The day has used the 20% before anything is in play, and fifteen companies in play were to cost another millisecond:** step 2 of P has to find that, or the limit of 25% is passed.
+*After step 2 of M,* the same measure on a busy machine: a day **+18%**, the opening save +6.0%, two years on +6.6%. Chapter 9 costs nothing to speak of (0.005 ms); the municipal day went from 0.83 ms there to 0.46 because prices are no longer rounded by way of a string.
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
@@ -207,7 +208,7 @@ Two worlds timed in one process slow each other down alike, and the difference a
 5. The whole suite; both sets of scripted players over twelve seeds on the merged tree, since each was measured alone; a phone, 360 and 393 px, light and dark; the owner's real save loaded and played a year.
 6. `dist/` built once; release; the fixture for the next one saved.
 
-**Before release 1, by a person and not by a program:** the list in MUNI_MODEL section 20 (statutes and opinions that nobody has yet been able to open, *City of Chester* above all, whose date and reporter page are unconfirmed), and the sixty company names, twelve sponsors and two insurers searched against real ones. A statute nobody has read is left off its page; the page says the town's state is not covered, and the issuer goes to *no court* until it is.
+**Before release 1, by a person and not by a program:** the list in MUNI_MODEL section 20 (the opinions, which nobody has yet been able to open, *City of Chester* above all, whose date and docket numbers are confirmed and whose reporter page is not), and the sixty company names, twelve sponsors and two insurers searched against real ones. A statute nobody has read is left off its page; the page says the town's state is not covered, and the issuer goes to *no court* until it is.
 
 ## 10. What was wrong or missing, and is now mended in the documents
 
@@ -242,4 +243,7 @@ Found when the two were joined, after step 1:
 | 22 | M knew P's stream by its numbers, and P could not know M's at all | one marker for both, `H.lent` |
 | 23 | The bank's first letter stood on the desk as waiting for an answer for forty days, and all it had was a link | the link is under it, like those of other letters |
 | 24 | The two fixtures each lacked something | one, made by a script |
+| 25 | `Bond.stop` held the day a bond stopped, and day 0 read as *still paid*: a career loaded on day 5 or day 110 would have had a town in default at full price | the mark is never 0; a test |
+| 26 | A holdout from an exchange that carried would have been paid his old coupon on a price held down by a cap | bought in for cash a year later, at three cents more (MUNI_MODEL section 8) |
+| 27 | A plan that paid its only class in full failed the test that an impaired class accept | nothing impaired, nothing to accept |
 | 18 | Names: seventeen companies and six funds have real namesakes or neighbours | replaced; three of the eight employers changed name and code (section 5), so the employers' column of MUNI_MODEL changes with them |
