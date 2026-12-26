@@ -410,7 +410,7 @@ Any of the three wakes it with its default intact, and `ch11.js` runs, with ever
 
 | Chance | On the page and the wire | Books |
 |---|---|---|
-| 45% | filed, prepackaged plan confirmed in 30 to 50 days, "and nobody was impaired who had not agreed to be" | debt cut to the lower of 55% of itself and half of value, `own: 'len'`; trade paid in full |
+| 45% | filed, prepackaged plan confirmed in 30 to 50 days, the old owner gets nothing and is not asked (section 1126(g)) | debt cut to the lower of 55% of itself and half of value, `own: 'len'`; trade paid in full |
 | 30% | filed, sold under section 363 in 60 to 85 days | the same debt, owned by another sponsor; `otherL` cut to 30% |
 | 25% | handed to its lenders out of court | as the first row |
 

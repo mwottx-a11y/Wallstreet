@@ -111,7 +111,7 @@ const KEPT = ['d', 'rev', 'ebitda', 'da', 'int', 'inc', 'gain', 'one', 'tax', 'n
 const slim = (co, q) => { const o = {}; for (const k of KEPT) if (q[k]) o[k] = k === 'd' ? q[k] : sig(q[k], 5); if (q.sh && Math.abs(q.sh / co.shares - 1) > 1e-6) o.sh = sig(q.sh, 5); return o; };
 export const swell = (co) => co.q.map((q) => { const o = {}; for (const k of WHOLE) o[k] = q[k] ?? 0; o.est = q.est ?? o.ebitda; o.sh = q.sh ?? co.shares; Object.assign(o, { ebt: o.ni + o.tax, capex: -o.cfx, eps: o.ni / o.sh, px: q.px ?? co.px, rat: q.rat ?? co.rat, eq: o.cash + o.nwc + o.ppe + o.intang + o.invst - o.debt - o.otherL, segs: q.segs ?? co.segs.map((s) => ({ n: s.name, i: s.ind, rev: o.rev, e: o.ebitda })) }); return o; });
 function week(S, co) {
-  const v = co.pv, s = co.segs[0], shut = S.day % DAYS_QTR === co.rd; opsWeekly(S, co); if (co.cash > 0) co.ac.ci += co.cash * cashYield(S) * 5 / DAYS_YR;
+  const v = co.pv, s = co.segs[0], shut = S.day % DAYS_QTR === co.rd; opsWeekly(S, co); if (co.cash > 0) co.ac.ci = (co.ac.ci || 0) + co.cash * cashYield(S) * 5 / DAYS_YR;
   for (const x of co.segs) x.g += OUTLOOK.sd * IND[x.ind].vol * Math.sqrt(5 / DAYS_YR) * rndn(S); shock(S, co);
   if (!v.hurt) for (const D of debtsOf(S, co)) if (D.mat <= S.day && D.kind !== 'RCF' && D.face > 0) { if (co.cash >= D.face) reduceDebt(S, D, D.face, 1); else distress(S, co, 'maturity'); break; }
   if (s.vc && !v.hurt && runway(S, co)) return;
