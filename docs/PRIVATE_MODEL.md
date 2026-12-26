@@ -281,7 +281,7 @@ export function split(V, D, vol, s, N) {
 The payout at a sale is not a value but arithmetic: `payoff(E, s, N)`, same steps, every holder taking the better of preference and conversion. A dividend is paid with the preference and lapses on conversion. Anti-dilution is the broad-based weighted average, `cp x (A + B) / (A + C)`: the preference does not move, `n` does.
 
 ### What a private stake is worth to its holder
-`worth(S, eid, co)` for shares and `carry(S, D)` for paper, used by `account`, `portMV` (through `inHands`), `debtReq` and the league table:
+`worth(S, eid, co)` for shares and `carry(S, eid, D)` for paper, a price a share and a price per dollar of face, used by `account`, `portMV` (through `inHands`), `debtReq` and the league table:
 
 | Held | Carried at |
 |---|---|
