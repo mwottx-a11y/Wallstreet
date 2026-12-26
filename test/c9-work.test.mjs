@@ -1,0 +1,6 @@
+// Does it pay to work the cases (docs/MUNI_MODEL.md, section 16)? Twenty-four worlds in each start, played by c9-work.mjs in processes of their own, two at a time. In a file of its own because it takes over a minute.
+import test from 'node:test'; import assert from 'node:assert/strict'; import { execFile } from 'node:child_process'; import { fileURLToPath } from 'node:url'; const one = fileURLToPath(new URL('./c9-work.mjs', import.meta.url));
+const play = (...a) => new Promise((ok, no) => execFile(process.execPath, [one, ...a.map(String)], (e, out) => (e ? no(e) : ok(JSON.parse(out))))), q = (a, p) => [...a].sort((x, y) => x - y)[Math.round(p * (a.length - 1))];
+test('a partner who works them beats the index by one to four points a year in the middle world, by under six in the best, and in some starts loses to it in the worst', async (t) => {
+  let worst = 9; for (const [sc, years] of [['modern', 8], ['binge', 8], ['junk', 8], ['bust', 6]]) { const L = (await Promise.all([play(sc, 0, 12, years), play(sc, 12, 24, years)])).flat(), say = `${sc}: ${[.05, .5, .95].map((p) => q(L, p).toFixed(1)).join(' / ')} points a year over the index`; t.diagnostic(say); assert.ok(q(L, .5) >= 1 && q(L, .5) <= 4, say); assert.ok(q(L, .95) < 6, say); worst = Math.min(worst, q(L, .05)); } assert.ok(worst < 0, String(worst));
+});

@@ -33,7 +33,7 @@ engine/career     missions, achievements, reputation, score, endings
 engine/priv       private companies: the register, its owners' clocks, sales, trouble, and what anybody may know
 engine/room       the same once somebody named takes an interest: signing, diligence, sealed bids, calls, stepping in, and what a purchase leaves behind
 engine/muni       municipal bonds: issuers' money, their prices, the dealer, the day. Its own generator and wire
-engine/c9         what happens to an issuer that cannot pay
+engine/c9         what happens to an issuer that cannot pay: offers, chapter 9, PROMESA, no court, and what a holder can do
 analytics/*       forecasts, deal maths, risk, reports, screener
 ```
 
@@ -218,5 +218,7 @@ Import cycles between feature modules are fine as long as nothing is *called* at
 - **Holdings:** `b.h[eid]` in M, and `P.port.muni[id] = {q, cost, day, ad}` for the player alone, made at his first purchase. `moveMuni`, `retireMuni`, `issueMuni`, `swapMuni` in ledger.js are the only writers; `muniBasis` and `muniGain` do the tax. `income(S, 'P', x, 'ex')` is exempt interest.
 - **For the Lab and the risk desk:** `view(V)` is M marked in another world, `pather(S, b)` one bond along a path. Both work on copies.
 - **An issuer is not a company.** Its id may be somebody's ticker (`DET`). Never look one up in `S.cos`; headlines and letters carry `is`, not `cos`.
+- **A case** (`c9.js`) is one record in `M.cases` that `cases(S)` moves from stage to stage on the day `c.next`; at the end it is a line in `M.done`. `c.est[class]` holds what the class is owed, counsel's estimate (written by `mark`), what it is offered and whether it has settled. Nothing is drawn before the day it is announced, `chance`, `stands`, `outlook`, `accepts` and
+  `previewOffer().odds` are the odds the dice use, and a test plays eleven hundred cases against them. To add a way for a plan to fail, add a row to `hearing`. `M.lock[issuer]` is why he may not trade; the broker may. `b.stop` is the day it stopped being paid and is never 0. Nothing in it is shared with `ch11.js`.
 - **Its wire** is `M.news`, because `S.news` is capped and feeds the paper. `bothWires(S, f)` in parts.js puts the two in order of day. A page that remembers something under `S.nid` adds `S.muni?.nid`.
 - **Words:** real places, so `REAL` ("Real places, invented finances.") on every page, sheet and report that shows a town's figures, nothing about anybody in a real office, nothing quoted. `test/muni.test.mjs` reads the templates.
