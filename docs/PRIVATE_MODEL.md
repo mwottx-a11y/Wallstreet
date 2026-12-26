@@ -1,6 +1,6 @@
 # Private companies: the model
 
-A specification for `js/engine/priv.js`, `js/engine/pref.js`, `js/data/private.js` and `js/ui/screens/private.js`, and for the small changes the rest of the game needs.
+A specification for `js/engine/priv.js` (the register), `js/engine/room.js` (what happens once somebody with a name takes an interest), `js/engine/pref.js`, `js/data/private.js` and `js/ui/screens/private.js`, and for the small changes the rest of the game needs.
 It is written on the live branch at 84983d6. Units are the game's: $ millions, trading days (65 a quarter, 260 a year), fractions.
 
 Figures marked *measured* come from a prototype on a copy of this engine: the register below, run beside whole worlds. *Drawn* means the rules as written, simulated on their own. Everything else is a design figure, and section 15 names the test that has to confirm it.
@@ -55,7 +55,7 @@ Below that, what he holds, and the directory of all sixty with a search box. Any
 | | How | What is shown |
 |---|---|---|
 | 0 Hearsay | always | Trade, town, owners and what they say. Sales to one significant figure. "People who guess say $180m to $270m" |
-| 1 The book | sign a confidentiality agreement; free, and it binds | Sales, EBITDA as the seller states it with the add-backs listed, debt, the banker's range |
+| 1 The book | sign a confidentiality agreement; free, and it binds | Sales, EBITDA as the seller states it with the add-backs listed, debt and cash, the banker's range. Cash was a secret in the first draft, but an offer is a price for the business, and nobody can turn it into one for the shares without what is owed net of what is in the bank |
 | 2 The accounts | pay for diligence, or hold information rights | Four quarters of statements, EBITDA to within 1.5% or 2.5%, overheads against an ordinary company in the trade, the loan documents, and what the lawyers found, if they found it |
 | 3 Control | own it | Everything, as for any company he runs |
 
@@ -142,7 +142,7 @@ Descriptions and owners are in the voice of `companies.js`. Four that set the to
 
 **At birth.** Quality .52 families, .55 sponsors and employees, .62 founders, sd .13. Debt over EBITDA: families U(0, 2.4), sponsors U(4.2, 6.2), employees U(1, 3.2), founders none; never over .68 of value. True EBITDA differs from the book by the engine's `co.hid`, sd .06, mean .02 against the buyer.
 **A third of families are neglected:** `co.lax` U(.16, .24) against U(0, .06) for the rest, with `co.fat` at `fatNorm(co)`, so overheads settle near 30% of the trade's normal margin and stay there under the same management. Their margins start net of it. This is what a new owner is for.
-**Two sponsors' companies start in trouble**, Molar Alliance and Iron Habit Fitness: EBITDA a quarter down and the loan due in 90 and 150 days.
+**Two sponsors' companies start in trouble**, Molar Alliance and Iron Habit Fitness, with the loan due in 90 and 150 days. At a quarter off EBITDA and debt capped at .68 of value both were worth half as much again as they owed, always got their extension, and could never be stepped into: the door to the court was painted on. They now have quality about .27, too many managers (`lax` .13), margins an eighth below even that, and debt of 1.0 to 1.18 times the business. *Measured* in sixteen starts: value .87 to 1.03 times the debt, the loan asked at 77 to 81 cents.
 
 Sponsors are the twelve houses the game already names (`PE` in manage.js and `SPONSORS` in ch11.js, now `HOUSES` in `data/private.js`, each at the place in the list it had, so no dice move), so the fund that takes a company in court may be the one selling another.
 
@@ -180,7 +180,8 @@ An employee-owned company is sold by its trustee, who may not take less than ade
 | `order` | quiet companies | 0.5 KB |
 | `wire` | last 60 private notices, in the shape of `S.news` | 12 KB |
 | `live` | processes, below | 5 x 1 KB |
-| `seen[id]` | dossier: `{ ca (day signed), lvl, d, exp, e, err, rev, flaw }` | 0.1 KB each, dropped when stale |
+| `outs`, `tally` | what an agent is asked to sell, `{ id, co, debt, q, due, px }`; what he has paid for things in here and had back | small |
+| `seen[id]` | dossier: `{ ca (day signed), lvl, d, exp, e, err, dep (how deep), flaw (found), cost (spent on it), dig: { dep, due, as }, look (day the lender's file comes) }` | 0.1 KB each, dropped when stale |
 | `cool[id]`, `call` | day until which an owner will not take a call; day of the last call | small |
 | `was` | five-letter codes of companies that floated, to their tickers | small |
 | `res`, `mail` | next reserve; day of the last unsolicited letter | 20 |
@@ -189,7 +190,7 @@ An employee-owned company is sold by its trustee, who may not take less than ade
 
 | Field | Meaning |
 |---|---|
-| `own` | `'fam' 'spn' 'ven' 'esop' 'len'` (lenders who took it over) |
+| `own` | `'fam' 'spn' 'ven' 'esop' 'len'` (lenders who took it over); in play also `'you'` and `'co'` (a rival or a listed company) |
 | `who` | `[{ n, r (role), w (share among the outside owners), age? }]`. Weights, not share counts, so there is nothing to keep in step with the register of holders |
 | `fund` | sponsor: `{ n, v (day the fund closed), in (day bought), px (equity paid), l0 (leverage then) }` |
 | `quiet` | on `S.pv.order` |
@@ -197,7 +198,7 @@ An employee-owned company is sold by its trustee, who may not take less than ade
 | `adj` | add-backs in the book, share of EBITDA: .04 to .18, .06 to .25 for sponsors |
 | `flaw` | null or `{ k, x, out }` (section 6). Hidden |
 | `hurt` | in trouble: `{ d, due, why, stage: 'offer' or 'court', out }` |
-| `cover`, `earn` | after a purchase by the player: protection and earn-out |
+| `paid`, `cover`, `earn`, `bills`, `cuts` | after a purchase by the player: `{ d, ev, eq, cheque, from }`, protection, the later payment, what is being paid off by the quarter, and how much cutting there has been |
 
 `co.legalFT`, the field ch11.js reads already: one entry `{ d, amt, to: 'SPN' or 'FAM' or 'PUB', kind, grade, n }` for every dividend, buyback and recapitalisation of a quiet company, `n` the name of the fund, `grade` from `solvency(snapshot(S, co))` on the day, kept 1,040 days. Section 8 says why.
 
@@ -206,7 +207,7 @@ It is registered, moved, audited and valued through `moveDebt`, `port.debt` and 
 
 A private loan is an ordinary `TL` with `D.pv = { ill: .015, cush, w (day last waived), n (waivers), d0, cost }` and `docs.cov = { max, spring: false }`.
 
-A process: `{ id, co, kind: 'sale'|'hurt'|'loan'|'paper'|'round'|'stake', d0, due, stage: 'open'|'closing', bank, who (index in co.pv.who), amt, q, px, terms, n (rivals: hidden), mine: { as, ... } or null }`.
+A process: `{ id, co, kind: 'sale'|'hurt'|'loan'|'paper'|'round'|'stake', d0, due, stage: 'open'|'court', bank, n (rivals: hidden), few (credit was tight when it opened), called and k (an owner who was rung, and the premium he asks), sells: [{ k: 'loan'|'claim', debt, amt, off }], raid, mine: { as, ev, debt, roll, note, earn, cover, d } or null }`. `ev` is the price of the business and the parts are fractions of the price, because cash and debts move until the day.
 
 **Size,** *measured* against an opening save of 2,810 KB: 206 KB at birth (7.3%) as built; the prototype had no quarters behind it. Quarters are kept without what is nought or can be worked out (`slim`, and `swell` to read them), which saves 65 KB. A quiet company keeps no price history, no loan history, and its last **four** quarters instead of 44; numbers are cut to seven figures after each close. Then: companies 79 KB, quarters 136 KB, loans 74 KB, the rest 20 KB, dividends paid under 10 KB, in all about 290 KB or 10% of the opening save after ten years, for good.
 A company in play grows like any other, 8 KB at first and 27 KB after eight years.
@@ -309,15 +310,16 @@ All through `act`, all with a pure `preview` of the same name in `priv.js` retur
 |---|---|---|---|
 | `pv.sign` | `proc` or `co` | Confidentiality agreement; stage 1 | "The bank asked who you were, and then asked again." (reputation under 25, or no way to pay a tenth of it) |
 | `pv.dig` | `co, depth: 'quality'|'full'` | Diligence on the whole. `quality`: max(.05, .15% of EV), 15 days, EBITDA ±2.5%, finds a flaw 35% of the time. `full`: max(.25, .6%), 25 days, ±1.5%, 85%. Good for 130 days | "The room is open to bidders. You have not signed anything." · "The accountants are still in there." |
-| `pv.look` | `proc` | The lender's file on a loan or claim for sale: four quarters and the documents. max(.05, .2% of the piece), 3 days | "You hold some already. They send you the file." |
+| `pv.look` | `proc` | The lender's file on a loan or claim for sale: four quarters and the documents, to within 2.5%. max(.05, .2% of the piece), 3 days | "You hold some already. They send you the file." |
 | `pv.call` | `co` | Rings the owner of a company not for sale. A letter in 5 to 10 days: no, or a number | "One call a week. You are not selling windows." · "They were asked in March. Families remember, and so do funds." |
-| `pv.bid` | `proc, as, eq, debt?, roll?, note?, earn?, cover: 'none'|'escrow'|'policy'` | Sealed offer for all the shares, replaceable until the day | "Final offers mean final." · "A fund cannot roll over. It has investors, and they have asked for money." · "That would leave the family with 54% of it and you with the debt." |
+| `pv.pass` | `proc` | Says no to an owner who has named a number, or drops out | |
+| `pv.bid` | `proc, as, ev (or eq), debt?, roll?, note?, earn?, cover: 'none'|'escrow'|'policy'` | Sealed offer: a price for the business, replaceable until the day, withdrawn with `drop` | "Final offers mean final." · "A fund cannot roll over. It has investors, and they have asked for money." · "That would leave the family with 54% of it and you with the debt." |
 | `pv.step` | `proc` | Offers to finance or bid for a company in trouble. It comes into play and files that day (section 8). Costs max(.1, .3% of its debt) for his lawyers | "It has asked for thirty days, and has not had them yet." (an extension is likelier than not) |
 | `pv.take` | `proc, amt?` | Shares, a loan or a trade claim from a holder, at the stated price; from .25 | "You signed something. It says you may not." · "Your company cannot. You can." |
 | `pv.lend` | `proc, hold, spread, cush: .25|.35|.45` | Offers to lend all or part; from .25 | "That is more than you have, and nobody lends against it." |
 | `pv.agent` | `debt, how: 'waive'|'cure'|'reserve'|'call'|'keys'|'sale'` | What the Required Lenders do about a breach | "You hold 30% of the class. The others will decide, and tell you." |
 | `pv.join` | `proc, amt, terms: { part, div }, pre` | Takes 10% to 60% of a round, or .25 to 3 as one of several; group under half the company afterwards | "They will take your money at $126m before it. Not at $90m." · "They read the paragraph twice and handed it back." |
-| `pv.out` | `co, q` or `debt, face` | Looks for a buyer: 25 days, then a letter with a number between 70% and 86% of the going concern, or 1.5 to 4 points under a loan's price. Within 130 days of making a loan the fee goes back | "It is under offer already. Wait and be paid." |
+| `pv.out` | `co, q` or `debt, face`; then `id`, and `no` | Looks for a buyer: 25 days, then a letter with a number between 70% and 86% of the going concern, or 1.5 to 4 points under a loan's price, 4 to 7 while the borrower is in trouble. (At 1.5 to 4 throughout, a piece bought from a lender who went 2 to 4 under could be asked round the same week, and again until the number suited.) Within 130 days of making a loan the fee goes back | "It is under offer already. Wait and be paid." |
 | `pv.redeem` | `debt` | Asks for the preferred to be redeemed, from its fifth year | "The certificate says the fifth anniversary." |
 | `pv.vote` | `proc, yes` | Consent of a series he controls, where it has a veto | "The others hold more of the series than you do." |
 
@@ -326,10 +328,11 @@ Messages in the usual voice. `pv.dig`: "Four people in quilted waistcoats have g
 ### Sales
 1. The process opens for 65 days (80 for employees), which is what a sale takes from teaser to final offers. At 45 the page had one or two things on it, because loans, rounds and blocks come only with steps 3 and 4; now it has two on average. Two to five rivals, one to three when credit is tight (`mac.cr > 1.6`). The number is not shown: "several parties".
 2. A rival's limit: `whole(S, co, U(PVP.lo, PVP.hi) + PVP.trade if in the trade + PVP.vc if a founder's) x exp(.015 z)`, less the flaw if it found it (70%), never above the cap of `shopTerms`. It is reckoned **on the accounts**: they have done their work.
-3. The odds shown for a bid are the chance that it tops 2 to 5 draws of that, over the error in what the player knows: sd 6% and 2% high on the book, 2.5% or 1.5% on the accounts. The sheet says how wrong the book may be.
+3. The odds shown for a bid are the chance that it tops 2 to 5 draws of that (1 to 3 if credit was tight when the sale opened, which everybody knew) and what the owner would sooner keep it at, over the error in what the player knows: *measured* on 276 sales, sd 9% and 3% high on the book; 2.5% or 1.5% on the accounts. They are odds **for the day the envelopes are opened**, so they allow for how far a business wanders until then (1.2 times its volatility, 1.7 for a founder's), for a flaw he has not been told of and for a raider who may join. *Measured* on some 1,100 auctions: within 6 points in every band, at each stage. The same thousand tries serve every bid, so a higher one never looks worse.
 4. If the player wins, or his called owner agrees, `sign` wakes the company, moves the owners' shares to `FAM` or `SPN`, dates the holding from `fund.in`, and calls `startDeal(S, { kind: 'lbo'|'merger', ..., agreed: true, roll, note })`. Financing, antitrust, reverse fee and closing are `deals.js`. *Measured:* over 900 purchases and resales of private companies by this route, `audit` was empty.
 5. If somebody else wins, he has a letter saying who, and roughly at what price. A sponsor's purchase changes `co.pv`. A listed buyer or a raider can only win a process the player has bid in: then the company wakes and `startDeal` runs for them.
-6. Between signing and closing the company pays no dividend and takes on no debt, and cash, debt and working capital are trued up to the day. One line on the sheet.
+6. Between signing and closing the company pays no dividend and takes on no debt, and cash, debt and working capital are trued up to the day (`trueUp`, deals.js): the price of the business is what was agreed, and the shares get what is left of it. One line on the sheet.
+7. The sheet says what the cheque is worth on his books the morning after, which is the premium and the fees gone. Without that line the first purchase anybody made showed a loss of a third with no warning.
 
 **Ringing an owner.** One call a week per group. The chance that the owner names a number is three times his yearly rate of section 3, at most .6 and at least .1. A refusal cools him for 130 days, and every holder of that company with him.
 The number is `whole(S, co, PVP.win - .01)`, plus `PVP.vc` for a founder and .03 for a sponsor in its first three years: what an auction would be expected to bring, less a little for being sure. A reason to sell sets whether he answers and which terms he likes, and never a price below the market. The one seller who does take less is a fund in its eleventh year, 4 points of enterprise value, and it sells only through a bank, to all comers.
@@ -349,7 +352,7 @@ The number is `whole(S, co, PVP.win - .01)`, plus `PVP.vc` for a founder and .03
 |---|---|---|---|
 | `site` | something under the car park (CERCLA) | 4% to 12% of EV | yes / no |
 | `tax` | sales tax never collected in nine states | 2% to 6% | yes / yes |
-| `pension` | a multi-employer plan nobody asked for an estimate. Buying the shares withdraws nobody (ERISA 4218). Withdrawal liability arises when the owner sells a division, winds up, closes the last works covered (4203(a)(2)), or cuts at strength .5 or more (4201, 4203, 4205) | 3% to 10%, a twentieth a year | yes / no |
+| `pension` | a multi-employer plan nobody asked for an estimate. Buying the shares withdraws nobody (ERISA 4218). Withdrawal liability arises when it winds up or closes the last works covered (4203(a)), and in part when it stops covered work at one place while such work goes on at another, which here is what cutting comes to once strength times years passes .5 (4205(b)(2)(A)): half the bill. A division sold as a going concern is no withdrawal, because the buyer takes on the payments with a bond (4204). No company in the building trades has this flaw: their rule is another (4203(b)) | 3% to 10%, a twentieth a year | yes / no |
 | `books` | sales booked early | EBITDA 8% to 18% lower | yes / yes |
 | `client` | the largest customer has already decided | sales down 12% to 25% | no / no |
 
@@ -370,7 +373,7 @@ Documents: `genDocs` with `{ prs: 'aff', buy: 'dutch', antiSub: true, jc: true, 
 | `reserve` | 2 points of default interest, no dividends, re-tested next quarter |
 | `call` | the loan falls due today. From here it is `distress`, `lmt.js` and `ch11.js`, as they are |
 | `keys` | the parent has pledged the borrower's shares. The lenders accept them in full satisfaction of the loan (UCC 9-620 to 9-622). Offered when value is under the debt; needs the sponsor, who agrees if the common is worth under .05 of the debt, and **every** lender in the class, because forgiving principal is each lender's own affair. If he is the only one, that is him; a club of `ST` agrees one time in two. Twenty days for other secured parties to object |
-| `sale` | the agent sells the pledged shares on commercially reasonable terms (UCC 9-610), 25 days. The Required Lenders direct a credit bid, which binds the rest where the documents say so (*In re GWLS Holdings*, 2009 WL 453110 (Bankr. D. Del. 2009); *Beal Savings Bank v. Sommer*, 8 N.Y.3d 318 (2007)). Wins unless somebody pays more than the debt |
+| `sale` | the agent sells the pledged shares at public sale, on commercially reasonable terms (UCC 9-610; a lender may buy only at a public sale of things like these, 9-610(c)), 25 days. The Required Lenders direct a credit bid, which binds the rest where the documents say so (*In re GWLS Holdings*, 2009 WL 453110 (Bankr. D. Del. 2009); *Beal Savings Bank v. Sommer*, 8 N.Y.3d 318 (2007)). Wins unless somebody pays more than the debt |
 
 After `keys` or `sale` the lenders hold the shares pro rata and `own` becomes `len`. **Trade creditors and every other unsecured claim stay with the company they now own**, and both buttons say so, with the amount. In his own company `keys`, `sale` and `cure` refuse.
 
@@ -417,13 +420,13 @@ Any of the three wakes it with its default intact, and `ch11.js` runs, with ever
 It is for sale within a year. While it is in court the page says so and the company cannot be called. There is no case file and no public price moves.
 
 **The sponsor's dividends.** The dividend recapitalisation is the sponsors' habit, and the claim to recover it is the first thing a committee looks for. `priorPay` prefers `co.legalFT` to the cash-flow statements, so section 4 keeps it: two years for section 548, four for section 544(b) and state law, with solvency graded on the day of payment. With only four quarters of statements and no such list most of it would be lost
-(*measured* over four years in four worlds: $2.2bn still visible, against $7.4bn paid in the four-year period). A dividend is no purchase of securities, and the payee is known by name, so the section 546(e) discount for "the shareholders of the day" does not apply. *Measured:* in all five cases above the committee's list had the dividend with the sponsor as defendant, under section 548. `buildChallenge` must print `x.n`, the name of the fund, and not "Private-equity sponsor".
+(*measured* over four years in four worlds: $2.2bn still visible, against $7.4bn paid in the four-year period). A plain dividend is outside section 546(e) on its words; one tied to a buyback has been let in (*Boston Generating*, Bankr. S.D.N.Y. 2020, affirmed 2d Cir. 2024). So a dividend recapitalisation is five per cent less likely to be recovered and not seventy, which is what the public's part of a payment suffers. What the owner took in the last two years and what he took before are two items on the committee's list, because two different sections reach them. *Measured:* in all five cases above the committee's list had the dividend with the sponsor as defendant, under section 548. `buildChallenge` must print `x.n`, the name of the fund, and not "Private-equity sponsor".
 
 ## 9. What changes elsewhere
 
 | File | Function | Change |
 |---|---|---|
-| corp.js | **new** `rename`, out of `unST` | section 7 |
+| corp.js | **new** `rename` | section 7. It walks the whole state but the municipal book, where the three places a company can stand are mended by name. `unST` keeps its own list: ST is in every loan and must stay there, so the two have less in common than was thought. `goPublic` calls it for any company with `co.pv`, so a flotation from the Empire page works already |
 | | `killCompany`, `absorb` | also end `co.pref`; `delete co.pv` |
 | | `asListed`, `goPublic` | per share through `common()`; `goPublic` converts `co.pref` first |
 | valuation.js | `segEV` | the `vc` line |
@@ -438,7 +441,7 @@ It is for sale within a year. While it is in court the page says so and the comp
 | | `closeQuarter` | for `co.pv` when nobody outside is `informed`: keep `co.hid` (x .8, - .004, + .03 z) instead of revealing it, so that the book goes on being about 2% high; no wire |
 | | `financing` | steps 5 and 6 wait while `co.pv && co.deal` |
 | market.js | `priceCompany`, `account`, `debtReq`, `eqReq` | `prefMarks` when `co.pref`; `worth` and `carry`; 100% on anything with `co.pv` or `D.pv` |
-| | `tradeDebt` | refuses `PREF`; loans with `D.pv` are sold through `pv.out` |
+| | `tradeDebt` | refuses `PREF`; loans with `D.pv` are sold through `pv.out`, except when the borrower is in court, where they are claims like any others |
 | trade.js, manage.js | `contribute`, `runIssue` | `co.fresh` |
 | deals.js | **new** `whole`, `PVP`; `shopTerms`, `shopping` | section 5 |
 | | `draft`, `startDeal` | take `agreed`, `roll`, `note`; `agreed` skips the board and signs at once |
@@ -521,7 +524,7 @@ Extended: `preferred-stock` and `absolute-priority-rule` with 1129(b)(2)(C) (the
 | 18% | 70%, -20% | 60%, -15% | 57%, -13% |
 | 21% | 82%, -22% | 84%, -17% | 84%, -15% |
 
-Diligence is worth five to seven points of the cheque and never makes a flip pay.
+Diligence is worth five to seven points of the cheque and never makes a flip pay. (The table was drawn with the book out by 6%. It is out by 9%, which makes the first column worse.)
 
 | The door | Shut by |
 |---|---|
@@ -558,6 +561,21 @@ Diligence is worth five to seven points of the cheque and never makes a flip pay
 The middle is the mean over batches of four or six worlds of each batch's median purchase; pooled is money out over money in, each against the index for the time it was held. Single purchases spread widely: a quarter of the neglected families trailed the index by more than 4 to 8 points a year.
 
 Twelve worlds put a middle within two or three points a year. `tools/simulate.mjs` plays these strategies at the end of the step that brings them, and the constants to turn are, in order: `PVP`, `lax` of the neglected third, the discount on rounds and blocks. Anything over +8 in the middle is a hole, not a strategy.
+
+*Measured on the game as built,* `tools/players.mjs`, by the game's own actions and with what a player sees; fewer purchases than above, so read them as a check for holes and not as means:
+
+| Player | Purchases, worlds | Middle, by run | Pooled, by run |
+|---|---|---|---|
+| Neglected families, three years. Present day; After the flood | 32, 8; 16, 4 | +4.0, +8.3; +3.7 | +3.9, +1.4; +3.0 |
+| Any family, run the same way | 32, 8 | -5.2, +2.3 | -6.0, -2.0 |
+| Funds' companies, run the same way | 16, 4 | +2.7 | +3.2 |
+| Families and funds' companies, left alone three years | 16, 4 | +0.6 | +3.2 |
+| The same, sold after eighteen months | 32, 8 | +4.0, -9.0 | -1.3, -7.4 |
+| Loans of companies in trouble, held to the end. Present day; After the flood | 11, 3; 23, 3 | | -0.2; +0.5 |
+| Suppliers' claims, the same. Present day; After the flood | 15, 3; 17, 3 | | +2.0; +2.5 |
+
+One run in four worlds put a middle at +8.3, with +1.4 pooled; over the twelve worlds it is about +5 and +2.8. Cutting where there is no fat costs money, which is the reason the accounts show overheads beside those of the trade.
+**What diligence is worth cannot be read off whole careers.** Seven runs of two years' auctions came out the wrong way round: -10 to -27 a year with it, -3 to -10 without, on 5 to 28 purchases a run, because the luck of a dozen businesses is ten times the thing measured. So it was taken two other ways. The same 350 auctions decided three times on the day, once for each depth of knowledge: at a bid 18% over what the bidder thinks it is worth, the cheque loses 20% on the book, 15% with the quality of earnings and 13% with everything, fees on lost auctions included. And the same purchase played twice for two years, with the dossier and with it deleted: the two worlds are equal to the bit, sale price included, so nothing in the engine punishes the man who looked. The first of these is a test.
 
 ## 13. Old saves, dice and secrets
 
@@ -628,6 +646,12 @@ Each step ends with every old test passing, the tests named here added to `test/
 15. Trouble: a woken company files with its default, its lenders and its `legalFT`; a dividend 18 months before the petition appears under section 548 against the fund by name, one three years before under section 544(b); each quiet ending balances.
 16. No loan bought or sold raises net worth on the day. `rename` leaves the old code nowhere but in loan ids and `S.pv.was`, for a company with options, orders, a deal, a suit, letters and a town; and `unST` in a game with municipal bonds leaves their holders alone.
 17. Players: *neglected families, run well*; *any company, run well*; *call, hold 18 months, touch nothing, sell* (must trail the index); *no diligence* (must trail the first by three points).
+
+**Built** (`engine/room.js`; tests 9 to 17 in `test/room.test.mjs`, the thumb in `test/room-ui.test.mjs`). Test 17 as built asks for the worth of diligence on paired auctions; the players of section 12 are in `tools/players.mjs`, played by hand when a constant moves, because they take an hour. Where it differs from the plan above, the sections above have been corrected. Also:
+- `unST` stays as it was and `rename` stands beside it (section 9).
+- A company in play that is floated by its owner takes a ticker already, since `goPublic` belongs to every company he runs.
+- A letter that nobody asked for comes at most once in thirty days, never stops the clock, and goes to old hands too: the desk's own line tells them of the market once, and a teaser is news each time.
+- The wire in the paper, the ticker at the top and the screener know nothing of a company in play.
 
 **Step 3. Lending.** `lend`, covenant, `agent`, loans on purchases and recapitalisations; private-credit names at `wake`; reports.
 18. 500 loans made: worth on day 0 never above cash paid; made and sold loses money at the middle, at once and after 130 days.

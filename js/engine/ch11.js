@@ -785,8 +785,8 @@ function parToDistressed(S, c) { // par lenders do not enjoy court; the fulcrum 
 }
 const uncsOf = (cs, d) => sum(cs.filter(unsecured), (k) => d[k.key]);
 function priorPay(S, co, c) { // [{d, amt, to, k}] (k scales the odds) dividends and recaps, insiders and public apart: from manage.js's ledger if it kept one, else off the cash-flow statements
-  const m = {}, add = (d, amt, to, k) => { const x = m[to || 'PUB'] ||= { d, amt: 0, to: to && to !== 'PUB' && entity(S, to) ? to : null, w: 0 }; x.d = Math.max(x.d, d); x.amt += amt; x.w += amt * k; }, ledger = [].concat(co.legalFT || []).filter((x) => fin(x?.d) && x.amt > 0 && S.day - x.d <= 1040);
-  if (ledger.length) for (const x of ledger) add(x.d, x.amt, x.to ?? c.owner, { sound: .25, thin: .8, unsafe: 1.25, insolvent: 1.5 }[x.grade] ?? 1);
+  const m = {}, add = (d, amt, to, k, n) => { const x = m[n ? `${n}|${c.d0 - d <= LOOKBACK}` : to || 'PUB'] ||= { d, amt: 0, to: to && to !== 'PUB' && entity(S, to) ? to : null, w: 0 }; x.d = Math.max(x.d, d); x.amt += amt; x.w += amt * k; if (n) x.n = n; }, ledger = [].concat(co.legalFT || []).filter((x) => fin(x?.d) && x.amt > 0 && S.day - x.d <= 1040);
+  if (ledger.length) for (const x of ledger) add(x.d, x.amt, x.to ?? c.owner, ({ sound: .25, thin: .8, unsafe: 1.25, insolvent: 1.5 }[x.grade] ?? 1) * (x.n && x.kind === 'recap' ? .95 : 1), x.n); // n: a private company knows its owner by name (priv.js), and what he took in the last two years, which section 548 reaches, is kept apart from what went before
   else {
     const q = co.q.filter((r) => S.day - r.d <= 520 && r.debt + r.otherL > .6 * r.sh * r.px); let who = null, s = .1;
     for (const k in co.holders) if (co.holders[k] / co.shares > s) { s = co.holders[k] / co.shares; who = k; } const since = who ? entity(S, who)?.port.eq[co.id]?.day ?? 0 : 0; // section 550 reaches whoever was paid, so a new owner does not answer for the last one's dividends
@@ -856,11 +856,11 @@ function buildChallenge(S, c) {
   }
   for (const { p, ...x } of lmtClaims(S, co, c)) { const val = claimValue(S, c, { kind: 'lmt', ...x }); if (val > floor) add('lmt', { ...x, p: rrange(S, ...p), val }); }
   for (const f of priorPay(S, co, c)) { // 546(e) protects payments made through a broker, which is how the public is always paid
-    const two = c.d0 - f.d <= LOOKBACK, p = (two ? rrange(S, .3, .6) : rrange(S, .12, .3)) * f.k * (f.to ? 1 : .3);
+    const two = c.d0 - f.d <= LOOKBACK, p = (two ? rrange(S, .3, .6) : rrange(S, .12, .3)) * f.k * (f.to || f.n ? 1 : .3);
     add('ft', {
-      title: `${money(f.amt)} paid to ${f.to ? nameOf(S, f.to) : 'the shareholders of the day'} ${two ? 'within two years of' : 'before'} the petition`,
-      law: (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
-      amt: f.amt, def: f.to, defName: f.to ? nameOf(S, f.to) : 'Former shareholders'
+      title: `${money(f.amt)} paid to ${f.n || (f.to ? nameOf(S, f.to) : 'the shareholders of the day')} ${two ? 'within two years of' : 'before'} the petition`,
+      law: (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.n ? '. A plain dividend is outside section 546(e) on its words, though one tied to a buyback has been let in' : f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
+      amt: f.amt, def: f.to, defName: f.n || (f.to ? nameOf(S, f.to) : 'Former shareholders')
     });
   }
   for (const f of insiderPrefs(S, co, c)) add('ipref', { // insolvency is presumed for ninety days (547(f)). Before that the committee has to prove it, and value over debt that morning is the evidence
@@ -1217,7 +1217,7 @@ function emerge(S, c, sale = null) {
   if (p.fee > 0) { cash(S, co.id, -p.fee, 'fee'); c.fees += p.fee; if (entity(S, c.sale?.stalk?.by)) cash(S, c.sale.stalk.by, p.fee, isCo(S, c.sale.stalk.by) ? 'other' : 'deal'); }
   const eqC = p.tr.EQ?.cash || 0; if (eqC > 1e-9) { cash(S, co.id, -eqC, 'ma'); for (const h in co.holders) if (entity(S, h)) cash(S, h, eqC * co.holders[h] / co.shares, isCo(S, h) ? 'inv' : 'trade'); } // money for the old shares, when a credit bid clears every creditor
   const eqV = ev.cls.EQ.value; rec.push({ key: 'EQ', n: cs.length, name: 'Existing equity interests', claim: 0, rec: null, value: eqV });
-  cancelEquity(S, co, eqV); issueNew(S, co, N, own, ppx); freshStart(S, c, ev.D / Math.max(estEbitda(co), 1e-6), ride); relist(S, co, 'public');
+  cancelEquity(S, co, eqV); issueNew(S, co, N, own, ppx); freshStart(S, c, ev.D / Math.max(estEbitda(co), 1e-6), ride); relist(S, co, co.pv ? 'private' : 'public'); // a private company comes out as one, and belongs to whoever lent to it
   if (Object.keys(war).length) c.warrants = Object.keys(war).map((k) => ({ by: k, q: war[k] * N, k: sig(p.war.k * ppx, 4), exp: S.day + Math.round(p.war.T * 260) }));
   const list = Object.keys(own).sort((a, b) => own[b] - own[a]).map((k) => ({ id: k, name: label(S, k), pct: own[k] })), top = list.find((x) => x.id !== 'PUB' && x.id !== 'MIP')?.name || 'the former creditors', D1 = totalDebt(S, co);
   if (sale) wire(S, c, 'ch11_sale363', { who: top === 'the former creditors' ? sale.name : top, amt: money(sale.amt) }, { facts: { credit: true, contested: rivals(c), merged: false, bids: c.bids.length, rounds: c.sale?.round || 0 } }); else wire(S, c, 'ch11_exit', { who: top, amt: money(Math.max(0, D0 - D1)) }, { facts: { cut: D0 - D1 > .1 * D0, creditor: list.some((x) => x.name === top) && (!p.nv || top !== nameOf(S, p.nv.by)), majority: (list.find((x) => x.name === top)?.pct || 0) > .5 } });
@@ -1367,7 +1367,7 @@ function closeSale(S, c) {
   if (B) { absorb(S, B, co, w.amt); co.segs = co.segs.map((x) => ({ ...x })); killCompany(S, co, { kind: 'cancelled', px: o.px }); return finish(S, c, 'sold', x, you); }
   cancelEquity(S, co, o.eq); const N = sig(Math.max(1, cost / 10), 4); if (loan > 0) newLoan(S, co, 'Acquisition Term Loan', loan, paperSpread(S, loan, w.amt), 6, h);
   issueNew(S, co, N, { [w.by]: 1 }, cost / N); freshStart(S, c, loan / Math.max(estEbitda(co), 1e-6), ride); const R = debtsOf(S, co).find((D) => D.kind === 'RCF'); if (co.cash < minCash(co) * 2) drawDebt(S, R, minCash(co) * 2 - co.cash);
-  relist(S, co, 'private'); if (w.by === 'SPN') { co.tag = 'lbo'; co.sponsor = w.name; co.ipoFrom = S.day + rint(S, 390, 910); } Object.assign(x, { px: co.px, shares: N, debt: totalDebt(S, co) }); finish(S, c, 'sold', x, you);
+  relist(S, co, 'private'); if (w.by === 'SPN') { co.tag = 'lbo'; co.sponsor = w.name; const d = rint(S, 390, 910); if (!co.pv) co.ipoFrom = S.day + d; } Object.assign(x, { px: co.px, shares: N, debt: totalDebt(S, co) }); finish(S, c, 'sold', x, you);
 }
 
 // ---------- chapter 7 ----------
@@ -1562,10 +1562,14 @@ export function previewConvert(S, caseId, to = '7') {
   }
   return { ok: !why, why, to, odds, cost, ground: to === '7' ? spent(S, c) : null, liq: liquidation(S, co), equity: d7.EQ, classes: cs.filter((k) => k.claim > 0).map((k) => ({ key: k.key, name: k.name, claim: k.claim, rec: r[k.key] })) };
 }
+const discount = (r, q, have) => clamp(r * (.62 + .22 * q / Math.max(have, 1e-6)), .015, .97); // what a supplier takes for his claim: less than it should fetch, and least when only a few of them are selling
+export function tradeClaims(S, co, amt) { // the same before there is a case, when a company cannot pay and its suppliers have noticed: {px, rec, have}. Pure
+  const c = blankCase(S, co, 'free-fall'), cs = classesOf(S, c), k = cs.find((x) => x.key === 'GUC'), have = (k?.other || 0) * .6, rec = recs(cs, dist(S, c, base(S, c), { cs })).GUC || 0; return { px: discount(rec, Math.min(amt, have), have), rec, have };
+}
 export function previewClaims(S, caseId, amt) { // trade creditors sell for cash now; Rule 3001(e) covers the paperwork
   const c = live(S, caseId); if (!c) return { ok: false, why: 'No such case.' }; const cs = classesOf(S, c), k = cs.find((x) => x.key === 'GUC'), r = recs(cs, dist(S, c, base(S, c), { cs })).GUC || 0, have = (k?.other || 0) * .6;
   amt = amt ?? sig(have * .5, 3); if (!fin(amt) || amt <= 0) return { ok: false, why: 'Buy how much?' };
-  const q = Math.min(amt, have), px = clamp(r * (.62 + .22 * q / Math.max(have, 1e-6)), .015, .97), cost = q * px; let why = null; if (have < .01) why = 'The trade creditors have nothing left to sell.';
+  const q = Math.min(amt, have), px = discount(r, q, have), cost = q * px; let why = null; if (have < .01) why = 'The trade creditors have nothing left to sell.';
   else if (['confirm'].includes(c.stage)) why = 'The record date has passed.'; else if (c.ucc?.player) why = 'You sit on the committee. You may not buy claims from the people you represent.';
   else if (cost > avail(S, 'P')) why = `You would need ${money(cost)}.`;
   return { ok: !why, why, amt: q, px, cost, available: have, rec: r, share: q / Math.max(k?.claim || 0, 1e-6) };

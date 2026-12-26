@@ -32,7 +32,7 @@ const mine = (S, eid) => eid === 'P' || root(S, eid) === 'P';
 const jot = (S, eid, t) => { if (mine(S, eid)) S.log.push({ d: S.day, t }); };
 const cnt = (n) => `${num(Math.abs(n))} contract${Math.abs(n) === 1 ? '' : 's'}`;
 const live = (e) => e.port.opt.length + e.port.fut.length + e.port.swp.length > 0;
-function books(S) { const out = []; for (const m of [S.ents, S.cos]) for (const k in m) if (live(m[k])) out.push([k, m[k]]); return out; }
+function books(S) { const out = []; for (const k in S.ents) if (live(S.ents[k])) out.push([k, S.ents[k]]); for (const k of S.order) if (live(S.cos[k])) out.push([k, S.cos[k]]); return out; }
 const clan = (S, eid) => { const r = root(S, eid); return [r, ...groupOf(S, r).filter((k) => k !== r)].map((k) => ent(S, k)).filter(Boolean); };
 const heat = (S, eid, amt, why) => { if (amt > 0) legal.addHeat?.(S, root(S, eid), amt, why); };
 // A bidder may not cash in the jump its own offer caused. barred() is the refusal; bidMark() is the price used when a

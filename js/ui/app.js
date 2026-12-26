@@ -99,7 +99,7 @@ let raf = 0, cost = 0; // cost: smoothed ms per repaint; slow devices repaint le
 function render(now) { if (now) { cancelAnimationFrame(raf); raf = 0; paint(); return; } raf ||= requestAnimationFrame(() => { raf = 0; paint(); }); }
 function paint() { const t0 = performance.now(); paint1(); cost = cost * .7 + (performance.now() - t0) * .3; }
 function paint1() {
-  if (V.id === 'loading') return;
+  if (V.id === 'loading') return; const now = G.S?.pv?.was?.[V.p]; if (now) V.p = now; // a private company that was floated has a ticker now
   if (V.id === 'title') { const n = h('div.titlepage', SCREENS.title.render()); if (app.firstChild?.className === 'titlepage') morph(app.firstChild, n); else { app.style.display = 'block'; app.style.overflow = 'auto'; app.replaceChildren(n); } paintAll(app); return; }
   if (!$('main')) shell(); drawTop(); if (phoneShell()) { drawDock(); drawSub(); } else { drawRail(); $('sub').hidden = true; } drawTape(); document.body.classList.toggle('running', !!(T.speed || T.skip));
   const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); const more = related(V.id, V.p, V.x); if (more) n.append(more); linkify(n, selfKey(V.id, V.p)); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }
@@ -157,7 +157,7 @@ addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(me
 function drawTape() {
   const S = G.S; if (!tapeSet || S.day - tapeDay > 21 || tapeSet.S !== S) { const own = Object.keys(S.ents.P.port.eq), all = S.order.filter((i) => S.cos[i].status === 'public'), big = [...all].sort((a, b) => S.cos[b].px * S.cos[b].shares - S.cos[a].px * S.cos[a].shares).slice(0, 24), mv = [...all].sort((a, b) => Math.abs(S.cos[b].px / S.cos[b].p0 - 1) - Math.abs(S.cos[a].px / S.cos[a].p0 - 1)).slice(0, 14); tapeSet = { S, ids: [...new Set([...own, ...S.watch, ...mv, ...big])].slice(0, 46) }; tapeDay = S.day; }
   const it = (nm, p, c, go) => h('a', { onclick: go, tabindex: -1 }, h('b', nm), p + ' ', h('span', { class: c >= 0 ? 'up' : 'down' }, spct(c, 2)));
-  const one = () => [it('INDEX', S.idx.toFixed(1), S.idxR || 0, () => G.go('stocks')), it('10Y', pct(yld(S, 10), 2), 0, () => G.go('credit')), ...tapeSet.ids.filter((i) => S.cos[i] && S.cos[i].status !== 'dead').map((i) => it(i, px(S.cos[i].px), S.cos[i].px / S.cos[i].p0 - 1, () => G.go('company', i))), ...['CL', 'GC', 'HG', 'ZC'].map((c) => it(CMD[c].name.toUpperCase(), px(S.cmd[c].px), S.cmd[c].p0 ? S.cmd[c].px / S.cmd[c].p0 - 1 : 0, () => G.go('commodities', c)))];
+  const one = () => [it('INDEX', S.idx.toFixed(1), S.idxR || 0, () => G.go('stocks')), it('10Y', pct(yld(S, 10), 2), 0, () => G.go('credit')), ...tapeSet.ids.filter((i) => S.cos[i] && S.cos[i].status !== 'dead' && !S.cos[i].pv).map((i) => it(i, px(S.cos[i].px), S.cos[i].px / S.cos[i].p0 - 1, () => G.go('company', i))), ...['CL', 'GC', 'HG', 'ZC'].map((c) => it(CMD[c].name.toUpperCase(), px(S.cmd[c].px), S.cmd[c].p0 ? S.cmd[c].px / S.cmd[c].p0 - 1 : 0, () => G.go('commodities', c)))];
   morph($('tape'), h('div', { id: 'tape', 'aria-hidden': 'true' }, h('div.run', { style: { transform: `translateX(${-tapeX}px)` } }, one(), one())));
 }
 

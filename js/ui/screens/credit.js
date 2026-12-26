@@ -4,7 +4,8 @@ import { line, fan, bars, scatter, capStack } from '../charts.js';
 import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth, ordersNote } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
-import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV } from '../../engine/valuation.js';
+import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV, carry } from '../../engine/valuation.js';
+import { outSheet } from './private.js'; // a private loan has no market, only an agent
 import { effCpn, liquidity, fcfRun, callCost } from '../../engine/company.js';
 import { buyingPower, account, PTAX } from '../../engine/market.js';
 import { previewDebt } from '../../engine/trade.js';
@@ -121,7 +122,7 @@ export function govSheet(id, side = 1, o = {}) {
 function universe(S) { // one row per tradable tranche. Rows hold live references; only the shape is cached
   return memo('all', wk(S) + ':' + S.nid + ':' + Object.keys(S.debts).length, () => { const out = [];
     for (const id of S.order) { const c = S.cos[id]; if (c.status === 'dead' || !c.debt.length) continue; const e = estEbitda(c); let cum = 0;
-      for (const D of debtsOf(S, c).sort((a, b) => a.rank - b.rank || a.mat - b.mat)) { cum += D.face; if (D.kind === 'RCF' || D.face < .05) continue; out.push({ id: D.id, D, c, name: c.name + ' ' + D.name, lev: e > 0 ? cum / e : NaN, rat: trancheRating(c, D), t: T(S, D), doc: loose(D) }); } }
+      for (const D of debtsOf(S, c).sort((a, b) => a.rank - b.rank || a.mat - b.mat)) { cum += D.face; if (D.kind === 'RCF' || D.face < .05 || D.pv && c.status !== 'ch11') continue; out.push({ id: D.id, D, c, name: c.name + ' ' + D.name, lev: e > 0 ? cum / e : NaN, rat: trancheRating(c, D), t: T(S, D), doc: loose(D) }); } }
     return out; });
 }
 const L = { // columns shared by the lists
@@ -197,7 +198,7 @@ function projection(S, st) { // a thousand simulated paths; only when asked
 // ---------- what you own ----------
 function positions(S) {
   const out = []; for (const e of ['P', ...groupOf(S, 'P')]) { const P = ent(S, e).port;
-    for (const id in P.debt) { const D = S.debts[id], p = P.debt[id]; if (!D) continue; const c = S.cos[D.co], v = p.q * D.px; out.push({ id, e, D, c, q: p.q, v, cost: p.cost, inc: D.pik || c.status === 'ch11' ? 0 : p.q * effCpn(S, D), dur: duration(S, D), y: D.ytm, name: c.name + D.name }); }
+    for (const id in P.debt) { const D = S.debts[id], p = P.debt[id]; if (!D) continue; const c = S.cos[D.co], v = p.q * carry(S, ent(S, e), D); out.push({ id, e, D, c, q: p.q, v, cost: p.cost, inc: D.pik || c.status === 'ch11' ? 0 : p.q * effCpn(S, D), dur: duration(S, D), y: D.ytm, name: c.name + D.name }); }
     for (const id in P.gov) { const g = S.govs[id], p = P.gov[id]; if (!g) continue; const v = p.q * g.px; out.push({ id, e, g, q: p.q, v, cost: p.cost, inc: p.q * (g.cpn || g.y), dur: -(govPx(g, S, .0001) / g.px - 1) * 1e4, y: g.y, name: g.name }); }
     if (e === 'P') for (const id in P.muni) { const b = S.muni?.bd[id], p = P.muni[id]; if (!b) continue; const g = { name: MU.bondName(S, b), mat: b.mat, cpn: b.stop ? 0 : b.cpn }; out.push({ id, e, g, mu: b, q: p.q, v: p.q * b.px, cost: muniBasis(S, b, p), inc: p.q * g.cpn, dur: MU.duration(b), y: MU.worst(S, b).y, name: g.name }); } }
   for (const r of out) r.g1 = r.v - r.cost; return out;
@@ -266,7 +267,7 @@ function tranche(S, D, extra) {
   const c = S.cos[D.co], st = local('cr-tr', { tab: 'overview', rng: '1y', val: 'now', x: null, id: null }); if (extra && st.x !== extra) { st.x = extra; if (VIEW[extra.tab]) st.tab = extra.tab; } else if (st.id !== D.id && !extra) st.tab = 'overview'; st.id = D.id;
   const own = mineIn(S, D), rcf = D.kind === 'RCF', ch = c.status === 'ch11', cds = !ch && !c.dis && cdsSpread(S, c.id) != null && totalDebt(S, c) >= 5 && c.h <= .9, seller = ['P', ...groupOf(S, 'P')].find((k) => D.holders[k] > 0), hot = !ch && (D.px < .92 || c.h > .03 || c.ctrl === 'P' || lmt.lmtActive(S, c.id));
   return h('div', h('style', CSS), h('div.head', Seal(c.id, phone() ? 52 : 70), h('div', { style: { flex: '1 1 240px' } }, h('div.row.gap6', h('span.mut', RANKS(D.rank)), chip(ch ? 'D' : RATINGS[trancheRating(c, D)], ch || trancheRating(c, D) > 15 ? 'down' : trancheRating(c, D) > 12 ? 'warn' : ''), statusChip(c), own > 0 && chip(`You hold ${pct(own / D.face, own / D.face < .1 ? 1 : 0)}`, 'up')), h('h1', `${c.name} ${D.name}`)),
-      h('div.row.acts', !rcf && btn('Buy', () => tradeSheet(D.id), { c: 'buy' }), seller && !rcf && btn('Sell', () => tradeSheet(D.id, -1, { as: seller }), { c: 'sell' }), ch && btn('Go to court', () => G.go('court', c.id), { c: 'pri', ic: 'gavel' }), cds && btn('Insure it', () => swapSheet('cds', { co: c.id, n: own || null }), { ic: 'shield' }), hot && btn('Liability lab', () => G.go('lmt', c.id), { ic: 'flask' }), btn('The company', () => G.go('company', c.id)), btn('All credit', () => G.go('credit'), { c: 'ghost' }))),
+      h('div.row.acts', D.pv && !ch ? own > 0 && btn('Find a buyer', () => outSheet({ debt: D.id }), { c: 'sell' }) : !rcf && btn('Buy', () => tradeSheet(D.id), { c: 'buy' }), seller && !rcf && (!D.pv || ch) && btn('Sell', () => tradeSheet(D.id, -1, { as: seller }), { c: 'sell' }), ch && btn('Go to court', () => G.go('court', c.id), { c: 'pri', ic: 'gavel' }), cds && btn('Insure it', () => swapSheet('cds', { co: c.id, n: own || null }), { ic: 'shield' }), hot && btn('Liability lab', () => G.go('lmt', c.id), { ic: 'flask' }), btn('The company', () => G.go('company', c.id)), btn('All credit', () => G.go('credit'), { c: 'ghost' }))),
     rcf && h('div.mb', note('A revolver: banks promise to lend, and the company draws when it needs to. Commitments do not trade, but they vote.')),
     tabs([['overview', 'The trade'], ['terms', 'Terms'], ['holders', 'Holders'], ['recovery', 'Recovery']], st.tab, (v) => { st.tab = v; G.rerender(); }), h('div', { key: 'v' + st.tab + D.id }, VIEW[st.tab](S, c, D, st)));
 }

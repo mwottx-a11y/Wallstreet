@@ -3,9 +3,9 @@ import { ISSUER } from '../../data/munis.js';
 import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
-import { company as privately } from './private.js';
+import { company as privately, bought } from './private.js';
 import { root, groupStake, controls, debtsOf, publicFloat, nameOf, pos } from '../../engine/ledger.js';
-import { segEV, segMult, segsSeen, unfiled, congDisc, waterfall, fulcrum, rankName } from '../../engine/valuation.js';
+import { segEV, segMult, segsSeen, unfiled, congDisc, waterfall, fulcrum, rankName, veiled } from '../../engine/valuation.js';
 import { liquidity } from '../../engine/company.js';
 import { IND, CMD } from '../../data/industries.js';
 import * as lmt from '../../engine/lmt.js';
@@ -48,6 +48,7 @@ const T = {
     return h('div.grid', !phone() && yours(S, c), panel(null, h('div', h('div.row.mb', kpi('Share price', px(c.px), chg(c.px / c.p0 - 1), { big: true }), h('div.sp'), seg([['3m', '3 months'], ['9m', '9 months'], ['3y', '3 years'], ['all', 'All']], st.rng, (v) => { st.rng = v; G.rerender(); })), priceChart(c, st)), { w: 8 }),
       phone() && yours(S, c), panel('The numbers', kv([['Market value', money(s.mc)], ['Enterprise value', money(s.ev), 'enterprise-value'], ['EV / EBITDA', s.evE ? mult(s.evE) : 'no EBITDA', 'ev-to-ebitda'], ['Price / earnings', s.pe ? mult(s.pe) : 'n/a', 'price-to-earnings'], ['Revenue run-rate', money(s.rev)], [`EBITDA, ${s.src === 'Street estimates' ? 'market estimate' : s.src}`, `${money(s.e)} (${pct(s.mgn)})`, 'ebitda'], ['Debt / EBITDA', s.D < .05 ? 'no debt' : s.e > 0 ? mult(s.lev) : 'no EBITDA'], ['Interest cover', s.cov ? mult(s.cov) : 'no debt'], ['Dividend yield', c.div ? pct(s.yld) : 'none'], ['Cash', money(c.cash)], ['Volume, millions a day', num(c.adv, 2)], ['Next results', `${nx} trading day${nx === 1 ? '' : 's'}`]]), { w: 4 }),
       panel('What it does', h('div.col', h('p.serif', { style: { fontSize: '16px' } }, c.desc), h('div.sm.mut', `${IND[c.ind].name} · ${c.hq} · founded ${c.founded}`), h('div.sm', h('b', c.ceo.name), h('span.mut', ', chief executive')), h('div.sm', h('span.mut', 'Crown jewel: '), c.ip.name), worksIn(S, c), h('div.row.gap6', c.def.pill > 0 && chip(h('span', term('poison-pill', 'Pill'), ` at ${pct(c.def.pill, 0)}`), 'warn'), c.def.stag && chip(term('staggered-board', 'Staggered board'), 'warn'), c.def.chute > 0 && chip(term('golden-parachute', 'Golden parachutes')), c.tag === 'family' && chip('Family holds a block'), c.tag === 'lbo' && chip('Sponsor-owned'))), { w: 4 }),
+      c.pv?.paid && panel('Since you bought it', bought(S, c), { w: 6, right: h('a.sm', { onclick: () => G.go('private', 'yours') }, 'All of yours') }),
       panel('Who owns it', ownTable(c, 6), { w: 4, right: h('a.sm', { onclick: () => { st.tab = 'holders'; G.rerender(); } }, 'All holders') }),
       panel('In the news', wire(S.news.filter((n) => n.cos.includes(c.id)).slice(-6).reverse()), { w: 4 }),
       c.q.length > 1 && panel('EBITDA by quarter', bars({ cats: c.q.slice(-12).map((q) => fmtQtr(S, q.d - 1).replace(/ 20/, ' ’')), series: [{ name: 'Quarterly EBITDA', v: c.q.slice(-12).map((q) => q.ebitda) }], yf: 'money', h: 190 }), { w: 6 }),
@@ -84,9 +85,9 @@ function gone(S, c) { // what became of it
 export default {
   id: 'company', nav: 'Company', icon: 'chart',
   render(id) {
-    const S = G.S, c = S.cos[id]; if (!c) return empty('No such company', 'It may have been merged, renamed, or imagined.', btn('Browse stocks', () => G.go('stocks')));
-    if (c.pv) return privately(id); // it has no screen price, no tape and no results day, so it has another page
-    const st = local('co', { tab: 'overview', rng: '9m' }), mine = controls(S, 'P', id), have = pos(S, G.as(), id), live = c.status === 'public' || c.status === 'ch11', w = S.watch.includes(id);
+    const S = G.S, c = S.cos[id = S.pv?.was[id] || id]; if (!c) return empty('No such company', 'It may have been merged, renamed, or imagined.', btn('Browse stocks', () => G.go('stocks')));
+    if (veiled(S, c)) return privately(id); // it has no screen price, no tape and no results day, so it has another page
+    const st = local('co', { tab: 'overview', rng: '9m' }), mine = controls(S, 'P', id), have = pos(S, G.as(), id), live = c.status === 'public' || c.status === 'ch11' && !c.pv, w = S.watch.includes(id);
     if (c.status === 'dead') return gone(S, c);
     return h('div', h('div.head', Seal(id, 76), h('div', { style: { flex: '1 1 260px' } }, h('div.row.gap6', h('span.mut', `${id} · ${IND[c.ind].name}`), rating(c), statusChip(c), mine && chip('Yours', 'up')), h('h1', c.name)),
       h('div.row.acts', live && btn('Buy', () => stockTicket(id, 1), { c: 'buy' }), live && btn(have > 0 ? 'Sell' : 'Short', () => stockTicket(id, -1), { c: have > 0 ? 'sell' : '' }), live && btn('Options', () => G.go('options', id)), mine ? btn('Run it', () => G.go('empire', id), { c: 'pri', ic: 'crown' }) : c.status === 'ch11' ? btn('Go to court', () => G.go('court', id), { c: 'pri', ic: 'gavel' }) : btn('Bid for it', () => G.go('deals', id), { c: 'pri', ic: 'castle' }), btn('Project', () => G.go('lab', id), { ic: 'flask' }), debtsOf(S, c).some((d) => d.face > .01) && btn('Loans', () => G.go('credit', id), { ic: 'bond' }), btn('Report', () => G.go('reports', 'research', { co: id }), { ic: 'book' }), btn(w ? 'Watching' : 'Watch', () => G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }), { ic: w ? 'starfill' : 'star' }))),

@@ -233,7 +233,7 @@ export function financing(S, co, missed = 0) {
   const last = co.q.slice(-3), niA = (sum(last, (x) => x.ni)) * (4 / Math.max(1, last.length)), tgt = Math.max(0, niA) * co.mg.pay / co.shares;
   if (co.div > 0 && (run < co.div * co.shares * .55 && co.cash < reserve * 1.6 || co.h > .12 || held)) { const cut = co.h > .12 || run < 0 || held ? co.div : co.div * .5; declare(S, co, sig(co.div - cut, 3), { x: HEARD.cut }); if (co.px * co.shares > 800) news(S, 'div_cut', { co: co.name, pct: pct(cut / (co.div + cut), 0), val: fpx(co.div) }, { cos: [co.id], imp: 1 }); }
   else if (!held && last.length >= 3 && S.day % 260 < 65 && tgt > co.div * 1.04 && run > tgt * co.shares && co.h < .06) { const nd = sig(co.div + (tgt - co.div) * .5, 3), was = co.div; declare(S, co, nd, { quiet: true }); if (co.px * co.shares > 1500) news(S, was > 0 ? 'div_raise' : 'div_init', { co: co.name, pct: pct(nd / Math.max(was, 1e-6) - 1, 0), val: fpx(nd) }, { cos: [co.id], imp: 0, facts: { first: !hasPaid(co) } }); }
-  if (held) return; if (co.div > 0) payDividend(S, co, co.div / 4);
+  if (held || co.pv && co.deal) return; if (co.div > 0) payDividend(S, co, co.div / 4); // a private company that has been sold is handed over as it was signed for: it pays nothing out and borrows nothing before the closing
   // 6. surplus: paydown when over target, buybacks when under. Healthy, under-levered companies re-lever.
   // Loans inside their call protection are left alone, and a stressed company keeps cash against what falls due within
   // two years: a rescue loan that repaid itself at par the next quarter was never a rescue.

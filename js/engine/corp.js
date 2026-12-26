@@ -1,7 +1,7 @@
 // Corporate surgery: moving divisions, absorbing companies, spinning off, floating, killing.
 // These are mechanical and balance-sheet-correct. Whether they *should* happen is decided elsewhere.
 import { IND } from '../data/industries.js';
-import { rnd, rndn, rrange, chance, clamp, sig, sum, hash } from './util.js';
+import { rnd, rndn, rrange, chance, clamp, sig, sum, hash, DAYS_YR } from './util.js';
 import { H } from './hooks.js';
 import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed, accrued, reduceDebt, pos } from './ledger.js';
 import { inbox } from './news.js';
@@ -35,6 +35,7 @@ export function sellSegment(S, from, segId, to, price, feePct = .012) {
 // Remove a company from the world. Any remaining holders of equity or debt are written off, so
 // settle consideration first (cashOutEquity, share exchange, reduceDebt...).
 export function killCompany(S, co, info = {}) {
+  if (co.pv && !co.pv.gone) delete co.pv; // one that was in play leaves like any other. One that was not keeps its page on the register
   H.onDelist?.(S, co, info);
   if (co.owed) payOwed(S, co, clamp(co.cash / owedBy(co), 0, 1)); wipeEquity(S, co); for (const d of debtsOf(S, co)) removeDebt(S, d);
   for (const k of Object.keys(co.port.eq)) { const t = S.cos[k]; if (t) { moveShares(S, co.id, t, -co.port.eq[k].q, t.px, { noTax: true }); } }
@@ -55,6 +56,16 @@ export function unST(S) {
   cashOutEquity(S, co, px); killCompany(S, co, { kind: 'cash', px }); for (const c of Object.values(S.cos)) if (c.status !== 'dead') refreshControl(S, c);
   inbox(S, { from: 'The clearing house', subj: `${co.name}: a correction`, body: `${co.name} was listed under a ticker that the clearing house also uses for lenders it cannot name, and has been receiving everybody else's coupons. It has been bought out at its last price, $${px.toFixed(2)} a share, and its loans repaid at par.${held || kin ? ' Your position was settled at that price.' : ' You held no shares in it.'} The clearing house regards the matter as closed and would prefer that you did too.`, pause: false, kind: 'note' }); return co;
 }
+// A private company goes by a code of five letters, which is no ticker. When it is floated it gets a proper one, and everything that called it by the old name is told: holdings, orders, offers, suits, letters, options, the
+// notes other modules keep. Its loans keep their numbers. In the municipal book ST is a holder, so that is mended by the three places where a company stands and never by a walk.
+export function rename(S, old, id) {
+  const co = S.cos[old], muni = S.muni, part = (s) => (s.includes(old) ? s.split(/([:|,])/).map((x) => (x === old ? id : x)).join('') : s), seen = new Set();
+  const walk = (o) => { if (!o || typeof o !== 'object' || seen.has(o)) return; seen.add(o); if (Array.isArray(o)) { for (let i = 0; i < o.length; i++) if (typeof o[i] === 'string') { if (o[i] === old) o[i] = id; } else walk(o[i]); return; } for (const k of Object.keys(o)) { const v = o[k]; if (typeof v === 'string') { if (v === old || v.length < 40 && /[:|]/.test(v)) o[k] = part(v); } else walk(v); const n = part(k); if (n !== k) { o[n] = o[k]; delete o[k]; } } };
+  delete S.muni; try { walk(S); } finally { if (muni) S.muni = muni; } for (const L of muni ? [...Object.values(muni.is).map((x) => x.emp), muni.ab, Object.values(muni.ask)] : []) for (const x of L) if (x?.co === old) x.co = id; if (S.pv) S.pv.was[old] = id; return co;
+}
+// Money the owner has lately put into a company he may sell. Whoever buys it pays a dollar for it, and no premium on top until it has been there as long as he has to have been there himself (deals.js shopTerms). A private company needs
+// none of this: its premium is on the business, and a dollar of cash is not business.
+export const putIn = (S, co, amt) => { if (!co.pv && amt > 0) co.fresh = [...(co.fresh || []).filter((x) => S.day - x.d < 2 * DAYS_YR), { d: S.day, amt }]; };
 // ---------- the quarter's books, for those who try things out on a copy ----------
 // The market allows at once for the tax on whatever a company does in the quarter, and for the interest owed on paper it retires
 // (valuation.js unbooked). A preview has to leave the same marks on its copy as the action leaves on the company.
@@ -69,7 +80,10 @@ export function pooled(A, B) { // what A's books say when B has been folded into
   return { ppe: A.ppe + B.ppe, nwc: A.nwc + B.nwc, intang: A.intang + B.intang, nol: A.nol + B.nol * .6, taxDue: (A.taxDue || 0) + (B.taxDue || 0), hid: unseen(A, B), qx: add(A.qx, B.qx), ac: add(A.ac, B.ac), owed: A.owed || B.owed ? add(A.owed, B.owed) : null }; // tax losses: section 382 haircut
 }
 // Fold B into A after B's shareholders have been paid. `paid` = total consideration, for goodwill.
+// The later payment promised to a private company's seller falls due in full when the business goes to somebody else, or into another company. What was booked for it was only what it was expected to cost.
+export const owedLater = (co) => (co.pv?.earn ? Math.max(0, co.pv.earn.max - co.pv.earn.book) : 0);
 export function absorb(S, A, B, paid) {
+  if (B.pv?.earn) { B.otherL += owedLater(B); delete B.pv.earn; }
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
   const { owed, ...books } = pooled(A, B); A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself
   A.cash += B.cash; A.cf.ma = (A.cf.ma || 0) + B.cash; B.cash = 0;
@@ -123,5 +137,5 @@ export function asListed(S, co) { const c = { ...co, segs: co.segs.map((s) => ({
 export function goPublic(S, co, primary, secondaryFrom, secondaryQ, px) { // IPO of an existing private company
   if (co.status === 'private') relist(co); co.status = 'public'; co.flow = 0; delete co.did; delete co.mem; delete co.own; if (primary > 0) issueShares(S, co, primary, px, 'PUB', .055);
   if (secondaryQ > 0) { moveShares(S, secondaryFrom, co, -secondaryQ, px); cash(S, secondaryFrom, secondaryQ * px * .945, isCo(S, secondaryFrom) ? 'inv' : 'trade'); }
-  co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co);
+  co.px = px; co.adv = publicFloat(co) * .012; refreshControl(S, co); if (co.pv) { delete co.pv; rename(S, co.id, newTicker(S, co.name)); }
 }

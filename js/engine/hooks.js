@@ -16,6 +16,8 @@ export const H = {
   // onRights(S, co, n)          new shares were offered to holders below the market: n is the price before over the price after, and contracts follow it as they would a split of n
   // buyRoom(S, eid, co)         shares a worked order may still buy before an antitrust filing is needed (Infinity if none is)
   // onBought(S, co, d)          the purchase d of a private company has closed: priv.js starts the cover and the earn-out
+  // onSold(S, pay)              a private company he ran has been bought from him, and pay is his part of the price
+  // onWindUp(S, co)             he is about to wind up a private company: a sentence if something that nobody had mentioned has to be dealt with first
   // onClosure(S, co, seg, dRev) the owner has shut a works, and dRev of the company's sales went with it
   // lent                        not a call: whose stream, counter and lists S is running on ('private', 'municipal'), or absent. Neither half runs inside the other
   // sellMuni(S, id, q)          the broker sells his municipal bonds

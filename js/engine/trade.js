@@ -11,6 +11,7 @@ import * as legal from './legal.js';
 import * as AI from './ai.js';
 import * as deals from './deals.js';
 import { gift, mark, markAll, bailout, previewRepay } from './manage.js';
+import { putIn } from './corp.js';
 import { dealing, answer, drained, fairIn, harm, NOTICE } from './group.js';
 
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
@@ -108,8 +109,8 @@ export function previewContribute(S, a) { // {as?, co, amt}. New shares are sold
 }
 function contribute(S, a) {
   const p = previewContribute(S, a); if (!p.ok) return no(p.msg); const co = S.cos[a.co]; if (p.loans) answer(S, root(S, a.as), p.loans, `new capital at ${co.name} that made his own loans good`);
-  if (p.whole) { answer(S, root(S, a.as), p.kin, `money put into ${co.name} after its price was agreed`); cash(S, a.as, -p.amt, isCo(S, a.as) ? 'inv' : 'trade'); cash(S, co.id, p.amt, 'eqiss'); ent(S, a.as).port.eq[co.id].cost += p.amt; mark(S, co); return { ok: true, msg: `Put ${money(p.amt)} into ${co.name}. It has ${money(co.cash)} in the bank and no new shareholders.`, amt: p.amt }; }
-  issueShares(S, co, p.q, p.px, a.as); mark(S, co); return { ok: true, msg: `${co.name} issued ${shs(p.q)} new shares to ${you(S, a.as)} at ${fpx(p.px)}, raising ${money(p.amt)}. The group's stake goes from ${pct(p.own0, 1)} to ${pct(groupStake(S, root(S, a.as), co), 1)}.`, amt: p.amt, q: p.q };
+  if (p.whole) { answer(S, root(S, a.as), p.kin, `money put into ${co.name} after its price was agreed`); cash(S, a.as, -p.amt, isCo(S, a.as) ? 'inv' : 'trade'); cash(S, co.id, p.amt, 'eqiss'); ent(S, a.as).port.eq[co.id].cost += p.amt; putIn(S, co, p.amt); mark(S, co); return { ok: true, msg: `Put ${money(p.amt)} into ${co.name}. It has ${money(co.cash)} in the bank and no new shareholders.`, amt: p.amt }; }
+  issueShares(S, co, p.q, p.px, a.as); putIn(S, co, p.amt); mark(S, co); return { ok: true, msg: `${co.name} issued ${shs(p.q)} new shares to ${you(S, a.as)} at ${fpx(p.px)}, raising ${money(p.amt)}. The group's stake goes from ${pct(p.own0, 1)} to ${pct(groupStake(S, root(S, a.as), co), 1)}.`, amt: p.amt, q: p.q };
 }
 // An affiliate loan is a real tranche, held by the lender, ranking where the documents allow it. Rates
 // away from arm's length move money between shareholders, which is what minority holders sue about.

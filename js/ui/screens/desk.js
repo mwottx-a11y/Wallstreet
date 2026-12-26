@@ -3,7 +3,8 @@ import { line, bars } from '../charts.js';
 import { coCell, coLink, wire, bothWires, stockTicket, debtTicket, sparkCell, statusChip, Face, who, goWhere } from '../parts.js';
 import { account, eqReq, quoteEq, moved } from '../../engine/market.js';
 import { groupOf, groupStake, totalDebt } from '../../engine/ledger.js';
-import { trueEbitda, yld, RATINGS } from '../../engine/valuation.js';
+import { trueEbitda, yld, RATINGS, worth, carry } from '../../engine/valuation.js';
+import { outSheet } from './private.js';
 import { vixOf } from '../../engine/macro.js';
 import * as career from '../../engine/career.js';
 import * as derivs from '../../engine/derivs.js';
@@ -17,8 +18,8 @@ import { muniTicket } from './munis.js';
 
 export function holdings(eid) { // one row per position, any asset class
   const S = G.S, e = S.ents[eid] || S.cos[eid], out = [], P = e.port, book = Object.fromEntries((P.opt.length + P.fut.length + P.swp.length ? derivs.derivBook(S, eid) : []).map((r) => [r.id, r])); // the derivatives desk keeps the marks and the gains, settlements included
-  for (const k in e.port.eq) { const p = e.port.eq[k], c = S.cos[k]; out.push({ id: k, t: 'Stock', c, name: c.name, q: shs(p.q) + (p.q < 0 ? ' short' : ''), px: px(c.px), v: p.q * c.px, g: p.q * c.px - p.cost, gp: (p.q * c.px - p.cost) / Math.abs(p.cost || 1), d: p.q * (c.px - c.p0), pct: Math.max(0, p.q) / c.shares, open: () => G.go('company', k), sell: () => stockTicket(k, p.q < 0 ? 1 : -1) }); }
-  for (const k in e.port.debt) { const p = e.port.debt[k], D = S.debts[k], c = S.cos[D.co]; out.push({ id: k, t: 'Debt', c, rat: RATINGS[trancheRating(c, D)], name: `${c.name} ${D.name}`, q: money(p.q) + ' face', px: cents(D.px), v: p.q * D.px, g: p.q * D.px - p.cost, gp: p.q * D.px / (p.cost || 1) - 1, d: 0, pct: p.q / D.face, open: () => G.go('credit', k), sell: () => debtTicket(k, -1) }); }
+  for (const k in e.port.eq) { const p = e.port.eq[k], c = S.cos[k], at = c.pv ? worth(S, e, c) : c.px; out.push({ id: k, t: 'Stock', c, name: c.name, q: shs(p.q) + (p.q < 0 ? ' short' : ''), px: px(at), v: p.q * at, g: p.q * at - p.cost, gp: (p.q * at - p.cost) / Math.abs(p.cost || 1), d: p.q * (c.px - c.p0), pct: Math.max(0, p.q) / c.shares, open: () => G.go('company', k), sell: () => (c.pv ? c.ctrl === 'P' ? G.go('empire', k) : outSheet({ co: k }) : stockTicket(k, p.q < 0 ? 1 : -1)) }); }
+  for (const k in e.port.debt) { const p = e.port.debt[k], D = S.debts[k], c = S.cos[D.co], at = carry(S, e, D); out.push({ id: k, t: 'Debt', c, rat: RATINGS[trancheRating(c, D)], name: `${c.name} ${D.name}`, q: money(p.q) + ' face', px: cents(at), v: p.q * at, g: p.q * at - p.cost, gp: p.q * at / (p.cost || 1) - 1, d: 0, pct: p.q / D.face, open: () => (D.pv ? G.go('company', c.id) : G.go('credit', k)), sell: () => (D.pv && c.status !== 'ch11' ? outSheet({ debt: k }) : debtTicket(k, -1)) }); }
   for (const k in e.port.gov) { const p = e.port.gov[k], D = S.govs[k]; out.push({ id: k, t: 'Treasury', name: D.name, q: money(p.q) + ' face', px: cents(D.px), v: p.q * D.px, g: p.q * D.px - p.cost, gp: p.q * D.px / p.cost - 1, d: 0, open: () => G.go('credit'), sell: () => debtTicket(k, -1) }); }
   if (eid === 'P') for (const k in P.muni) { const p = P.muni[k], b = S.muni?.bd[k]; if (!b) continue; const c = muniBasis(S, b, p); out.push({ id: k, t: 'Municipal', rat: b.stop ? 'not paying' : RATE[S.muni.is[b.is].rat], name: bondName(S, b), q: money(p.q) + ' face', px: cents(b.px), v: p.q * b.px, g: p.q * b.px - c, gp: p.q * b.px / (c || 1) - 1, d: 0, pct: p.q / b.f, open: () => G.go('munis', k), sell: () => muniTicket(k, -1) }); }
   for (const o of e.port.opt) { const { mark: m, mv: v, pnl: g } = book[o.id], u = o.und.t === 'eq' ? o.und.id : o.und.t === 'idx' ? 'Index' : CMD[o.und.id].name; out.push({ id: o.id, t: 'Option', c: S.cos[o.und.id], name: `${u} ${fmtMY(S, o.exp)} ${num(o.k, o.k < 20 ? 2 : 0)} ${o.cp === 'C' ? 'call' : 'put'}`, q: num(o.q) + ' contracts', px: px(m), v, g, gp: o.avg ? (m / o.avg - 1) * Math.sign(o.q) : 0, d: 0, open: () => G.go('options', o.und.id || null, 'book'), sell: () => G.go('options', o.und.id || null, 'book') }); }

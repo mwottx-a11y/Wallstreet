@@ -17,12 +17,12 @@ Where it and a specification differ, this page is right; tell the other team bef
 
 | | P | M |
 |---|---|---|
-| Modules | `engine/priv.js`, `engine/pref.js` (step 4), `data/private.js`, `data/codex-private.js`, `ui/screens/private.js` | `engine/muni.js`, `engine/c9.js`, `engine/town.js` (step 3), `data/munis.js`, `data/codex-muni.js`, `ui/screens/munis.js` |
+| Modules | `engine/priv.js`, `engine/room.js` (its actions, step 2), `engine/pref.js` (step 4), `data/private.js`, `data/codex-private.js`, `ui/screens/private.js` | `engine/muni.js`, `engine/c9.js`, `engine/town.js` (step 3), `data/munis.js`, `data/codex-muni.js`, `ui/screens/munis.js` |
 | State | `S.pv` with `v: 1`, `d0`; `co.pv`, `D.pv`, `co.pref`, `co.fresh`, `seg.vc` | `S.muni` with `v: 1`, `d0`; `P.port.muni`, on the player only |
 | Stream; first id | `hash(seed + '\|private')`; **5,000,000** | `hash(seed + '\|muni\|' + scenario)`; **7,000,000** |
 | Opens with | `open(S)` | `ensure(S)` |
-| Actions | `pv.` sign, dig, look, call, bid, step, take, lend, agent, join, out, redeem, vote | `muni.` trade, direct, tender; `c9.` object, offer, seat, vote; `town.` ask, close |
-| Hooks set | `H.onBought(S, co, d)` (called by `deals.js`), `H.onClosure(S, co, seg, dRev)` (called by `town.js`); wraps `H.onDistress` | `H.sellMuni(S, id, q)`, `H.muniReq(S, b)` (called by `market.js`); chains `H.after` |
+| Actions | `pv.` sign, dig, look, call, bid, pass, step, take, lend, agent, join, out, redeem, vote | `muni.` trade, direct, tender; `c9.` object, offer, seat, vote; `town.` ask, close |
+| Hooks set | `H.onBought(S, co, d, P)`, `H.onSold(S, pay)` (called by `deals.js`), `H.onWindUp(S, co)` (called by `manage.js`), `H.onClosure(S, co, seg, dRev)` (called by `town.js`); wraps `H.onDistress` | `H.sellMuni(S, id, q)`, `H.muniReq(S, b)` (called by `market.js`); chains `H.after` |
 | News | `pv_sale round down loan keys flaw` in `data/newsdesk.js`; the rest on `S.pv.wire` | everything `m_…`, templates in `data/munis.js`, in `S.muni.news` |
 | Letter `kind` | `private` | `muni` |
 | Screen; what may follow | `private`; `offer`, `yours`, `all`, a process | `munis`; `trouble`, `good`, `high`, `yours`, an issuer, bond or case |
@@ -30,7 +30,7 @@ Where it and a specification differ, this page is right; tell the other team bef
 | Missions | `pv_part`, `pv_paid` | `mu_after`, `mu_pledge`, `mu_third` |
 | Distinctions | `pv_…` | `mu_…` |
 | `local()` | `private` | `munis` |
-| Tests | `test/private.test.mjs` | `test/muni.test.mjs`, `c9.test.mjs`, `town.test.mjs` |
+| Tests | `test/private.test.mjs`, `room.test.mjs`, `room-ui.test.mjs` | `test/muni.test.mjs`, `c9.test.mjs`, `town.test.mjs` |
 
 None of these is in use today: checked against the 103 actions, 108 headline keys, 67 mission and distinction ids and 380 codex entries.
 
@@ -170,6 +170,7 @@ The limit given is 25%, for the day and for the save, both halves together. New 
 | The same two years on; packed | 6.18; 1.73 | 6.59; 1.83 | +6.7%; +5.7% |
 
 P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the engine walking and copying a longer list of companies and loans (`street`, `books`, the coupons in `macro.js`). **The day has used the 20% before anything is in play, and fifteen companies in play were to cost another millisecond:** step 2 of P has to find that, or the limit of 25% is passed.
+*Measured after step 2 of P,* on the same save, 300 days, three runs of each on a quiet machine: live 8.3 to 8.8 ms, both markets 10.05 to 10.2, **+18%**; with thirteen private companies in play 10.3 to 10.9, **about +23%** (the mean day likewise: +18% and +24%). The save grows by another 2% with those thirteen. Three savings paid for it, none of which moves a cent in an untouched world: who holds any Treasury at all is asked once a day and not once for each issue (`macro.js`, which section 2 had down as nobody's: it is the one departure), the holders of contracts are looked for on the list of the living, and a quiet company's quarter is not copied when there is nothing to leave out. **There are two points left under the limit, and M's step 2 comes out of them.** If it needs more, the next place to look is `street` and the copy of the companies it makes.
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
