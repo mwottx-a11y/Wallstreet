@@ -38,7 +38,7 @@ export function own(S, f) {
   try { return f(M); } finally { M.rng = S.rng; M.nid = S.nid; S.rng = r; S.nid = n; H.lent = null; }
 }
 // The wire of this market. It stays here, because S.news is capped and feeds the paper; the pages that print a wire read both.
-const tidy = (s) => { const t = s.replace(/([a-z,:;] )The /g, '$1the '); return t.charAt(0).toUpperCase() + t.slice(1); }; // short names begin with an article of their own
+const tidy = (s) => { const t = s.replace(/([a-z,:;] )The /g, '$1the ').replace(/([.?!]\s+)the /g, '$1The '); return t.charAt(0).toUpperCase() + t.slice(1); }; // short names begin with an article of their own
 export function wireM(S, key, I, tok = {}, o = {}) {
   const M = S.muni, L = HEADLINES[key].filter((t) => fits(t, o.facts)), t = L[Math.floor(rnd(M) * L.length)], T = { is: I?.sh, name: I && theName(I), w: I?.w, raise: I?.k === 'E' ? 'charges' : 'taxes', ...tok }, up = tidy;
   M.news.push({ id: 'n' + ++M.nid, d: S.day, key, is: I?.id || null, hl: up(fillTpl(t.h, T)), body: fillTpl(t.b, T), cos: [], imp: o.imp ?? 1, tone: o.tone ?? 0 }); if (M.news.length > 160) M.news.splice(0, M.news.length - 160);
@@ -208,9 +208,9 @@ export function ensure(S) {
 // ---------- the day ----------
 // Nobody goes looking for a market he has not been told of, and the offer of the first day closes in a month. Only in a new game; an old hand has the card on the desk. Written on the private counter, like every letter here.
 function hello(S) {
-  const M = S.muni; if (S.day !== M.d0 + 1 || M.d0 > (S.flags.t0 || 0) + 1) return; const o = M.cases.find((c) => c.stage === 'offer'), k = M.cases.find((c) => c !== o), sh = (c) => ISSUER[c.is].sh; if (!o || !k) return; const date = fmtDate(S, o.next).replace(/ \d{4}$/, '');
-  own(S, () => { inbox(S, { from: 'Octavia Brandreth, restructuring counsel', kind: 'note', subj: `Two towns in trouble, and one wants an answer by ${date}`, pause: false, acts: [{ label: `The offer from ${sh(o).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', o.id] } }, { label: `The case of ${sh(k).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', k.id] } }],
-    body: `${sh(o)} has run out of money and offers its bondholders less than they are owed. The answer is wanted by ${date}. ${sh(k)} has gone further, into chapter 9, where there is no sale and no liquidation, and creditors have a vote and not much else.\n\nYou hold nothing in either yet. Both sets of bonds can be bought, and a third of a class is a voice. The page is called Munis and is under Markets, after Credit. The other bonds on it pay, which is most of what can be said for them.` }); });
+  const M = S.muni; if (S.day !== M.d0 + 1 || M.d0 > (S.flags.t0 || 0) + 1) return; const o = M.cases.find((c) => c.stage === 'offer'), k = M.cases.find((c) => c !== o), sh = (c) => ISSUER[c.is].sh, mid = (c) => (/, /.test(sh(c)) ? sh(c) + ',' : sh(c)); if (!o || !k) return; const date = fmtDate(S, o.next).replace(/ \d{4}$/, '');
+  own(S, () => { inbox(S, { from: 'Octavia Brandreth, restructuring counsel', kind: 'note', subj: `${[o, k].every((c) => ISSUER[c.is].k === 'T') ? 'Two towns' : 'Two municipalities'} in trouble, and one wants an answer by ${date}`, pause: false, acts: [{ label: `The offer from ${sh(o).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', o.id] } }, { label: `The case of ${sh(k).replace(/^The /, 'the ')}`, act: { type: 'ui.go', to: ['munis', k.id] } }],
+    body: `${mid(o)} has run out of money and offers its bondholders less than they are owed. The answer is wanted by ${date}. ${mid(k)} has gone further, into chapter 9, where there is no sale and no liquidation, and creditors have a vote and not much else.\n\nYou hold nothing in either yet. Both sets of bonds can be bought, and a third of a class is a voice. The page is called Munis and is under Markets, after Credit. The other bonds on it pay, which is most of what can be said for them.` }); });
 }
 function daily(S) {
   if (!S.muni) { ensure(S); return; } if (!S.muni.seeded) { c9.funds(S); c9.seed(S); } hello(S);
