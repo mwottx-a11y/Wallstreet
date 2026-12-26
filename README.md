@@ -6,6 +6,8 @@ A hostile-takeover and capital-structure simulator, in the spirit of the 1990s W
 - **Raiding**: tender offers, mergers, LBOs, proxy fights, greenmail, poison pills, antitrust, ten rivals with grudges.
 - **Liability management**: uptiers, drop-downs, double-dips, pari-plus, exchanges and co-op agreements, decided by the documents and the votes.
 - **Chapter 11 from every chair**: owner, creditor, DIP lender, committee member, bidder.
+- **Municipal bonds**: forty-four real states, cities and authorities with invented finances. Exempt interest, exchange offers, chapter 9 and PROMESA, and a bondholder with a third of a class.
+- **Private companies**: sixty more that are not listed, bought whole from families, funds and founders, or picked up as they fail.
 - **Projections and reports**: Monte Carlo fans, scenarios, DCF, LBO, break-up, risk and a library of research reports.
 
 Built for a phone first; works on a desktop too.
@@ -20,4 +22,4 @@ Built for a phone first; works on a desktop too.
 - `npm test` runs the engine, analytics and shell tests; `npm run sim -- 6 bust` runs a headless economy check; `npm run build` rebuilds the single file.
 - Design and contracts: `docs/ARCHITECTURE.md`, `docs/UI.md`, `docs/LMT_MODEL.md`, `docs/CH11_MODEL.md`. Module notes: `docs/api/`.
 
-Everything in the game is invented. The Codex is general information for a game, not legal or investment advice.
+Companies, people and funds in the game are invented. The States, cities and authorities whose bonds it trades are real places; their finances, ratings and cases here are not. The Codex is general information for a game, not legal or investment advice.

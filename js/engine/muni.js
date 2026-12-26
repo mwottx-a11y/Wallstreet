@@ -11,7 +11,7 @@ import { yld, annuity, coRev } from './valuation.js';
 import { fatOf } from './company.js';
 import { account, buyingPower, PTAX } from './market.js';
 import { fillTpl, fits, inbox } from './news.js';
-import { ISSUERS, ISSUER, LAW, PLEDGE, HEADLINES, LETTERS } from '../data/munis.js';
+import { ISSUERS, ISSUER, LAW, PLEDGE, HEADLINES, LETTERS, theName } from '../data/munis.js';
 import * as legal from './legal.js';
 import './derivs.js'; // sets H.before and H.after, which are chained below
 import * as c9 from './c9.js';
@@ -19,7 +19,9 @@ import * as c9 from './c9.js';
 export const K = {
   ratio: [[0, .60], [2, .62], [5, .64], [10, .68], [20, .83], [30, .88]], cr: .011, push: .0030, sp: .0009, ex: .20, crp: .7, // the curve, and what a notch costs
   luck: .030, fade: .35, ds: .068, audit: .012, // how far a year strays from plan, and how fast it comes back; debt service as a share of what is owed; the auditors' surprise
-  haz: .33, top: 1.1, mid: 15.9, wid: 1.1, court: .94, disc: .16, // the toss between par and the plan, and what waiting for one costs
+  haz: .33, top: 1.1, mid: 15.9, wid: 1.1, court: .98, disc: .13, // the toss between par and the plan, and what doubt and waiting take off a claim nobody pays interest on
+  tide: .1, // how far that follows the credit market. No further: a claim is also low in a slump because the town is, and that comes back
+  wall: 16, cant: 13.5, // who finds nobody to lend it the money to repay a bond that falls due, and who cannot sell a cheaper one to call it with
   PEN: .90, GUC: .15, pv: .115, // the pension and everybody else, against PLEDGE[..].lam; what a town can pay on old promises, as a share of a year's revenue
 };
 export const isState = (I) => I.id === I.st && I.id !== 'PR';
@@ -36,11 +38,12 @@ export function own(S, f) {
   try { return f(M); } finally { M.rng = S.rng; M.nid = S.nid; S.rng = r; S.nid = n; H.lent = null; }
 }
 // The wire of this market. It stays here, because S.news is capped and feeds the paper; the pages that print a wire read both.
+const tidy = (s) => { const t = s.replace(/([a-z,:;] )The /g, '$1the '); return t.charAt(0).toUpperCase() + t.slice(1); }; // short names begin with an article of their own
 export function wireM(S, key, I, tok = {}, o = {}) {
-  const M = S.muni, L = HEADLINES[key].filter((t) => fits(t, o.facts)), t = L[Math.floor(rnd(M) * L.length)], T = { is: I?.sh, name: I?.name, w: I?.w, raise: I?.k === 'E' ? 'charges' : 'taxes', ...tok }, up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const M = S.muni, L = HEADLINES[key].filter((t) => fits(t, o.facts)), t = L[Math.floor(rnd(M) * L.length)], T = { is: I?.sh, name: I && theName(I), w: I?.w, raise: I?.k === 'E' ? 'charges' : 'taxes', ...tok }, up = tidy;
   M.news.push({ id: 'n' + ++M.nid, d: S.day, key, is: I?.id || null, hl: up(fillTpl(t.h, T)), body: fillTpl(t.b, T), cos: [], imp: o.imp ?? 1, tone: o.tone ?? 0 }); if (M.news.length > 160) M.news.splice(0, M.news.length - 160);
 }
-export const letter = (S, key, tok, o = {}) => own(S, () => { const L = LETTERS[key]; inbox(S, { from: L.from, subj: fillTpl(L.subj, tok), body: fillTpl(L.body, tok), kind: 'muni', pause: false, ...o }); });
+export const letter = (S, key, tok, o = {}) => own(S, () => { const L = LETTERS[key]; inbox(S, { from: L.from, subj: tidy(fillTpl(L.subj, tok)), body: tidy(fillTpl(L.body, tok)), kind: 'muni', pause: false, ...o }); });
 
 // ---------- the companies in a town ----------
 // Sales in real terms and overheads, both of which are in the accounts. Of a private company he does not run (co.pv) only what is announced counts, because the rest is a secret he can pay to know.
@@ -107,13 +110,15 @@ function yieldAt(S, M, x, b, T) { const I = ISSUER[x.id], s = safe(I, b) ? 0 : c
 function payAt(S, M, x, b, est, T) { // worth to somebody who waits T years, allowing for the chance that it stops first
   const g = grade(x, b), h = hazard(S, clamp(Math.min(13.5, g) + (safe(ISSUER[x.id], b) ? 0 : PLEDGE[b.pl].d * .5), 0, 21)), y = yieldAt(S, M, x, b, T); return [flat(b.cpn, y + h, T) + h * est * annuity(y + h, T), y];
 }
+// The chance that it stops before this bond is repaid. Within a year of maturity there is less time to stop in, and one more way to: a town in that state cannot borrow to repay it, and that is the day a real one stops.
+const lent = (x) => { const I = ISSUER[x.id]; return isState(I) || !!I.psf || x.s < K.wall; }, toss = (S, x, b) => { const g = grade(x, b), I = ISSUER[x.id]; if (g < 8) return 0; const T = b.esc ? 1 : Math.min(1, YL(S, b.mat)); return 1 - Math.exp(-LAM(S, g) * T) * (1 - (T < 1 && !isState(I) ? (1 - T) * ncdf((g - K.wall) / (.05 + 2 * Math.sqrt(T))) : 0)); };
 const REC = .8, recOf = (x, b, E) => REC * (grade(x, b) > 7 ? E?.[b.pl]?.est ?? .6 : .6);
-export const waiting = (S, v, left) => { const q = clamp((v - .9) / .1, 0, 1); return (K.court + .04 * q) * v * Math.exp(-K.disc * (1 - .5 * q) * Math.sqrt(S.mac.cr) * Math.max(0, left)); }; // a claim nobody pays interest on. One that is good for all it is owed has only to be waited for, and is not marked down for doubt as well
+export const waiting = (S, v, left) => K.court * v * Math.exp(-K.disc * (1 - .5 * clamp((v - .9) / .1, 0, 1)) * S.mac.cr ** K.tide * Math.max(0, left)); // one that is good for all it is owed has only to be waited for, and is not marked down for doubt as well
 const fix = (x, n) => Math.round(x * n) / n; // sig() goes by way of a string, and this is done a hundred times a day
 function reprice(S, M, x, b, E) {
   const c = x.st > 2 && !b.esc ? M.cases.find((k) => k.is === x.id) : null; if (b.stop) { b.px = fix(c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5), 1e6); b.y = 0; b.T = 0; return; }
   const r = recOf(x, b, E), T = b.esc ? YL(S, b.call) : YL(S, b.mat); let [p, y] = payAt(S, M, x, b, r, T), t = T; if (b.call && !b.esc && p > 1) { const Tc = Math.max((b.call - S.day) / DAYS_YR, .1), [q, z] = payAt(S, M, x, b, r, Tc); if (q < p) { p = q; y = z; t = Tc; } }
-  const g = grade(x, b), Q = g < 8 ? 0 : 1 - Math.exp(-LAM(S, g)); b.px = fix(c ? c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5) : (1 - Q) * p + Q * r * 1.06, 1e6); b.y = fix(y, 1e6); b.T = fix(t, 1e3);
+  const Q = toss(S, x, b); b.px = fix(c ? c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5) : (1 - Q) * p + Q * r * 1.06, 1e6); b.y = fix(y, 1e6); b.T = fix(t, 1e3);
 }
 export const bondsOf = (M, id) => { const L = []; for (const k in M.bd) if (M.bd[k].is === id) L.push(M.bd[k]); return L; };
 export function mark(S, M = S.muni) {
@@ -129,6 +134,10 @@ export function pather(S, b) {
   const M0 = S.muni, x = M0.is[b.is], I = ISSUER[b.is], y = { ...x }, c = { ...b }, V = { day: S.day, mac: { ...S.mac }, cmd: S.cmd }, M = V.muni = { ...M0, is: { ...M0.is, [b.is]: y } }, L = bondsOf(M0, b.is);
   return (t, mac) => { Object.assign(V.mac, mac); V.day = S.day + t * DAYS_YR; y.x = x.x * Math.exp(-K.fade * t); y.gl = x.gl + (I.g || 0) * t; M.rho = M0.rho * Math.exp(-3 * t); score(V, M, y); reprice(V, M, y, c, y.s > 7 || c.stop ? estimate(V, M, y, L) : null); return [c.px, y.s]; };
 }
+
+// What an issuer has the day it starts again, and what a bond that is left as it was will be worth that day, with the interest it missed paid up (section 1124).
+export const afresh = (x) => { const T = ISSUER[x.id].k === 'T'; return { adj: 0, gl: 0, x: T ? Math.max(x.x, 0) + .6 * Math.max(0, 1 - x.act) : 0, res: (T ? .08 : .4) * x.rev, room: T ? .06 : .08, ...(T ? { fx: Math.min(x.fx, .17), pf: Math.max(x.pf, .6), pf0: Math.max(x.pf, .6) } : { dsc: 1.35 }) }; };
+export function cured(S, x, b) { const M = S.muni, y = { ...x, ...afresh(x), st: 0 }, k = { ...b }; delete k.stop; delete y.view; score(S, M, y); reprice(S, M, y, k, y.s > 7 ? estimate(S, M, y) : null); return k.px + (b.miss || 0); }
 
 // ---------- the week, the quarter, the year ----------
 function week(S, M) {
@@ -168,11 +177,12 @@ function atPar(S, M, x, b) { const E = x.s > 7 ? estimate(S, M, x) : null, T = Y
 export function floatNew(S, M, x, pl, f, { T = 20, call = 10, cpn } = {}) { // sold to the market the day it is needed, and on offer at the screen price like any other
   const s = { id: x.id + ++x.n, is: x.id, pl, f, cpn: .04, mat: S.day + T * DAYS_YR, call: call ? S.day + call * DAYS_YR : 0, iss: S.day }; if (pl === 'POB') s.tx = 1; s.cpn = cpn ?? atPar(S, M, x, { ...s, h: {} }); const b = issueMuni(S, s); reprice(S, M, x, b, x.s > 7 ? estimate(S, M, x) : null); return b;
 }
-const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false), w: I.w }, { is: I.id });
+const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: theName(I), held: money(q), bond: bondName(S, b, false), w: I.w }, { is: I.id });
 function due(S, M) { // interest by the day, then whatever falls due or is called
   const P = S.ents.P.port.muni; for (const k in P) { const b = M.bd[k]; const f = b && c9.paying(S, b, b.stop && c9.caseOf(S, b.is)); if (f > 0) income(S, 'P', P[k].q * b.cpn * f / DAYS_YR, b.tx ? 'ord' : 'ex'); }
-  for (const k of Object.keys(M.bd)) {
-    const b = M.bd[k]; if (b.stop) continue; const x = M.is[b.is], end = b.mat <= S.day || b.esc && b.call <= S.day, called = !end && (x.st < 3 || x.st > 5) && b.call && b.call <= S.day && S.day % 5 === 0 && payAt(S, M, x, b, recOf(x, b, null), YL(S, b.mat))[0] > 1.01; if (!end && !called) continue;
+  for (const k of Object.keys(M.bd)) { // miss: interest missed, which a plan that leaves a class alone must make good
+    const b = M.bd[k]; if (b.stop) { if (!b.stub) b.miss = fix((b.miss || 0) + (1 - c9.paying(S, b, c9.caseOf(S, b.is))) * b.cpn / DAYS_YR, 1e8); continue; } const x = M.is[b.is], end = b.mat <= S.day || b.esc && b.call <= S.day, called = !end && (x.st < 3 || x.st > 5) && b.call && b.call <= S.day && S.day % 5 === 0 && grade(x, b) < K.cant && payAt(S, M, x, b, recOf(x, b, null), YL(S, b.mat))[0] > 1.01; if (!end && !called) continue;
+    if (end && !b.esc && (x.st < 3 || x.st > 5) && !lent(x)) { c9.openCase(S, x, b); continue; }
     const I = ISSUER[b.is], q = P?.[k]?.q || 0, f = b.f; if (called) wireM(S, 'm_call', I, { bond: `${pct(b.cpn, 2)} bonds`, amt: money(f) }, { imp: 0 }); if (q > 0) note(S, b.esc ? 'esc' : called ? 'call' : 'paid', I, b, q); retireMuni(S, b, f, 1); if (x.st < 4 || x.st > 5) floatNew(S, M, x, b.pl, f);
   }
 }
@@ -244,7 +254,9 @@ export function afterTax(S, b, p = b.px) {
 export const duration = (b) => { if (b.stop || !b.T) return 0; const y = Math.max(b.y, 1e-4), T = b.T, e = Math.exp(-y * T), A = (1 - e) / y; return (b.cpn * (A - T * e) / y + T * e) / Math.max(flat(b.cpn, y, T), .05); };
 
 // ---------- the dealer ----------
-const tally = (S, b) => (b.tb ? b.tb * Math.pow(.97, S.day - b.td) : 0); // what he has bought less what he has sold lately, $m of face, forgotten at 3% a day
+const waits = (S, b) => { const c = b.stop && c9.caseOf(S, b.is); return !!c && c9.asking(c) && !!c.est[b.pl]?.ask; };
+const tally = (S, b) => (b.tb ? b.tb * (waits(S, b) ? 1 : Math.pow(.97, S.day - b.td)) : 0); // what he has bought less what he has sold lately, $m of face, forgotten at 3% a day. Not while an offer is open: whoever has not sold then is waiting for its answer
+export const recount = (S, b) => { if (b.tb) { b.tb = tally(S, b); b.td = S.day; } }; // on the day that changes, so that nothing jumps
 const shove = (z, n) => .06 * (Math.max(0, z + n) ** 2 - Math.max(0, z) ** 2); // what n more costs him past the mark, times the size of the issue: a function of the tally alone, so forty slices pay what one order does. Coming back the other way is not rewarded
 export function halfSpread(S, b, face) { const M = S.muni, s = grade(M.is[b.is], b), n = Math.abs(face); return clamp((.0015 + .001 * Math.min(b.T || YL(S, b.mat), 30) / 10 + .03 * (1 - Math.min(b.px, 1)) + (n < .1 ? .0125 : n < 1 ? .004 : 0) + (s >= RATED ? .004 : 0)) * (1 + Math.min(2, Math.max(0, M.rho) / .0025)), .0015, .04); }
 export function onOffer(S, b) { const M = S.muni, k = b.stop ? .30 : M.rho > .0025 ? .15 : .10, fund = sum(Object.keys(b.h).filter((h) => h[0] === 'F'), (h) => b.h[h]); return Math.max(0, Math.min(k * b.f - Math.max(0, tally(S, b)), .85 * (b.h.ST || 0) + .5 * fund)); }
@@ -274,7 +286,7 @@ export const exempts = (S) => { const P = S.ents.P.port.muni; let v = 0; for (co
 export function tradeMuni(S, a) {
   const p = previewMuni(S, a); if (!p.ok) return { ok: false, msg: p.msg }; const M = S.muni, b = M.bd[a.b], I = ISSUER[b.is], f = Math.abs(p.face), z = tally(S, b);
   if (p.face > 0) { const src = Object.keys(b.h).filter((k) => k === 'ST' || k[0] === 'F').sort((i, j) => (i === 'ST' ? -1 : j === 'ST' ? 1 : b.h[j] - b.h[i])); let left = f; for (const k of src) { const t = Math.min(left, b.h[k] * (k === 'ST' ? .85 : .5)); if (t > 0) { moveMuni(S, k, 'P', b, t, p.avg); left -= t; } if (left < 1e-9) break; } } else moveMuni(S, 'P', 'ST', b, f, p.avg);
-  cash(S, 'P', -p.cost, 'trade'); b.tb = z + p.face; b.td = S.day; M.tr.push({ d: S.day, b: b.id, is: b.is, f: p.face, px: p.avg }); const y = p.y == null ? '' : `, to yield ${pct(p.y, 2)}${p.call ? ` to the call in ${dateOf(S, p.to).getUTCFullYear()}` : ''}${b.tx ? '' : `, worth ${pct(p.tey, 2)} to somebody taxed as you are`}`;
+  cash(S, 'P', -p.cost, 'trade'); b.tb = z + p.face; b.td = S.day; c9.heed(S, b); M.tr.push({ d: S.day, b: b.id, is: b.is, f: p.face, px: p.avg }); const y = p.y == null ? '' : `, to yield ${pct(p.y, 2)}${p.call ? ` to the call in ${dateOf(S, p.to).getUTCFullYear()}` : ''}${b.tx ? '' : `, worth ${pct(p.tey, 2)} to somebody taxed as you are`}`;
   return { ok: true, q: p.face, avg: p.avg, cost: p.cost, msg: p.face > 0 ? `Bought ${money(f)} of ${bondName(S, b)} at ${cents2(p.avg)}${y}.` : `Sold ${money(f)} of ${bondName(S, b)} at ${cents2(p.avg)}, for ${money(-p.cost)}. ${Math.abs(p.tax.gain) < .0005 ? 'No gain and no loss.' : p.tax.gain > 0 ? `A gain of ${money(p.tax.gain)}${p.tax.ord > .0005 ? `, ${p.tax.ord > p.tax.gain * .995 ? 'all' : money(p.tax.ord)} of it taxed as income` : ''}.` : `A loss of ${money(-p.tax.gain)}.`}` };
 }
 export const cents2 = (p) => (p * 100).toFixed(2);

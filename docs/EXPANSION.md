@@ -182,7 +182,7 @@ P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the e
 | The save when first opened; packed | 4.21 MB; 1.25 | 4.46, +6.0%; 1.31 | |
 | The same two years on; packed | 6.18; 1.73 | 6.60, +6.8%; 1.83 | |
 
-After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the name of one fund that was changed because a real one has it. The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
+After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the names of six buyout funds that were changed because real ones have them or come close (Halyard Crest, Tern & Dunlin, Marrowstone, Harbinger Lane, Foxglove and Stonecrop are the ones that went). The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
