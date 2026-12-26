@@ -1,4 +1,5 @@
 // Pieces used by more than one screen: name cells, the wire, and the trade tickets.
+import { REAL } from '../data/munis.js';
 import { h, G, local, btn, seg, slider, number, field, kv, chip, note, empty, modal, closeModal, drawModal, confirmBox, FMT, chg, select, term, ic, check } from './kit.js';
 import { seal, portrait } from './art.js';
 import { spark, line } from './charts.js';
@@ -50,8 +51,10 @@ export const asPicker = (st, onpick, skip) => { const S = G.S, own = groupOf(S, 
 // ---------- the wire ----------
 // The municipal market keeps a wire of its own (muni.js); a page that prints both puts them in order of day.
 export const bothWires = (S, f = () => true) => (S.muni?.news.length ? [...S.news, ...S.muni.news].filter(f).sort((a, b) => a.d - b.d) : S.news.filter(f));
+// A headline about a real town stands beside others that nobody could take for news. Each says what it is, and so does the list.
+export const invented = () => h('small', { style: { marginLeft: '6px', fontSize: '12.5px', fontWeight: 450, fontStyle: 'italic', opacity: .75, whiteSpace: 'nowrap' } }, 'invented'), realPlaces = (some) => some && h('p.sm.mut', { key: 'real', style: { margin: '0 0 6px', fontStyle: 'italic' } }, REAL);
 export function wire(items, o = {}) {
-  const S = G.S; return h('div.wire', items.length ? items.map((n) => h('a', { key: n.id, class: 'i' + n.imp, onclick: () => (n.is ? G.go('munis', n.is) : n.cos?.[0] && S.cos[n.cos[0]] ? goCo(n.cos[0]) : G.go('news')) }, h('time', S.day - n.d < 1 ? 'Today' : FMT.date(n.d).replace(/ \d{4}$/, '')), h('span.hl', n.tone ? h('span', { class: n.tone > 0 ? 'up' : 'down', 'aria-hidden': 'true', style: { fontSize: '10px', marginRight: '5px', verticalAlign: '2px' } }, n.tone > 0 ? '▲' : '▼') : null, n.hl), (o.bodies || n.imp > 1) && n.body && h('span.bd', n.body))) : h('p.mut', 'The wire is quiet.'));
+  const S = G.S; return h('div.wire', !o.said && realPlaces(items.some((n) => n.is !== undefined)), items.length ? items.map((n) => h('a', { key: n.id, class: 'i' + n.imp, onclick: () => (n.is ? G.go('munis', n.is) : n.cos?.[0] && S.cos[n.cos[0]] ? goCo(n.cos[0]) : G.go('news')) }, h('time', S.day - n.d < 1 ? 'Today' : FMT.date(n.d).replace(/ \d{4}$/, '')), h('span.hl', n.tone ? h('span', { class: n.tone > 0 ? 'up' : 'down', 'aria-hidden': 'true', style: { fontSize: '10px', marginRight: '5px', verticalAlign: '2px' } }, n.tone > 0 ? '▲' : '▼') : null, n.hl, n.is !== undefined && invented()), (o.bodies || n.imp > 1) && n.body && h('span.bd', n.body))) : h('p.mut', 'The wire is quiet.'));
 }
 
 // ---------- shared pieces of the tickets ----------

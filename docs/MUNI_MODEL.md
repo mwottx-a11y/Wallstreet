@@ -8,7 +8,7 @@ game's own macro engine with stand-in employers. It is an instrument, not the mo
 Real states and cities, invented finances. Forty-four issuers (eight states, a territory, its water system, and thirty-four cities, counties, schools and authorities) owe $73bn in 102 bonds. Interest
 is exempt from the player's 37% tax, so the bonds yield less than Treasuries and leave him more. They trade through dealers who charge for it. Their credit follows the game's one economy and the
 companies whose works are in the town. When one runs out of money there is an exchange offer and then, if its state's law allows, chapter 9, where a holder of a third of a class has work to do.
-Two issuers are already in trouble on the first day.
+Two issuers are already in trouble on the first day, and three more are short of money.
 
 | Decision | Why |
 |---|---|
@@ -48,7 +48,7 @@ He controls Harlan County Poultry, 22% of the county's tax base in the game. The
 ### Example three: a third of a class
 Springfield, Ohio opens in court: $230m of limited-tax bonds and $65m of certificates, $342m short on pensions. The limited-tax bonds are at 32.6 against counsel's estimate of 40.6. He buys $80m, 35% of the class, in two weeks at 33.7: $27m. On day 62 the city's forecast comes in low, the estimate falls to 35.8, and the
 plan offers 33.0 with pensions at 77. Counsel puts the chance of confirming it over his objection at 54%. He asks for 41.8, even odds; the city signs, and the whole class gets it. The plan takes effect on day 162. He sells the new bonds for $33.1m; tax at 37% on a gain held under a year is $2.2m, counsel and dealers $0.75m.
-**Net $3m, 11% in eight months.** Had the city refused and the judge refused the plan, the case would have been dismissed (section 930(b)) and the class would have waited another year for about 32.
+*(Played before the prices of section 6 were mended. The same bonds would now cost him about 36.)* **Net $3m, 11% in eight months.** Had the city refused and the judge refused the plan, the case would have been dismissed (section 930(b)) and the class would have waited another year for about 32.
 
 ## 3. Places, law and atlas
 
@@ -68,7 +68,7 @@ The table was checked against texts and quotations on 26 December 2026, and what
 | CO | none | Special districts, C.R.S. 32-1-1403, and irrigation and drainage districts, 37-32-102. No statute found for a city | - | A |
 | CT | ask | Conn. Gen. Stat. 7-566: the Governor's prior written consent. *In re City of Bridgeport*, 129 B.R. 332 (Bankr. D. Conn. 1991), dismissed: not insolvent | - | A |
 | GA | never | O.C.G.A. 36-80-5 | - | A |
-| IL | none | Only the Illinois Power Agency, 20 ILCS 3855/1-20(b)(15). *In re Slocum Lake Drainage Dist.*, 336 B.R. 387 (Bankr. N.D. Ill. 2006) | Pensions may not be diminished, Const. art. XIII, s. 5. Home rule, art. VII, s. 6 | A |
+| IL | none | The Illinois Power Agency, 20 ILCS 3855/1-20(b)(15), and for a unit of under 25,000 people a commission may recommend a petition, 50 ILCS 320/9 (read in quotation in December 2026, and nothing was found for a larger city). *In re Slocum Lake Drainage Dist.*, 336 B.R. 387 (Bankr. N.D. Ill. 2006) | Pensions may not be diminished, Const. art. XIII, s. 5. Home rule, art. VII, s. 6 | A |
 | KY | ask | KRS 66.400: for a county, the state local debt officer and the state local finance officer approve the plan before the petition. Not open to one in default to its retirement system | **Statutory lien** on the tax revenues pledged for bonds, by operation of law, KRS 66.400 | A |
 | LA | ask | La. R.S. 39:619: the consent of the State. Who gives it was found only in secondary works, so the page does not say | - | A |
 | MI | ask | MCL 141.1558 (Act 436 of 2012): an emergency manager recommends, the governor approves in writing | Const. art. IX, s. 24, a contract that chapter 9 can impair: *In re City of Detroit*, 504 B.R. 97 (Bankr. E.D. Mich. 2013) | A |
@@ -104,45 +104,47 @@ Revenue a year; `fx` share of revenue going to debt service and pensions; `res` 
 | AK | State of Alaska | AK | 6500 | fx .09 res .33 b .8 pf .78 L 1.1 room .1 q .8 oil .3 | - | ULT 500/9, ULT 400/16 | AAA |
 | TX | State of Texas | TX | 72000 | fx .06 res .22 b 1.3 pf .82 L .7 room .12 q -.6 | - | ULT 1500/10, ULT 1300/21 | AAA |
 | CA | State of California | CA | 190000 | fx .13 res .14 b 2.2 pf .76 L 1.4 room .09 q .2 | - | ULT 5200/9, ULT 4600/20 | AA |
-| PR | Commonwealth of Puerto Rico | PR | 12000 | fx .34 res .03 b 1.2 pf .1 L 3.2 room .06 q 3.1 g -.012 | - | ULT 3400/12, ULT 2900/22, STX 4100/24 | BB |
-| PRW | Puerto Rico aqueduct and sewer system | PR | 1320 | dsc 1.12 res .15 b .4 room .05 q 1.6 g -.012 | - | REV 1560/15, REV 1320/24 | BB- |
-| ROC | City of Rochester | NY | 990 | fx .24 res .07 b .9 pf .8 L 1.9 room .06 q 2.6 g -.007 | LTHG .17, CHPEL .02 | ULT 280/7, ULT 220/15, COP 120/12 | BBB |
+| PR | Commonwealth of Puerto Rico | PR | 12000 | fx .34 res .03 b 1.2 pf .1 L 3.2 room .06 q 3.1 g -.008 | - | ULT 3400/12, ULT 2900/22, STX 4100/24 | BB |
+| PRW | Puerto Rico aqueduct and sewer system | PR | 1320 | dsc 1.12 res .15 b .4 room .05 q 1.6 g -.008 | - | REV 1560/15, REV 1320/24 | BB- |
+| ROC | City of Rochester | NY | 990 | fx .24 res .07 b .9 pf .8 L 1.9 room .06 q 2.6 g -.0045 | LTHG .17, CHPEL .02 | ULT 280/7, ULT 220/15, COP 120/12 | BBB |
 | PTK | Pennsylvania Turnpike | PA | 1500 | dsc 1.6 res .6 b .8 room .18 q .3 | - | REV 900/12, REV 1100/24 | A- |
 | UMI | University of Michigan | MI | 9000 | dsc 2.3 res .35 b .3 room .15 q .3 | - | REV 420/10, REV 520/23 | AA+ |
-| SPO | City of Springfield, Ohio | OH | 270 | fx .27 res .04 b 1.1 pf .55 L 2.6 room .05 q 3.4 g -.01 | GWTE .22, OSTR .02 | LT 105/7, LT 125/14, COP 65/9 | BB+ |
+| SPO | City of Springfield, Ohio | OH | 270 | fx .27 res .04 b 1.1 pf .55 L 2.6 room .05 q 3.4 g -.0065 | GWTE .22, OSTR .02 | LT 105/7, LT 125/14, COP 65/9 | BB+ |
 | JCO | Jefferson County, Alabama | AL | 880 | fx .12 res .09 b 1 pf .85 L .8 room .06 q 1.7 | DRJX .01, QTACR .01 | LT 120/9, LT 90/16 | A+ |
-| JCS | Jefferson County sewer system | AL | 430 | dsc 1.1 res .12 b .3 room .04 q 2 g -.01 | - | REV 900/18, REV 690/26 | B+ |
+| JCS | Jefferson County sewer system | AL | 430 | dsc 1.1 res .12 b .3 room .04 q 2 g -.0065 | - | REV 900/18, REV 690/26 | B+ |
 | CLT | City of Charlotte | NC | 1700 | fx .11 res .26 b .9 pf .9 L .8 room .15 q -.4 g .006 | GCIR .07, GRVP .01, TMPRT .01 | ULT 260/8, ULT 210/18 | AAA |
 | CLA | Charlotte airport | NC | 430 | dsc 1.55 res .9 b 1.8 room .12 q 1 | GCIR .45 | REV 340/11, REV 480/23 | A+ |
-| HAR | Harlan County, Kentucky | KY | 130 | fx .1 res .12 b .8 pf .62 L .9 room .07 q 3.6 g -.007 | HCPL .22 | LT 50/8, LT 40/16 | A+ |
-| MHD | Midland County Hospital District | TX | 450 | dsc 1.22 res .16 b .4 room .03 q 3.4 g -.013 oil .05 | LLVE .08 | REV 125/12, REV 175/22 | B+ |
-| LKC | City of Lake Charles | LA | 500 | fx .2 res .09 b 1.2 pf .66 L 1.7 room .07 q 2.4 g -.006 oil .05 | BWPY .16, BYEL .05 | LT 130/7, LT 160/14, STX 140/12 | A- |
+| HAR | Harlan County, Kentucky | KY | 130 | fx .1 res .12 b .8 pf .62 L .9 room .07 q 3.6 g -.0045 | HCPL .22 | LT 50/8, LT 40/16 | A+ |
+| MHD | Midland County Hospital District | TX | 450 | dsc 1.22 res .16 b .4 room .03 q 3.4 g -.0085 oil .05 | LLVE .08 | REV 125/12, REV 175/22 | B+ |
+| LKC | City of Lake Charles | LA | 500 | fx .2 res .09 b 1.2 pf .66 L 1.7 room .07 q 2.4 g -.004 oil .05 | BWPY .16, BYEL .05 | LT 130/7, LT 160/14, STX 140/12 | A- |
 | SAV | City of Savannah | GA | 480 | fx .13 res .17 b 1.1 pf .82 L 1 room .1 q 1.4 | PAPB .14, TTRSF .05 | ULT 70/8, ULT 85/17 | A+ |
-| SCN | Greenville Southern Connector | SC | 36 | dsc 1.06 res .5 b 1.1 room .05 q 1.6 g -.016 | - | REV 195/16, REV 180/27 | BB |
-| DET | City of Detroit | MI | 1610 | fx .32 res .04 b 1.1 pf .58 L 3.4 room .06 q 3 g -.008 | DLVN .24 | ULT 305/7, LT 385/12, POB 670/11, COP 210/14 | BB |
-| DEW | Detroit regional water and sewer system | MI | 1100 | dsc 1.42 res .55 b .3 room .18 q 1.6 g -.003 | DLVN .08 | REV 620/13, REV 780/25 | BBB |
+| SCN | Greenville Southern Connector | SC | 36 | dsc 1.06 res .5 b 1.1 room .05 q 1.6 g -.0105 | - | REV 195/16, REV 180/27 | BB |
+| DET | City of Detroit | MI | 1610 | fx .32 res .04 b 1.1 pf .58 L 3.4 room .06 q 3 g -.005 | DLVN .24 | ULT 305/7, LT 385/12, POB 670/11, COP 210/14 | BB |
+| DEW | Detroit regional water and sewer system | MI | 1100 | dsc 1.42 res .55 b .3 room .18 q 1.6 g -.002 | DLVN .08 | REV 620/13, REV 780/25 | BBB |
 | OPD | Omaha public power | NE | 1300 | dsc 1.7 res .5 b .4 room .14 q .3 | - | REV 310/9, REV 420/20 | A+ |
 | CHI | City of Chicago | IL | 5600 | fx .36 res .09 b 1.1 pf .31 L 5.2 room .1 q .8 | INLG .005, GNTR .005, UMBRL .005 | ULT 820/8, ULT 900/18, ULT 300/24 | BBB- |
-| CPS | Chicago public schools | IL | 7400 | fx .18 res .05 b .7 pf .5 L 1.9 room .05 q 3 g -.005 | - | LT 700/10, LT 900/20 | BBB |
+| CPS | Chicago public schools | IL | 7400 | fx .18 res .05 b .7 pf .5 L 1.9 room .05 q 3 g -.003 | - | LT 700/10, LT 900/20 | BBB |
 | CHS | Chicago stadium authority | IL | 62 | dsc 1.22 res .5 b 2 room .05 q .6 | - | COP 180/13, COP 210/25 | BBB |
-| STJ | City of St. Joseph, Missouri | MO | 340 | fx .17 res .14 b .9 pf .7 L 1.2 room .07 q 2.6 g -.004 | GPRV .24 | ULT 90/8, COP 120/14 | A |
+| STJ | City of St. Joseph, Missouri | MO | 340 | fx .17 res .14 b .9 pf .7 L 1.2 room .07 q 2.6 g -.0025 | GPRV .24 | ULT 90/8, COP 120/14 | A |
 | FTC | City of Fort Collins | CO | 760 | fx .09 res .27 b 1.1 pf .92 L .5 room .14 q -.3 g .006 | PGSI .15, DDRVR .01 | ULT 90/9, COP 80/17 | AAA |
 | DUL | City of Duluth | MN | 210 | fx .13 res .16 b 1 pf .86 L .9 room .08 q 2.4 | VAS .17 | ULT 46/8, ULT 38/15 | A+ |
 | HOU | City of Houston | TX | 3300 | fx .17 res .16 b 1 pf .74 L 1.7 room .09 q .7 oil .1 | APRO .06, CDPL .04 | LT 440/8, LT 420/18, POB 300/12 | AA- |
 | MIS | Midland Independent School District | TX | 340 | fx .12 res .2 b .4 pf .8 L .6 room .06 q .8 oil .1 guaranteed | LLVE .1, SNDG .03 | ULT 240/10, ULT 260/24 | AA+ |
-| DMU | A municipal utility district near Dallas | TX | 14 | dsc 1.22 res .6 b 2.4 room .08 q 1.8 g .015 | HRTG .4 | REV 48/11, REV 55/21 | BBB- |
+| DMU | Trophy Club Municipal Utility District No. 1 | TX | 14 | dsc 1.22 res .6 b 2.4 room .08 q 1.8 g .015 | HRTG .4 | REV 48/11, REV 55/21 | BBB- |
 | SDG | City of San Diego | CA | 2600 | fx .14 res .2 b 1.3 pf .76 L 1.6 room .11 q .2 g .003 | RBST .02, NOON .01 | ULT 430/9, COP 390/20 | AA+ |
-| SAC | City of Sacramento | CA | 1170 | fx .21 res .1 b 1.6 pf .68 L 2.1 room .06 q 2.2 g -.005 | RDVH .06, BHER .05 | ULT 155/9, POB 270/13, COP 255/18 | BBB+ |
-| HBG | City of Harrisburg | PA | 260 | fx .28 res .04 b 1 pf .62 L 2.2 room .05 q 3.6 g -.006 | LMFR .12, TRPL .02, APPLG .02 | LT 135/6, LT 205/13, COP 115/9 | BB |
+| SAC | City of Sacramento | CA | 1170 | fx .21 res .1 b 1.6 pf .68 L 2.1 room .06 q 2.2 g -.003 | RDVH .06, BHER .05 | ULT 155/9, POB 270/13, COP 255/18 | BBB+ |
+| HBG | City of Harrisburg | PA | 260 | fx .28 res .04 b 1 pf .62 L 2.2 room .05 q 3.6 g -.004 | LMFR .12, TRPL .02, APPLG .02 | LT 135/6, LT 205/13, COP 115/9 | BB |
 | LVV | Las Vegas visitors authority | NV | 480 | dsc 1.95 res .6 b 2.6 room .05 q .8 | GMDR .45 | REV 380/10, REV 420/22 | AA |
 | CHF | California Housing Finance Agency | CA | 900 | dsc 1.9 res .8 b .2 room 0 q -.4 | - | REV 350/13, REV 400/25 | AAA |
-| PVD | City of Providence | RI | 810 | fx .29 res .05 b .9 pf .3 L 2.4 room .06 q 2.2 g -.007 | HBST .1 | ULT 225/8, ULT 190/15, POB 255/14 | BBB- |
-| BRP | City of Bridgeport | CT | 830 | fx .27 res .05 b .9 pf .52 L 2.2 room .05 q 3 g -.008 | LOKS .04 | ULT 270/8, ULT 235/16, POB 250/10 | BB+ |
-| TOL | City of Toledo | OH | 780 | fx .23 res .06 b 1.3 pf .66 L 1.9 room .06 q 2.8 g -.008 | BKAX .11, CRKIL .05, GRTH .02, LDLW .01 | LT 190/8, LT 220/15, COP 120/11 | BBB |
+| PVD | City of Providence | RI | 810 | fx .29 res .05 b .9 pf .3 L 2.4 room .06 q 2.2 g -.0045 | HBST .1 | ULT 225/8, ULT 190/15, POB 255/14 | BBB- |
+| BRP | City of Bridgeport | CT | 830 | fx .27 res .05 b .9 pf .52 L 2.2 room .05 q 3 g -.005 | LOKS .04 | ULT 270/8, ULT 235/16, POB 250/10 | BB+ |
+| TOL | City of Toledo | OH | 780 | fx .23 res .06 b 1.3 pf .66 L 1.9 room .06 q 2.8 g -.005 | BKAX .11, CRKIL .05, GRTH .02, LDLW .01 | LT 190/8, LT 220/15, COP 120/11 | BBB |
 
 One works is not a head office: OSTR in Springfield, Ohio. Pledges: `ULT` unlimited-tax general obligation, `LT` limited-tax, `STX` a sales tax pledged by statute, `REV` revenue, `COP` certificates of participation or other debt subject to annual appropriation, `POB` pension obligation bonds, **taxable** (borrowing to invest is arbitrage, section 148).
 Also in data, **from step 4**, when there are insurers to price them by: `ins` for nine issues (DET ULT, TOL's longer LT, ROC's and BRP's and PVD's longer ULT, CHI's 24-year, SAC COP, both CHS); `esc` for PTK's and UMI's shorter bonds, refunded earlier with taxable bonds and escrowed in Treasuries to the call, two to five years out: priced as triple-A to that date and in nobody's bankruptcy.
 Calls: anything over 10.5 years may be called at par from a date two to nine years out; new long bonds, ten years after issue.
+
+`g` below nought is two thirds of what it was in the first build. The first failures came late and then together; with less drift and three towns that are short on the first day (section 15) they come evenly.
 
 At `ensure` each issuer's `res`, `room` and `dsc` are multiplied by e^(.10z), e^(.10z), e^(.03z) and `q` moves by .4z, drawn from `M.rng` and shown from the first day, so that no name is a standing first-day trade.
 
@@ -183,7 +185,7 @@ At `ensure` each issuer's `res`, `room` and `dsc` are multiplied by e^(.10z), e^
 - **City of Duluth.** A steep hill, a deep harbour and one steel works.
 - **City of Houston.** Rich when oil is, wet when the Gulf is, and prudent for about a year after either.
 - **Midland Independent School District.** Guaranteed by the state's school fund, which owns land with oil under it.
-- **A municipal utility district near Dallas.** A developer, a well and several hundred future lawns.
+- **Trophy Club Municipal Utility District No. 1.** Water in, waste water out, and a golf course to put some of it on.
 - **City of San Diego.** The weather is included in the tax base.
 - **City of Sacramento.** Two rivers, one capital, and summers that raise the electricity bill.
 - **City of Harrisburg.** The capital of Pennsylvania, where much of the best property pays no tax because it belongs to Pennsylvania.
@@ -258,14 +260,25 @@ pledge   ULT −.5  LT 0  STX −3  REV 0  COP +1.4  POB +1.6 ; a bond with a st
 lam(s)   = .0045·e^(.32(s − 8))·(.5 + .5cr^.7), with half the pledge step ;  Rec = .8 × the class's estimate (section 9), .48 under s 7
 p0(T,y)  = c·A(y + lam, T) + e^(−(y + lam)T) + lam·Rec·A(y + lam, T)        A is annuity() in valuation.js
 perform  = min(p0(T, y(T)), p0(Tcall, y(Tcall)) if callable)
-LAM(s)   = min(1.1, cr^.25·.33·ln(1 + e^((s − 15.9)/1.1))),  Q = s < 8 ? 0 : 1 − e^(−LAM)
+LAM(s)   = min(1.1, cr^.25·.33·ln(1 + e^((s − 15.9)/1.1))),  t = min(1, T),  Q = s < 8 ? 0 : 1 − e^(−LAM·t)·(1 − (1 − t)·Φ((s − 16)/(.05 + 2·sqrt(t))))        the last not for a State
 px       = (1 − Q)·perform + Q·1.06·Rec
-in court = .94·v·e^(−.16·sqrt(cr)·years left)        v: the agreed or offered figure once the class has settled, else the estimate; × 1.10 / 1.00 / .90 without a court
-           from v = .90 up the discount thins, to .98 and .08 at v = 1: what is good for all it is owed has only to be waited for
+in court = .98·v·e^(−.13·cr^.1·years left)        v: the agreed or offered figure once the class has settled or an amended plan is on file, else the estimate; × 1.10 / 1.00 / .90 without a court, and the terms once there are any
+           from v = .90 up the wait costs less, .065 at v = 1. A class that is left as it was, or has a lien or a revenue good for all of its claim: .98·e^(−.065·years)·(what its bonds will be worth on the day, with the interest they will have missed by then), which pays 8 to 10% a year; .995 for .98 once confirmed
 offered  = .985·(ch·value of the new bond + (1 − ch)·in court) ; ULT and STX  ch·.97 + (1 − ch)·in court
 ```
 Q is a toss between par and the plan. Years left: from the calendar in section 9, plus 1.45 on the day of the offer, 1.05 at eligibility, .75 before the plan, .45 while bargaining. Guaranteed school bonds: score 0. Escrowed: `aaa(Tcall)`. Insured and paying: at `min(s, ins.s)`; if the issuer has stopped and the insurer has not, the insurer pays and the bond is priced
 at `ins.s + 3`. Yields shown are solved from the price; in trouble the page shows price and estimate and no yield. `score` and `price` are pure functions of (view, issuer, bond): the Lab and the risk desk call them on shocked copies.
+
+**What a price in court may not leave out.** *The first build took .94 and .16·sqrt(cr) at every stage, and five things were free.* Somebody who bought the two first-day cases and only waited made 21 to 39% a year on average; buying on the day a plan was filed never lost; a confirmed plan paid 4% in a month, with its amount and its date printed; an amended plan raised the offer of every class that had said no and the price went on at the estimate, 15% in eighty days; and a town rated CCC stood at 80 three weeks before a bond of its own fell due, and repaid it by selling another at par.
+Now a holder who only waits makes, a year, on average (recorded whole games, 36 worlds by six sets of dice in each start; a $5m piece of each class, dealers paid, before tax):
+
+| | Present day | After the flood | Binge | Junk | Of all, lose |
+|---|---|---|---|---|---|
+| The case in court, from the first day | 16.2% | 10.3% | 13.3% | 10.8% | 39% |
+| The offer, from the first day | 17.7% | 14.5% | 13.4% | 14.8% | 18% |
+
+One in twenty loses 11 to 27%. From a plan on file 11% a year and one in four loses; an amended plan 4% in 76 days; a confirmed one −0.3%, which is the dealer; the eve of payment −1.7%. The exponent of cr is small because a claim is low in a slump for a second reason, the town's own trade, and that comes back: with the square root the flood paid 25% and Binge 8.
+**A bond that falls due.** A town that is no State and stands at 16 or worse finds nobody to lend it the money, does not repay, and opens a case (`m_due`), with that class among those asked. Under a year from maturity the price says so. Nor is a bond called by anybody at 13.5 or worse, who could not sell the cheaper one.
 
 **Flows.** Weekly `fl = .945fl + .225·clamp(22·rw − 4.8·max(0, Δcr), −1.6, .7) + .16z`, clamped −5 to 2; `rho` moves a quarter of the way each day to `−.0030·fl`.
 
@@ -277,14 +290,18 @@ at `ins.s + 3`. Yields shown are solved from the price; in trouble the page show
 | Good bonds, a year: 5 / 50 / 95% | −2.3, 3.2, 9.0 | −5.4, 3.2, 11.0 | −6.3, 1.7, 9.8 | −5.2, 5.2, 16.8 |
 | High yield, a year | −16.8, 4.0, 22.4 | −14.2, 7.1, 44.7 | −11.6, 3.0, 18.2 | −15.3, 6.4, 29.7 |
 | Issuers that stop paying, per ten years, besides the two at the start | 7.1 | 12 | 4.6 | 7.0 |
-| The same on the module in the quick world of `muni-lite.mjs`, twelve worlds of six years | 6.1 | 10.3 | 3.5 | 6.1 |
-| Years to the first of them, middle world | 3.5 | 1.3 | 3.3 | 2.8 |
+| The module in the quick world of `muni-lite.mjs`, 24 worlds of six years | 7.0 | 10.3 | 5.3 | 8.8 |
+| **The module in the whole game,** twelve worlds of ten years | 7.4 | 6.3 | 4.8 | 5.6 |
+| of which file a petition | 3.8 | 3.1 | 2.1 | 2.4 |
+| Years to the first of them there, on average | 1.2 | 0.7 | 1.0 | 1.1 |
+
+In the first build the whole game had 6.4, 6.4, 3.9 and 5.1, most of them after the fifth year, and the first new one came after 5.3, 1.6, 5.2 and 3.9 years. Twelve worlds give a rate good to about one.
 
 Year ahead by score, Present day, mean: 0 to 7, 2.5 to 3.1%; 8 to 15, 0.5 to 2.9%; 16-17, 2% (28% stop paying); 18-19, 7% (52%); 20-21, 2% (72%). Reaching for yield does not pay by itself. Real municipal issuers stop paying far less often, and the page says so: "These are the ones worth writing about. The other fifty thousand pay."
 
 ## 7. Dealing, tax, margin
 
-**Dealer.** `half = clamp((.0015 + .001·T/10 + .03(1 − min(p, 1)) + odd + (s ≥ 9.5 ? .004 : 0))·(1 + min(2, max(0, rho)/.0025)), .0015, .04)`; `odd` .0125 under $100,000, .004 under $1m. Size: `z` is his net trading in the bond as a share of the issue, fading 3% a day; the next n pays `.06·(z + (z + n))` more on average, so forty slices cost what one order does.
+**Dealer.** `half = clamp((.0015 + .001·T/10 + .03(1 − min(p, 1)) + odd + (s ≥ 9.5 ? .004 : 0))·(1 + min(2, max(0, rho)/.0025)), .0015, .04)`; `odd` .0125 under $100,000, .004 under $1m. Size: `z` is his net trading in the bond as a share of the issue, fading 3% a day, but not while an offer is open, when whoever has not sold is waiting for its answer; the next n pays `.06·(z + (z + n))` more on average, so forty slices cost what one order does.
 On offer at once: 10% of the issue less his tally, 15% when `rho > .0025`, 30% in trouble, never more than 85% of the dispersed part plus half of what funds hold. There is always a bid. Nothing under $5,000 changes hands, except the last of a position. The tally is one number, bought less sold, and unwinding is not rewarded: he pays the mark's distance both ways.
 
 **Tax**, in `moveMuni` and `retireMuni`. A cost over par runs down in a straight line to par at the call, or at maturity if the call has passed: no loss, no deduction. (The Code uses a constant yield; the codex says so.) Bought under par: if the discount is ¼ point or more for each full year left, gain up to the discount accrued in a straight line since purchase is
@@ -310,15 +327,18 @@ On the loan that an equal book of shares supports, against the shares alone: −
 
 *Built in step 2 as follows; where the text below was changed, the law check or a measurement asked for it.*
 
-**`openCase(S, is)`**, day 0. An issuer that has run out stops paying LT, POB, COP and an authority's REV; ULT and STX go on. Where unlimited-tax bonds are all it owes (Chicago, Charlotte, Duluth, Savannah, the Commonwealth), there is nobody else to ask, and those are asked and stop. The figure is fixed on the day. It makes an offer: new bonds worth `1.05 × est` for each class, at most par, 25 days to answer (43 in California, where the offer *is* the neutral evaluation). State law cannot bind a holder who refuses (section 903(1)), so it needs 90% of the claims asked.
+**`openCase(S, is)`**, day 0. An issuer that has run out stops paying LT, POB, COP and an authority's REV; ULT and STX go on. Where unlimited-tax bonds are all it owes (Chicago, Charlotte, Duluth, Savannah, the Commonwealth), there is nobody else to ask, and those are asked and stop. The figure is fixed on the day. It makes an offer: new bonds worth `1.00 × est` for each class, at most par, 25 days to answer (43 in California, while the city sits with its creditors before a neutral evaluator, as section 53760.3 requires before a petition; the offer itself is not that). State law cannot bind a holder who refuses (section 903(1)), so it needs 90% of the claims asked.
 - Others come in at `.88 + .05z`, one z for all. The chance printed is `ch = 1 − Φ((.90 − .88(1 − h − g) − g)/.05)`, h the share he refuses with, g the share he has pledged: about a third if he does nothing, two in three with a third pledged, next to nothing with a tenth against. The draw at the close uses the same number, except that a holder who has not answered then counts as a no: silence is not a tender. The market's price counts only answers given, so buying moves no mark; the sheet shows him both chances with his silence as a no.
-- **Better terms.** With 20% or more of what is asked he may name x cents for a class he is in: odds `1/(1 + e^((x − 1.15·est)/.02))`, three tries a class at $0.15m. The answer is given at once, so nothing is ever under discussion while he can trade. A yes binds his bonds until the close, and everybody in the class gets it. An answer to the offer, either way, stops his trading in the issuer until it closes, because a pledge of one class lifts the others.
+- **Better terms.** With 20% or more of what is asked he may name x cents for a class he is in: odds `1/(1 + e^((x − 1.14·est)/.02))`, three tries a class at $0.15m. The answer is given at once, so nothing is ever under discussion while he can trade. A yes binds his bonds until the close, and everybody in the class gets it. An answer to the offer, either way, stops his trading in the issuer until it closes, because a pledge of one class lifts the others.
+- **He is asked.** A letter with both answers comes when the offer is made, or when he first buys into one that is open, and once more four days before it closes; each stops the clock.
+- **What one holder can make of an offer.** To buy all that dealers have, ask, pledge, and sell the new bonds when it closes made 17.7% in a month in the first build. The dealer's tally now stands still while the offer is open, so he can gather 30% of an issue and no more, and the offer starts lower. It makes 8.6% on average, one in three loses, one in twenty 18%. In the whole game, fourteen worlds of the Present day: 9.1%, from −25 to +25. A quarter of the offer: 6.4%, with 45% losing. A small piece, nothing asked: −3.6%.
 - **If it carries**, a holder who did not say yes keeps the old bonds (`Bond.stub`). They stay unpaid for a year and are then bought in for cash at three cents more than the others got. *The first design had the town go on paying them while a cap held their price down:* an old 5% coupon at 46 cents is a better bond than anything else in the market, and holding out would have paid. Scattered holdouts are taken to have come along. A finished exchange is never followed by a petition, so section 946 has nothing to do here.
-- **If it fails**: *yes* and *evaluate* file in 5 days; *ask* files in 15 (45 in Kentucky, whose officers read a plan first, and for the utility district in Texas, whose commission gives 30 days' notice) if the state agrees (chance .75, drawn and announced at once: "The state agrees", "The state does not"); *none*, *never* and a refusal go to **no court**.
+- **If it fails**: *yes* and *evaluate* file in 5 days; *ask* files in 15 (45 in Kentucky, whose officers read a plan first, and for Trophy Club's utility district in Texas, whose commission gives 30 days' notice) if the state agrees (chance .75, drawn and announced at once: "The state agrees", "The state does not"); *none*, *never* and a refusal go to **no court**.
 
 **Until chapter 9 exists (step 1)** every issuer that runs out goes straight here: all of its bonds but those in escrow stop, the end of the talks is drawn and printed the same day, `Case.stage` is `'nocourt'`, and at the end one new issue of 25 years replaces them all, in the amount that makes it worth what each class agreed. (Step 2 has replaced this; a case begun that way still runs to its end.) The page says that nothing has been filed and that no creditor can file, which is so in every state, and says on its Law tab who could. A case begun this way runs to its end under later builds.
 
-**No court** (status 5): a refusal, Georgia, Illinois, or a dismissal. Holders of unlimited-tax bonds ask a state court to order a levy (mandamus), the state may intercept aid, the rest wait 260 to 520 days (300 to 560 after a dismissal) for a settlement at `est ×` 1.10 for ULT, 1.00 for REV and STX, .90 for others, within 10%.
+**No court** (status 5): a refusal, Georgia, Illinois, or a dismissal. Holders of unlimited-tax bonds ask a state court to order a levy (mandamus), the state may intercept aid, the rest wait 260 to 520 days (300 to 560 after a dismissal) for terms at `est ×` 1.10 for ULT, 1.00 for REV and STX, .90 for others, within 10%.
+**Nobody can bind him to them** (section 903(1)). If he holds any, the terms are put to him for twenty days, and he takes the new bonds or keeps the old ones; silence keeps them. With a third of a class he may first bargain over it, as in an offer. If what stays out is over a tenth of all that is owed, the talks go on, once, for 130 to 260 days more; the second time the issuer settles with whoever will. Whoever kept his bonds is bought in a year later at three cents more, like a holdout from an exchange. *In the first build every bond was exchanged on the day, his as well, with nobody asked.* If he holds none the terms are carried out the day they are reached.
 
 **`muni.direct {is}`**: a holder of 25% of an authority's bonds may direct the trustee, with an indemnity of $0.3m + 0.1% of the issue, to enforce the rate covenant when `dn < 1.20` and room is left. Answer in 60 days, chance .55; granted, `adj` rises by half of what restores 1.20. While it is pending the price counts half of that chance (c = .64) and he may not trade the issuer. Once
 an issuer in three years. For ULT in *no court*, the same action asks for a levy: chance .25 that a third of the claim is paid at par now, and otherwise nothing. Half of that chance is in the price from the day it is asked for. (At .5 the asking alone earned about 7% in two months; at .25 it earns 2.4%, which is what waiting earns.)
@@ -352,8 +372,8 @@ Pensions come out ahead of bonds of the same rank, for the reason they do in lif
 | Ballots | 20 | 28 days' notice (Rule 2002(b)) |
 | Confirmation hearing | 0 | The judge goes down 943(b) and says which rows the plan does not pass |
 | Modified plan | 50, if needed | 942. Each class that said no gets half the way from its offer to its limit, and votes again; one that said yes is taken to go on doing so (1127(d)) |
-| Ruling | | 943(b), or **dismissal: the court shall dismiss if confirmation is refused (930(b))**. In .15 of refusals the judge gives leave to file another plan (930(a)(5) contemplates it); that one settles at the limit |
-| Effective | 40; 15 after a modified plan | 944. New bonds |
+| Ruling | | 943(b), or **dismissal: the court shall dismiss if confirmation is refused (930(b))**. In .15 of second refusals the judge gives time for one more (930(a)(5) contemplates it): each class that said no is offered its limit, 65 days, new ballots, a third hearing (`c.leave`). There is no fourth. *It used to be confirmed the same day, by letter, while the wire said that it was refused* |
+| Effective | 40; 15 after a modified plan | 944. New bonds; or none, for a class paid in full: its rights are left alone, what it missed is paid (`Bond.miss`), and so it is not impaired and has no ballot (1124, 1126(f)). A California holder keeps his unlimited tax and his lien |
 
 Measured: an exchange takes 25 days, a confirmed plan 146 to 378 from the start of the trouble (middle 314), a case that ends without a court up to 830. **Eligibility is short of certain**, section 109(c):
 
@@ -362,14 +382,14 @@ Measured: an exchange takes 25 days, a confirmed plan 146 to 378 from the start 
 | (1), (2) a municipality, specifically authorised | From `LAW`. Met, or there is no petition. Not open to objection in the game: every *yes* and signed *ask* above rests on a statute that says so |
 | (3) insolvent, 101(32)(C): not paying, or unable to pay as debts fall due | `clamp(.98 − .5·yrs, .3, .98)`; `yrs` 0 once it has stopped paying. A town with eighteen months of cash is early (*Bridgeport*) |
 | (4) desires to effect a plan | .99 |
-| (5) agreed with a majority of each class to be impaired; or negotiated in good faith and failed; or could not practicably; or feared a preference | .92 after an offer, .75 without one |
+| (5) agreed with a majority of each class to be impaired; or negotiated in good faith and failed; or could not practicably; or feared a preference | .985 if holders of half of what was asked had said yes to the offer that failed (`c.got`); .88 after another; .75 without one. An exchange is not a plan, so it is strong evidence and not the whole of (5)(A) |
 | and the petition was filed in good faith, 921(c) | Counted in (5) |
 
 ### What a holder can do
-- **`c9.object {case, ground}`**: ground `insolvent` or `faith` before day 40, or a 943(b) row at confirmation, for a holder of 10% of a class affected. Takes .12 off that chance. $0.4m. The sheet shows what winning is worth: dismissal pays nobody, and sends LT, COP and POB to `.90·est` a year later. It is a threat more than a remedy.
+- **`c9.object {case, ground}`**: ground `insolvent` or `faith` before day 40, or a 943(b) row at confirmation, for anybody who holds a bond (sections 1109(b), 1128(b), 921(c)). Takes .12 off that chance for a holder of 10% of a class or a committee, and in proportion for a smaller one, down to a tenth of it. $0.4m. The sheet shows what winning is worth: dismissal pays nobody, and sends LT, COP and POB to `.90·est` a year later. It is a threat more than a remedy.
 - **`c9.offer {case, cls, x}`**: ask for x cents. 10% of the class; three tries at $0.15m; from the day the plan is filed until ballots go out. The town's limit is
   `lim = off + (min(1, 1.35·est) − off)·(.30 + .60(1 − pc))` for a class he can block (over a third of the amount that will vote) and `off + .05·est` for one he cannot; `pc` is the chance of confirming over the class's dissent. An authority has one class, and if it says no 1129(a)(10) cannot be met, so `pc` is 0: a veto. But a system cannot promise more than it can charge, so for a secured class 1.35 is 1.12. Odds shown and used: `1/(1 + e^((x − lim)/.02))`. A yes binds him, and
-  whoever buys from him, to vote for the plan, and everybody in the class gets it.
+  whoever buys from him, to vote for the plan, and everybody in the class gets it. Such a promise, before a disclosure statement is approved, is contested (1125(b); *In re Indianapolis Downs*, 486 B.R. 286 (Bankr. D. Del. 2013), allowed one), and the sheet says so.
 - **`c9.seat {case, yes}`**: the committee, below.
 - **`c9.vote {case, cls, yes}`**: two thirds in amount and more than half in number of the claims voting (1126(c)). Dispersed holders turn out at .5; a fund votes yes with logit `12(off/est − .97)`; the insurer votes the bonds it is paying on, and votes yes at .95 of the estimate. (An acceptance given before the petition may count under 1126(b), if the disclosure was adequate; section 946 counts the claims of those who took part in an exchange that *happened*. The game takes the vote again.) So a fifth of a class is often a third
   of the ballots, and the page counts it that way. Both outcomes are on the sheet in dollars: the plan as it stands, and the plan refused.
@@ -380,7 +400,7 @@ The Justice Department goes on telling its trustees to seek one. Neither court r
 
 Between the order for relief and the plan, a holder of 8% of an unsecured class, or of 5% of all unsecured claims other than pensions, may move (`c9.seat`, $0.15m). He has a letter about it ten days after the order, with eight days to answer it; the page offers it all the time. The court rules in twenty days, with the chance the sheet shows: `clamp(.6 − .5·share of the unsecured bonds in named hands, his included, .15, .6)`. The more of the claims are held by people who can look after themselves, the less a committee is needed.
 **In Title III** the trustee appoints one, as he did for the Commonwealth in June 2017: section 301 of PROMESA (48 U.S.C. 2161(a)) brings 1102 in, and filing is the order for relief. There he takes the seat without a motion, and the court may award the committee's lawyers their fees (48 U.S.C. 2176, read as text).
-**A seat gives** the treatment of a blocking holder in every unsecured class at once, because dispersed holders follow the committee's letter (`c9.vote` with class UCC); one free objection at confirmation; one try more. He then bargains for one figure (`c9.offer`, class UCC), cents over the plan in proportion to each class's estimate, against the claim-weighted limit.
+**A seat gives** the treatment of a blocking holder in every unsecured class at once, because dispersed holders follow the committee's letter (`c9.vote` with class UCC); one free objection at confirmation, unless it has settled; one try more. He then bargains for one figure (`c9.offer`, class UCC), cents over the plan in proportion to each class's estimate, against the claim-weighted limit. **A settlement binds what the committee does,** its letter and its free brief, and nobody's ballot: each member votes his own claim as he likes (1126(a)).
 **It costs** all trading in the issuer until the effective date, a dismissal, or 20 days after he resigns; and terms for himself alone ("You are here for the vendors too").
 **Fees.** 327 to 331 are not in 901(a), and nothing in the Code makes the town pay the committee's professionals. Towns often agree to, and then 943(b)(3) applies: it must be disclosed and reasonable. The town agrees in half of cases (drawn with the appointment); otherwise his share is $0.4m. *County of Orange*, 179 B.R. 195, is off the page: the sources that describe it report the opposite kind of ruling.
 The wording follows `formCommittee` in `ch11.js`; none of its engine is used.
@@ -402,14 +422,14 @@ The wording follows `formCommittee` in `ch11.js`; none of its engine is used.
 | (7) best interests, feasible | Better than dismissal and a race to the levy, which is *not* chapter 7: `Σoff·claim ≥ .9 ×` the no-court figure, with the same soft edge. Feasible: `1.02 − 2.5·max(0, .95 − act)`, between .6 and .995, because the reserves after a plan are the same in every plan |
 | Not here | 1129(a)(7), (a)(11), 1113, 1114, 1121 are not in 901(a). Labour contracts go under *Bildisco*, 465 U.S. 513 (1984). A pension is a contract that can be impaired (*Detroit*, 504 B.R. 97; *In re City of Stockton*, 526 B.R. 35 (Bankr. E.D. Cal. 2015)) |
 
-**Effect** (944): each class gets new 25-year limited-tax bonds (an authority, new revenue bonds) priced by section 6 so that their value is the plan's; reserves 8% of revenue (an authority 40%), `fx` at most .17, `dsc` 1.35, `adj` 0, `room` .06, `pf` at least .6, status 6.
+**Effect** (944): each class gets new 25-year limited-tax bonds (an authority, new revenue bonds) priced by section 6 so that their value is the plan's, except a class that is left as it was; reserves 8% of revenue (an authority 40%), `fx` at most .17, `dsc` 1.35, `adj` 0, `room` .06, `pf` at least .6, status 6.
 **Said out loud on the page:** a lease behind a certificate of participation is not open to assumption, rejection or a cap merely because it ends when nobody appropriates the rent (929); a payment to a bondholder on a bond before the petition is not a preference (926(b)); if the town will not bring an avoidance action a trustee can be appointed for that alone (926(a)). Left for step 3, when works can be closed: a creditor whose own company shut them may be asked why his claim should not stand behind the others (510(c), which subordinates and does not reduce).
 **The County's case.** The Alabama statute covers a county and some kinds of authority, and the sewers are neither: Jefferson County files, about the system's debt, and the City for the Charlotte airport. The page says so, and that the owner goes on paying its own bonds, which section 904 leaves to it.
 
 ## 10. Puerto Rico
 
 Section 101(52) makes it a State except for deciding who may be a debtor under chapter 9, so it can neither file nor authorise its corporations to, and section 903(1) stops it writing its own law (*Puerto Rico v. Franklin California Tax-Free Trust*, 579 U.S. 115 (2016)). PROMESA (Pub. L. 114-187, 48 U.S.C. 2101 and following) is in force on day one. A new trouble is a new proceeding, `kind:'t3'`:
-- **The offer is a Title VI modification** (48 U.S.C. 2231(j), (m)). It needs two thirds in amount of those voting **and** a majority of all principal outstanding, in every pool of the issuer; then the Board certifies and the District Court orders. It binds everybody, holdouts included, except that a dissenting secured holder keeps his lien or gets its value. The issuers here have one pool each. Scattered holders turn out at `N(.575, .10)` and 85% of those vote yes; it carries if turnout reaches `max((.5 − g)/(.85r), (2h/3 − g/3)/(r(.85 − 2/3)))`, r being what is neither his yes (g) nor his no (h). About 45% if he does nothing. Staying at home can defeat it, and the docket says when it did.
+- **The offer is a Title VI modification** (48 U.S.C. 2231(j), (m)). It needs two thirds in amount of those voting **and** a majority of all principal outstanding, in every pool of the issuer; then the Board certifies and the District Court is asked for its order, twenty days (`c.won`), and the new bonds go out with it and not before. It binds everybody, holdouts included, except that a dissenting secured holder keeps his lien or gets its value. The issuers here have one pool each. Scattered holders turn out at `N(.575, .10)` and 85% of those vote yes; it carries if turnout reaches `max((.5 − g)/(.85r), (2h/3 − g/3)/(r(.85 − 2/3)))`, r being what is neither his yes (g) nor his no (h). About 45% if he does nothing. Staying at home can defeat it, and the docket says when it did.
 - **Otherwise Title III.** The Board alone files and proposes (2162, 2164, 2172). It must first certify a restructuring by five votes, after finding good-faith efforts to agree (2146), hence fifteen days. There is no test of insolvency, and filing is itself the order for relief, so there is no eligibility stage: the plan is due 150 to 230 days after the petition. (An objection to the petition can be heard after 120 days; the game has none.) Interest and special revenues stop. No court order may interfere with its property or government without the Board's consent, or the plan's (2165). Committee, bargaining and ballots as in section 9.
 - **Confirmation under 2174(b)** in place of 943(b), all seven tests listed on the page: title 11 as brought in; PROMESA; lawful to carry out; expenses of the case paid in cash; approvals obtained or made a condition; feasible and in the best interests of creditors, the court weighing whether remedies outside bankruptcy would recover more; consistent with the certified fiscal plan. Section 930 comes in whole after the first 120 days (2161(a)), so a refused plan is dismissed as in section 9, and a plan that falls short is modified first.
 
@@ -508,7 +528,8 @@ Jefferson County 2011, Central Falls 2011, Harrisburg 2011, Stockton 2012, Detro
 - **Exactness, measured:** 330 days of the real engine with the scratch model beside it and without are the same string of JSON. The module keeps that while it writes nothing outside `S.muni` until the player acts. Its news stays in `M.news`, because `S.news` is capped at 900 and feeds the paper. **Not exact:** once he buys, his cash, tax and margin; once he closes a works or is granted terms, that company; letters then in
   `S.inbox`. Nothing else.
 - **Old saves.** `G.start`, through which every game passes, new or loaded, calls `ensure(S)` before the first paint and after `open(S)` of the private register, some of whose companies are employers here; a game run without the interface does it in the first `daily`. **Never while `S.flags.prologue` is set**: the prologue steps every module for a year, and would hand over a market whose two live cases were long finished. `ensure` opens M from the day's macro and companies as they are, marks it, and rebuilds the ten-year ratio from `S.hist`. A card on the desk for twenty days, shared with the private companies (docs/EXPANSION.md, section 3). `S.v` stays 1.
-- **The two live cases.** *(Built in `c9.seed`.)* `ensure` also draws from `M.rng`: one of HBG, BRP, SPO, TOL *in court*, order for relief entered six days ago, plan due in 45 to 75 days, no committee yet; and one of JCS, SCN, MHD, SPO, TOL, HBG (not the first) *with an offer open* for 20 more days. Its reserves are put at −2% of revenue, its room at used, `x` down .05 (authority .03). An authority is also taken down, for good (`gl`), until it covers no more than .85 of its debt service. *Until the halves were joined it was not:* in half of all worlds the offer of the first day came from a system that covered what it owed, promised a hundred cents, traded at 72 to 82, and could hardly end anywhere but at par. `m_open` says that both are the game's invention. If
+- **The two live cases.** *(Built in `c9.seed`.)* `ensure` also draws from `M.rng`: one of HBG, BRP, SPO, TOL *in court*, order for relief entered six days ago, plan due in 45 to 75 days, no committee yet; and one of JCS, SCN, MHD, SPO, TOL, HBG (not the first) *with an offer open* for 20 more days. Its reserves are put at −2% of revenue, its room at used, `x` down .05 (authority .03). An authority is also taken down, for good (`gl`), until it covers no more than .85 of its debt service. *Until the halves were joined it was not:* in half of all worlds the offer of the first day came from a system that covered what it owed, promised a hundred cents, traded at 72 to 82, and could hardly end anywhere but at par. `m_open` says that the places are real and both cases are the game's invention.
+- **And the next three.** *(`NEXT_IN`.)* Three of DET, ROC, PVD, BRP, SPO, TOL, HBG, SAC, CPS, LKC open with nine tenths of their room used, 8% of revenue more going out than coming in, and reserves for .3 to 1, 1.2 to 2.5 and 2.5 to 4.5 years. It is on their pages, in their rating and in their price; whoever buys them loses 6% in the first year on average; and *In trouble* lists everybody with under two and a half years of money. A boom, a loan from the State or a tax can still save one. If
   M was made by a build without cases, `seeded` is unset and the next `daily` does it.
 - **Hidden:** nothing but `M.rng`; and nothing hidden elsewhere is read (private employers, section 5). Every draw happens on the day it is published; odds shown are the odds used. `leak-world.mjs twist` also flips `M.rng`, and the round reads the new pages.
 - **Speed**, measured: 0.4 to 0.5 ms a day beside an engine of 12 ms on the same machine, 4%; worst day 9 ms. Budget .6 ms.
@@ -516,6 +537,8 @@ Jefferson County 2011, Central Falls 2011, Harrisburg 2011, Stockton 2012, Detro
 ## 16. Does work pay?
 
 Measured with whole accounts: shares that earn the index, court paper bought on the loan they support at the broker's rate, at most 15% of the account in a class and 40% in all, interest not deducted, dealers and counsel paid, gains taxed. The worker buys during offers and before plans, asks for better terms with the odds of sections 8 and 9, and holds to the end. A few dozen worlds each, eight years (six after the flood).
+
+*Mended since:* the first two cases no longer stand at four fifths of what they pay, and a third of a point a year of what follows was that gift. The quick world now gives a Partner −0.6, 1.2, 2.9 in the Present day, −1.5, 0.9, 3.4 in Binge, 0.1, 1.4, 2.9 in Junk and 0.5, 1.9, 3.6 after the flood, and the test's floor for the middle is .7 where it was 1. To buy a third of the ballots on the day the plan is filed, ask and hold makes 14% in 100 days, and one in thirty loses: that is the pay for the work.
 
 | Points a year over the index | 5% | Middle | 95% | Worst year against it (middle world) |
 |---|---|---|---|---|
@@ -528,8 +551,8 @@ Measured with whole accounts: shares that earn the index, court paper bought on 
 | Partner, buys everything near default | −1.2 | −0.3 | 2.8 | −5 |
 
 *In the whole game,* ten worlds in each start, the middle is 0.5 in the Present day, 0.8 in Binge, 1.5 in Junk and 3.4 after the flood, the best 1.6, 2.0, 4.5 and 5.5 (docs/BALANCE.md): fewer issuers stop paying there than in the quick world this table and the test come from.
-A deal that is worked returns 34% in the middle on its cheque, one in ten loses, and six months pass. Buying at the petition and waiting: 14% a year in the middle, one in twenty −14%. *On the module as joined* (320 cases, a twentieth of every class, nothing asked for): Present day 17% in 359 days on average, 12% a year, one in twenty −18%; at the order for relief 11% in 200 days, one in twenty −22%. After the flood 21% and 27% a year. Buying on the announcement of an offer and taking it: −3% on average net of dealers, and refusing is no better.
-An Heir is held back by the size of the classes, which is as it should be. The scratch model leaves out insurers, funds and trusts as bidders, the motion for a committee, and row by row failures other than 1129(b)(1); it gives the committee's seat on purchase. **The bands are targets for the module.** If the Partner's middle is under 1, raise the 1.15 in section 8, then the .30 in `lim`. If over 4, or the 95% world over 6, lower the .60 first. Leave the odds of default alone.
+A deal that is worked returns 34% in the middle on its cheque, one in ten loses, and six months pass. Buying at the petition and waiting: 14% a year in the middle, one in twenty −14%. *On the module as joined* (320 cases, a twentieth of every class, nothing asked for): Present day 17% in 359 days on average, 12% a year, one in twenty −18%; at the order for relief 11% in 200 days, one in twenty −22%. After the flood 21% and 27% a year. (Those are the first build's; section 6 has today's.) Buying on the announcement of an offer and taking it: −3% on average net of dealers, and refusing is no better.
+An Heir is held back by the size of the classes, which is as it should be. The scratch model leaves out insurers, funds and trusts as bidders, the motion for a committee, and row by row failures other than 1129(b)(1); it gives the committee's seat on purchase. **The bands are targets for the module.** If the Partner's middle is under 1, raise the 1.14 in section 8, then the .30 in `lim`. If over 4, or the 95% world over 6, lower the .60 first. Leave the odds of default alone.
 
 ## 17. Doors, and how each is shut
 
@@ -567,13 +590,13 @@ Until step 3 the employers move the towns and nobody can move an employer on pur
 4. Slices: forty against one, buying, selling, there and back; no profit in a world without dice.
 5. Tax: premium held to the call gives no loss; the ¼-point line on either side; margin share at a loan of half, one and three times the exempts; the overlay case above; a company refused.
 6. Freshness: on the day an employer files, sells or is liquidated, by the engine or by him, the close contains it, and `mark` a second time changes nothing.
-7. Bands of sections 6 and 7 within the 5 and 95% shown, over 12 worlds; levered good bonds lose in over 40% of Present-day years; the weakest four authorities' mean first year under 8% in each start.
+7. Bands of sections 6 and 7 within the 5 and 95% shown, over 24 worlds; levered good bonds lose in over 40% of Present-day years; the weakest four authorities' mean first year under 10% in each start (8 on twelve worlds; on these twenty-four the first build gave 9.1 and this one gives 8.9).
 8. Data: every place is on a list of real ones and every employer's `hq` is that place or marked as works; every `LAW` record has auth, cite and sure; forbidden words (section 3); no quotation marks in a place's templates; "Real places, invented finances" on every new page, sheet and report.
 9. Lab median for a held good bond within a point of the engine over a year; the risk report's dv01 against a re-price. Leak round with `M.rng` flipped; links, shell and sheets tests extended. Under .6 ms a day and 220 KB after ten years.
 
-**2. Trouble.** `c9.js`: offers, chapter 9, Title VI and III, no court, the committee, `muni.direct`, the two live cases, funds and trusts, letters, case page, the codex on the law, with section 20 done first. Tests, `test/c9.test.mjs`:
+**2. Trouble.** `c9.js`: offers, chapter 9, Title VI and III, no court, the committee, `muni.direct`, the two live cases, funds and trusts, letters, case page, the codex on the law, with section 20 done first. Tests, `test/c9.test.mjs`, and `test/c9-holder.test.mjs` for what the attackers of the first release found:
 1. Every stage reachable in every kind of state; no Georgia, Illinois, Colorado or Nevada issuer ever has a petition; a refused *ask* never files; States never stop; Puerto Rico never meets 109(c) or 943(b).
-2. The actions that do not exist: 303, a trustee, conversion, a creditor's plan. A refused plan ends in dismissal, but for leave in .15 of 400.
+2. The actions that do not exist: 303, a trustee, conversion, a creditor's plan. A refused plan ends in dismissal, but for time for a third in .15.
 3. The estimate adds up: Σ est·claim = PV within the clamps; a revenue class unmoved by PEN; pledges in order; California and Rhode Island ULT at par first.
 4. Each row of 943(b) made to fail, and one accepting impaired class needed.
 5. Ballots: 1126(c) by amount and number, turnout, a class with one voter, an insurer's votes.

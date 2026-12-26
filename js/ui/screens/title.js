@@ -27,6 +27,6 @@ export default {
         h('h2', 'Pick your grandfather'), h('div.cards', Object.entries(DIFFICULTY).map(([k, d]) => card('difficulty', k, d, money(d.cash)))),
         h('h2', 'Sign the partnership agreement'),
         h('div.grid', h('div.w4', field('Your name', h('input', { type: 'text', id: 'nm', maxlength: 40, value: st.name, oninput: (e) => { st.name = e.target.value; } }))), h('div.w4', field('Firm', h('input', { type: 'text', id: 'fm', maxlength: 40, placeholder: (st.name.trim().split(' ').pop() || 'Your') + ' Partners', value: st.firm, oninput: (e) => { st.firm = e.target.value; } }))), h('div.w4', field('Length of career', select([[5, '5 years'], [10, '10 years'], [15, '15 years'], [25, '25 years'], [0, 'Until they carry you out']], st.years, (v) => { st.years = +v; }, { id: 'yr' }))), h('div.w4', field('World seed (optional)', h('input', { type: 'text', id: 'sd', maxlength: 24, placeholder: 'Any word gives a repeatable world', value: st.seed, oninput: (e) => { st.seed = e.target.value; } })))),
-        h('div.row.mt2', btn('Ring the opening bell', begin, { c: 'pri lg', ic: 'bell' }), h('span.mut.sm', 'All companies, people and funds are invented. The law and the arithmetic are not.'))));
+        h('div.row.mt2', btn('Ring the opening bell', begin, { c: 'pri lg', ic: 'bell' }), h('span.mut.sm', 'All companies, people and funds are invented. States and cities are real, and their troubles here are not. The law and the arithmetic are.'))));
   },
 };

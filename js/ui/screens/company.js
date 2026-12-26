@@ -1,5 +1,5 @@
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, chip, note, empty, chg, kv, term, FMT, tone, modal, select, ic } from '../kit.js';
-import { ISSUER } from '../../data/munis.js';
+import { ISSUER, REAL } from '../../data/munis.js';
 import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
@@ -36,7 +36,7 @@ function whyMoved(S, c) { // a loss nobody has announced still has an address
     h('p.sm.mut.mt', 'The last line is what people have come to think of this company alone: its growth, its results, its debts, or a bid. Much of it never makes the paper.'));
 }
 // The towns whose taxes, or whose airport, depend on it.
-export const worksIn = (S, c) => { const L = S.muni ? Object.values(S.muni.is).flatMap((x) => x.emp.filter((e) => e.co === c.id && !e.gone).map((e) => [x.id, e.w])).sort((a, b) => b[1] - a[1]) : []; return L.length > 0 && h('div.sm', h('span.mut', 'Works in: '), L.map(([id, w], i) => [i ? '; ' : '', h('a', { onclick: () => G.go('munis', id) }, ISSUER[id].name), `, ${pct(w, w < .01 ? 1 : 0)} of its ${ISSUER[id].k === 'T' ? 'tax base' : 'revenue'}`])); };
+export const worksIn = (S, c) => { const L = S.muni ? Object.values(S.muni.is).flatMap((x) => x.emp.filter((e) => e.co === c.id && !e.gone).map((e) => [x.id, e.w])).sort((a, b) => b[1] - a[1]) : []; return L.length > 0 && h('div.sm', h('span.mut', 'Works in: '), L.map(([id, w], i) => [i ? '; ' : '', h('a', { onclick: () => G.go('munis', id) }, ISSUER[id].name), `, ${pct(w, w < .01 ? 1 : 0)} of its ${ISSUER[id].k === 'T' ? 'tax base' : 'revenue'}`]), h('span.mut', { style: { fontStyle: 'italic' } }, `. ${REAL}`)); };
 function yours(S, c) { // what the player has here, what it cost, and what it has set running
   const L = holdings('P').filter((r) => r.c === c), g = groupStake(S, 'P', c), O = S.orders.some((o) => o.co === c.id && root(S, o.eid) === 'P'), wait = c.status === 'public' && hsrView(S, 'P', c).until != null, say = wait || (g >= .005 && c.status === 'public' && c.ctrl !== 'P') ? stakeSays(S, c) : null; if (!L.length && !O && g < 5e-4 && !wait) return null;
   return panel('Your position', h('div.col', say && note(h('div.col', { style: { gap: '8px' } }, h('span', say[1], '.'), say[2] && h('div.row', say[2])), say[0]),

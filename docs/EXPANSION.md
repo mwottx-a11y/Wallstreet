@@ -182,7 +182,7 @@ P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the e
 | The save when first opened; packed | 4.21 MB; 1.25 | 4.46, +6.0%; 1.31 | |
 | The same two years on; packed | 6.18; 1.73 | 6.60, +6.8%; 1.83 | |
 
-After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the name of one fund that was changed because a real one has it. The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
+After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the names of six buyout funds that were changed because real ones have them or come close (Halyard Crest, Tern & Dunlin, Marrowstone, Harbinger Lane, Foxglove and Stonecrop are the ones that went). The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
@@ -287,3 +287,14 @@ Found when five attackers had been at release 1, in the private half and in what
 | 43 | A default swap held to its last day by a listed company of his turned the index into nothing, in the live game too, and the towns went with it | no years, no toll; a career that comes in so is put right (`sound`, priv.js); the towns take no news from an index that has none |
 | 44 | **A phone caught between two releases mixed their files,** and could be left with a page that would not start | whole editions (docs/UI.md, Offline) |
 | 45 | Nobody told a newcomer of the municipal market, whose first offer closes in a month | a letter from counsel on the first morning (`hello`, muni.js) |
+
+Found in the municipal half by five who tried to break release 1:
+
+| | Found | Mended |
+|---|---|---|
+| 46 | The first two cases, a filed plan, a confirmed one, an amended one and a weak town's last three weeks before a maturity were all worth more than their price, with the difference printed on the page | the price in court, the dealer's memory during an offer, a town that cannot borrow does not repay (MUNI_MODEL sections 6 to 8) |
+| 47 | Nobody new stopped paying for five years in the Present day and Binge | three towns open short of money, and the rest drift more slowly |
+| 48 | Where no court can bind a holder the player's bonds were exchanged without his being asked | he takes the terms or keeps his bonds; with a third of a class he bargains |
+| 49 | A class paid in full lost its lien and its maturity; a third plan was confirmed the day the second was refused; a committee's settlement cast its members' votes; a Title VI vote needed no court; only a tenth of a class might object | sections 1124, 930(a)(5), 1126(a), 2231(m) and 1109(b) as they stand (MUNI_MODEL sections 8 to 10) |
+| 50 | A headline about a real city could be taken for news | "invented" on each, and "Real places, invented finances" over every list and letter that holds one |
+| 51 | Whoever bought into an open offer was never asked for his answer, and the page's Buy led to a bond that dealers had none of | a letter, and another before it closes; the ticket goes from bond to bond of a class |
