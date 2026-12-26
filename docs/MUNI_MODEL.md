@@ -199,7 +199,7 @@ insurance law (an insurer may not be a debtor, section 109(b)(2)), pays 25 cents
 One new key, `S.muni`, called M. The player's portfolio gains `muni` the first time he buys. Nothing else in S changes shape.
 
 ```
-M = { v:1, rng, nid (from 5e6), d0, pi (price level since), rho, fl, rw, cr0, ix, hist:{d,ix,r10,rho,hy} (weekly, 520),
+M = { v:1, rng, nid (from 7e6), d0, pi (price level since), rho, fl, rw, cr0, ix, hist:{d,ix,r10,rho,hy} (weekly, 520),
   ex:{y, inc, dis}            this tax year's exempt interest and disallowed margin interest
   is:{id:Issuer}, bd:{id:Bond}, ins:[{id,s,paid,st}], cases:[Case], done:[summary, last 12],
   ab:[Stream], ask:{state:{d,co}}, tr:[{d,b,is,f,px}] (his trades, 65 days), news:[…160], lock:{issuer:{till,why}}, seeded:1 }
@@ -478,7 +478,7 @@ Every one returns a sentence: "Bought $20.0m of State of Georgia 4.50% of 2045 a
 `m_settle` (1), `m_rows` (2; which row), `m_confirm`, `m_refused` (3), `m_out` (2), `m_nocourt` (2), `m_t3` (3), `m_abate` (1), `m_close` (2), `m_call` (0), `m_panic` (2), `m_ratio` (1), `m_insurer` (2), `m_insurer_dead` (3), `m_election` (1), `m_open` (2: the two cases already running, once).
 Tone: "Springfield, Ohio eligible for chapter 9, court finds". "Harrisburg offers new bonds for old, and fewer of them". "Judge would confirm plan but for one row". "Exchange fails with 88% in favour of it".
 
-**Letters**, only to a holder or to whoever runs the employer: the offer (default no); the petition and what it does to his class; the eligibility hearing; the seat; the plan; the town's answer; the judge's rows and the modified plan; the ballot; a refusal; the call notice; an insurer paying instead; 25% of an authority under its covenant; an abatement stopped; the margin interest not deducted, once, the first January.
+**Letters**, written under `own`, only to a holder or to whoever runs the employer: the offer (default no); the petition and what it does to his class; the eligibility hearing; the seat; the plan; the town's answer; the judge's rows and the modified plan; the ballot; a refusal; the call notice; an insurer paying instead; 25% of an authority under its covenant; an abatement stopped; the margin interest not deducted, once, the first January.
 
 **Missions**, after the present fifteen: *Something the Treasury cannot have* (an exempt bond that leaves more after tax than the Treasury of its length); *Read the pledge* (open the line of payment of an issuer in trouble); *A third of the ballots* (hold it in a class in a case). **Distinctions:** Coupon Clipper ($5m of exempt interest); Official Committee (serve to an effective date); Consensual
 (a plan confirmed with every class accepting, one of them at your figure); Section 930(b) (refuse a plan and see the case dismissed; secret); Company Town (run an employer of a fifth of a place); Pillar of the Community (five years of a promise kept).
@@ -490,10 +490,10 @@ Jefferson County 2011, Central Falls 2011, Harrisburg 2011, Stockton 2012, Detro
 
 ## 15. Randomness, old saves, what cannot be inferred
 
-- **Streams.** `M.rng = hash(S.seed + '|muni|' + scenario)`. When shared code must run (`fileSuit`, `inbox`, `addHeat`), `own(S, f)` lends it M's `rng` and `nid` and takes them back in a `finally`. Ids start at 5,000,000, because `legal.js noise` hashes a suit's id and one extra `uid(S)` would change a judge. The private-companies half starts elsewhere.
+- **Streams.** `M.rng = hash(S.seed + '|muni|' + scenario)`. When shared code must run (`fileSuit`, `inbox`, `addHeat`), `own(S, f)` lends it M's `rng` and `nid` and takes them back in a `finally`. Ids start at 7,000,000, because `legal.js noise` hashes a suit's id and one extra `uid(S)` would change a judge. The private companies have 5,000,000, and letters of both lie in one inbox, where `inbox.answer` finds them by number.
 - **Exactness, measured:** 330 days of the real engine with the scratch model beside it and without are the same string of JSON. The module keeps that while it writes nothing outside `S.muni` until the player acts. Its news stays in `M.news`, because `S.news` is capped at 900 and feeds the paper. **Not exact:** once he buys, his cash, tax and margin; once he closes a works or is granted terms, that company; letters then in
   `S.inbox`. Nothing else.
-- **Old saves.** The first `daily`, or `G.offer` before the first paint, calls `ensure(S)`: opens M from the day's macro and companies as they are, marks it, and rebuilds the ten-year ratio from `S.hist`. A card on the desk, once. `S.v` stays 1.
+- **Old saves.** `G.start`, through which every game passes, new or loaded, calls `ensure(S)` before the first paint and after `open(S)` of the private register, some of whose companies are employers here; a game run without the interface does it in the first `daily`. **Never while `S.flags.prologue` is set**: the prologue steps every module for a year, and would hand over a market whose two live cases were long finished. `ensure` opens M from the day's macro and companies as they are, marks it, and rebuilds the ten-year ratio from `S.hist`. A card on the desk, once. `S.v` stays 1.
 - **The two live cases.** `ensure` also draws from `M.rng`: one of HBG, BRP, SPO, TOL *in court*, order for relief entered, plan due in 45 to 75 days, committee being formed; and one of JCS, SCN, MHD, SPO, TOL, HBG (not the first) *with an offer open* for 20 more days. Its reserves are put at −2% of revenue, its room at used, `x` down .05 (authority .03). `m_open` says that both are the game's invention. If
   M was made by a build without cases, `seeded` is unset and the next `daily` does it.
 - **Hidden:** nothing but `M.rng`. Every draw happens on the day it is published; odds shown are the odds used. `leak-world.mjs twist` also flips `M.rng`, and the round reads the new pages.
@@ -544,7 +544,7 @@ An Heir is held back by the size of the classes, which is as it should be. The s
 Four steps, each playable, each committed with its tests green and the 508 old ones untouched.
 
 **1. The market.** `data/munis.js` with the law records, `muni.js`, ledger, audit, trade, tax, margin, `account`; market page, issuer, ticket; desk, tax report, risk, Lab; news; old saves. An issuer that runs out goes to *no court*. Tests, `test/muni.test.mjs`:
-1. Two worlds, 400 days, with the module and with it unregistered: equal after deleting `S.muni`. The same through `startGame`.
+1. Two worlds, 400 days, with the module and with it unregistered: equal after deleting `S.muni`. The same through `startGame`, after which `S.muni` does not exist until the next day. Once more with the private register beside it (`test/join.test.mjs`).
 2. A save of the present release kept as a fixture: loads, `audit` empty, every price, cash and net worth the same before and after `ensure`, plays 260 days.
 3. `audit` empty after 2,000 random municipal actions over three years in each scenario; every preview pure and equal to its action to 1e-9.
 4. Slices: forty against one, buying, selling, there and back; no profit in a world without dice.
