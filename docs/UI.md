@@ -77,6 +77,7 @@ The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir
   a new screen needs a line in `NEXT` or a case in `subject()`. `kpi(..., {go})` makes a figure a link. `test/links.test.mjs` walks them.
 - **Hedges** (`options.js`): `owned()` says what is held of an underlying, swaps included; `hedge()` prices the one option nearest to answering for it; `hedgeSheet()` offers it. The options page shows the first two on every view. `G.afterShort()` makes the offer after a short;
   one worked over days is remembered in `S.flags.capAsk` and offered by the clock when the order is gone (`filled()`).
+- **Strips**: on a phone the sections, tabs and `.acts` wrap. Do not make them scroll sideways and do not animate the ticker in CSS: iOS draws both as separate layers and was seen to lose them. `mend()` rebuilds the strips that still scroll.
 - **The trail**: `G.go` records each page with how far down it was, `G.back()` returns to it. History entries carry `{n, k}`: which stop, and how many of ours lie behind it. Same address, same stop.
 - **Colours** are tokens in `:root`, written twice: plain light values for browsers without `light-dark()` (before Safari 17.5 and Chrome 123), then the pairs inside
   `@supports`. Rules and screens use `var(--…)` only, never `light-dark()` directly. Text tokens keep 4.5:1 on every background; `test/shell.test.mjs` checks both.

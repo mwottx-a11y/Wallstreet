@@ -64,9 +64,8 @@ hr{border:0;border-top:1px solid var(--line);margin:12px 0}
 .badge{position:absolute;top:1px;right:0;background:#ff5d78;color:#2a0711;font-size:11px;font-weight:700;line-height:17px;min-width:17px;padding:0 4px;border-radius:9px;text-align:center}
 #top select{background:var(--board2);border:1px solid var(--board-line);color:var(--board-ink);height:36px;border-radius:var(--r);padding:0 8px;max-width:210px}#top select option{background:var(--panel);color:var(--ink)}
 #tape{grid-area:tape;background:var(--board2);color:var(--board-ink);height:26px;overflow:hidden;white-space:nowrap;font-size:13px;line-height:26px;font-variant-numeric:tabular-nums;position:relative}
-#tape .run{display:inline-block;will-change:transform;animation:tape var(--dur,90s) linear infinite}#tape:hover .run{animation-play-state:paused}
+#tape .run{display:inline-block} /* moved along by app.js. An animation in CSS would make it a layer of its own, thirteen thousand pixels wide, and iOS runs out of room for such things and leaves them blank */
 #tape a{color:inherit;text-decoration:none;margin-right:26px}#tape b{font-weight:650;margin-right:5px}#tape .up{color:#7fdcd2}#tape .down{color:#ffa3b2}
-@keyframes tape{to{transform:translateX(-50%)}}
 #rail{grid-area:rail;background:var(--board);color:var(--board-ink);width:calc(176px + env(safe-area-inset-left));overflow:auto;padding:8px 8px max(20px,env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));scrollbar-width:thin}
 #rail .grp{font-size:12px;color:var(--board-ink2);padding:12px 10px 4px}
 #rail button{display:flex;align-items:center;gap:10px;width:100%;background:none;border:0;border-radius:var(--r);padding:8px 10px;text-align:left;cursor:pointer;color:inherit;font-weight:500}
@@ -175,7 +174,7 @@ button,a,input,select,label,.card,.term{-webkit-tap-highlight-color:transparent;
 @media(max-width:820px){
   .w3,.w4,.w5,.w6,.w7,.w8,.w9{grid-column:span 12}h1{font-size:26px}h2{font-size:20px}
   .grid,.col{gap:12px}.panel{padding:13px 14px;border-radius:10px}.kpi.big b{font-size:32px}.kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}.head{margin-bottom:10px;gap:10px}.head .row{width:100%}.head .row>.btn{flex:1 1 auto}
-  .tabs{margin-inline:-12px;padding-inline:12px}.tabs button{min-height:46px;padding:9px 12px}
+  .tabs{flex-wrap:wrap;overflow:visible;gap:0}.tabs button{min-height:42px;padding:8px 10px}
   table{font-size:14px}th,td{padding:8px 8px}.scroll .name,.scroll td:first-child,.scroll th:first-child{position:sticky;left:0;background:var(--panel);z-index:1}.scroll td:first-child{max-width:42vw}table.kv td{padding:6px 0;position:static}
   .wire a{padding:10px 0}.wire .hl{font-size:16.5px}.empty{padding:20px 8px}
 }
@@ -191,7 +190,7 @@ button,a,input,select,label,.card,.term{-webkit-tap-highlight-color:transparent;
   body{font-size:15px;overscroll-behavior:none}.hide-s{display:none!important}#top .mast{display:block}
   #app{grid-template:auto auto auto auto minmax(0,1fr) auto/minmax(0,1fr);grid-template-areas:"top" "tape" "note" "sub" "main" "dock"}#rail{display:none}
   #top{gap:12px;padding:6px 12px 3px;padding-top:max(6px,calc(env(safe-area-inset-top,0px) + var(--haze,0px)*.72));padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))}#top .ib{width:44px;height:44px;margin-inline:-4px}#tape{height:24px;line-height:24px}
-  #sub:not([hidden]){grid-area:sub;display:flex;gap:4px;overflow-x:auto;padding:7px 12px;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));background:var(--bg);border-bottom:1px solid var(--line2);scrollbar-width:none;position:relative}#sub::-webkit-scrollbar{display:none}#sub button{border:0;background:none;color:var(--ink2);font-weight:580;padding:0 13px;min-height:36px;border-radius:99px;white-space:nowrap;cursor:pointer;position:relative;flex:none}#sub button[aria-current=page]{background:var(--act);color:var(--act-ink)}#sub .badge{position:static;margin-left:6px;display:inline-block}
+  #sub:not([hidden]){grid-area:sub;display:flex;flex-wrap:wrap;gap:2px 0;justify-content:space-between;padding:7px 6px;padding-inline:max(6px,env(safe-area-inset-left)) max(6px,env(safe-area-inset-right));background:var(--bg);border-bottom:1px solid var(--line2);position:relative}#sub button{border:0;background:none;color:var(--ink2);font-weight:580;font-size:clamp(13px,3.6vw,14.5px);padding:0 clamp(5px,2.3vw,13px);min-height:36px;border-radius:99px;white-space:nowrap;cursor:pointer;position:relative;flex:none}#sub button[aria-current=page]{background:var(--act);color:var(--act-ink)}#sub .badge{position:static;margin-left:6px;display:inline-block}
   #main{padding:12px 12px 26px;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right));-webkit-overflow-scrolling:touch}
   /* z-index: iOS stacks a scrolling #main above the dock and would cut the top off the go button. The labels may stand closer to the foot than the safe area says; the home bar takes 13px */
   #dock{grid-area:dock;display:block;background:var(--board);color:var(--board-ink);position:relative;z-index:5;padding:0 env(safe-area-inset-right) max(0px,calc(env(safe-area-inset-bottom,0px) - 24px)) env(safe-area-inset-left);user-select:none;-webkit-user-select:none}
@@ -203,7 +202,10 @@ button,a,input,select,label,.card,.term{-webkit-tap-highlight-color:transparent;
   #toasts{left:10px;right:10px;width:auto;bottom:calc(78px + env(safe-area-inset-bottom))}.running #toasts{bottom:calc(126px + env(safe-area-inset-bottom))}#modal.on~#toasts{bottom:calc(78px + env(safe-area-inset-bottom))}.toast:not(.full) .tm{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}#tip{font-size:14px;max-width:min(320px,calc(100vw - 12px))}
 }
 @keyframes sheet{from{transform:translateY(40px);opacity:.4}}
-@media(max-width:640px){#top .mast{display:none}#top .date b{font-size:15px}.acts{flex-wrap:nowrap!important;overflow-x:auto;margin-inline:-12px;padding-inline:12px;width:auto!important;flex:1 0 calc(100% + 24px)!important;scrollbar-width:none}.acts::-webkit-scrollbar{display:none}.acts>.btn{flex:none!important}.head h1{font-size:25px}.dlg .grid{gap:14px}}
+@media(max-width:640px){#top .mast{display:none}#top .date b{font-size:15px}.acts{gap:7px!important;width:100%!important;flex:1 0 100%!important}.acts>.btn{flex:1 1 auto!important;padding-inline:10px;min-height:42px}.head h1{font-size:25px}.dlg .grid{gap:14px}}
 @media(max-width:430px){.hide-xs{display:none!important}}
 @media(max-width:820px) and (max-height:480px),(max-height:480px) and (pointer:coarse){#tape{display:none}#toasts,.running #toasts,#modal.on~#toasts{bottom:calc(58px + env(safe-area-inset-bottom));right:max(10px,env(safe-area-inset-right));left:auto;width:min(440px,calc(100vw - 20px))}#dock{display:flex;align-items:center}#dock .tabs5{flex:1 1 auto}#dock .strip{flex:none;border:0;padding:4px 10px}#dock .tab span:not(.badge){display:none}#dock .tab{min-height:40px}#dock .go{width:46px;height:46px;margin-top:-6px}#sub:not([hidden]){padding-block:3px}}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}#tape .run{animation:none}}
+/* On a phone the strips that must never be missing (sections, tabs, buttons) wrap and do not scroll sideways: on iOS whatever scrolls is drawn as a layer of its own, and the system was seen to lose them.
+   Those that still scroll are taken apart and put together again when the page comes back or a sheet closes (app.js, mend) */
+.mend *{overflow-x:clip!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition:none!important}}

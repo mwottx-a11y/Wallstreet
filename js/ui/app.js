@@ -139,11 +139,20 @@ function drawDock() {
 function drawSub() { const g = GROUP[V.id], ids = g != null && g !== 3 && g !== 4 ? NAV[g][1] : g != null ? [...NAV[3][1], ...NAV[4][1]] : []; const el = $('sub'); morph(el, h('nav', { id: 'sub', 'aria-label': 'Pages in this section', hidden: !ids.length }, ids.map((i) => h('button', { type: 'button', 'aria-current': V.id === i ? 'page' : null, onclick: () => G.go(i) }, SCREENS[i].nav, badge(waiting(i))))));
   if (T.subAt !== V.id) { T.subAt = V.id; const on = el.querySelector('[aria-current]'); on && el.scrollTo({ left: on.offsetLeft - el.clientWidth / 2 + on.offsetWidth / 2 }); } }
 function more() { const S = G.S, own = groupOf(S, 'P'), it = (i) => h('button.tile', { type: 'button', onclick: () => { closeModal(true); G.go(i); } }, ic(SCREENS[i].icon, 24), h('span', SCREENS[i].nav), badge(waiting(i))); modal({ title: 'More', body: () => h('div.col', h('button.btn.lg', { type: 'button', onclick: () => { closeModal(); palette(); } }, ic('search', 18), 'Find a company, rival or term'), own.length > 0 && h('label.f', 'Acting as', select([['P', 'Yourself'], ...own.map((c) => [c, S.cos[c].name])], G.as(), (v) => { S.flags.as = v; G.rerender(); }, { id: 'act-as2' })), NAV.map(([g, ids]) => h('div', h('div.sm.mut.mb', g || 'Home'), h('div.tiles', ids.map(it)))), h('button.btn', { type: 'button', onclick: () => { closeModal(); menu(); } }, ic('gear', 18), 'Save, load, sound')) }); }
-let tapeSet = null, tapeDay = -99; function drawTape() {
+let tapeSet = null, tapeDay = -99, tapeX = 0, tapeT = 0, tapeW = 0; const still = matchMedia('(prefers-reduced-motion:reduce)');
+function rollTape(t) { // 45 px a second, thirty times a second. Its own width is measured now and then, since prices change length
+  requestAnimationFrame(rollTape); const dt = t - tapeT; if (dt < 32) return; tapeT = t; const r = live() && !modalOpen() && !still.matches && !document.hidden && $('tape')?.firstChild; if (!r?.style || dt > 1000) return;
+  if (!tapeW || Math.floor(t / 4000) !== Math.floor((t - dt) / 4000)) tapeW = r.offsetWidth / 2; if (tapeW > 0) { tapeX = (tapeX + dt * .045) % tapeW; r.style.transform = `translateX(${-tapeX.toFixed(1)}px)`; }
+}
+// iOS keeps what scrolls sideways in layers of its own and has been seen to lose them, on coming back to the app or after the keyboard. Taking the scrolling away for a frame makes it build them again.
+const phoneOS = navigator.standalone || /iP(hone|ad|od)/.test(navigator.userAgent); let mending = 0;
+function mend() { if (!phoneOS || mending || !live()) return; mending = 1; const e = document.documentElement; try { if (visualViewport?.offsetTop || scrollY) scrollTo(0, 0); } catch { /* no viewport to put right */ } const L = [...document.querySelectorAll('#main *')].filter((x) => x.scrollWidth > x.clientWidth + 1 && x.scrollLeft).map((x) => [x, x.scrollLeft]); e.classList.add('mend'); requestAnimationFrame(() => requestAnimationFrame(() => { e.classList.remove('mend'); for (const [x, l] of L) x.scrollLeft = l; mending = 0; })); }
+addEventListener('visibilitychange', () => { if (!document.hidden) setTimeout(mend, 60); }); addEventListener('pageshow', () => setTimeout(mend, 60)); addEventListener('focus', () => setTimeout(mend, 60)); G.mend = mend;
+function drawTape() {
   const S = G.S; if (!tapeSet || S.day - tapeDay > 21 || tapeSet.S !== S) { const own = Object.keys(S.ents.P.port.eq), all = S.order.filter((i) => S.cos[i].status === 'public'), big = [...all].sort((a, b) => S.cos[b].px * S.cos[b].shares - S.cos[a].px * S.cos[a].shares).slice(0, 24), mv = [...all].sort((a, b) => Math.abs(S.cos[b].px / S.cos[b].p0 - 1) - Math.abs(S.cos[a].px / S.cos[a].p0 - 1)).slice(0, 14); tapeSet = { S, ids: [...new Set([...own, ...S.watch, ...mv, ...big])].slice(0, 46) }; tapeDay = S.day; }
   const it = (nm, p, c, go) => h('a', { onclick: go, tabindex: -1 }, h('b', nm), p + ' ', h('span', { class: c >= 0 ? 'up' : 'down' }, spct(c, 2)));
   const one = () => [it('INDEX', S.idx.toFixed(1), S.idxR || 0, () => G.go('stocks')), it('10Y', pct(yld(S, 10), 2), 0, () => G.go('credit')), ...tapeSet.ids.filter((i) => S.cos[i] && S.cos[i].status !== 'dead').map((i) => it(i, px(S.cos[i].px), S.cos[i].px / S.cos[i].p0 - 1, () => G.go('company', i))), ...['CL', 'GC', 'HG', 'ZC'].map((c) => it(CMD[c].name.toUpperCase(), px(S.cmd[c].px), S.cmd[c].p0 ? S.cmd[c].px / S.cmd[c].p0 - 1 : 0, () => G.go('commodities', c)))];
-  morph($('tape'), h('div', { id: 'tape', 'aria-hidden': 'true' }, h('div.run', { style: { '--dur': '150s' } }, one(), one())));
+  morph($('tape'), h('div', { id: 'tape', 'aria-hidden': 'true' }, h('div.run', { style: { transform: `translateX(${-tapeX}px)` } }, one(), one())));
 }
 
 // ---------- search ----------
@@ -201,4 +210,5 @@ try { snd.on = localStorage.getItem('cl-snd') !== '0'; } catch { /* no storage *
 globalThis.CL = G; // console access for the curious
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').then(() => navigator.serviceWorker.ready).then((r) => { // offline play when self-hosted: tell the worker which files this page is made of, so one visit is enough
   const fonts = [...document.styleSheets].flatMap((s) => [...s.cssRules].filter((x) => x.type === 5).map((x) => new URL(/url\("?([^")]+)/.exec(x.style.getPropertyValue('src'))[1], s.href || location.href).href)); r.active.postMessage({ keep: [...new Set([...performance.getEntriesByType('resource').map((e) => e.name), ...fonts])].filter((u) => u.startsWith(location.origin + '/')) }); }).catch(() => {});
-relist().then(() => { render(true); requestAnimationFrame(frame); });
+try { history.scrollRestoration = 'manual'; } catch { /* sandboxed frame */ } // the trail knows how far down each page was; the browser would only guess
+relist().then(() => { render(true); requestAnimationFrame(frame); requestAnimationFrame(rollTape); });
