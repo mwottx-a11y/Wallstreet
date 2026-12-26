@@ -319,7 +319,7 @@ All through `act`, all with a pure `preview` of the same name in `priv.js` retur
 | `pv.lend` | `proc, hold, spread, cush: .25|.35|.45` | Offers to lend all or part; from .25 | "That is more than you have, and nobody lends against it." |
 | `pv.agent` | `debt, how: 'waive'|'cure'|'reserve'|'call'|'keys'|'sale'` | What the Required Lenders do about a breach | "You hold 30% of the class. The others will decide, and tell you." |
 | `pv.join` | `proc, amt, terms: { part, div }, pre` | Takes 10% to 60% of a round, or .25 to 3 as one of several; group under half the company afterwards | "They will take your money at $126m before it. Not at $90m." · "They read the paragraph twice and handed it back." |
-| `pv.out` | `co, q` or `debt, face`; then `id`, and `no` | Looks for a buyer: 25 days, then a letter with a number between 70% and 86% of the going concern, or 1.5 to 4 points under a loan's price. Within 130 days of making a loan the fee goes back | "It is under offer already. Wait and be paid." |
+| `pv.out` | `co, q` or `debt, face`; then `id`, and `no` | Looks for a buyer: 25 days, then a letter with a number between 70% and 86% of the going concern, or 1.5 to 4 points under a loan's price, 4 to 7 while the borrower is in trouble. (At 1.5 to 4 throughout, a piece bought from a lender who went 2 to 4 under could be asked round the same week, and again until the number suited.) Within 130 days of making a loan the fee goes back | "It is under offer already. Wait and be paid." |
 | `pv.redeem` | `debt` | Asks for the preferred to be redeemed, from its fifth year | "The certificate says the fifth anniversary." |
 | `pv.vote` | `proc, yes` | Consent of a series he controls, where it has a veto | "The others hold more of the series than you do." |
 
@@ -572,7 +572,7 @@ Twelve worlds put a middle within two or three points a year. `tools/simulate.mj
 | Families and funds' companies, left alone three years | 16, 4 | +0.6 | +3.2 |
 | The same, sold after eighteen months | 32, 8 | +4.0, -9.0 | -1.3, -7.4 |
 | Loans of companies in trouble, held to the end. Present day; After the flood | 11, 3; 23, 3 | | -0.2; +0.5 |
-| Suppliers' claims, the same. Present day | 15, 3 | | +2.0 |
+| Suppliers' claims, the same. Present day; After the flood | 15, 3; 17, 3 | | +2.0; +2.5 |
 
 One run in four worlds put a middle at +8.3, with +1.4 pooled; over the twelve worlds it is about +5 and +2.8. Cutting where there is no fat costs money, which is the reason the accounts show overheads beside those of the trade.
 **What diligence is worth cannot be read off whole careers.** Seven runs of two years' auctions came out the wrong way round: -10 to -27 a year with it, -3 to -10 without, on 5 to 28 purchases a run, because the luck of a dozen businesses is ten times the thing measured. So it was taken two other ways. The same 350 auctions decided three times on the day, once for each depth of knowledge: at a bid 18% over what the bidder thinks it is worth, the cheque loses 20% on the book, 15% with the quality of earnings and 13% with everything, fees on lost auctions included. And the same purchase played twice for two years, with the dossier and with it deleted: the two worlds are equal to the bit, sale price included, so nothing in the engine punishes the man who looked. The first of these is a test.
