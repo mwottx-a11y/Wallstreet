@@ -468,7 +468,7 @@ Towns are real, so the rule of MUNI_MODEL section 3 binds here too: no act, moti
 
 | From | When | The point |
 |---|---|---|
-| A bank | an old save's first day; day 5 of a new game | There is a market without a tape, and here is its page |
+| A bank | day 5 of a new game. An old save has the card on the desk instead, one for both markets (docs/EXPANSION.md, section 3) | There is a market without a tape, and here is its page |
 | A bank | a sale he could afford opens | Teaser: trade, region, "Project Trowel". Buttons: sign, or bin it |
 | Counsel to an ad hoc group | a company in trouble he could step into | Who is owed what, what the owner took out and when, and what is for sale |
 | An owner | answers `pv.call` | One of nine letters by owner and mood |
