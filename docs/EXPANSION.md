@@ -308,3 +308,8 @@ Found when the money of the private half was counted again (the figures are in P
 | 54 | **Opening every auction, to be outbid, was a living:** a fee of 3% for a bid that had cost nothing, in listed cases as well | the first bid costs 2% |
 | 55 | **The lender's file was thrown out on the morning it came,** in every career older than a year, so nobody could read before he bid | kept while it is good; the ticket in court shows his own figure beside the market's, and the overheads that no bidder pays for |
 | 56 | Whoever bought all of them in court, at any price, and left them alone came out ahead: a sick business that has been through court grows faster than its price said | rivals bid 6% more (`COURT`) |
+| 57 | **Suppliers' claims in a private company's case were still priced the old way,** at 19 to 52 cents for what was paid at 74 to 100 ten weeks later: +37 points a year on $50m, in eight worlds of eight | one estimate, `outlook`, for the loans, the claims, the pieces sold before a petition and every page that says what a class will get |
+| 58 | **The old owner of an insolvent company was paid in 27 sales of 38,** and suppliers whole in 33 of 44. The unsecured pool was what the last accounts said, 2% to 7% of value | a filing brings the claims that filings bring, for private companies |
+| 59 | A first bidder lost his fee when somebody else defaulted | he keeps it, unless the default is his. Private cases only: a listed one still cancels it |
+| 60 | The ticket charged for a first bid, and counted it against his purse, after the day for naming one had passed | asked of the calendar |
+| 61 | The figures for the careful rule did not repeat | taken again on 72 fresh worlds |
