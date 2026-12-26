@@ -15,6 +15,7 @@ import { account, eqReq, borrowFee, TAPE } from '../engine/market.js';
 import { OFFER, supply } from '../engine/sway.js';
 import { PHASES, SCAR, EASES, STIR, stir, swing, vixOf, settles, futPx, futAt, season } from '../engine/macro.js';
 import { H } from '../engine/hooks.js';
+import * as MU from '../engine/muni.js';
 import * as DV from '../engine/derivs.js';
 
 const bad = (msg) => ({ ok: false, msg });
@@ -232,10 +233,11 @@ export function viewAt(S, M, t, i = 0, full = false) { // full: own keys through
   const Z = soaked(S, M, t);
   for (const k in S.ind) V.ind[k] = M.ind[k] ? { ...S.ind[k], lvl: M.ind[k].lvl[p], g: M.ind[k].g[p], m: M.ind[k].m[p], at: Z.at[k] } : S.ind[k];
   for (const c in S.cmd) { const q = S.cmd[c], x = M.cmd[c] ? M.cmd[c][p] : q.x; V.cmd[c] = cmdAt(q, c, x, q.trend * Math.exp(v.cum[p]), V.day); if (M.cmd[c]) { [V.cmd[c].ap, V.cmd[c].ac] = Z.cm[c]; V.cmd[c].shock = M.sh[c][p]; } }
-  markGovs(S, V); return V;
+  markGovs(S, V); munis(S, V); return V;
 }
 const cmdAt = (q, c, x, trend, day) => { const seas = season(c, day); return { ...q, x, trend, seas, px: CMD[c].px * trend * Math.exp(x + seas) }; };
 function markGovs(S, V) { for (const id in S.govs) { const g = S.govs[id], T = Math.max((g.mat - V.day) / DAYS_YR, .001), y = yld(V, T); V.govs[id] = { ...g, y, px: g.cpn * (1 - Math.exp(-y * T)) / Math.max(y, 1e-6) + Math.exp(-y * T) }; } }
+function munis(S, V) { if (S.ents.P?.port.muni && S.muni) V.muni = MU.view(V, S.muni, S.muni.rho + .006 * (V.mac.crL - S.mac.crL)); } // his municipal bonds, re-marked. When credit frightens people their funds are sold as well
 // Instantaneous shock: {mkt, cr, vix, cmd:{}, ind:{}} are log moves, rates a parallel curve shift, short a policy-rate-only shift, curve a long-end one, gap/infl additive.
 export function shockView(S, x = {}) {
   const m = S.mac, V = { ...S, cos: { ...S.cos }, debts: { ...S.debts }, ind: { ...S.ind }, cmd: { ...S.cmd }, govs: {} }, r = x.rates || 0, crL = clamp(m.crL + (x.cr || 0), -1.2, 2.4);
@@ -243,7 +245,7 @@ export function shockView(S, x = {}) {
   for (const i in S.ind) if (S.ind[i].at == null) V.ind[i] = { ...S.ind[i], at: tide(S, i) }; for (const c in S.cmd) if (S.cmd[c].ap == null) V.cmd[c] = { ...S.cmd[c], ap: cap(1, S.cmd[c].x), ac: cap(-1, S.cmd[c].x) };
   for (const i of new Set([...Object.keys(x.ind || {}), ...Object.keys(x.indm || {})])) if (S.ind[i]) V.ind[i] = { ...V.ind[i], lvl: S.ind[i].lvl + (x.ind?.[i] || 0), m: S.ind[i].m + (x.indm?.[i] || 0) };
   for (const c in x.cmd || {}) if (S.cmd[c]) V.cmd[c] = cmdAt(V.cmd[c], c, S.cmd[c].x + x.cmd[c], S.cmd[c].trend, S.day);
-  markGovs(S, V); return V;
+  markGovs(S, V); munis(S, V); return V;
 }
 // The engine's margin and growth equations (company.js opsWeekly) without the noise.
 export function mgnTarget(V, co, s, mg = co.mg) {
@@ -422,7 +424,7 @@ function weekMac(S, M, t) { // just enough of a view for the operating equations
   const v = M.v, ind = {}, cmd = {}; for (const k in M.ind) ind[k] = { g: M.ind[k].g[t], m: M.ind[k].m[t] }; for (const c in M.cmd) cmd[c] = { x: M.cmd[c][t] };
   return { mac: { gdp: v.gdp[t], gap: v.gap[t], infl: v.infl[t] }, ind, cmd };
 }
-const portIncome = (S, e) => { let int = 0, div = 0; for (const k in e.port.debt) { const D = S.debts[k]; if (D && !D.pik) int += e.port.debt[k].q * effCpn(S, D) / 4; } for (const k in e.port.gov) int += e.port.gov[k].q * (S.govs[k]?.cpn || 0) / 4; for (const k in e.port.eq) div += e.port.eq[k].q * (S.cos[k]?.div || 0) / 4; return { int, div }; };
+const portIncome = (S, e) => { let int = 0, div = 0, ex = 0; for (const k in e.port.muni) { const b = S.muni?.bd[k]; if (b && !b.stop) { const x = e.port.muni[k].q * b.cpn / 4; if (b.tx) int += x; else ex += x; } } for (const k in e.port.debt) { const D = S.debts[k]; if (D && !D.pik) int += e.port.debt[k].q * effCpn(S, D) / 4; } for (const k in e.port.gov) int += e.port.gov[k].q * (S.govs[k]?.cpn || 0) / 4; for (const k in e.port.eq) div += e.port.eq[k].q * (S.cos[k]?.div || 0) / 4; return { int, div, ex }; }; // ex: exempt interest, which nobody taxes
 
 // The same company under every scenario: one line per scenario for the comparison chart and its table.
 export function scenarioGrid(S, coId, o = {}) {
@@ -638,6 +640,10 @@ export function simBook(S, eid, { years = 1, n = 1000, scenario = null, seed = 1
     const val = (p, t, i) => { const day = S.day + t * M.dt * DAYS_YR; if (X.dflt[i] >= 0 && t >= X.dflt[i]) return X.rec[id][i] >= 0 ? X.rec[id][i] : r0; const d = X.lme[i] >= 0 && t >= X.lme[i] ? late : D; if (day >= d.mat) return 1; const m = pv.mac; m.short = v.short[p]; m.neutral = M.neutral[t]; m.lvlShock = v.lvl[p]; m.cr = Math.exp(v.crL[p]); if (D.conv) pv.cos[D.co].px = X.px[p]; return debtPx(pv, d, X.h[p], clamp(r0 * clamp(X.evd[p] / Math.max(e0, 1e-6), .3, 2) ** .6, .02, 1), day); };
     const bs = D.px - val(0, 0, 0); add('debt', `${c.name} ${D.name}`, q * D.px, loop((p, t, i) => { const T = X.dflt[i] >= 0 ? Math.min(t, X.dflt[i]) : t, d = X.dflt[i] >= 0 && t >= X.dflt[i]; return q * (val(p, t, i) + (d ? 0 : bs) - D.px + (c.status === 'ch11' ? 0 : cpn(t, p) * tY(T))); }), { id, q }); }
   for (const id in P.gov) { const g = S.govs[id]; if (!g) continue; const q = P.gov[id].q; add('gov', g.name, q * g.px, loop((p, t) => { const T = (g.mat - S.day) / DAYS_YR - tY(t); if (T <= .003) return q * (1 - g.px + g.cpn * Math.max(0, (g.mat - S.day) / DAYS_YR)); const y = yAt(M, p, t, T); return q * (g.cpn * (1 - Math.exp(-y * T)) / y + Math.exp(-y * T) - g.px + g.cpn * tY(t)); }), { id }); }
+  for (const id in P.muni) { const b = S.muni?.bd[id]; if (!b) continue; const q = P.muni[id].q, at = MU.pather(S, b), Tm = (b.mat - S.day) / DAYS_YR, Tc = b.call ? (b.call - S.day) / DAYS_YR : 1e9, m0 = { short: S.mac.short, neutral: S.mac.neutral, lvlShock: S.mac.lvlShock, cr: S.mac.cr, gap: S.mac.gap }, bs = b.px - at(0, m0)[0], g = MU.grade(S.muni.is[b.is], b), odds = g >= 8 && !b.stop ? 1.1 * MU.LAM(S, g) : 0, ts = Float64Array.from({ length: n }, (_, i) => { const w = odds ? 1 + Math.log(1 - hash(`${b.is}|${seed}|${i}`) / 4294967296) / odds : 0; return w > 0 ? -1.5 * Math.log(w) : 1e9; }), I = MU.estimate(S, S.muni, S.muni.is[b.is])[b.pl]?.est ?? .5;
+    // An issuer stops on a day drawn for the path, all of its bonds together; after that the bond is a claim. One called or repaid is cash.
+    add('muni', MU.bondName(S, b), q * b.px, loop((p, t, i) => { const T = tY(t); m0.short = v.short[p]; m0.neutral = M.neutral[t]; m0.lvlShock = v.lvl[p]; m0.cr = Math.exp(v.crL[p]); m0.gap = v.gap[p];
+      if (T >= ts[i]) return q * (MU.waiting({ mac: m0 }, I, 1.5 - (T - ts[i])) - b.px + b.cpn * ts[i]); if (T >= Tm) return q * (1 - b.px + b.cpn * Tm); const x = at(T, m0)[0] + bs, called = T >= Tc && (b.esc || x > .995); return q * ((called ? 1 : x) - b.px + (b.stop ? 0 : b.cpn * (called ? Tc : T))); }), { id }); }
   const fut = (c, exp) => { const q = S.cmd[c], x = M.cmd[c], sh = M.sh[c], cost = CMD[c].px * q.trend; return (p, t) => futAt(c, Math.max(0, (exp - S.day) / DAYS_YR - tY(t)), { x: x[p], shock: sh[p], gap: v.gap[p], infl: v.infl[p], carry: q.carry, cost: cost * Math.exp(v.cum[p]), day: exp }); };
   const frozen = (exp, g) => { const tx = Math.max(1, Math.round((exp - S.day) / DAYS_YR / M.dt)); return (p, t, i) => (t <= tx ? g(p, t, i) : g(i * L + tx, tx, i)); }; // after expiry the result is banked
   for (const f of P.fut) { const F = frozen(f.exp, fut(f.c, f.exp)), f0 = futPx(S, f.c, Math.max(0, f.exp - S.day) / DAYS_YR), m = f.q * (f.mult || CMD[f.c].size) / 1e6; add('fut', `${CMD[f.c].name} ${fmtMY(S, f.exp)} future`, (f0 - f.last) * m, loop((p, t, i) => m * (F(p, t, i) - f0)), { id: f.id, notional: m * f0 }); }

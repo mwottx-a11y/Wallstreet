@@ -115,12 +115,15 @@ export function mark(S, M = S.muni) {
   return M;
 }
 // A copy marked in another world: V is S with a macro, or companies, of somebody else's choosing. For the Lab and the risk desk.
-export function view(V, M = V.muni) { const is = {}, bd = {}; for (const k in M.is) is[k] = { ...M.is[k], emp: M.is[k].emp.map((e) => ({ ...e })) }; for (const k in M.bd) bd[k] = { ...M.bd[k] }; const N = { ...M, is, bd, cases: M.cases.map((c) => ({ ...c, est: { ...c.est } })) }; return mark({ ...V, muni: N }, N); }
-// The price of one bond under a macro V, its issuer moved ds notches and T years on, for a path in a forecast. T counts from today; the call and the end come nearer.
-export function priceAt(V, M, b, { ds = 0, day = V.day } = {}) { const x = M.is[b.is], c = { ...b }, W = day === V.day ? V : { ...V, day }, y = { ...x, s: clamp(x.s + ds, 0, isState(ISSUER[b.is]) ? 15 : 21) }; reprice(W, M, y, c, grade(y, c) > 7 ? estimate(W, M, y, [c]) : null); return c.px; }
+export function view(V, M = V.muni, rho = M.rho) { const is = {}, bd = {}; for (const k in M.is) is[k] = { ...M.is[k], emp: M.is[k].emp.map((e) => ({ ...e })) }; for (const k in M.bd) bd[k] = { ...M.bd[k] }; const N = { ...M, rho, is, bd, cases: M.cases.map((c) => ({ ...c, est: { ...c.est } })) }; return mark({ ...V, muni: N }, N); }
+// One bond along a path of a forecast: a function of the years from here and the economy then, returning price and score. The issuer's luck fades and its drift goes on, as in the engine; the raises and
+// surpluses of the quarters between are left out. Copies are made once, because it is asked thousands of times.
+export function pather(S, b) {
+  const M0 = S.muni, x = M0.is[b.is], I = ISSUER[b.is], y = { ...x }, c = { ...b }, V = { day: S.day, mac: { ...S.mac }, cmd: S.cmd }, M = { ...M0, is: { ...M0.is, [b.is]: y } }, L = bondsOf(M0, b.is);
+  return (t, mac) => { Object.assign(V.mac, mac); V.day = S.day + t * DAYS_YR; y.x = x.x * Math.exp(-K.fade * t); y.gl = x.gl + (I.g || 0) * t; M.rho = M0.rho * Math.exp(-3 * t); score(V, M, y); reprice(V, M, y, c, y.s > 7 || c.stop ? estimate(V, M, y, L) : null); return [c.px, y.s]; };
+}
 
 // ---------- the week, the quarter, the year ----------
-export const cut = (T) => clamp(1 + 2 * Math.round((T - .02) / 2), 0, 21);
 function week(S, M) {
   const dt = 1 / 52, ret = S.idx / M.i0 - 1 + .02 * dt; M.i0 = S.idx; M.pi *= Math.exp(S.mac.infl * dt); // the index leaves dividends out
   M.fl = clamp(M.fl * .945 + .225 * clamp(22 * M.rw - 4.8 * Math.max(0, S.mac.cr - M.cr0), -1.6, .7) + .16 * rndn(M), -5, 2); M.cr0 = S.mac.cr; M.rw = 0;
@@ -135,12 +138,12 @@ function week(S, M) {
   });
 }
 export const RATE = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'C', 'D'];
-function quarter(S, M) {
+function quarter(S, M) { // a State, and schools whose bonds a State guarantees, muddle through
   for (const id in M.is) {
     const x = M.is[id], I = ISSUER[id], left = x.room - x.adj; if (x.st > 3 && x.st < 6) continue; let out = false;
     if (I.k === 'T') {
       x.res = Math.min(x.res + x.bal * x.rev / 4, x.rev * .45); if (x.bal < -.004 && left > 0) x.adj += Math.min(left, -x.bal * .17); else if (x.bal > .02) x.adj -= Math.min(x.bal - .02, .02) * .25; // a quarter of the excess goes back to the voters
-      if (isState(I)) { x.res = Math.max(x.res, -.04 * x.rev); if (x.res < 0) x.adj = Math.max(x.adj, Math.min(x.room + .03, x.adj + .01)); } else out = x.res < -.03 * x.rev && x.adj >= x.room - .002 && x.bal < -.01;
+      if (isState(I) || I.psf) { x.res = Math.max(x.res, -.04 * x.rev); if (x.res < 0) x.adj = Math.max(x.adj, Math.min(x.room + .03, x.adj + .01)); } else out = x.res < -.03 * x.rev && x.adj >= x.room - .002 && x.bal < -.01;
     } else { x.res = Math.min(x.res + (x.dn - 1) * x.ds / 4 - (x.dn > 1.35 ? (x.dn - 1) * x.ds * .2 : 0), x.rev * 1.1); if (x.dn < 1.2 && left > 0) x.adj += Math.min(left, .02 * (1.25 - x.dn) / .25); out = x.res < 0 && x.dn < 1; }
     if (out) c9.openCase(S, x);
   }
@@ -150,7 +153,7 @@ function audited(S, M) { // each issuer's accounts come out once a year, on a da
 }
 
 // ---------- bonds coming and going ----------
-export const bondName = (S, b, long = true) => `${long ? `${ISSUER[b.is].name} ` : ''}${pct(b.cpn, 2).replace(/0%$/, '%')} of ${dateOf(S, b.mat).getUTCFullYear()}`;
+export const bondName = (S, b, long = true) => `${long ? `${ISSUER[b.is].name} ` : ''}${pct(b.cpn, 2)} of ${dateOf(S, b.mat).getUTCFullYear()}`;
 // The coupon at which a new bond is worth par today, to the nearest eighth.
 function atPar(S, M, x, b) { const E = x.s > 7 ? estimate(S, M, x) : null, T = YL(S, b.mat), [p] = payAt(S, M, x, b, recOf(x, b, E), T), [q] = payAt(S, M, x, { ...b, cpn: b.cpn + .01 }, recOf(x, b, E), T); return Math.max(.01, Math.round((b.cpn + .01 * (1 - p) / (q - p)) * 800) / 800); }
 export function floatNew(S, M, x, pl, f, { T = 20, call = 10, cpn } = {}) { // sold to the market the day it is needed, and on offer at the screen price like any other
@@ -211,7 +214,7 @@ function after(S, id, e, a, co) {
   if (top <= .01) return; let G = 0, buy = 0, amt = 0; for (const t of M.tr) { const v = t.is === id && !t.u && dv[t.b] ? t.f * dv[t.b] : 0; if (v > 0) { t.u = 1; G += v; amt += Math.abs(t.f) * t.px; buy += t.f; } } if (!(G > .02)) return;
   const name = S.cos[co]?.name || 'a company you ran', sd = buy > 0 ? 1 : -1, pts = .7 * (2 + 3 * Math.log2(1 + G)) * clamp(top / .08, .3, 1.8); // as reviewTrades has it
   own(S, () => { legal.addHeat(S, 'P', pts, `well-timed ${sd > 0 ? 'purchases' : 'sales'} of ${I.sh} bonds`); const P = S.ents.P; (P.susp ||= []).push({ d: S.day, co: null, is: id, name: `${I.name} bonds`, sd, amt: sig(amt, 4), profit: sig(G, 4), r: sig(sd * top, 3), sev: .7, why: ['control'], pts: sig(pts, 3) }); if (P.susp.length > 16) P.susp.shift();
-    legal.fileSuit(S, { kind: 'claim', plf: 'ST', who: sd > 0 ? 'Holders who sold' : 'Holders who bought', dft: 'P', amt: 3 * G, merit: .55, title: `Holders of ${I.name} bonds v. ${S.ents.P.name}`, why: name }); });
+    legal.fileSuit(S, { kind: 'claim', plf: 'ST', who: sd > 0 ? 'Holders who sold' : 'Holders who bought', dft: 'P', amt: 3 * G, merit: .55, title: `Holders of ${I.name} bonds v. ${S.ents.P.name}`, src: name }); });
 }
 // The end of every decision of his. H.before has put nothing here to be read: what the last mark left is what there was.
 const chained = H.after; H.after = (S, was) => { chained?.(S, was); if (S.muni) closeOut(S, true, his(S.muni)); };
