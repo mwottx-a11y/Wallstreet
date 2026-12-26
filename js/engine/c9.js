@@ -31,6 +31,7 @@ const say = (S, c, t, d = S.day) => { c.log.push({ d, t }); if (c.log.length > 1
 const wire = (S, c, key, tok = {}, o = {}) => { const I = ISSUER[c.is]; muni.wireM(S, key, I, { by: filer(I), w: small(I), the: I.sh, ...tok }, { imp: 2, ...o }); };
 const post = (S, c, key, tok = {}, o = {}) => { const I = ISSUER[c.is]; muni.letter(S, key, { is: I.sh, name: I.name, w: small(I), ...tok }, { is: I.id, case: c.id, tag: key, ...o }); };
 const shut = (S, c, tags, msg) => { for (const m of S.inbox) if (m.case === c.id && !m.done && tags.includes(m.tag)) { m.done = true; m.result = msg; } }; // answered on the page, or too late
+const halt = (b, d) => { b.stop = d || -1; }; // the day it stopped being paid, and never 0, which would read as paid
 const lock = (S, c, why, till = 1e9) => { S.muni.lock[c.is] = { till, why, c: c.id }; };
 const NEED = (c) => (c.kind === 't3' ? 'It binds everybody if two thirds of those voting agree and they hold more than half of all that is owed (48 U.S.C. 2231).' : 'It needs nine tenths of the claims, because a State cannot bind a holder who says no (section 903(1)).');
 
@@ -58,7 +59,7 @@ export function chance(S, c, o = {}) { const p = pool(S, c, o.silent); let { h, 
 export function openCase(S, x) {
   const had = caseOf(S, x.id); if (had) return had; const M = S.muni, I = ISSUER[x.id], L = muni.bondsOf(M, x.id); for (const b of L) delete b.stub; const E = muni.estimate(S, M, x, L), t3 = x.id.startsWith('PR'), a = muni.authOf(I), c = { id: 'k' + ++M.nid, is: x.id, kind: t3 ? 't3' : 'c9', d0: S.day, stage: 'offer', next: S.day + (a === 'evaluate' ? 43 : 25), est: {}, mine: {}, obj: {}, log: [] };
   for (const k in E) c.est[k] = { ...E[k] }; const ks = classes(c), first = ks.filter((k) => ['LT', 'POB', 'COP', 'REV'].includes(k)), ask = first.length ? first : ks.filter((k) => k !== 'STX'); for (const k of ask) Object.assign(c.est[k], { ask: 1, off: sig(Math.min(1, Q.sweet * E[k].est), 4) });
-  M.cases.push(c); x.st = 3; x.since = S.day; for (const b of L) if (!b.esc && ask.includes(b.pl)) b.stop = S.day; else if (b.stop) delete b.stop;
+  M.cases.push(c); x.st = 3; x.since = S.day; for (const b of L) if (!b.esc && ask.includes(b.pl)) halt(b, S.day); else if (b.stop) delete b.stop;
   const T = sum(ask, (k) => c.est[k].claim), off = sum(ask, (k) => c.est[k].claim * c.est[k].off) / T, date = day(S, c.next), amt = money(T); say(S, c, `Stops paying ${amt} of bonds and offers new ones at ${c0(off)} cents.${a === 'evaluate' ? ' The offer is also the neutral evaluation that California requires.' : ''}`);
   wire(S, c, 'm_stop', { amt }, { imp: 3, tone: -1 }); wire(S, c, 'm_offer', { amt, cents: c0(off), need: NEED(c), date }, { imp: 1, facts: { less: off < .97 } });
   const h = sum(ask, (k) => mineOf(S, c, k)); if (h > 0) post(S, c, 'offer', { held: money(h), cents: c0(sum(ask, (k) => mineOf(S, c, k) * c.est[k].off) / h), est: c0(sum(ask, (k) => mineOf(S, c, k) * E[k].est) / h), need: NEED(c), date }, { pause: true, exp: c.next - 1, acts: [{ label: 'Accept the offer', act: { type: 'muni.tender', case: c.id, yes: true }, tone: 'good' }, { label: 'Refuse it', act: { type: 'muni.tender', case: c.id, yes: false }, tone: 'bad' }] });
@@ -83,7 +84,7 @@ function buyers(S, c) { // who else is drawn by a price under 55: one of two fam
   const cheap = ks.filter((k) => c.est[k].est < .55); if (cheap.length && flip(M, .6)) { const k = cheap[Math.floor(rnd(M) * cheap.length)], w = ['F06', 'F07', 'F10'][Math.floor(rnd(M) * 3)], f = .05 + .15 * rnd(M); take(w, k, f); say(S, c, `${S.ents[w]?.name || 'A fund'} buys ${pct(f, 0)} of the ${nameOf(k)} bonds.`); }
 }
 function file(S, c) {
-  const M = S.muni, x = M.is[c.is], I = ISSUER[c.is], L = law(c), t3 = c.kind === 't3', sys = classes(c).filter((k) => k === 'REV' || k === 'STX'); c.dp = S.day; x.st = 4; for (const b of muni.bondsOf(M, c.is)) if (!b.esc) b.stop ??= S.day;
+  const M = S.muni, x = M.is[c.is], I = ISSUER[c.is], L = law(c), t3 = c.kind === 't3', sys = classes(c).filter((k) => k === 'REV' || k === 'STX'); c.dp = S.day; x.st = 4; for (const b of muni.bondsOf(M, c.is)) if (!b.esc) b.stop || halt(b, S.day);
   if (sys.length) { c.sr = L.rev ? L.rev[0] : flip(M, .8) ? 'on' : 'off'; } c.stage = t3 ? 'relief' : 'petition'; c.next = S.day + Math.round(85 + 45 * rnd(M) + (t3 ? 65 + 35 * rnd(M) : 0)); if (t3) { c.dr = S.day; c.invite = S.day + 10; }
   say(S, c, t3 ? 'The Oversight Board files under Title III of PROMESA. Filing is itself the order for relief.' : `${filer(I)} files under chapter 9.`); if (sys.length) say(S, c, c.sr === 'on' ? 'Pledged special revenues go on being paid over, as section 922(d) allows.' : 'Pledged special revenues stop. Section 922(d) permits payment and does not command it.'); buyers(S, c);
   wire(S, c, t3 ? 'm_t3' : 'm_file', { auth: `It is authorised by ${cites(I)}.` }, { imp: 3, tone: -1, facts: { sys: !!I.filer } }); const h = hisIn(S, c); if (!(h > 0)) return; const m = classes(c).filter((k) => mineOf(S, c, k) > 0), on = m.some((k) => (k === 'REV' || k === 'STX') && c.sr === 'on');
@@ -248,14 +249,14 @@ function count(S, c) { // the ballots, and the judge
 
 // ---------- no court ----------
 function noCourt(S, c, tossed) { // nobody can bind a holder who says no, so it takes as long as it takes. The day the talks are thought to end is drawn now and printed
-  const M = S.muni, x = M.is[c.is]; c.stage = 'nocourt'; c.next = S.day + Math.round((tossed ? 300 : DAYS_YR) + DAYS_YR * rnd(M)); if (tossed) c.tossed = 1; x.st = 5; delete M.lock[c.is]; delete c.seat; delete c.sr; if (c.ucc && c.ucc.st !== 'none') c.ucc.st = 'over'; for (const k of classes(c)) for (const f of ['off', 'yes', 'said', 'deal', 'full', 'ask']) delete c.est[k][f]; for (const b of muni.bondsOf(M, c.is)) if (!b.esc) b.stop ??= S.day; shut(S, c, ['offer', 'seat', 'ballot', 'rows'], 'Too late to matter.');
+  const M = S.muni, x = M.is[c.is]; c.stage = 'nocourt'; c.next = S.day + Math.round((tossed ? 300 : DAYS_YR) + DAYS_YR * rnd(M)); if (tossed) c.tossed = 1; x.st = 5; delete M.lock[c.is]; delete c.seat; delete c.sr; if (c.ucc && c.ucc.st !== 'none') c.ucc.st = 'over'; for (const k of classes(c)) for (const f of ['off', 'yes', 'said', 'deal', 'full', 'ask']) delete c.est[k][f]; for (const b of muni.bondsOf(M, c.is)) if (!b.esc) b.stop || halt(b, S.day); shut(S, c, ['offer', 'seat', 'ballot', 'rows'], 'Too late to matter.');
   say(S, c, `No court. The talks are expected to last until about ${my(S, c.next)}.`); if (!tossed) wire(S, c, 'm_nocourt', { date: my(S, c.next) }, { imp: 1, tone: -1 });
 }
 // They agree, within a tenth of what counsel said.
 function settle(S, c) { const M = S.muni, v = {}; for (const k of classes(c)) v[k] = clamp(worth(c, k, c.est[k].est) * Math.exp(.1 * rndn(M)), .02, 1.05); say(S, c, 'Holders and the town agree.'); finish(S, c, 'nocourt', v); }
 
 // ---------- a holder who enforces what he was promised ----------
-export const DIR = .55, LEVY = .4; // the chance that charges are raised, and that a tax is levied
+export const DIR = .55, LEVY = .25; // the chance that charges are raised, and that a tax is levied
 export function previewDirect(S, { is } = {}) {
   const M = S.muni, x = M && Object.hasOwn(M.is, is) ? M.is[is] : null, no = (msg) => ({ ...out, ok: false, msg }); let out = {}; if (!x) return no('There is no such issuer.'); const I = ISSUER[is], c = caseOf(S, is), levy = c?.stage === 'nocourt' && I.k === 'T', L = muni.bondsOf(M, is).filter((b) => !b.esc && !b.stub && (!levy || b.pl === 'ULT')), T = sum(L, (b) => b.f), h = sum(L, (b) => b.h.P || 0), share = T > 0 ? h / T : 0;
   out = { is, share, levy, held: h, cost: .3 + .001 * T, odds: levy ? LEVY : DIR, days: 60 }; if (I.k === 'T' && !levy) return no('There is no rate covenant here. A levy is asked for only when unlimited-tax bonds are unpaid and no petition is in the way.'); if (levy && !T) return no('No unlimited tax was promised here.'); if (!levy && c) return no('It has stopped paying. The covenant is the least of it.'); if (share < .25) return no(`The trustee acts for holders of a quarter ${levy ? 'of those bonds' : 'of the bonds'}. You have ${pct(share)}.`);
@@ -302,9 +303,9 @@ export function cases(S) {
 const COURT = ['HBG', 'BRP', 'SPO', 'TOL'], ASKING = ['JCS', 'SCN', 'MHD', 'SPO', 'TOL', 'HBG'];
 export function seed(S) {
   const M = S.muni; if (M.seeded) return; M.seeded = 1; const some = (L) => { const l = L.filter((id) => M.is[id] && M.is[id].st < 3); return l.length ? M.is[l[Math.floor(rnd(M) * l.length)]] : null; }, sink = (x) => { x.res = -.02 * x.rev; x.adj = x.room; x.x -= ISSUER[x.id].k === 'T' ? .05 : .03; }, a = some(COURT), b = a && some(ASKING.filter((id) => id !== a.id)); if (!a || !b) return; sink(a); sink(b); muni.mark(S, M);
-  const I = ISSUER[a.id], c = { id: 'k' + ++M.nid, is: a.id, kind: 'c9', d0: S.day - 150, dp: S.day - 110, dr: S.day - 6, stage: 'relief', next: S.day + 45 + Math.round(30 * rnd(M)), invite: S.day + 4, est: {}, mine: {}, obj: {}, tried: 1, log: [] }; for (const [k, e] of Object.entries(muni.estimate(S, M, a))) c.est[k] = { ...e }; M.cases.push(c); a.st = 4; a.since = c.d0; a.ov = 1; for (const o of muni.bondsOf(M, a.id)) if (!o.esc) o.stop = c.dp;
+  const I = ISSUER[a.id], c = { id: 'k' + ++M.nid, is: a.id, kind: 'c9', d0: S.day - 150, dp: S.day - 110, dr: S.day - 6, stage: 'relief', next: S.day + 45 + Math.round(30 * rnd(M)), invite: S.day + 4, est: {}, mine: {}, obj: {}, tried: 1, log: [] }; for (const [k, e] of Object.entries(muni.estimate(S, M, a))) c.est[k] = { ...e }; M.cases.push(c); a.st = 4; a.since = c.d0; a.ov = 1; for (const o of muni.bondsOf(M, a.id)) if (!o.esc) halt(o, c.dp);
   say(S, c, 'Stops paying and makes an offer.', c.d0); say(S, c, 'The offer fails.', c.d0 + 25); say(S, c, `${filer(I)} files under chapter 9.`, c.dp); buyers(S, c); for (const l of c.log.slice(3)) l.d = c.dp + 9; say(S, c, 'Order for relief (section 921(d)).', c.dr);
-  const n = M.news.length, d = openCase(S, b); M.news.length = n; d.d0 = b.since = S.day - 5; d.next = S.day + 20; d.log[0].d = d.d0; for (const o of muni.bondsOf(M, b.id)) if (o.stop) o.stop = d.d0; b.ov = 1; b.rat = 20; a.rat = 20;
+  const n = M.news.length, d = openCase(S, b); M.news.length = n; d.d0 = b.since = S.day - 5; d.next = S.day + 20; d.log[0].d = d.d0; for (const o of muni.bondsOf(M, b.id)) if (o.stop) halt(o, d.d0); b.ov = 1; b.rat = 20; a.rat = 20;
   muni.wireM(S, 'm_open', I, { is: I.sh, other: ISSUER[b.id].sh, date: my(S, c.next) }, { imp: 2, tone: -1 }); muni.mark(S, M);
 }
 // Funds that hold municipal bonds for a living. One owns some of everything that yields; the other some of everything that does not.
