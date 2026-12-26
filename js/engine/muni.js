@@ -107,19 +107,20 @@ function payAt(S, M, x, b, est, T) { // worth to somebody who waits T years, all
 }
 const REC = .8, recOf = (x, b, E) => REC * (grade(x, b) > 7 ? E?.[b.pl]?.est ?? .6 : .6);
 export const waiting = (S, v, left) => K.court * v * Math.exp(-K.disc * Math.sqrt(S.mac.cr) * Math.max(0, left)); // a claim nobody pays interest on
+const fix = (x, n) => Math.round(x * n) / n; // sig() goes by way of a string, and this is done a hundred times a day
 function reprice(S, M, x, b, E) {
-  const c = x.st > 2 && !b.esc ? M.cases.find((k) => k.is === x.id) : null; if (b.stop) { b.px = sig(c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5), 6); b.y = 0; b.T = 0; return; }
+  const c = x.st > 2 && !b.esc ? M.cases.find((k) => k.is === x.id) : null; if (b.stop) { b.px = fix(c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5), 1e6); b.y = 0; b.T = 0; return; }
   const r = recOf(x, b, E), T = b.esc ? YL(S, b.call) : YL(S, b.mat); let [p, y] = payAt(S, M, x, b, r, T), t = T; if (b.call && !b.esc && p > 1) { const Tc = Math.max((b.call - S.day) / DAYS_YR, .1), [q, z] = payAt(S, M, x, b, r, Tc); if (q < p) { p = q; y = z; t = Tc; } }
-  const g = grade(x, b), Q = g < 8 ? 0 : 1 - Math.exp(-LAM(S, g)); b.px = sig(c ? c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5) : (1 - Q) * p + Q * r * 1.06, 6); b.y = sig(y, 5); b.T = sig(t, 4);
+  const g = grade(x, b), Q = g < 8 ? 0 : 1 - Math.exp(-LAM(S, g)); b.px = fix(c ? c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5) : (1 - Q) * p + Q * r * 1.06, 1e6); b.y = fix(y, 1e6); b.T = fix(t, 1e3);
 }
 export const bondsOf = (M, id) => { const L = []; for (const k in M.bd) if (M.bd[k].is === id) L.push(M.bd[k]); return L; };
 export function mark(S, M = S.muni) {
   const by = {}; for (const k in M.bd) (by[M.bd[k].is] ||= []).push(M.bd[k]);
-  for (const id in M.is) { const x = M.is[id], L = by[id] || []; for (const e of x.emp) works(S, M, e); score(S, M, x); const E = x.s > 7 || x.st > 2 ? estimate(S, M, x, L) : null, c = x.st > 2 && M.cases.find((k) => k.is === id); if (c) for (const k in E) c.est[k] = { ...c.est[k], ...E[k] }; for (const b of L) reprice(S, M, x, b, E); }
+  for (const id in M.is) { const x = M.is[id], L = by[id] || []; for (const e of x.emp) works(S, M, e); score(S, M, x); const E = x.s > 7 || x.st > 2 ? estimate(S, M, x, L) : null, c = x.st > 2 && M.cases.find((k) => k.is === id); if (c) for (const k in E) Object.assign(c.est[k] ||= {}, E[k]); for (const b of L) reprice(S, M, x, b, E); }
   return M;
 }
 // A copy marked in another world: V is S with a macro, or companies, of somebody else's choosing. For the Lab and the risk desk.
-export function view(V, M = V.muni, rho = M.rho) { const is = {}, bd = {}; for (const k in M.is) is[k] = { ...M.is[k], emp: M.is[k].emp.map((e) => ({ ...e })) }; for (const k in M.bd) bd[k] = { ...M.bd[k] }; const N = { ...M, rho, is, bd, cases: M.cases.map((c) => ({ ...c, est: { ...c.est } })) }; return mark({ ...V, muni: N }, N); }
+export function view(V, M = V.muni, rho = M.rho) { const is = {}, bd = {}; for (const k in M.is) is[k] = { ...M.is[k], emp: M.is[k].emp.map((e) => ({ ...e })) }; for (const k in M.bd) bd[k] = { ...M.bd[k] }; const N = { ...M, rho, is, bd, cases: M.cases.map((c) => { const est = {}; for (const k in c.est) est[k] = { ...c.est[k] }; return { ...c, est }; }) }; return mark({ ...V, muni: N }, N); }
 // One bond along a path of a forecast: a function of the years from here and the economy then, returning price and score. The issuer's luck fades and its drift goes on, as in the engine; the raises and
 // surpluses of the quarters between are left out. Copies are made once, because it is asked thousands of times.
 export function pather(S, b) {
