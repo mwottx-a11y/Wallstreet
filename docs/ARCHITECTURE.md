@@ -197,6 +197,12 @@ narrows your estimate of true run-rate; stored at `S.flags.research[co]={d,est,e
 Import cycles between feature modules are fine as long as nothing is *called* at module load except
 `onSuit(...)`, assignments to `H`, and constants.
 
+## The two halves together (docs/EXPANSION.md)
+- **Order.** `priv` registers after `ch11`, whose `H.onDistress` it wraps; `muni` last, because its day ends in a mark of every town after everything that moves an employer. `G.start` calls `open(S)`, then `ensure(S)`.
+- **Whose dice.** `within(S, f)` lends the engine to the private register, `own(S, f)` to the towns, and `H.lent` says which is in place. One inside the other throws. Numbers: public under 5,000,000, private from there, municipal from 7,000,000.
+- **An untouched world is the same world with them or without them** (`test/join.test.mjs`), so neither may take a public number or a public draw before the player has done something.
+- **A private employer** is known to its town by what is announced: whole, in court, sold to a competitor, or closed. What the player learns of it by signing or paying must not be worth anything in the town's bonds.
+
 ## Municipal bonds (`muni.js`, `c9.js`, `data/munis.js`; the model is docs/MUNI_MODEL.md)
 - **Everything is in `S.muni` (M)**, opened by `ensure(S)` in `G.start` or in the first `daily`, never in the prologue. M has its own `rng` and its own `nid` from 7,000,000; pass M to `rnd()`. Nothing outside M is written until the
   player deals, so a world with the module and one without are the same string of JSON (`test/muni-world.mjs`). Shared code that draws or numbers something (`fileSuit`, `inbox`, `addHeat`) runs inside `own(S, f)`.

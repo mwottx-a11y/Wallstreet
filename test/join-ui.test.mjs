@@ -7,7 +7,7 @@ const S = newGame({ seed: 'joined', years: 0, difficulty: 'heir' }); step(S); G.
 
 test('five sections under Markets and five under Raiding, and the right one lit on every page of either', async () => {
   assert.deepEqual(NAV[1][1].filter((i) => !FOLD[i]).length, 5); assert.equal(NAV[2][1].length, 5); await go('munis'); assert.deepEqual(row(), ['Stocks', 'Credit', 'Munis', 'Commodities', 'Options']); assert.deepEqual(lit(), ['Munis']); await go('munis', 'TOL'); assert.deepEqual(lit(), ['Munis']); await go('swaps'); assert.deepEqual(lit(), ['Options']);
-  await go('private'); const R = row(); assert.equal(R[1], 'Private'); assert.equal(R.length, 5); assert.deepEqual(lit(), ['Private']); await go('company', 'CRKIL'); assert.deepEqual(row(), R, 'a private company is found under Raiding'); await go('company', S.order[0]); assert.equal(row()[0], 'Stocks');
+  await go('private'); const R = row(); assert.equal(R[1], 'Private'); assert.equal(R.length, 5); assert.deepEqual(lit(), ['Private']); await go('company', 'CRKIL'); assert.deepEqual(row(), R, 'a private company is found under Raiding'); assert.deepEqual(lit(), ['Private']); await go('company', S.order[0]); assert.equal(row()[0], 'Stocks');
 });
 test('search finds both markets, a private company and its town', async () => {
   G.palette(); await settle(); const say = async (q) => { $('#pal').oninput({ target: { value: q } }); await settle(); return $('#modal').textContent; }; assert.match(await say('private'), /Private.*Section/s); assert.match(await say('municipal'), /Municipal bonds.*Section/s); assert.match(await say('crooked kiln'), /Crooked Kiln Glass.*Private/s); const t = await say('toledo'); assert.match(t, /City of Toledo/); await shut();

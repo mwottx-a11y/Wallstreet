@@ -161,11 +161,22 @@ Pages that remember a result under `S.nid` (`news.js`, `credit.js`, `deals.js`, 
 
 The limit given is 25%, for the day and for the save, both halves together. New pages draw in under 8 ms on the test machine. The two outer columns are design figures from the two specifications, and the test decides.
 
+*Measured after step 1 of both,* on the fixture of section 7 (a career in its second year), against the live code and with nothing private in play:
+
+| | Live | Joined | |
+|---|---|---|---|
+| A day, middle one of 459, each in a process of its own | 8.0 to 8.3 ms | 9.7 to 10.1 | **+19 to 23%** |
+| The save, the day it is first opened | 4.21 MB | 4.46 | +5.9% |
+| The same two years on; packed | 6.18; 1.73 | 6.59; 1.83 | +6.7%; +5.7% |
+
+P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the engine walking and copying a longer list of companies and loans (`street`, `books`, the coupons in `macro.js`). **The day has used the 20% before anything is in play, and fifteen companies in play were to cost another millisecond:** step 2 of P has to find that, or the limit of 25% is passed.
+Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
+
 ## 7. Tests of the two together
 
-`test/join.test.mjs`, begun by P with 1, 2 and 7, finished by M, who merges second.
+`test/join.test.mjs`, with `join-world.mjs` and `join-cost.mjs`, holds 1 to 7; `test/join-ui.test.mjs` holds what is read off a page (4, 6 and 8); 9 is in `private.test.mjs`. As far as step 1 goes, that is: nothing private can be held yet, so the company and the loan are missing from 5, and nothing floats before release 3.
 1. **The world does not move.** Four scenarios, 400 days, both registered against neither: equal after removing `S.pv`, `S.muni`, the companies and loans of the register, and letters numbered 5,000,000 and up. The same through `startGame`, on whose first day neither root exists.
-2. **The owner's career.** A save made by the live release, packed, in `test/fixtures/`: `open` then `ensure`; every price, cash, tax, order, `S.rng`, `S.nid` and net worth the same; `audit` empty; 260 days, `audit` empty weekly. Each release adds its own fixture.
+2. **The owner's career.** A save made by the live release, packed, in `test/fixtures/`: `open` then `ensure`; every price, cash, tax, order, `S.rng`, `S.nid` and net worth the same; `audit` empty; 260 days, `audit` empty weekly. Each release adds its own fixture: `node tools/fixture.mjs <tree of the live release> test/fixtures/<name>.txt`, which plays a year with something of everything.
 3. No id occurs twice in `S.inbox`, `S.news`, `S.pv.wire` and `S.muni.news` over three years of random play.
 4. **Leak:** the twin with every quiet company disguised, among them the eight, prints the same words on every municipal page, and the same prices.
 5. The accounts of a player who holds a private company, a private loan, municipals on margin and a short: `account` adds up by hand; a forced sale sells the municipals and never the loan.
@@ -219,4 +230,16 @@ The limit given is 25%, for the day and for the save, both halves together. New 
 | 15 | Founders' companies need preferred that comes only with step 4 | a later edition adds it to quiet ones |
 | 16 | `carry(S, D)` could not know what its holder had paid, which it needs for the first 260 days | `carry(S, eid, D)`, like `worth` |
 | 17 | M's tree is one merge behind the live game | step 0 |
+
+Found when the two were joined, after step 1:
+
+| | Found | Mended |
+|---|---|---|
+| 18 | Three of the eight employers had been renamed by P after M wrote its atlas, and M leaves out whom it does not find: Savannah, Fort Collins and Rochester had lost theirs without a word | the codes; a test that all eight are there |
+| 19 | A petition by one of the eight was worth seven points after the flood, not one, and paid for the dealer | .97 and 5% (section 5) |
+| 20 | A private company that a competitor bought counted as closed, though its works go on | `co.pv.gone.how` |
+| 21 | Puerto Rico is its own state in the table, so it sent itself less money when it was in trouble, and its bonds crept each time they were marked | `score` asks whether the state is somebody else |
+| 22 | M knew P's stream by its numbers, and P could not know M's at all | one marker for both, `H.lent` |
+| 23 | The bank's first letter stood on the desk as waiting for an answer for forty days, and all it had was a link | the link is under it, like those of other letters |
+| 24 | The two fixtures each lacked something | one, made by a script |
 | 18 | Names: seventeen companies and six funds have real namesakes or neighbours | replaced; three of the eight employers changed name and code (section 5), so the employers' column of MUNI_MODEL changes with them |
