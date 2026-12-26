@@ -63,7 +63,7 @@ The table was checked against texts and quotations on 26 December 2026, and what
 
 | | auth | Statute and who is asked | Lien, pensions, oversight | Sure |
 |---|---|---|---|---|
-| AL | yes | Ala. Code 11-81-3. That it is not limited to towns with refunding bonds: *City of Prichard v. Balzer*, 95 So. 3d 1 (Ala. 2012); *In re Jefferson County*, 469 B.R. 92 (Bankr. N.D. Ala. 2012) | - | A; the Alabama holding B |
+| AL | yes | Ala. Code 11-81-3. That it is not limited to towns with refunding bonds: *City of Prichard v. Balzer*, 95 So. 3d 1 (Ala. 2012); *In re Jefferson County*, 469 B.R. 92 (Bankr. N.D. Ala. 2012) | - | A |
 | CA | evaluate | Gov. Code 53760, 53760.3: neutral evaluation of up to 60 days, or a declared fiscal emergency (53760.5) | **Statutory lien** on taxes levied for local general obligation bonds, Gov. Code 53515 | A |
 | CO | none | Special districts, C.R.S. 32-1-1403, and irrigation and drainage districts, 37-32-102. No statute found for a city | - | A |
 | CT | ask | Conn. Gen. Stat. 7-566: the Governor's prior written consent. *In re City of Bridgeport*, 129 B.R. 332 (Bankr. D. Conn. 1991), dismissed: not insolvent | - | A |
@@ -439,7 +439,7 @@ The codex gives the history: a plan for the Commonwealth's own debt was confirme
 ## 11. Company and town
 
 `js/engine/town.js`. **Law.** Municipal bonds are exempt from registration, not from fraud: section 10(b) and Rule 10b-5 cover any security. The MSRB's rules bind dealers, who must charge a fair price (Rule G-30), and not him. Whether trading on *his own* plan to close a works is fraud can be argued: he owes the bondholders no duty, but the plan belongs to the company, and
-using it behind the company's back is misappropriation (*United States v. O'Hagan*, 521 U.S. 642 (1997)), as is trading after agreeing to keep a town's talks quiet (Rule 10b5-2). The codex says it can be argued. The game has the holders sue and the staff read tapes.
+using it behind the company's back may be misappropriation (*United States v. O'Hagan*, 521 U.S. 642 (1997), which nobody here has opened), as may trading after agreeing to keep a town's talks quiet (Rule 10b5-2). The codex says it can be argued. The game has the holders sue and the staff read tapes.
 
 **The local bill** is shown and never charged, because it is already in the company's margin: `bill = min(.35·w·t.rev, .008·division revenue, .25·the division's trailing EBITDA)`; none for a company under two years old or a division under $50m of revenue. `t` is always a city or county, never a State, a school or an authority.
 
@@ -637,7 +637,7 @@ One file, `js/ui/screens/munis.js`, four views by param. Tables become cards wit
 
 *Done in December 2026 as far as it could be: the federal statutes were read as text, five states' statutes in editions of 2022 and 2023, and everything else only as quoted. What could not be confirmed is off the pages: any reporter page for* Chester*, who gives Louisiana's consent, and chapter 118 in Ohio.*
 
-*On 26 December 2026 the opinions were opened on CourtListener, in whole or at the pages relied on:* Orange *(179 B.R. 195),* Jefferson County *(474 B.R. 228),* Assured*,* Detroit *(504 B.R. 97, 519 B.R. 673, 524 B.R. 147),* Coalinga*,* Chester *(649 B.R. 633 and the Third Circuit),* Stockton *(493 B.R. 772, 526 B.R. 35),* Vallejo *(408 B.R. 280, 432 B.R. 262),* Bridgeport*,* Harrisburg*,* Fano *and* McDonough*. The pages were corrected by them. Read by one reader only:* Balzer *and* Franklin*. Opened by nobody:* O'Hagan*. Nobody has run a citator.*
+*On 26 December 2026 the opinions were opened on CourtListener, in whole or at the pages relied on:* Orange *(179 B.R. 195),* Jefferson County *(474 B.R. 228),* Assured*,* Detroit *(504 B.R. 97, 519 B.R. 673, 524 B.R. 147),* Coalinga*,* Chester *(649 B.R. 633 and the Third Circuit),* Stockton *(493 B.R. 772, 526 B.R. 35),* Vallejo *(408 B.R. 280, 432 B.R. 262),* Bridgeport*,* Harrisburg*,* Fano*,* McDonough*,* Balzer *(95 So. 3d 1) and* Franklin *(579 U.S. 115). The pages were corrected by them, and a second reader has checked each. Opened by nobody:* O'Hagan *and the order that confirmed the Commonwealth's plan. That the Supreme Court declined to hear* Assured *is known from its docket as others report it. Nobody has run a citator.*
 
 *As it stood before that:* no statute or opinion could be opened from the design session, only search results that quote them. Before step 2 ships somebody reads, once: 901(a) entire; 930(a)(5) and (b); 941 to 944; 48 U.S.C. 2161, 2174, 2231 (the count of votes); Rev. Proc. 72-18 sections 3 and 7; each statute marked A in section 3, for present wording, and each marked B, or its line is dropped; *Prichard*, *Bridgeport*, *Harrisburg*, *Orange County*,
 *Stockton* and *Detroit* for the point cited; the *Chester* opinion, whose reporter page is not yet known; section 171, 1276 and 1278 on straight-line accrual; GASB 77; Rule 10b5-2. Search each fictional insurer's name against the world.

@@ -864,7 +864,7 @@ function buildChallenge(S, c) {
     const two = c.d0 - f.d <= LOOKBACK, p = (two ? rrange(S, .3, .6) : rrange(S, .12, .3)) * f.k * (f.to || f.n ? 1 : .3);
     add('ft', {
       title: `${money(f.amt)} paid to ${f.n || (f.to ? nameOf(S, f.to) : 'the shareholders of the day')} ${two ? 'within two years of' : 'before'} the petition`,
-      law: (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.n ? '. A plain dividend is outside section 546(e) on its words, though one tied to a buyback has been let in' : f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
+      law: (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.n ? '. A plain dividend has been held outside section 546(e), and one paid as part of a buyback inside it' : f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
       amt: f.amt, def: f.to, defName: f.n || (f.to ? nameOf(S, f.to) : 'Former shareholders')
     });
   }
