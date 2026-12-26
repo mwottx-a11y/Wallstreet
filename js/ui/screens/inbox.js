@@ -12,6 +12,7 @@ import * as law from '../../engine/legal.js';
 import * as ev from '../../engine/events.js';
 import * as M from '../../engine/manage.js';
 import * as L from '../../engine/lmt.js';
+import * as PV from '../../engine/room.js';
 import { trialView, oddsIf, pactWarn } from './lmt.js';
 import { pvOf, solPreview } from './court.js';
 import { quoteBlock, previewContribute } from '../../engine/trade.js';
@@ -96,6 +97,11 @@ const LOOK = {
   'lmt.sweeten'(S, a) { const { type, ...x } = a, Q = L.previewSweeten(S, x), P = Q.preview; if (!P) return { ok: false, why: Q.msg }; return { ok: Q.ok, why: Q.msg, odds: Q.odds, was: Q.was, line: `${a.fee ? `A ${pct(a.fee)} fee to everyone who signs. ` : ''}The odds go from ${half(Q.was)} to ${half(Q.odds)}.`, rows: [a.fee && ['Extra fee', pct(a.fee, 2)], P.proceeds && ['Consent fees in all', money(P.proceeds.consent)], P.after && ['Liquidity after closing', money(P.after.liquidity)]] }; },
   'lmt.launch'(S, a) { const old = a.replaces ? L.lmtActive(S, a.co) : null, { type, replaces, as, ...sp } = a, P = L.previewLmt(S, { ...sp, lmt: old?.id }); if (!P.ok) return { ok: false, why: P.msg }; const b = P.before, z = P.after, n = P.votes; return { odds: n.odds, line: `${n.need ? `Needs ${half(n.need)} of the class and expects ${half(n.have)}. ` : 'Needs no vote. '}Cash and undrawn credit go from ${money(b.liquidity)} to ${money(z.liquidity)}.`, rows: [['Kind of deal', L.LMT_KINDS[P.kind]], n.need > 0 && ['Votes', `${half(n.have)} expected, ${half(n.need)} needed`], ['Chance it closes', half(n.odds)], P.proceeds?.gross > 0 && ['New money', money(P.proceeds.gross)], ['Liquidity', `${money(b.liquidity)} to ${money(z.liquidity)}`], ['Debt', `${money(b.debt)} to ${money(z.debt)}`], ['Interest', `${money(b.interest)} to ${money(z.interest)}`], ['Chance the excluded win in court', half(P.litigation.merit)]], warn: (P.warnings || []).slice(0, 3) }; },
 };
+Object.assign(LOOK, {
+  'pv.sign'(S, a) { const P = PV.previewSign(S, a); return { ok: P.ok, why: P.why, line: 'Free. It shows you the book, and binds your group for a year.', warn: P.warn, rows: [['It costs', 'nothing'], ['You may not', 'buy into it by any other door, or ring the owner, for a year']] }; },
+  'pv.pass': (S, a) => ({ now: true, line: S.pv.live.find((p) => p.id === a.proc)?.called ? 'They will not be rung again for six months.' : 'You may still find it on the Private page until the day.' }),
+  'pv.out'(S, a) { const x = S.pv.outs?.find((y) => y.id === a.id); if (!x) return { ok: false, why: 'That offer has lapsed.' }; const D = S.debts[x.debt], p = x.debt ? S.ents.P.port.debt[x.debt] : S.ents.P.port.eq[x.co]; if (a.no) return { now: true, line: 'Keep it, and be paid when it is sold or repaid.' }; return { line: `${money(x.q * x.px)}, today.`, rows: [['He pays', money(x.q * x.px)], p && ['It cost you', money(p.cost * x.q / p.q)], D && ['A price of', `${cents(x.px)} cents`]] }; },
+});
 const running = () => !!(G.time?.speed || G.time?.skip);
 export function look(a, m) { // memoised: by the day, or by the week while the clock runs
   const S = G.S, f = LOOK[a?.type]; if (!f) return { line: '' }; const M1 = local('lt-memo'), k = m.id + JSON.stringify(a), id = `${S.seed}|${running() ? 'w' + (S.day - S.day % 5) : `${S.day}|${S.nid}|${S.ents.P.cash.toFixed(3)}`}`, x = M1[k]; if (x && x.id === id) return x.v;
@@ -103,7 +109,7 @@ export function look(a, m) { // memoised: by the day, or by the week while the c
 }
 
 // A letter outlives its subject when the deal closes, the case ends or the signatures are in. Nothing in it can be done any more.
-const LIVE = { deal: (S, x) => S.deals.some((d) => d.id === x), case: (S, x) => S.cases.some((c) => c.id === x && !c.outcome), suit: (S, x) => S.suits.some((s) => s.id === x && s.status === 'open'), sale: (S, x) => (S.flags.sales || []).some((s) => s.id === x), co: (S, x) => S.cos[x] && S.cos[x].status !== 'dead' };
+const LIVE = { deal: (S, x) => S.deals.some((d) => d.id === x), case: (S, x) => S.cases.some((c) => c.id === x && !c.outcome), suit: (S, x) => S.suits.some((s) => s.id === x && s.status === 'open'), sale: (S, x) => (S.flags.sales || []).some((s) => s.id === x), co: (S, x) => S.cos[x] && S.cos[x].status !== 'dead', proc: (S, x) => !!S.pv?.live.some((p) => p.id === x) };
 export function moot(m) {
   const S = G.S, A = (m.acts || []).map((o) => o.act).filter((a) => a && !['rival.decline', 'tip.pass', 'law.silence', 'ch.wait', 'mg.auction'].includes(a.type)); if (m.done || !A.length) return false; if (m.deal && m.acts.every((o) => o.act?.type?.startsWith('deal.')) && !LIVE.deal(S, m.deal)) return true;
   return A.every((a) => Object.keys(LIVE).some((k) => a[k] != null && !LIVE[k](S, a[k])) || a.lmt && !S.lmts.some((l) => l.id === a.lmt && (a.type === 'lmt.sue' ? l.stage === 'closed' && (!l.lit || l.lit === 'pending') : l.stage === 'soliciting')) || a.type === 'ev.choose' && !S.flags.evt?.ask?.[a.id]);

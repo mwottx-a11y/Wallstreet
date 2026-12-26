@@ -14,7 +14,7 @@
 // Nothing here mutates S or draws S.rng, and nothing reads co.hid.
 import { IND, IND_IDS, SECTORS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, median, money, pct, spct, mult, bps, cents, num, px as fpx, fmtDate, fmtMY, fmtQtr, DAYS_YR, DAYS_QTR } from '../engine/util.js';
-import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen, closedBook } from '../engine/valuation.js';
+import { yld, coRev, spreadOf, isIG, RATINGS, rankName, segsSeen, closedBook, worth, carry } from '../engine/valuation.js';
 import { ent, isCo, nameOf, debtsOf, totalDebt, groupOf, root, publicFloat, groupStake, controls, pos, muniBasis, muniGain } from '../engine/ledger.js';
 import { effCpn } from '../engine/company.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
@@ -898,10 +898,10 @@ function empire(S) {
     act: court.length ? `Start at the court page. Until ${court[0].name} has a plan, your shares in it are an option held at the pleasure of its creditors.` : weak.length ? `Start with ${weak[0].name}. Its documents report says what the lenders allow, and its credit report how long there is.` : idle ? `${idle.name} holds ${money(idle.cash)} in cash. It can retire debt, buy something or be paid out, of which ${pct(idle.w, 0)} would reach you.` : `The group makes ${money(Math.max(0, v('Free cash flow').gross))} a year after everything. Decide where it goes before the chief executives do.` };
 }
 function positions(S, eid) { // everything held, with cost, mark and gain, in $m
-  const P = ent(S, eid).port, out = [], add = (kind, id, name, q, mv, cost, day,
+  const e = ent(S, eid), P = e.port, out = [], add = (kind, id, name, q, mv, cost, day,
       co = null) => out.push({ kind, id, co, name, q, mv, cost, pnl: mv - cost, day, held: day == null ? null : S.day - day });
-  for (const k in P.eq) { const p = P.eq[k], co = S.cos[k]; if (co) add(p.q < 0 ? 'Short' : 'Shares', k, co.name, p.q, p.q * co.px, p.cost, p.day, k);
-    } for (const k in P.debt) { const p = P.debt[k], D = S.debts[k]; if (D) add('Debt', k, `${S.cos[D.co].name}, ${D.name}`, p.q, p.q * D.px, p.cost, p.day, D.co);
+  for (const k in P.eq) { const p = P.eq[k], co = S.cos[k]; if (co) add(p.q < 0 ? 'Short' : 'Shares', k, co.name, p.q, p.q * (co.pv ? worth(S, e, co) : co.px), p.cost, p.day, k);
+    } for (const k in P.debt) { const p = P.debt[k], D = S.debts[k]; if (D) add('Debt', k, `${S.cos[D.co].name}, ${D.name}`, p.q, p.q * carry(S, e, D), p.cost, p.day, D.co);
     } for (const k in P.gov) { const p = P.gov[k], g = S.govs[k]; if (g) add('Treasury', k, g.name, p.q, p.q * g.px, p.cost, p.day); }
   if (eid === 'P') for (const k in P.muni) { const p = P.muni[k], b = S.muni?.bd[k]; if (!b) continue; add('Municipal', k, MU.bondName(S, b), p.q, p.q * b.px, muniBasis(S, b, p), p.day); out.at(-1).ord = muniGain(S, b, p, p.q, b.px).ord; } // cost: what is left of it. ord: discount that will be taxed as income
   // futures settle daily, so only today's variation is still unrealised

@@ -10,14 +10,14 @@ import { hash, mkRng, rnd, rndn, rrange, rint, chance, pick, pickW, clamp, sig, 
 import { H } from './hooks.js';
 import { news, inbox, fillTpl } from './news.js';
 import { uid, cash, addDebt, reduceDebt, removeDebt, drawDebt, payHolders, debtsOf, totalDebt, cpnOf } from './ledger.js';
-import { segEV, marketEV, trueEbitda, estEbitda, coRev, capital, equityValue, hazard, repriceDebt, eyes, known, informed, closedBook } from './valuation.js';
+import { segEV, marketEV, trueEbitda, estEbitda, coRev, capital, equityValue, hazard, repriceDebt, eyes, known, informed, closedBook, veiled } from './valuation.js';
 import { makeCompany, newSeg, newCeo, genDocs } from './state.js';
 import { opsWeekly, closeQuarter, refreshLiquidity, cashYield, minCash, fcfRun, payDividend, distress, quoteDebt, issueDebt, fatNorm, OVERHEAD, OUTLOOK } from './company.js';
 import { settleNew, killCompany } from './corp.js';
 import { solvency } from './manage.js';
 import { whole, PVP } from './deals.js';
 import * as ROOM from './room.js'; // what happens once somebody with a name takes an interest
-export { known, informed, closedBook };
+export { known, informed, closedBook, veiled };
 
 // ---------- the loan of the engine ----------
 export function within(S, f) { // run ordinary engine code on the private register
@@ -58,17 +58,17 @@ export function open(S) {
   return S.pv;
 }
 function born(S, x) {
-  const M = MIX[x.own], I = IND[x.i], q = clamp(M.q + rndn(S) * .13, .15, .9), y0 = +S.start.slice(0, 4) + Math.floor(S.day / DAYS_YR), seg = newSeg(S, x.i, I.name, x.ev / Math.max(I.mgn * (.72 + .56 * q) * I.mult, I.floor * .5), q);
+  const M = MIX[x.own], I = IND[x.i], q = clamp(M.q - (x.sick ? .28 : 0) + rndn(S) * (x.sick ? .04 : .13), .15, .9), y0 = +S.start.slice(0, 4) + Math.floor(S.day / DAYS_YR), seg = newSeg(S, x.i, I.name, x.ev / Math.max(I.mgn * (.72 + .56 * q) * I.mult, I.floor * .5), q);
   if (x.own === 'ven') { seg.vc = 1; seg.g = rrange(S, .10, .40); seg.mgn = I.mgn * (.72 + .56 * q) * (1 - 6 * seg.g); seg.rev *= x.ev / segEV(S, seg); } // spends what it earns on growing
-  const lazy = x.own === 'fam' && chance(S, 1 / 3), lax = x.own === 'fam' ? (lazy ? rrange(S, .16, .24) : rrange(S, 0, .06)) : undefined; // a third of families have not looked at the overheads in years. It shows in the accounts, and nowhere before
+  const lazy = x.own === 'fam' && chance(S, 1 / 3), lax = x.own === 'fam' ? (lazy ? rrange(S, .16, .24) : rrange(S, 0, .06)) : x.sick ? .13 : undefined; // a third of families have not looked at the overheads in years. It shows in the accounts, and nowhere before
   const co = makeCompany(S, { id: x.t, name: x.n, ind: x.i, hq: x.hq, founded: x.y < y0 - 3 ? x.y : y0 - Math.max(3, 2026 - x.y), desc: x.d, segs: [seg], tag: x.own === 'spn' ? 'lbo' : x.own === 'fam' ? 'family' : null, lax, rd: rint(S, 0, 12) * 5 + hash(x.t) % 5 }); // its books close on its own weekday
   if (x.own === 'fam') { const v0 = segEV(S, seg); seg.mgn -= I.mgn * (co.fat - OVERHEAD.base); seg.rev *= v0 / segEV(S, seg); }
   Object.assign(co, { status: 'private', sent: 0, flow: 0, hid: clamp(rndn(S) * .06 - .02, -.3, .3), shares: 10, px: 1, p0: 1, adv: .001, small: coRev(co) < 700 }); co.mg.pay = M.pay; co.mg.bb = 0; co.mg.lev = .1; // surplus goes to the lenders first. When it is borrowed again, that is an owner's decision and is made below
   const v = co.pv = { own: x.own, who: (x.who || [{ n: HOUSES[x.fund.h], r: 'the fund', w: 1 }]).map((w) => ({ ...w })), quiet: 1, d0: S.day, last: null, adj: sig(rrange(S, ...M.adj), 3), flaw: chance(S, .2) ? flawed(S) : null, hook: 1 }; if (x.feud) v.feud = 1; const boss = v.who.find((w) => /^(president|founder$|chair$)/.test(w.r) && !/^the /.test(w.n)); if (boss) co.ceo.name = boss.n;
-  const last = S.day - ((((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR), wk = Math.round((S.day - last) / 5), e = trueEbitda(co), R = coRev(co); if (x.sick) seg.mgn -= Math.abs(seg.mgn) * .25;
+  const last = S.day - ((((S.day - co.rd) % DAYS_QTR) + DAYS_QTR) % DAYS_QTR), wk = Math.round((S.day - last) / 5), e = trueEbitda(co), R = coRev(co); if (x.sick) seg.mgn = I.mgn * (.72 + .56 * q + OVERHEAD.base - co.fat) * .88; // the two that open in trouble earn a good deal less than when the loan was made, for reasons that will not mend themselves: poor work and too many managers. They owe about what they are worth
   co.ac = { rev: R * wk / 52, ebitda: trueEbitda(co) * wk / 52, cx: R * I.cap * wk / 52, wk, ci: 0 };
   if (x.own === 'ven') co.cash = Math.max(1, -e * rrange(S, .8, 1.8)) + R * .08; else { const c = sig(Math.max(e * .6, R * .03), 3); addDebt(S, co, { kind: 'RCF', name: `Revolver due ${yearOf(S, at(S, 4))}`, rank: 20, face: 0, commit: c, lenders: { ST: 1 }, fix: false, cpn: .0375, mat: at(S, rrange(S, 2, 4.5)), docs: { ...genDocs(S, co, 'RCF'), cov: { max: 99, spring: true } } }); debtsOf(S, co)[0].name = `Revolver due ${yearOf(S, debtsOf(S, co)[0].mat)}`; }
-  const lv = rrange(S, ...M.lev) * turns(I), D = Math.min(Math.max(0, e) * lv, marketEV(S, co) * .68); past(S, co, last, e, R, D, x.sick); settleNew(S, co); refreshLiquidity(S, co);
+  const lv = rrange(S, ...M.lev) * turns(I), D = x.sick ? marketEV(S, co) * rrange(S, 1, 1.18) : Math.min(Math.max(0, e) * lv, marketEV(S, co) * .68); past(S, co, last, e, R, D, x.sick); settleNew(S, co); refreshLiquidity(S, co);
   if (D > 2) { const T = rrange(S, 1.5, 6), mat = x.sick ? S.day + x.sick : at(S, T), q0 = quote(S, co, D, Math.max(T, 3)); club(S, co, addDebt(S, co, { kind: 'TL', name: `${x.own === 'spn' ? 'Unitranche' : 'Term'} Loan due ${yearOf(S, mat)}`, rank: 20, face: D, fix: false, cpn: clamp(q0.cpn, .0275, .09), amort: .01, issued: S.day - 260, ad: last, mat, callDay: S.day, callPrem: 0, docs: genDocs(S, co, 'TL', LOAN.docs) }), x.sick ? e : null); }
   if (x.fund) { const f = x.fund, d = S.day - Math.round(f.held * DAYS_YR), v0 = marketEV(S, co) * Math.exp(-f.held * rrange(S, .01, .07)), l0 = totalDebt(S, co) / Math.max(e, .01) + (f.held > 1.5 ? rrange(S, 0, 1.2) : 0); v.fund = { n: HOUSES[f.h], v: S.day - Math.round(f.age * DAYS_YR), in: d, px: sig(Math.max(v0 * .3, v0 - e * l0), 4), l0: sig(l0, 3) }; v.last = { d, v: sig(v0, 4), how: 'sale' }; history(S, co, e, x.sick); }
   if (x.own === 'ven') { const d = S.day - rint(S, 60, 420); v.last = { d, v: sig(marketEV(S, co) * Math.exp(rrange(S, -.35, .15)), 4), how: 'round' }; }
@@ -78,7 +78,7 @@ function born(S, x) {
 function past(S, co, last, e, R, D, sick) {
   const I = IND[co.ind], g = co.segs[0].vc ? co.segs[0].g : .03; let cashAt = co.cash;
   for (let i = 0; i < 4; i++) {
-    const k = Math.exp(-g * (i + .5) / 4), rev = R / 4 * k * (1 + rndn(S) * .01), eb = e / 4 * k * (1 + rndn(S) * .015) * (sick ? [.76, .88, 1, 1][i] : 1), da = R * I.da / 4 * k, int = D * (S.mac.short + .05) / 4, ebt = eb - da - int, tax = Math.max(0, ebt) * .25, ni = ebt - tax, capex = R * I.cap / 4 * k, dnwc = R * I.nwc * g / 4 * k, div = -Math.max(0, ni) * co.mg.pay, cfo = eb - int - tax - dnwc;
+    const k = Math.exp(-g * (i + .5) / 4), rev = R / 4 * k * (1 + rndn(S) * .01), eb = e / 4 * k * (1 + rndn(S) * .015) * (sick ? [.62, .78, .95, 1][i] : 1), da = R * I.da / 4 * k, int = D * (S.mac.short + .05) / 4, ebt = eb - da - int, tax = Math.max(0, ebt) * .25, ni = ebt - tax, capex = R * I.cap / 4 * k, dnwc = R * I.nwc * g / 4 * k, div = -Math.max(0, ni) * co.mg.pay, cfo = eb - int - tax - dnwc;
     const x = { d: last - i * DAYS_QTR, rev, ebitda: eb, est: eb, da, int, inc: 0, gain: 0, one: 0, ebt, tax, ni, sh: co.shares, eps: ni / co.shares, capex, dnwc, segs: co.segs.map((s) => ({ n: s.name, i: s.ind, rev: sig(rev, 4), e: sig(eb, 4) })), cfo, cfx: -capex, acq: 0, inv: 0, div, bb: 0, eqi: 0, dbt: 0, oth: 0,
       cash: cashAt, nwc: co.nwc * k, ppe: co.ppe, intang: co.intang, invst: 0, debt: D, otherL: co.otherL, eq: cashAt + co.nwc * k + co.ppe + co.intang - D - co.otherL, px: 0, rat: 14 };
     cashAt = Math.max(0, cashAt - (cfo - capex + div)); for (const key in x) if (typeof x[key] === 'number' && key !== 'd') x[key] = sig(x[key], 6); co.q.unshift(x);
@@ -130,7 +130,7 @@ function closed(S, co) { // after the engine has closed the quarter
   if (!v.hurt) for (const D of debtsOf(S, co)) if (D.pv && D.docs.cov && !D.docs.cov.spring) { const L = ltm(co) * 1.1, r = L > 0 ? totalDebt(S, co) / L : 99; if (r > D.docs.cov.max) { breach(S, co, D, r, L); break; } }
 }
 export function breach(S, co, D, r, L) { // the club answers: the owner mends it with cash, or pays for a new line. An owner who has done it twice, or has nothing left to protect, does neither
-  const v = co.pv, k = capital(S, co), n = v.mends || 0; if (k.V < 1.15 * k.D || n >= 2) return trouble(S, co, 'covenant'); v.mends = n + 1; const x = totalDebt(S, co) - D.docs.cov.max * L;
+  const v = co.pv, k = capital(S, co), n = v.mends || 0; if (k.V < 1.15 * k.D || n >= 2 && k.V < 1.6 * k.D) return trouble(S, co, 'covenant'); v.mends = n + 1; const x = totalDebt(S, co) - D.docs.cov.max * L;
   if (L > 0 && x < D.face * .4 && chance(S, .5)) { cash(S, co.id, x, 'eqiss'); reduceDebt(S, D, x, 1); if (v.fund) v.fund.px = sig(v.fund.px + x, 4); wire(S, 'pv_cure', co, { amt: about(x) }, -1); return; }
   const fee = D.face * .005; cash(S, co.id, -fee, 'fee'); co.qx.fee += fee; D.cpn += .005; D.pv.w = S.day; D.pv.n++; D.docs = { ...D.docs, cov: { max: sig(Math.min(r, 12) * 1.15, 4), spring: false } }; wire(S, 'pv_eased', co, {}, -1);
 }
@@ -199,7 +199,7 @@ const WHY = { missed: 'It has missed an interest payment.', maturity: 'Its loan 
 export const whyHurt = (x) => WHY[x?.why] || WHY.maturity;
 export function trouble(S, co, why, days = rint(S, 30, 45)) {
   const v = co.pv; if (v.hurt) return; const p = busy(S, co); if (p) { drop(S, p); wire(S, 'pv_pull', co, {}, -1); if (S.pv.seen[co.id]?.ca != null) ROOM.told(S, co, p, undefined); }
-  v.hurt = { d: S.day, due: S.day + days, why: WHY[why] ? why : 'maturity', stage: 'offer' }; S.pv.live.push({ id: uid(S, 'v'), co: co.id, kind: 'hurt', d0: S.day, due: v.hurt.due, stage: 'open', sells: sellers(S, co), mine: null }); wire(S, 'pv_hurt', co, { why: WHY[v.hurt.why] }, -1, 2);
+  v.hurt = { d: S.day, due: S.day + days, why: WHY[why] ? why : 'maturity', stage: 'offer' }; for (let i = 0; i < 2; i++) mark(S, co, true); S.pv.live.push({ id: uid(S, 'v'), co: co.id, kind: 'hurt', d0: S.day, due: v.hurt.due, stage: 'open', sells: sellers(S, co), mine: null }); wire(S, 'pv_hurt', co, { why: WHY[v.hurt.why] }, -1, 2); // marked twice: the first says how likely it is to fail, and only then does nobody count on its loan being renewed
 }
 // Two of the people it owes would sooner have money today: a lender with a piece of the first lien, and a supplier. off: how far under the price of the loan he would go
 function sellers(S, co) {
@@ -254,7 +254,8 @@ function daily(S) {
 export const isQuiet = (S, id) => typeof id === 'string' && !!(S.cos[id]?.pv?.quiet || S.cos[S.debts[id]?.co]?.pv?.quiet);
 // Every decision about a listed company goes through here on its way to the engine (index.js), and none of them may be made about one that has no market.
 const FREE = /^(pv|inbox|career|goal|game|ui)\./;
-export const noMarket = (S, a) => { if (!S.pv || FREE.test(a.type)) return null; for (const k in a) { const v = a[k], id = isQuiet(S, v) ? v : v && typeof v === 'object' && !Array.isArray(v) && isQuiet(S, v.id) ? v.id : null; if (id) return { ok: false, msg: `${(S.cos[id] || S.cos[S.debts[id].co]).name} is private. There is no market in it, and nobody has answered the telephone.` }; } return null; };
+const TAPE = /^(eq|opt|swp|trs|tip|research|block)\./; // what is done on a screen or behind one. None of it can be done to a private company that somebody else owns, in play or not
+export const noMarket = (S, a) => { if (!S.pv || FREE.test(a.type)) return null; if (TAPE.test(a.type)) for (const id of [a.co, a.und, a.und?.id]) if (typeof id === 'string' && S.cos[id]?.pv && !S.cos[id].pv.quiet && veiled(S, S.cos[id])) return { ok: false, msg: `${S.cos[id].name} is private. What can be done about it is on its page.` }; for (const k in a) { const v = a[k], id = isQuiet(S, v) ? v : v && typeof v === 'object' && !Array.isArray(v) && isQuiet(S, v.id) ? v.id : null; if (id) return { ok: false, msg: `${(S.cos[id] || S.cos[S.debts[id].co]).name} is private. There is no market in it, and nobody has answered the telephone.` }; } return null; };
 
 // A quiet company that cannot pay is dealt with here. Any other goes where it always went.
 const prev = H.onDistress; H.onDistress = (S, co, why, ...x) => (co.pv?.quiet ? trouble(S, co, why) : prev?.(S, co, why, ...x));

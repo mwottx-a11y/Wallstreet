@@ -3,7 +3,7 @@
 // so shares, loans, bonds, swaps and options all move together and by the engine's own theory.
 import { IND, IND_IDS, CMD, CMD_IDS } from '../data/industries.js';
 import { clamp, sum, by, money, pct, spct, bps, num, px as fpx, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, duration, durAt, RATINGS, AHEAD, eyes } from '../engine/valuation.js';
+import { yld, annuity, duration, durAt, RATINGS, AHEAD, eyes, worth, carry } from '../engine/valuation.js';
 import { ent, isCo, nameOf, groupOf, debtsOf, totalDebt, cpnOf } from '../engine/ledger.js';
 import { account, quoteEq } from '../engine/market.js';
 import { futPx, vixOf } from '../engine/macro.js';
@@ -24,8 +24,8 @@ function refsOf(S, e, index = true) { // companies whose value matters to this p
 const usesIdx = (e) => e.port.opt.some((o) => o.und.t === 'idx') || e.port.swp.some((w) => w.kind === 'var');
 function marks(V, S, e) { // every position valued in view V, in $mm
   const P = e.port, out = [], add = (kind, id, label, mv, x = {}) => out.push({ key: kind + ':' + id, kind, id, label, mv: fin(mv), ...x });
-  for (const k in P.eq) if (alive(S, k)) add('eq', k, S.cos[k].name, P.eq[k].q * V.cos[k].px, { co: k, ind: S.cos[k].ind });
-  for (const k in P.debt) { const D = S.debts[k]; if (D) add('debt', k, `${S.cos[D.co].name} ${D.name}`, P.debt[k].q * V.debts[k].px, { co: D.co, ind: S.cos[D.co].ind, rat: S.cos[D.co].rat }); }
+  for (const k in P.eq) if (alive(S, k)) add('eq', k, S.cos[k].name, P.eq[k].q * (V.cos[k].pv ? worth(V, e, V.cos[k]) : V.cos[k].px), { co: k, ind: S.cos[k].ind });
+  for (const k in P.debt) { const D = S.debts[k]; if (D) add('debt', k, `${S.cos[D.co].name} ${D.name}`, P.debt[k].q * carry(V, e, V.debts[k]), { co: D.co, ind: S.cos[D.co].ind, rat: S.cos[D.co].rat }); }
   for (const k in P.gov) if (V.govs[k]) add('gov', k, V.govs[k].name, P.gov[k].q * V.govs[k].px);
   for (const k in P.muni) { const b = S.muni?.bd[k]; if (b) add('muni', k, MU.bondName(S, b), P.muni[k].q * V.muni.bd[k].px, { rat: S.muni.is[b.is].rat }); }
   for (const o of P.opt) add('opt', o.id, DV.optLabel?.(S, o) || 'Option', o.q * (o.mult || 100) / 1e6 * fin(DV.optPx?.(V, o)), { und: o.und, co: o.und.t === 'eq' ? o.und.id : null });
@@ -64,8 +64,8 @@ const durOf = (S, e, fi) => (sum(Object.keys(e.port.debt), (k) => (S.debts[k] ? 
 // Trading days to leave each position at `part` of daily volume, and what a one-day exit would cost instead.
 export function liquidity(S, eid = 'P', part = .2) {
   const e = ent(S, eid); if (!e?.port) return bad('Nobody by that name.'); const pr = clamp(+part || .2, .01, 1), rows = [], P = e.port;
-  for (const k in P.eq) { const co = S.cos[k]; if (!alive(S, k)) continue; const q = P.eq[k].q, un = co.status === 'private', Q = quoteEq(S, co, -q, eid); rows.push({ kind: 'eq', id: k, label: co.name, mv: q * co.px, days: un ? null : Math.abs(q) / Math.max(co.adv * pr, 1e-9), cost: un ? null : Math.abs(q) * Math.abs(co.px - Q.avg) + Q.fee }); }
-  for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const q = P.debt[k].q, fr = q / Math.max(D.face, 1e-9); rows.push({ kind: 'debt', id: k, label: `${S.cos[D.co].name} ${D.name}`, mv: q * D.px, days: q / Math.max(D.face * .02 * pr, 1e-9), cost: q * D.px * (.0015 + (1 - Math.min(D.px, 1)) * .03 + .12 * fr) }); } // about 2% of an issue trades in a day
+  for (const k in P.eq) { const co = S.cos[k]; if (!alive(S, k)) continue; const q = P.eq[k].q, un = co.status === 'private', Q = quoteEq(S, co, -q, eid); rows.push({ kind: 'eq', id: k, label: co.name, mv: q * (co.pv ? worth(S, e, co) : co.px), days: un ? null : Math.abs(q) / Math.max(co.adv * pr, 1e-9), cost: un ? null : Math.abs(q) * Math.abs(co.px - Q.avg) + Q.fee }); }
+  for (const k in P.debt) { const D = S.debts[k]; if (!D) continue; const q = P.debt[k].q, fr = q / Math.max(D.face, 1e-9); rows.push({ kind: 'debt', id: k, label: `${S.cos[D.co].name} ${D.name}`, mv: q * carry(S, e, D), days: D.pv ? null : q / Math.max(D.face * .02 * pr, 1e-9), cost: D.pv ? null : q * D.px * (.0015 + (1 - Math.min(D.px, 1)) * .03 + .12 * fr) }); } // about 2% of an issue trades in a day
   for (const k in P.gov) if (S.govs[k]) rows.push({ kind: 'gov', id: k, label: S.govs[k].name, mv: P.gov[k].q * S.govs[k].px, days: Math.max(.05, P.gov[k].q / 20000), cost: P.gov[k].q * S.govs[k].px * .00015 });
   for (const k in P.muni) { const b = S.muni?.bd[k]; if (!b) continue; const q = P.muni[k].q, p = MU.previewMuni(S, { b: k, face: -q }); rows.push({ kind: 'muni', id: k, label: MU.bondName(S, b), mv: q * b.px, days: q / Math.max(b.f * .02 * pr, 1e-9), cost: p.ok ? q * (b.px - p.avg) : q * b.px * .03 }); }
   for (const o of P.opt) { const g = DV.quoteOpt?.(S, eid, { id: o.id, q: -o.q }), mk = fin(DV.optPx?.(S, o)); rows.push({ kind: 'opt', id: o.id, label: DV.optLabel?.(S, o) || 'Option', mv: o.q * (o.mult || 100) / 1e6 * mk, days: g?.oi ? Math.abs(o.q) / Math.max(g.oi * .1 * pr, 1e-9) : 1, cost: g?.px != null ? Math.abs(o.q) * (o.mult || 100) / 1e6 * Math.abs(g.px - mk) : null }); }

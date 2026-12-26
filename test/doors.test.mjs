@@ -187,6 +187,7 @@ const DIVISIONS = {
   'deals.js': 1, // scale, for what was bought
   'events.js': 4, // chance
   'manage.js': 6, // the projection's own copy of a week (3), a new chief executive's first quarter (preview and act, once a quarter), scale again
+  'room.js': 2, // something that was wrong with a private company when he bought it: sales that had not happened, which it never earned again
   'priv.js': 7, // the first day, a customer lost or won, five days of growth news and a smaller rival bought, by companies nobody named has a hand in
 };
 const writes = (re) => { const dir = new URL('../js/engine/', import.meta.url), got = {}; for (const f of readdirSync(dir)) { if (['ch11.js', 'state.js', 'career.js'].includes(f)) continue; const n = (readFileSync(new URL(f, dir), 'utf8').match(re) || []).length; if (n) got[f] = n; } return got; };

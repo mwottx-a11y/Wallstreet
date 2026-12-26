@@ -86,6 +86,8 @@ export const informed = (S, co) => controls(S, 'P', co.id) || !co.pv?.quiet && (
 export function known(S, co) {
   if (!co?.pv || controls(S, 'P', co.id)) return 3; if (informed(S, co)) return 2; const x = S.pv?.seen?.[co.id]; return !x ? 0 : x.lvl >= 2 && S.day <= x.exp ? 2 : S.day <= (x.ca ?? -999) + DAYS_YR ? 1 : 0;
 }
+// A private company somebody else owns is seen on one page, which says what he may know and do. His own, and one in court, have the pages that every company has.
+export const veiled = (S, co) => !!co?.pv && (co.status === 'dead' || co.status === 'private' && co.ctrl !== 'P');
 // The one gate for everything that reads the accounts: null, or the sentence that refuses.
 export const closedBook = (S, id) => { const co = S.cos[id]; return co?.pv && co.status !== 'dead' && known(S, co) < 2 ? `${co.name} is private. Its accounts are not published, and you have not been shown them.` : null; };
 // What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market believes. pts is what that puts on
