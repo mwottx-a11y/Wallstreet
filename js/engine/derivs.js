@@ -196,7 +196,7 @@ function adj(S, coId) {
   const g = co.shares / t.sh, m = g >= 1 ? g : 1 / g, n = m > 1.4 && Math.abs(2 * m - Math.round(2 * m)) < 1e-4 && Math.abs(Math.log(co.px * g / t.px)) < .35 ? g : 1;
   const last = co.q.at(-1), closed = last && last.d > t.d, paid = (closed ? -last.div : 0) - (co.cf.div || 0), div = Math.max(0, paid - t.dv) / co.shares;
   const sp = Math.max(0, div - (closed ? co.div / 4 * 1.01 : 0)); let spun = 0;
-  for (let i = S.order.length - 1; i >= 0; i--) { const N = S.cos[S.order[i]]; if (!(N.born >= t.d)) break; if (N.parent === coId) spun += N.px; } // S.order is in order of birth
+  for (let i = S.order.length - 1; i >= 0; i--) { const N = S.cos[S.order[i]]; if (!(N.born >= t.d)) continue; if (N.parent === coId) spun += N.px; } // not in order of birth: a private company that joins the list is old and stands last
   return { n, div: div + spun, special: (sp > .02 * co.px ? sp : 0) + spun };
 }
 const track = (S, coId) => { const co = S.cos[coId], o = (S.flags.otc ||= {}); if (co) o[coId] = { d: S.day, sh: co.shares, px: co.px, dv: -(co.cf.div || 0), st: co.status, sh0: o[coId]?.st === 'ch11' ? o[coId].sh0 ?? co.shares : co.shares }; };

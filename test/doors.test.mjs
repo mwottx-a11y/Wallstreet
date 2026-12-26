@@ -178,6 +178,7 @@ const WRITES = {
   'legal.js': 1, // a court takes a pill away, at most once a year
   'manage.js': 1, // the rating after a distressed tender, by size
   'market.js': 5, // the tape
+  'priv.js': 2, // the register of private companies, which nobody can trade: both are nought, once a quarter
   'sim.js': 1 /* old saves, once: carryOver */, 'sway.js': 2,
 };
 const DIVISIONS = {
@@ -185,6 +186,7 @@ const DIVISIONS = {
   'deals.js': 1, // scale, for what was bought
   'events.js': 4, // chance
   'manage.js': 6, // the projection's own copy of a week (3), a new chief executive's first quarter (preview and act, once a quarter), scale again
+  'priv.js': 7, // the first day, a customer lost or won, five days of growth news and a smaller rival bought, by companies nobody named has a hand in
 };
 const writes = (re) => { const dir = new URL('../js/engine/', import.meta.url), got = {}; for (const f of readdirSync(dir)) { if (['ch11.js', 'state.js', 'career.js'].includes(f)) continue; const n = (readFileSync(new URL(f, dir), 'utf8').match(re) || []).length; if (n) got[f] = n; } return got; };
 test('every write to a price, a mood, a rating or a division is one we know about', () => {

@@ -15,4 +15,7 @@ export const H = {
   // adjust(S, id?)              the derivatives desk brings its contracts up to date. Called just before and just after a split or a special dividend, so that it sees that alone; id: what this company has paid since is special, however small
   // onRights(S, co, n)          new shares were offered to holders below the market: n is the price before over the price after, and contracts follow it as they would a split of n
   // buyRoom(S, eid, co)         shares a worked order may still buy before an antitrust filing is needed (Infinity if none is)
+  // onBought(S, co, d)          the purchase d of a private company has closed: priv.js starts the cover and the earn-out
+  // onClosure(S, co, seg, dRev) the owner has shut a works, and dRev of the company's sales went with it
+  // lent                        not a call: whose stream, counter and lists S is running on ('private', 'municipal'), or absent. Neither half runs inside the other
 };

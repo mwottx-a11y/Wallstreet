@@ -1217,6 +1217,12 @@ function suitor(S, co, floor, not, friendly) { // somebody else for this company
 // Selling the whole company. The controller hires a bank, the bank rings everybody who could want it and pay, and whoever is
 // most interested writes a letter. Buyers pay for control, but they can read a register: somebody who took the company over
 // last quarter is offered little more than the screen, and the full premium takes about a year and a half to come back.
+// What the whole of a private company fetches. There is no price on a screen to put a premium on, so it goes on the business and not on the shares: a dollar of debt repaid before a sale comes back once, and not with a third on top.
+//   p: premium on enterprise value. mix: the weight given to what insiders know. truth: whether they are the ones asking
+export function whole(S, co, p, mix = 0, truth = true) { // $mm for all the shares
+  const k = capital(S, co), f = mix ? fundEV(S, co, truth) * Math.exp(.5 * assetBeta(co) * S.mac.mkt) : 0, EV = k.EV * (1 - mix) + f * mix, V = k.V - k.EV + EV; return Math.max(equityValue(V, k.D, k.vol), V * .0015, V + p * EV - k.D);
+}
+export const PVP = { lo: .11, hi: .17, trade: .02, vc: .08, win: .17 }; // what one buyer adds, U(lo, hi); more from somebody in the trade, and for a company its founders still run; and what the best of several comes to
 const SHOP = { wait: 130, prem: [.26, .46], seat: .25, ripe: 1.25 };
 const ripeness = (S, co) => clamp(((S.day - (co.ctrlDay || 0)) / DAYS_YR - SHOP.seat) / SHOP.ripe, .1, 1);
 function shoppers(S, co) { // who would take the call: [{id, trade}]

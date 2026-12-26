@@ -14,18 +14,19 @@ They are *not* in `S.order`. Their list is `S.pv.order`, and the engine is lent 
 export function within(S, f) {            // run ordinary engine code on the private register
   const p = S.pv, keep = { rng: S.rng, nid: S.nid, order: S.order, news: S.news, ents: S.ents };
   S.rng = p.rng; S.nid = p.nid; S.order = p.order; S.news = p.wire; S.ents = {};
-  try { return f(); } finally { p.rng = S.rng; p.nid = S.nid; p.order = S.order; p.wire = S.news.slice(-60); Object.assign(S, keep); }
+  try { return f(); } finally { p.rng = S.rng; p.nid = S.nid; p.order = S.order; p.wire = S.news.filter((n) => n.key.startsWith('pv_')).slice(-60); Object.assign(S, keep); }
 }
 ```
 
-Random stream, id counter, list of companies, newspaper and people are all exchanged. With `S.ents` empty, `assignLenders` leaves the whole of a loan with `ST`, so no fund's book changes.
+Random stream, id counter, list of companies, newspaper and people are all exchanged. With `S.ents` empty, `assignLenders` leaves the whole of a loan with `ST`, so no fund's book changes. What the engine itself says of a company (a dividend cut, a missed coupon) is not kept: the wire holds only what this module writes.
+`H.lent` says whose stream is in place. A call inside a call of the same half runs straight through; one inside the other half's throws.
 
 | | Private companies in `S.order` with a flag | A light second-class record | **Real records, own register** |
 |---|---|---|---|
 | Walkers of `S.order` to be guarded | 105 uses in 36 files. Most ask for `status === 'public'`; about a dozen do not, among them market shares, buyers of divisions and every draw in `marketDaily` | none | **none**: what is not on the list is not walked, now or in code written later |
 | World untouched | no: the first daily mark moves `S.rng` | yes | **yes**, *measured*: public state byte for byte the same after 520 to 650 days in three scenarios, and again after 400 in two |
 | Deals, `manage`, LMT, court, forecasts | work | need a second version of each | **work**: a company joins `S.order` when somebody named touches it |
-| Cost a day | 2.5 to 4 ms if marked daily | little | **0.20 ms** on days of 9 to 12 ms, 2%; fifteen in play add 0.6 to 1.0 ms, so 11% at worst. *Measured* |
+| Cost a day | 2.5 to 4 ms if marked daily | little | **0.2 ms** on days of 9 to 12 ms, 2% (as built: sixty weeks in 1.0 to 1.8 ms); fifteen in play add 0.6 to 1.0 ms, so 11% at worst. *Measured* |
 | Save | about 25% within a year | 1% | 5% at the start, 11% after two years (section 4) |
 
 **Quiet and in play.** A company on the register is *quiet*. It comes *into play* when the player, a raider, a fund or a listed company comes to own shares, preferred or loans in it, or signs to buy it.
@@ -39,9 +40,9 @@ some fail, and some of those file and confirm a plan (section 8). The codex entr
 
 A page, **Private**, under Raiding, second after Deals: what is done there is buying companies, and a sixth name would not fit the row under Markets (docs/EXPANSION.md, section 3). Stocks leads to it as well. It opens on what is on offer now, usually three to six things:
 
-- *For sale.* Gillespie Gravel & Sand, Omaha. Kestrelgate Partners advising. Final offers due in 31 days.
+- *For sale.* Ollerenshaw Gravel & Sand, Omaha. Kestrelgate Partners advising. Final offers due in 31 days.
 - *In trouble.* Molar Alliance, Nashville. The first lien has organised. A holder of $18m would sell.
-- *Borrowing.* Good Dog Veterinary Group, Denver, $310m, to pay its owner a dividend.
+- *Borrowing.* Hold Still Veterinary Group, Denver, $310m, to pay its owner a dividend.
 - *Raising money.* Chartroom Health, Nashville, $25m of Series C.
 - *Wants out.* A cousin at Ostermann Pickle & Brine, 6% of the company.
 
@@ -120,29 +121,30 @@ At 48 he gets $23.5m, and with two years of interest he is about level.
 `js/data/private.js` exports `PRIVATE`: `{ t, n, i, hq, y, d, ev, q, own, who: [{ n, r, age? }], fund?, hook }`. `t` is a code of **five letters**, an id and not a ticker: the page says "no ticker". `newTicker` makes two to four letters, so the two can never meet.
 A company that floats takes a proper ticker (section 7). No first word of a name may be one that `events.js newName` could build, or the flotation desk would draw once more: a test compares the lists, and these passed it.
 
-**Every town is real**, and all sixty are head offices the game has already, which is where a lost plant can show in a municipal issuer's tax base (section 9). Companies and people are invented. Before release each name is looked up against real companies in its trade, the one-word founders' names first; the reserves supply replacements.
+**Every town is real**, and all sixty are head offices the game has already, which is where a lost plant can show in a municipal issuer's tax base (section 9). Companies and people are invented. They were looked up against real companies on 26 December 2026: seventeen of the sixty and six of the twelve sponsors were replaced, and one code was changed. No trademark or company register was searched.
 
 | | Code, name, trade, town, enterprise value at the start ($m) |
 |---|---|
-| **Families, 22** | OSTRM Ostermann Pickle & Brine FOOD Grand Rapids MI 210 · KESSL Kessler-Boyd Pumps MACH Dayton OH 160 · TWOBR Two Brothers Masonry Supply BLDG Scranton PA 95 · GLSPE Gillespie Gravel & Sand BLDG Omaha NE 240 · PRUET Pruett Candy Works FOOD Chattanooga TN 120 · HAUGN Haugen Tool & Die MACH Rockford IL 70 · MRCHT Marchetti Produce Terminal AGRI Philadelphia PA 130 · ABRNT Abernathy Linen Service HOUS Memphis TN 85 · EKHRT Eckhart Casket Company HOUS Evansville IN 140 · GRNDL Grindle Ferry Lines TRAN Portland ME 45 · APLWH Applewhite & Daughters Fasteners AERO Wichita KS 190 · DORYS Second Dory Seafood FOOD Gloucester MA 75 · RUGLS Ruggles Leather APPR Worcester MA 60 · NETTL Nettle & Sons Lumber BLDG Coos Bay OR 175 · VNDRM Vandermeer Coach Lines TRAN Kalamazoo MI 90 · PRDEX Prideaux Theatres MDIA New Orleans LA 55 · CNDLR Candelaria Salt CHEM Wichita KS 260 · KWLCZ Kowalczyk Provision FOOD Milwaukee WI 320 · CRKIL Crooked Kiln Glass PACK Toledo OH 205 · MRCHB Marchbanks Hotels LEIS Savannah GA 480 · NYGRD Nygaard Grain AGRI Fargo ND 410 · APPLG Applegarth Department Stores RETL Harrisburg PA 150 |
-| **Sponsors, 20** | MOLAR Molar Alliance HOSP Nashville TN 620 · GDDOG Good Dog Veterinary Group HOSP Denver CO 880 · DRAIN Allied Drain & Rooter BLDG Columbus OH 340 · BLUBK Blue Bucket Car Wash RETL Phoenix AZ 410 · TMPRT Temperate Mechanical Services BLDG Charlotte NC 520 · LDGRL Ledgerline Systems SOFT Boston MA 1,150 · FRTHL Fourth Level Parking TRAN Newark NJ 230 · RNGMO Range of Motion Therapy HOSP Tampa FL 290 · SMLHN Small Hands Childcare HOSP Indianapolis IN 360 · RENZO Uncle Renzo's REST Buffalo NY 450 · IRNHB Iron Habit Fitness LEIS Scottsdale AZ 310 · UNTCL Unity Closures PACK Reading PA 760 · HEXHD Hexhead Aerostructures AERO Hartford CT 980 · BRKWR Barkworth Pet Foods FOOD Joplin MO 540 · SLVNT Solvent Sciences CHEM Baton Rouge LA 430 · UMBRL Umbrella Brokers Group BRKR Chicago IL 1,400 · QTACR Quiet Acres Memorial HOUS Birmingham AL 380 · LNGHL Longhaul Logistics Partners TRAN Little Rock AR 300 · SUTUR Suture & Staple MEDD Minneapolis MN 560 · DRVTM Drivetime Radio MDIA Tulsa OK 190 |
-| **Founders with backers, 13** | TLTWK Tiltwork SOFT Austin TX 240 · PRCLM Parcelmate INET Atlanta GA 180 · CHRTR Chartroom Health SOFT Nashville TN 320 · TUESD Tuesday Launch AERO Cape Canaveral FL 410 · FUROW Furrow Genetics BIOT Des Moines IA 150 · WHRAS Whereas SOFT New York NY 85 · HLFCL Halfcell SEMI San Jose CA 290 · ELBOW Elbow Robotics SEMI Pittsburgh PA 130 · PNLSS Painless MEDD San Diego CA 95 · GHOST Ghost Larder INET Oakland CA 60 · TNDRF Tenderfoot Pay SOFT San Francisco CA 520 · NNPIN Ninepin Therapeutics BIOT Cambridge MA 210 · SOCKS Odd Sock INET Seattle WA 140 |
-| **Employees, 5** | MLRCE Millrace Grocers RETL Des Moines IA 360 · BRLYM Barley & Mash Brewing FOOD Fort Collins CO 110 · SCAFF Scaffold Workers' Supply BLDG Cleveland OH 85 · UNLBL Union Label Printing PACK Rochester NY 140 · SPNTR Span & Truss Engineering MACH Kansas City MO 270 |
+| **Families, 22** | OSTMN Ostermann Pickle & Brine FOOD Grand Rapids MI 210 · KESSL Kessler-Boyd Pumps MACH Dayton OH 160 · PLNGR Pellinger Brothers Masonry Supply BLDG Scranton PA 95 · OLLRN Ollerenshaw Gravel & Sand BLDG Omaha NE 240 · PRUET Pruett Candy Works FOOD Chattanooga TN 120 · HAUGN Haugen Tool & Die MACH Rockford IL 70 · MRCHT Marchetti Produce Terminal AGRI Philadelphia PA 130 · CRSPN Crispin Linen Service HOUS Memphis TN 85 · EKHRT Eckhart Casket Company HOUS Evansville IN 140 · SLKWT Slack Water Ferry Lines TRAN Portland ME 45 · APLWH Applewhite & Daughters Fasteners AERO Wichita KS 190 · DORYS Second Dory Seafood FOOD Gloucester MA 75 · RUGLS Ruggles Leather APPR Worcester MA 60 · NETTL Nettle & Sons Lumber BLDG Coos Bay OR 175 · VNDRM Vandermeer Coach Lines TRAN Kalamazoo MI 90 · PRDEX Prideaux Theatres MDIA New Orleans LA 55 · CNDLR Candelaria Salt CHEM Wichita KS 260 · KWLCZ Kowalczyk Provision FOOD Milwaukee WI 320 · CRKIL Crooked Kiln Glass PACK Toledo OH 205 · TTRSF Tattersfield Hotels LEIS Savannah GA 480 · NYGRD Nygaard Grain AGRI Fargo ND 410 · APPLG Applegarth Department Stores RETL Harrisburg PA 150 |
+| **Sponsors, 20** | MOLAR Molar Alliance HOSP Nashville TN 620 · HLDST Hold Still Veterinary Group HOSP Denver CO 880 · DWNHL Downhill Drain & Sewer BLDG Columbus OH 340 · BLUBK Blue Bucket Car Wash RETL Phoenix AZ 410 · TMPRT Temperate Mechanical Services BLDG Charlotte NC 520 · CNTRA Contra Entry Systems SOFT Boston MA 1,150 · LSTKT Lost Ticket Parking TRAN Newark NJ 230 · TWLVV Twelve Visits Therapy HOSP Tampa FL 290 · LTPCK Late Pickup Childcare HOSP Indianapolis IN 360 · RENZO Uncle Renzo's REST Buffalo NY 450 · IRNHB Iron Habit Fitness LEIS Scottsdale AZ 310 · UNTCL Unity Closures PACK Reading PA 760 · HEXHD Hexhead Aerostructures AERO Hartford CT 980 · UNDRT Under the Table Pet Foods FOOD Joplin MO 540 · SLVNT Solvent Sciences CHEM Baton Rouge LA 430 · UMBRL Umbrella Brokers Group BRKR Chicago IL 1,400 · QTACR Quiet Acres Memorial HOUS Birmingham AL 380 · EMPTY Empty Mile Logistics Partners TRAN Little Rock AR 300 · SUTUR Suture & Staple MEDD Minneapolis MN 560 · SLWLN Slow Lane Radio MDIA Tulsa OK 190 |
+| **Founders with backers, 13** | TLTWK Tiltwork SOFT Austin TX 240 · PRCLM Parcelmate INET Atlanta GA 180 · CHRTR Chartroom Health SOFT Nashville TN 320 · TUESD Tuesday Launch AERO Cape Canaveral FL 410 · FUROW Furrow Genetics BIOT Des Moines IA 150 · WHRAS Whereas SOFT New York NY 85 · HLFCL Halfcell SEMI San Jose CA 290 · ELBOW Elbow Robotics SEMI Pittsburgh PA 130 · PNLSS Painless MEDD San Diego CA 95 · GHOST Ghost Larder INET Oakland CA 60 · TNDRF Tenderfoot Pay SOFT San Francisco CA 520 · NNPIN Ninepin Therapeutics BIOT Cambridge MA 210 · LGLOV Left Glove INET Seattle WA 140 |
+| **Employees, 5** | MLRCE Millrace Grocers RETL Des Moines IA 360 · DDRVR Designated Driver Brewing FOOD Fort Collins CO 110 · SCAFF Scaffold Workers' Supply BLDG Cleveland OH 85 · CHPEL Chapel & Quoin Printing PACK Rochester NY 140 · SPNTR Span & Truss Engineering MACH Kansas City MO 270 |
 
-Twenty reserves in the same form replace companies that are bought, floated or wound up: one appears every 43 trading days while fewer than 56 are left. When the reserves run out no more come.
+Twenty reserves in the same form replace companies that are bought, floated or wound up: one appears every 43 trading days while fewer than 56 are left. When the reserves run out no more come. *Measured:* 2 to 13 of them are used in ten years.
+No text here may count from a year: the game begins in 1987, 2009, 2021 or 2026. Ages run from the first day; a founding date later than the game is brought forward with it.
 
 Descriptions and owners are in the voice of `companies.js`. Four that set the tone:
 
-- Two Brothers Masonry Supply. "Brick, block and mortar for four counties. The brothers have not spoken since 2009 and share a desk." *Hook:* either will sell if the other does not know.
+- Pellinger Brothers Masonry Supply. "Brick, block and mortar for four counties. The brothers have not spoken in seventeen years and share a desk." *Hook:* either will sell if the other does not know.
 - Eckhart Casket Company. "Third generation. Demand is described as steady." *Hook:* Ilse Eckhart, 81, three children, none of whom likes the product.
-- Molar Alliance. "410 dental practices and one logo. Same-store growth excludes the stores." *Hook:* held by Tern & Dunlin Capital for six years out of an intended four.
-- Whereas. "Software that tells lawyers what they have agreed to. Renewal is high, which the founders ascribe to the product." *Hook:* fourteen months of cash.
+- Molar Alliance. "410 dental practices and one logo. Same-store growth excludes the stores." *Hook:* the dentists were paid in shares, and have begun to ask what a share is. How long a fund has held a company is said from its clocks and not written down.
+- Whereas. "Software that tells lawyers what they have agreed to. Renewal is high, which the founders ascribe to the product." *Hook:* it was sold to forty firms before anybody read the contract.
 
 **At birth.** Quality .52 families, .55 sponsors and employees, .62 founders, sd .13. Debt over EBITDA: families U(0, 2.4), sponsors U(4.2, 6.2), employees U(1, 3.2), founders none; never over .68 of value. True EBITDA differs from the book by the engine's `co.hid`, sd .06, mean .02 against the buyer.
 **A third of families are neglected:** `co.lax` U(.16, .24) against U(0, .06) for the rest, with `co.fat` at `fatNorm(co)`, so overheads settle near 30% of the trade's normal margin and stay there under the same management. Their margins start net of it. This is what a new owner is for.
 **Two sponsors' companies start in trouble**, Molar Alliance and Iron Habit Fitness: EBITDA a quarter down and the loan due in 90 and 150 days.
 
-Sponsors are the twelve houses the game already names (`PE` in manage.js and `SPONSORS` in ch11.js, moved to `data/private.js` and imported by both), so the fund that takes a company in court may be the one selling another.
+Sponsors are the twelve houses the game already names (`PE` in manage.js and `SPONSORS` in ch11.js, now `HOUSES` in `data/private.js`, each at the place in the list it had, so no dice move), so the fund that takes a company in court may be the one selling another.
 
 **A sponsor has two clocks.** A buyout fund has a term of ten years with one or two extensions of a year, buys in roughly the first five, and keeps a company four to seven.
 
@@ -162,6 +164,8 @@ Sponsors are the twelve houses the game already names (`PE` in manage.js and `SP
 | Sponsor `spn` | by its clocks | investors want their money | refuses | refuses | refuses | costs 6% of the escrow: it has to distribute |
 | Founder `ven` | 18% | the next round is a worse one, or an offer | likes it, +8% | takes it | likes it, +5% | takes it |
 | Employees `esop` | 5% | the plan must buy back the shares of everyone who retires (IRC 409(h)) | refuses | refuses | refuses | takes it |
+
+**Who buys, while nobody named does.** Were every seller to sell to a fund, funds would own two thirds of the register in ten years. So: a family sells to a fund 65%, a competitor 20%, its employees 15%; a fund to another fund 70%, a competitor 12%, a rich family 10%, employees 8%; founders to a fund 70%, a competitor 30%; employees to a fund 80%, a competitor 20%; lenders to a fund 65%, a competitor 20%, a rich family 15%. A company sold to a competitor leaves the register and keeps its page.
 
 An employee-owned company is sold by its trustee, who may not take less than adequate consideration (ERISA 3(18) and 408(e)): 15 more days for the opinion. Where the deal is a merger or a sale of the assets the members vote (IRC 409(e)(3)), and say yes nine times in ten; a sale of the trust's shares is the trustee's own decision.
 
@@ -204,13 +208,13 @@ A private loan is an ordinary `TL` with `D.pv = { ill: .015, cush, w (day last w
 
 A process: `{ id, co, kind: 'sale'|'hurt'|'loan'|'paper'|'round'|'stake', d0, due, stage: 'open'|'closing', bank, who (index in co.pv.who), amt, q, px, terms, n (rivals: hidden), mine: { as, ... } or null }`.
 
-**Size,** *measured* against an opening save of 2,844 KB: 142 KB at birth (5.0%). A quiet company keeps no price history, no loan history, and its last **four** quarters instead of 44; numbers are cut to seven figures after each close. Then: companies 79 KB, quarters 136 KB, loans 74 KB, the rest 20 KB, dividends paid under 10 KB, in all about 320 KB or 11% of the opening save, for good.
+**Size,** *measured* against an opening save of 2,810 KB: 206 KB at birth (7.3%) as built; the prototype had no quarters behind it. Quarters are kept without what is nought or can be worked out (`slim`, and `swell` to read them), which saves 65 KB. A quiet company keeps no price history, no loan history, and its last **four** quarters instead of 44; numbers are cut to seven figures after each close. Then: companies 79 KB, quarters 136 KB, loans 74 KB, the rest 20 KB, dividends paid under 10 KB, in all about 290 KB or 10% of the opening save after ten years, for good.
 A company in play grows like any other, 8 KB at first and 27 KB after eight years.
 
 ## 5. The model
 
 ### Running quiet companies
-Each has its weekday, `hash(id) % 5`. On it, inside `within`: `opsWeekly`; five days of `outlookDaily`'s news in one draw; interest on cash; shocks (below); `closeQuarter` if the close falls in the coming week; `refreshLiquidity`, `capital`, `hazard`; `co.px`; the entries in `co.legalFT`.
+Each has its weekday, `hash(id) % 5`, and its books close on that weekday (`rd % 5`), so a quarter is thirteen visits and the close falls on the day. On it, inside `within`: `opsWeekly`; five days of `outlookDaily`'s news in one draw; interest on cash; shocks (below); `closeQuarter` if the close falls in the coming week; `refreshLiquidity`, `capital`, `hazard`; `co.px`; the entries in `co.legalFT`.
 `sentDaily` and order flow are not run: nobody trades it. `co.sent` stays 0, so value follows `S.mac.mkt`, the trade's multiple and its accounts, as one linked economy should. `mg.pay` is .65 for families, .4 employees, 0 sponsors and founders; cash over a sixth of sales goes to the owners after the year's last close.
 
 ### Shocks
@@ -219,7 +223,7 @@ A listed company in this game is a portfolio of customers. A small one is three 
 | | Chance a year | Sales lost | Margin | Good year instead |
 |---|---|---|---|---|
 | Family, employees | 5% | 12% to 35% | 1.5 x loss x normal margin, for a while | 6%: sales up 8% to 22% |
-| Sponsor | 18% | 12% to 40% | 1.8 x | 6% |
+| Sponsor | 26% | 12% to 40% | 1.8 x | 6% |
 | Founder | 10% | 45% to 65%, quality -.15, growth halved | none left to lose | 10% |
 
 *Measured* on 300 to 320 sponsor company-years each, at 4.2 to 6.2 times EBITDA: payment default 0.9% a year in the Present day and 3.3% after the flood, recovery 68% to 80% on thirteen cases. Leverage above the covenant, with the add-back in both the opening figure and the test, and the ratio reset after a waiver or a new loan:
@@ -230,7 +234,7 @@ A listed company in this game is a portfolio of customers. A small one is three 
 | 35% | 9.7% | 13.2% |
 | 45% | 6.2% | 11.5% |
 
-So twenty sponsors' companies break about two covenants in a quiet year and three in a bad one. With the defaults that should put about one company a year in trouble when times are good and two to four when they are not; the sponsors' 18% is the constant to turn if it does not.
+So twenty sponsors' companies break about two covenants in a quiet year and three in a bad one. With the defaults that should put about one company a year in trouble when times are good and two to four when they are not; the sponsors' chance is the constant to turn if it does not. *As built* at 18% it was 0.7 to 1.4 a year over ten years in four worlds, half of what was wanted, because surplus cash goes to the lenders between dividends. It is 26%, and the four worlds give 0.8, 1.9, 1.5 and 2.7 a year, with one filing in two.
 
 ### Growing companies
 `seg.vc = 1` marks a business that spends its margin on growth. Two lines, both zero for every existing division:
@@ -320,7 +324,7 @@ All through `act`, all with a pure `preview` of the same name in `priv.js` retur
 Messages in the usual voice. `pv.dig`: "Four people in quilted waistcoats have gone to Ohio. Expect a binder on 14 May." `pv.bid`: "Sealed at $356m. The bank will describe every other bid as strong."
 
 ### Sales
-1. The process opens for 45 days (60 for employees). Two to five rivals, one to three when credit is tight (`mac.cr > 1.6`). The number is not shown: "several parties".
+1. The process opens for 65 days (80 for employees), which is what a sale takes from teaser to final offers. At 45 the page had one or two things on it, because loans, rounds and blocks come only with steps 3 and 4; now it has two on average. Two to five rivals, one to three when credit is tight (`mac.cr > 1.6`). The number is not shown: "several parties".
 2. A rival's limit: `whole(S, co, U(PVP.lo, PVP.hi) + PVP.trade if in the trade + PVP.vc if a founder's) x exp(.015 z)`, less the flaw if it found it (70%), never above the cap of `shopTerms`. It is reckoned **on the accounts**: they have done their work.
 3. The odds shown for a bid are the chance that it tops 2 to 5 draws of that, over the error in what the player knows: sd 6% and 2% high on the book, 2.5% or 1.5% on the accounts. The sheet says how wrong the book may be.
 4. If the player wins, or his called owner agrees, `sign` wakes the company, moves the owners' shares to `FAM` or `SPN`, dates the holding from `fund.in`, and calls `startDeal(S, { kind: 'lbo'|'merger', ..., agreed: true, roll, note })`. Financing, antitrust, reverse fee and closing are `deals.js`. *Measured:* over 900 purchases and resales of private companies by this route, `audit` was empty.
@@ -406,7 +410,7 @@ Any of the three wakes it with its default intact, and `ch11.js` runs, with ever
 
 | Chance | On the page and the wire | Books |
 |---|---|---|
-| 45% | filed, prepackaged plan confirmed in 30 to 50 days, "and nobody was impaired who had not agreed to be" | debt cut to the lower of 55% of itself and half of value, `own: 'len'`; trade paid in full |
+| 45% | filed, prepackaged plan confirmed in 30 to 50 days, the old owner gets nothing and is not asked (section 1126(g)) | debt cut to the lower of 55% of itself and half of value, `own: 'len'`; trade paid in full |
 | 30% | filed, sold under section 363 in 60 to 85 days | the same debt, owned by another sponsor; `otherL` cut to 30% |
 | 25% | handed to its lenders out of court | as the first row |
 
@@ -431,7 +435,7 @@ It is for sale within a year. While it is in court the page says so and the comp
 | ledger.js | `audit` | `co.pref` like `co.debt`; for quiet companies the same checks over `S.pv.order`, plus: no named holder, not in `S.order` |
 | | `removeDebt`; **new** `prefsOf(S, co)` | also takes the id out of `co.pref` |
 | company.js | `opsWeekly` | the `vc` term |
-| | `closeQuarter` | for `co.pv` when nobody outside is `informed`: keep `co.hid` (x .8, + .03 z) instead of revealing it; no wire |
+| | `closeQuarter` | for `co.pv` when nobody outside is `informed`: keep `co.hid` (x .8, - .004, + .03 z) instead of revealing it, so that the book goes on being about 2% high; no wire |
 | | `financing` | steps 5 and 6 wait while `co.pv && co.deal` |
 | market.js | `priceCompany`, `account`, `debtReq`, `eqReq` | `prefMarks` when `co.pref`; `worth` and `carry`; 100% on anything with `co.pv` or `D.pv` |
 | | `tradeDebt` | refuses `PREF`; loans with `D.pv` are sold through `pv.out` |
@@ -480,13 +484,13 @@ Towns are real, so the rule of MUNI_MODEL section 3 binds here too: no act, moti
 | Counsel | a flaw has surfaced; an earn-out is due | What it is, who pays |
 | A company | sold, floated, redeemed, or the keys handed over | The table from example 2, filled in |
 
-**Headlines.** `S.news` only for companies in play: `pv_sale`, `pv_round`, `pv_down`, `pv_loan`, `pv_keys`, `pv_flaw`, three templates each, with `FACTS` for buyer, down round and who paid. The rest go to `S.pv.wire`, shown on Private, 6 to 10 a month: sales, rounds, dividend loans, extensions, continuation vehicles, filings and plans. "Tern & Dunlin sells Molar Alliance to Marrowstone. Both describe the price as attractive."
-"Halyard Crest sells Unity Closures to Halyard Crest. The price was reviewed by an adviser chosen by Halyard Crest."
+**Headlines.** `S.news` only for companies in play: `pv_sale`, `pv_round`, `pv_down`, `pv_loan`, `pv_keys`, `pv_flaw`, three templates each, with `FACTS` for buyer, down round and who paid. The rest go to `S.pv.wire`, shown on Private, about five a month, two of which say nothing at some length (`TALK`): sales, rounds, dividend loans, extensions, continuation vehicles, filings and plans. "Dunlin & Knot sells Molar Alliance to Wheatear. Both sides describe the price as attractive."
+"Gudgeon & Pintle sells Unity Closures to Gudgeon & Pintle. The price was reviewed by an adviser chosen by Gudgeon & Pintle."
 
 **Missions,** ids `pv_part` and `pv_paid`, appended after the present fifteen and before the municipal ones: *Buy something with no price* (own any part of a private company) and *Be repaid* (get money back from one, by sale, flotation, redemption or a loan repaid).
 **Distinctions,** ids beginning `pv_`. The craft score goes on dividing by the 15 missions and 52 distinctions of today, so nobody's grade falls because the game grew: Quality of Earnings (withdraw after diligence found something), Waterfall Feature (be paid a preference while the common gets nothing), The Keys (take a company from its owner for a loan), Down Round Survivor, Good Leaver (exit at three times cost), Project Something (lose five auctions; secret).
 
-**Codex.** Category "Private markets", entries in `js/data/codex-private.js`, ids checked against those there are. Three names below are at present second names of older entries, and are taken off them: "data room" (`due-diligence`), "direct lending" (`private-credit`), "strict foreclosure" (`article-9-foreclosure`), each of which then points to the new one. New: `private-market`, `confidentiality-agreement` (*Martin Marietta*), `teaser-and-book`, `data-room`, `quality-of-earnings`, `representations-and-warranties` (with *ABRY Partners v. F&W Acquisition*, 891 A.2d 1032 (Del. Ch. 2006): no contract excuses a lie in the contract), `rwi-policy`, `escrow-indemnity`, `earn-out`
+**Codex.** Category "Private markets", entries in `js/data/codex-private.js`, ids checked against those there are. Three names below are at present second names of older entries, and are taken off them: "data room" (`due-diligence`), "direct lending" (`private-credit`), "strict foreclosure" (`article-9-foreclosure`), each of which then points to the new one. A fourth was found: "earn-out" (`contingent-value-right`). New: `private-market`, `confidentiality-agreement` (*Martin Marietta*), `teaser-and-book`, `data-room`, `quality-of-earnings`, `representations-and-warranties` (with *ABRY Partners v. F&W Acquisition*, 891 A.2d 1032 (Del. Ch. 2006): no contract excuses a lie in the contract), `rwi-policy`, `escrow-indemnity`, `earn-out`
 (*Lazard Technology Partners v. Qinetiq*, 114 A.3d 193 (Del. 2015): where the contract forbids only action intended to reduce the payment, a buyer may otherwise run the business as it likes. Many contracts say more, and the game's does), `rollover-equity`, `seller-note`, `liquidation-preference`, `participating-preferred`, `anti-dilution` (the full ratchet explained here and not offered), `pre-money`,
 `board-seat-and-vetoes` (*In re Trados*, 73 A.3d 17 (Del. Ch. 2013): directors owe their duty to the common), `drag-and-tag`, `right-of-first-refusal`, `redemption-right`, `option-pricing-method` (and the hybrid method), `restricted-securities` (Rule 144; section 4(a)(7); Rule 10b-5 applies to private sales too), `direct-lending`, `esop`, `fund-life` (both clocks, extensions, continuation vehicles), `strict-foreclosure`
 (9-620 to 9-622 against 9-610), `withdrawal-liability` (4201, 4218, and the estimate an employer may ask for under ERISA 101(l)), `sponsor-dividends` (548, 544(b), 546(e)), `register-of-private-companies` (game rules).
@@ -604,12 +608,12 @@ A later edition opens a register it finds at `S.pv.v` 1: step 4 gives quiet foun
 
 Each step ends with every old test passing, the tests named here added to `test/private.test.mjs` unless said otherwise, the scripted players of that step played, and something worth releasing.
 
-**Step 1. The register.** `private.js` data, `open`, `within`, quiet life, clocks, `legalFT`, `hurt` with its quiet endings, processes that resolve among sponsors, the wire, `known`, `eyes`, the gate, the Private page (On offer to read, Everybody), company page, codex, `vc`, `debtPx`, `adj`. Nothing to buy yet.
+**Step 1. The register.** `private.js` data, `open`, `within`, quiet life, clocks, `legalFT`, `hurt` with its quiet endings, processes that resolve among sponsors, the wire, `known`, `eyes`, the gate, the Private page (On offer to read, Everybody), company page, codex, `vc`, `debtPx`, `adj`. Nothing to buy yet. **Built.** Also here, because the rest leans on them: `whole` and `PVP` (deals.js), which price a sale nobody named takes part in; one gate in front of every action (`noMarket`, applied in index.js), so that no market action can touch a quiet company; the bank's letter on the fifth day. For step 2 to find: `swell(co)` when a company wakes, and `co.mg.lev`, which is held at .1 while it is quiet so that management never borrows for its own reasons.
 1. The world does not move: four scenarios, two years, with and without the register: everything but `S.pv`, its companies and loans, and letters numbered from 5,000,000 is the same JSON. Once more with the municipal market registered too (`test/join.test.mjs`).
 2. An old save (fixture from the release): loads, opens, every `px`, `cash`, `S.rng`, `S.nid`, net worth the same; four years on, `audit` empty weekly.
 3. `audit` finds each planted fault: a quiet company with a named holder, one on both lists. `within` restores everything when `f` throws.
 4. Leak (`leak.test.mjs`): the twin differs in truth, flaws, neglect, rivals; same words on every page at each stage.
-5. Speed and size: sixty quiet weeks under 2 ms on the test machine; opening save grows under 7%, two years on under 12%.
+5. Speed and size: sixty quiet weeks under 2 ms on the test machine; opening save grows under 8%, two years on under 12%.
 6. `vc`: engine and `projectCompany` agree on margins and growth within noise; divisions without the flag unchanged to the bit.
 7. Data: codes, first words, trades, every `hq` a real town from the shared list, twenty reserves; every codex id resolves; `links.test.mjs` and `sheets.test.mjs` on the new pages at 360 and 390 px. On the opening day two companies are in trouble; over ten years in four worlds, at least one a year, and at least one quiet filing in three.
 8. A spin-off and a wake on the same day leave the parent's options worth what they were (`derivs`).

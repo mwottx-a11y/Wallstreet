@@ -175,7 +175,8 @@ test('capital-structure arbitrage: the hedge hedges and the sign is right', () =
   for (const l of cheap.legs) assert.ok(l.act.type && l.label);
 });
 test('bond arithmetic agrees with the engine and with itself', () => {
-  for (const d of Object.values(S.debts).filter((x) => x.face > 0 && x.ytm < 2)) { const b = M.bondMath(S, d.id); near(b.y, debtYield(S, d), 1e-5, d.id); assert.ok(b.ytw <= b.y + 1e-9);
+  const own = Object.values(S.debts).find((x) => S.cos[x.co].pv?.quiet && x.face > 0); assert.match(M.bondMath(S, own.id).msg, /is private/); // the loans of a private company are nobody's business until he has been shown them
+  for (const d of Object.values(S.debts).filter((x) => x.face > 0 && x.ytm < 2 && !S.cos[x.co].pv)) { const b = M.bondMath(S, d.id); near(b.y, debtYield(S, d), 1e-5, d.id); assert.ok(b.ytw <= b.y + 1e-9);
     near(b.year.carry + b.year.pull + b.year.roll, b.year.total, 1e-9); }
   const p = M.bondMath(S, { cpn: .05, T: 10, px: 1 }); near(p.y, .05, 1e-6, 'par bond yields its coupon');
   const up = M.bondMath(S, { cpn: .05, T: 10, px: 1.01 }), dn = M.bondMath(S, { cpn: .05, T: 10, px: .99 }); near((dn.y - up.y) * p.dur, .02, 1e-4, 'duration'); assert.ok(p.conv > 0);

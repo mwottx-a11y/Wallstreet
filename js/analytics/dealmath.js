@@ -6,7 +6,7 @@
 // runs, and bought research only while it is fresh. eyes() is the one place that decides.
 import { IND, CMD } from '../data/industries.js';
 import { clamp, sum, by, median, sig, money, pct, spct, mult, bps, num, px as fpx, fmtMY, DAYS_YR } from '../engine/util.js';
-import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes, asKnown } from '../engine/valuation.js';
+import { yld, annuity, fwdShort, segEV, segMult, hqCost, congDisc, fundEV, coRev, capital, unbooked, equityValue, hazard, waterfall, fulcrum, debtYield, spreadOf, portMV, isIG, RANK, rankName, RATINGS, EASE, eyes, asKnown, closedBook } from '../engine/valuation.js';
 import { debtsOf, totalDebt, nameOf, root, pos, groupStake, accrued, ent, isCo } from '../engine/ledger.js';
 import { account, eqReq, workPath } from '../engine/market.js';
 import { fillDays, working } from '../engine/trade.js';
@@ -23,8 +23,8 @@ import * as CH from '../engine/ch11.js';
 const bad = (msg) => ({ ok: false, msg });
 export const poss = (n) => (/['’]s$/i.test(n) ? n : n + (/s$/i.test(n) ? '’' : '’s')); // Cap'n Halibut's is already as possessive as it can be
 const own = (o, k) => (typeof k === 'string' && Object.hasOwn(o, k) ? o[k] : null);
-const sane = (S, id) => { const co = own(S.cos, id); return co && co.status !== 'dead' ? co : null; };
-const gone = (S, id) => bad(own(S.cos, id) ? `${S.cos[id].name} no longer exists, which simplifies the analysis.` : 'No such company.');
+const sane = (S, id) => { const co = own(S.cos, id); return co && co.status !== 'dead' && !closedBook(S, id) ? co : null; }; // nor a private company whose accounts the player has not been shown
+const gone = (S, id) => bad(own(S.cos, id) ? closedBook(S, id) || `${S.cos[id].name} no longer exists, which simplifies the analysis.` : 'No such company.');
 // Hostile-input gate: missing keys stay missing, numbers are clamped to a sane range, anything else is null.
 const gate = (o, spec) => { const r = {}; if (o != null && typeof o !== 'object') return null;
   for (const k in spec) { const v = o?.[k]; if (v == null || v === '') continue; if (typeof v === 'boolean' || !Number.isFinite(+v)) return null; r[k] = clamp(+v, ...spec[k]); } return r; };
@@ -444,7 +444,7 @@ const yAt = (c, p, T, red = 1) => bisect((y) => pxAt(c, y, T, red) - p, -.9, 10,
 // x: a debt id, a Treasury id, or {cpn, T, px} for a bond that exists only in conversation.
 export function bondMath(S, x, o = {}) {
   const D = own(S.debts, x), G = own(S.govs, x), sp = x && typeof x === 'object' ? gate(x, { cpn: [0, 1], T: [.02, 60], px: [.001, 10] }) : null;
-  if (!D && !G && !(sp && sp.T && sp.px)) return bad('No such bond.');
+  if (!D && !G && !(sp && sp.T && sp.px)) return bad('No such bond.'); if (D && closedBook(S, D.co)) return bad(closedBook(S, D.co));
   const co = D && S.cos[D.co], T = Math.max(sp ? sp.T : ((D || G).mat - S.day) / DAYS_YR, .02), p = clamp(+o?.px || (sp || D || G).px, .001, 10), flt = !!D && !D.fix,
     swp = yld(S, T * .55) * .5 + yld(S, T) * .5, c = sp ? sp.cpn || 0 : flt ? swp + D.cpn : (D || G).cpn, y = yAt(c, p, T) ?? 10, dy = 1e-4, P0 = pxAt(c, y, T), up = pxAt(c, y + dy, T),
     dn = pxAt(c, y - dy, T);

@@ -2,6 +2,7 @@ import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, chip, note
 import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
+import { company as privately } from './private.js';
 import { root, groupStake, controls, debtsOf, publicFloat, nameOf, pos } from '../../engine/ledger.js';
 import { segEV, segMult, segsSeen, unfiled, congDisc, waterfall, fulcrum, rankName } from '../../engine/valuation.js';
 import { liquidity } from '../../engine/company.js';
@@ -81,6 +82,7 @@ export default {
   id: 'company', nav: 'Company', icon: 'chart',
   render(id) {
     const S = G.S, c = S.cos[id]; if (!c) return empty('No such company', 'It may have been merged, renamed, or imagined.', btn('Browse stocks', () => G.go('stocks')));
+    if (c.pv) return privately(id); // it has no screen price, no tape and no results day, so it has another page
     const st = local('co', { tab: 'overview', rng: '9m' }), mine = controls(S, 'P', id), have = pos(S, G.as(), id), live = c.status === 'public' || c.status === 'ch11', w = S.watch.includes(id);
     if (c.status === 'dead') return gone(S, c);
     return h('div', h('div.head', Seal(id, 76), h('div', { style: { flex: '1 1 260px' } }, h('div.row.gap6', h('span.mut', `${id} · ${IND[c.ind].name}`), rating(c), statusChip(c), mine && chip('Yours', 'up')), h('h1', c.name)),

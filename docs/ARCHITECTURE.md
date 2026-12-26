@@ -30,6 +30,7 @@ engine/legal      suits, SEC, inside information
 engine/ai         rivals and credit funds
 engine/events     company events, colour news, IPO pipeline, tips
 engine/career     missions, achievements, reputation, score, endings
+engine/priv       private companies: the register, its owners' clocks, sales, trouble, and what anybody may know
 analytics/*       forecasts, deal maths, risk, reports, screener
 ```
 
@@ -119,6 +120,14 @@ auction, a slate, a pulled bid): the last word replaces the one before. Both put
 contributions, blocks, bid premiums, tickets and contracts look through it. `test/doors.test.mjs` tries every such act in slices, there and
 back and repeatedly, and its last test fails when a new write to `co.sent`, `co.flow`, `co.rat` or a division's margin, quality or growth
 appears that is not on its list.
+
+## Private companies (`priv.js`, `data/private.js`)
+Sixty companies on a register of their own. They are ordinary records in `S.cos` with loans in `S.debts`, listed in `S.pv.order` and not in `S.order`, so nothing that walks the listed world meets one: a new loop over companies
+goes over `S.order` and is right. `within(S, f)` lends the engine to them (dice, id counter, order, news and people are exchanged, and put back even if `f` throws); `H.lent` says whose stream is in place. Anything written to a player who has done nothing
+is written inside it, because one extra number from `S.nid` moves the whole public world. `test/join.test.mjs` holds that an untouched game is the same to the last figure with the register and without it.
+A company here is quiet (`co.pv.quiet`) while nobody named holds any of it; `audit` checks that. `known(S, co)` (valuation.js) says how much the player has been shown, 0 to 3, and **`closedBook(S, id)` stands at the head of every analytic
+and tab that reads accounts**: put it at the head of any new one. `noMarket`, applied in index.js, refuses every action but `pv.` ones on a quiet company. Its quarters are stored short: read them with `swell(co)`.
+`seg.vc` marks a business that spends its margin on growth (`spendOn`, `growVC`), and `D.pv` a loan that cannot be sold. The model is docs/PRIVATE_MODEL.md.
 
 ## Documents (`Debt.docs`, from `genDocs`)
 | field | meaning |
