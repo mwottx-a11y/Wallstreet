@@ -183,6 +183,17 @@ P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the e
 | The same two years on; packed | 6.18; 1.73 | 6.60, +6.8%; 1.83 | |
 
 After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the names of six buyout funds that were changed because real ones have them or come close (Halyard Crest, Tern & Dunlin, Marrowstone, Harbinger Lane, Foxglove and Stonecrop are the ones that went). The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
+***After the mends of both halves,*** on the same career, five runs of each by turns, 300 days:
+
+| | Live | Joined | |
+|---|---|---|---|
+| A day, middle one | 8.0 to 8.2 ms | 9.5 to 9.8 | **+19%** |
+| A day, on average | 9.8 to 9.9 | 11.5 to 11.8 | +19% |
+| The save when first opened; packed | 4.22 MB; 1.26 | 4.47, +6.0%; 1.31 | |
+| After 780 days; packed | 7.10; 1.96 | 7.54, +6.2%; 2.07 | |
+
+With thirteen private companies in play and a dozen towns held a day takes 9.8 to 9.9 ms, against 7.9 with neither half registered in the same tree (three runs): +25% for the middle day, +24% for the average one. **That is the limit itself, and nothing is left under it for release 2.**
+Eight untouched worlds (four starts, with and without the year before, 400 days) were laid beside the live code itself, every part of the public state at each quarter: the same, but for the names of the six funds. So was the fixture's career after 780 days, but for an empty list (`flags.otc`) which the live code leaves behind and which holds nothing.
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
@@ -217,7 +228,7 @@ Two worlds timed in one process slow each other down alike, and the difference a
 
 0. M merges the live branch (84983d6) into its tree; P has it. Both start an integration branch, `expansion`, from the live head.
 1. P step 1. 2. M step 1. 3. P step 2. 4. M step 2. Each goes into `expansion` when its own tests, the 508 old ones and `join` pass there, and the other team merges `expansion` back into its tree the same day.
-   *Done as far as here:* both step 2s are in `expansion`, and `expansion` is back in both trees. Of 5, the suite, the players (docs/BALANCE.md, fewer seeds than twelve for most), the phone sizes in a browser and the fixture's career; not a real phone, and not the owner's own save.
+   *Done as far as here:* both halves, mended after the attack on release 1, are in `expansion`; both step 2s were before, and `expansion` is back in both trees. Of 5, the suite, the players (docs/BALANCE.md, fewer seeds than twelve for most), the phone sizes in a browser and the fixture's career; not a real phone, and not the owner's own save.
 5. The whole suite; both sets of scripted players over twelve seeds on the merged tree, since each was measured alone; a phone, 360 and 393 px, light and dark; the owner's real save loaded and played a year.
 6. `dist/` built once; release; the fixture for the next one saved.
 
@@ -298,3 +309,13 @@ Found in the municipal half by five who tried to break release 1:
 | 49 | A class paid in full lost its lien and its maturity; a third plan was confirmed the day the second was refused; a committee's settlement cast its members' votes; a Title VI vote needed no court; only a tenth of a class might object | sections 1124, 930(a)(5), 1126(a), 2231(m) and 1109(b) as they stand (MUNI_MODEL sections 8 to 10) |
 | 50 | A headline about a real city could be taken for news | "invented" on each, and "Real places, invented finances" over every list and letter that holds one |
 | 51 | Whoever bought into an open offer was never asked for his answer, and the page's Buy led to a bond that dealers had none of | a letter, and another before it closes; the ticket goes from bond to bond of a class |
+
+Found when the mended halves were joined:
+
+| | Found | Mended |
+|---|---|---|
+| 52 | Counsel's letter about two towns came from the private half and lacked what the municipal half now puts on every letter about a real place; it stood as waiting for an answer though it has only links (23 again); and it called a toll road a town | tagged by where its buttons lead (`ofTown`, inbox.js); a letter of links with no day on it waits for nobody (`asks`); "municipalities" when one is not a town |
+| 53 | "You have not answered. the Greenville Southern Connector offers" | `tidy`, muni.js; a test over every letter |
+| 54 | "$22.20 to $22.20"; "Overtaken by events. Overtaken by events."; no public shareholders, listed as one of the owners of a private company | one figure; once; left out |
+| 55 | **The worker that keeps the game for offline play never finished installing on a server that forbids caching and gives a browser six connections,** ours for local play among them: a picture nobody read kept its connection | `sw.js` reads each answer to its end at once. Not to be mended elsewhere, so the one change to a file that is nobody's. A test, which the worker as it was fails |
+| 56 | The scripted career put its money into towns and shares and could pay for no second company, so it bought seven and the test asks for eight | it sells shares it holds on margin before a purchase; no threshold was changed |

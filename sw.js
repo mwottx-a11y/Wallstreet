@@ -14,12 +14,13 @@ async function newest() { // the name of the last whole edition kept here
   return (await caches.keys()).includes(NAME) && (await (sound ||= gather((u) => read(NAME, u), true))) ? NAME : null;
 }
 const alike = async (a, b) => { const x = a.headers.get('etag'), y = b.headers.get('etag'); if (x && y) return x === y; const [p, q] = (await Promise.all([a.clone().arrayBuffer(), b.clone().arrayBuffer()])).map((z) => new Uint8Array(z)); return p.length === q.length && p.every((v, i) => v === q[i]); };
+const all = async (r) => { if (!r.ok) return r; const h = new Headers(r.headers); for (const k of ['content-encoding', 'content-length']) h.delete(k); return new Response(await r.arrayBuffer(), { status: r.status, headers: h }); }; // to its end, at once: an answer nobody reads keeps its line, there are six of them on some servers, and seven pictures waiting to be put away would stop the rest for ever
 let busy = null; // { p, stop, at (when it last heard anything) }: one at a time. One that has heard nothing for WAIT is given up by the next page that is opened, because a stalled line never says that it has
 const refresh = () => {
   if (busy && Date.now() - busy.at > WAIT) { busy.stop.abort(); busy = null; } if (busy) return busy.p; const b = busy = { stop: new AbortController(), at: Date.now() }; b.p = look(b).catch(() => null).finally(() => { if (busy === b) busy = null; }); return b.p;
 };
 async function look(b) { // asks for every file again. The name of the edition the server has today, or null if some of it did not come
-  const had = await newest(), c = had && await caches.open(had), got = new Map(), ask = (u) => { if (!got.has(u)) got.set(u, fetch(u, { cache: 'no-cache', signal: b.stop.signal }).finally(() => { b.at = Date.now(); })); return got.get(u); };
+  const had = await newest(), c = had && await caches.open(had), got = new Map(), ask = (u) => { if (!got.has(u)) got.set(u, fetch(u, { cache: 'no-cache', signal: b.stop.signal }).then((r) => { b.at = Date.now(); return all(r); }).finally(() => { b.at = Date.now(); })); return got.get(u); };
   if (c) { const U = [...new Set((await c.keys()).map((q) => q.url.split(/[?#]/)[0]))].filter((u) => u !== DONE && u !== BASE), same = await Promise.all(U.map(async (u) => { const r = await ask(u), o = await c.match(u, { ignoreSearch: true }); return r.ok && !!o && alike(o, r); })); if (had !== NAME && same.every(Boolean)) return had; } // all at once, since we know their names
   const L = await gather(ask); if (!L) return null; const name = `${NAME}-${Date.now()}`, n = await caches.open(name); await Promise.all([...L].map(([u, r]) => n.put(u, r.clone()))); await n.put(DONE, new Response('')); // last, so that one cut short is never taken for whole
   for (const k of await caches.keys()) if (k.startsWith(NAME) && k !== name && k !== had) await caches.delete(k); return name; // the one before stays, for a page that is still open
