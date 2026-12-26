@@ -38,7 +38,7 @@ export function own(S, f) {
   try { return f(M); } finally { M.rng = S.rng; M.nid = S.nid; S.rng = r; S.nid = n; H.lent = null; }
 }
 // The wire of this market. It stays here, because S.news is capped and feeds the paper; the pages that print a wire read both.
-const tidy = (s) => { const t = s.replace(/([a-z,:;] )The /g, '$1the ').replace(/([.?!]\s+)the /g, '$1The '); return t.charAt(0).toUpperCase() + t.slice(1); }; // short names begin with an article of their own
+const tidy = (s) => { const t = s.replace(/([a-z,:;] )The /g, '$1the ').replace(/([.?!]\s+)the /g, '$1The '); return (t.charAt(0).toUpperCase() + t.slice(1)).trimEnd(); }; // short names begin with an article of their own
 export function wireM(S, key, I, tok = {}, o = {}) {
   const M = S.muni, L = HEADLINES[key].filter((t) => fits(t, o.facts)), t = L[Math.floor(rnd(M) * L.length)], T = { is: I?.sh, name: I && theName(I), w: I?.w, raise: I?.k === 'E' ? 'charges' : 'taxes', ...tok }, up = tidy;
   M.news.push({ id: 'n' + ++M.nid, d: S.day, key, is: I?.id || null, hl: up(fillTpl(t.h, T)), body: fillTpl(t.b, T), cos: [], imp: o.imp ?? 1, tone: o.tone ?? 0 }); if (M.news.length > 160) M.news.splice(0, M.news.length - 160);

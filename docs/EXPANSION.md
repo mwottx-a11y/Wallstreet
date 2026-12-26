@@ -194,6 +194,7 @@ After those two years the listed world is the one the live code makes, to the la
 
 With thirteen private companies in play and a dozen towns held the middle day takes 9.5 to 9.9 ms against 8.0 to 8.3 in the live code, **about +21%** (four rounds by turns, while others used the machine; a fifth was thrown out because every one of its figures but the live one had jumped). Three or four points are left under the limit, and release 2 has to live in them.
 Eight untouched worlds (four starts, with and without the year before, 400 days) were laid beside the live code itself, every part of the public state at each quarter: the same, but for the names of the six funds. So was the fixture's career after 780 days, but for an empty list (`flags.otc`) which the live code leaves behind and which holds nothing.
+One difference more, where the lenders left out of a loan exchange are let in afterwards: its list of ids (`ids` in `co.lmt` and `S.lmts`) differs from the live game's, because the live code keeps one list in two places and so writes a duplicate.
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
