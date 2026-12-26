@@ -80,16 +80,16 @@ function score(S, M, x) {
   if (T) { const d = pension(I, x.pf) - pension(I, x.pf0); x.fxn = x.fx + d; x.bal = x.act - 1 + x.adj - d - sum(M.ab, (a) => (a.is === x.id && a.to > S.day ? a.amt / x.rev : 0)); burn = -x.bal; }
   else { x.dn = x.dsc * (1 + (x.act - 1 + x.adj) * x.lev); burn = (1 - x.dn) * x.ds / x.rev; }
   x.yrs = burn > 0 ? Math.min(99, (x.rr + .02 + 1.5 * Math.max(0, x.room - x.adj)) / burn) : 99; const run = 9 * clamp(1 - x.yrs / 3, 0, 1);
-  const s = T ? x.q + 26 * (x.fxn - .06) - 13 * (Math.min(x.rr, .35) - .15) - 38 * clamp(x.bal, -.12, .04) + run : x.q + 11.6 - 13.5 * Math.log(clamp(x.dn + .5 * relief(I, x), .55, 3)) - 5 * (Math.min(x.rr, 1) - .4) + run;
+  const s = T ? x.q + 26 * (x.fxn - .06) - 13 * (Math.min(x.rr, .35) - .15) - 38 * clamp(x.bal, -.12, .04) + run : x.q + 11.6 - 13.5 * Math.log(clamp(x.dn + (x.pend ? .64 : .5) * relief(I, x), .55, 3)) - 5 * (Math.min(x.rr, 1) - .4) + run;
   x.s = clamp(s, 0, isState(I) ? 15 : 21);
 }
 // Who gets what if it stopped paying today, in cents: bonds by pledge, the unfunded pension, and everybody else (section 9).
 export function estimate(S, M, x, L = bondsOf(M, x.id)) {
-  const I = ISSUER[x.id], C = {}; for (const b of L) (C[b.pl] ||= { claim: 0, est: 1 }).claim += b.f;
-  if (I.k === 'E') { const c = C.REV || C.COP; if (c) c.est = clamp(K.ds * x.dn * (1 + .5 * Math.max(0, x.room - x.adj)) * .93 * annuity(.062, 30), .12, 1); return C; }
+  const I = ISSUER[x.id], C = {}, vw = x.view || 1; /* once a plan is on file, the town's own long-range forecast */ for (const b of L) if (!b.esc && !b.stub) (C[b.pl] ||= { claim: 0, est: 1 }).claim += b.f;
+  if (I.k === 'E') { const c = C.REV || C.COP; if (c) c.est = clamp(K.ds * x.dn * (1 + .5 * Math.max(0, x.room - x.adj)) * .93 * annuity(.062, 30) * vw, .12, 1); return C; }
   C.PEN = { claim: I.L * Math.max(0, 1 - x.pf) * x.rev }; C.GUC = { claim: .5 * x.rev }; const lam = (k) => (k === 'PEN' ? K.PEN : k === 'GUC' ? K.GUC : PLEDGE[k].lam), top = (k) => lienOn(I, k);
   let pv = K.pv * x.rev * annuity(.06, 30) * clamp(x.act, .7, 1.1), W = 0; for (const k in C) if (top(k)) pv -= C[k].claim; else W += C[k].claim * lam(k); const th = clamp(pv / Math.max(W, 1e-9), .35, 1.3);
-  for (const k in C) C[k].est = top(k) ? 1 : k === 'STX' ? clamp(.86 * clamp(x.act, .6, 1.1), .3, 1) : clamp(lam(k) * th, .03, 1); return C;
+  for (const k in C) C[k].est = top(k) ? 1 : k === 'STX' ? clamp(.86 * clamp(x.act, .6, 1.1) * vw, .3, 1) : clamp(lam(k) * th * vw, .03, 1); return C;
 }
 
 // ---------- prices ----------
@@ -108,14 +108,14 @@ function payAt(S, M, x, b, est, T) { // worth to somebody who waits T years, all
 const REC = .8, recOf = (x, b, E) => REC * (grade(x, b) > 7 ? E?.[b.pl]?.est ?? .6 : .6);
 export const waiting = (S, v, left) => K.court * v * Math.exp(-K.disc * Math.sqrt(S.mac.cr) * Math.max(0, left)); // a claim nobody pays interest on
 function reprice(S, M, x, b, E) {
-  if (b.stop) { const c = M.cases.find((k) => k.is === x.id), e = E?.[b.pl]?.est ?? .5; b.px = sig(waiting(S, c ? c9.worth(c, b.pl, e) : e, c ? (c.next - S.day) / DAYS_YR + (c9.LEFT[c.stage] ?? 0) : 1), 6); b.y = 0; b.T = 0; return; }
+  const c = x.st > 2 && !b.esc ? M.cases.find((k) => k.is === x.id) : null; if (b.stop) { b.px = sig(c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5), 6); b.y = 0; b.T = 0; return; }
   const r = recOf(x, b, E), T = b.esc ? YL(S, b.call) : YL(S, b.mat); let [p, y] = payAt(S, M, x, b, r, T), t = T; if (b.call && !b.esc && p > 1) { const Tc = Math.max((b.call - S.day) / DAYS_YR, .1), [q, z] = payAt(S, M, x, b, r, Tc); if (q < p) { p = q; y = z; t = Tc; } }
-  const g = grade(x, b), Q = g < 8 ? 0 : 1 - Math.exp(-LAM(S, g)); b.px = sig((1 - Q) * p + Q * r * 1.06, 6); b.y = sig(y, 5); b.T = sig(t, 4);
+  const g = grade(x, b), Q = g < 8 ? 0 : 1 - Math.exp(-LAM(S, g)); b.px = sig(c ? c9.priceIn(S, x, b, c, E?.[b.pl]?.est ?? .5) : (1 - Q) * p + Q * r * 1.06, 6); b.y = sig(y, 5); b.T = sig(t, 4);
 }
 export const bondsOf = (M, id) => { const L = []; for (const k in M.bd) if (M.bd[k].is === id) L.push(M.bd[k]); return L; };
 export function mark(S, M = S.muni) {
   const by = {}; for (const k in M.bd) (by[M.bd[k].is] ||= []).push(M.bd[k]);
-  for (const id in M.is) { const x = M.is[id], L = by[id] || []; for (const e of x.emp) works(S, M, e); score(S, M, x); const E = x.s > 7 || x.st > 3 ? estimate(S, M, x, L) : null, c = x.st > 3 && M.cases.find((k) => k.is === id); if (c) for (const k in E) c.est[k] = { ...c.est[k], ...E[k] }; for (const b of L) reprice(S, M, x, b, E); }
+  for (const id in M.is) { const x = M.is[id], L = by[id] || []; for (const e of x.emp) works(S, M, e); score(S, M, x); const E = x.s > 7 || x.st > 2 ? estimate(S, M, x, L) : null, c = x.st > 2 && M.cases.find((k) => k.is === id); if (c) for (const k in E) c.est[k] = { ...c.est[k], ...E[k] }; for (const b of L) reprice(S, M, x, b, E); }
   return M;
 }
 // A copy marked in another world: V is S with a macro, or companies, of somebody else's choosing. For the Lab and the risk desk.
@@ -123,7 +123,7 @@ export function view(V, M = V.muni, rho = M.rho) { const is = {}, bd = {}; for (
 // One bond along a path of a forecast: a function of the years from here and the economy then, returning price and score. The issuer's luck fades and its drift goes on, as in the engine; the raises and
 // surpluses of the quarters between are left out. Copies are made once, because it is asked thousands of times.
 export function pather(S, b) {
-  const M0 = S.muni, x = M0.is[b.is], I = ISSUER[b.is], y = { ...x }, c = { ...b }, V = { day: S.day, mac: { ...S.mac }, cmd: S.cmd }, M = { ...M0, is: { ...M0.is, [b.is]: y } }, L = bondsOf(M0, b.is);
+  const M0 = S.muni, x = M0.is[b.is], I = ISSUER[b.is], y = { ...x }, c = { ...b }, V = { day: S.day, mac: { ...S.mac }, cmd: S.cmd }, M = V.muni = { ...M0, is: { ...M0.is, [b.is]: y } }, L = bondsOf(M0, b.is);
   return (t, mac) => { Object.assign(V.mac, mac); V.day = S.day + t * DAYS_YR; y.x = x.x * Math.exp(-K.fade * t); y.gl = x.gl + (I.g || 0) * t; M.rho = M0.rho * Math.exp(-3 * t); score(V, M, y); reprice(V, M, y, c, y.s > 7 || c.stop ? estimate(V, M, y, L) : null); return [c.px, y.s]; };
 }
 
@@ -131,10 +131,11 @@ export function pather(S, b) {
 function week(S, M) {
   const dt = 1 / 52, ret = S.idx / M.i0 - 1 + .02 * dt; M.i0 = S.idx; M.pi *= Math.exp(S.mac.infl * dt); // the index leaves dividends out
   M.fl = clamp(M.fl * .945 + .225 * clamp(22 * M.rw - 4.8 * Math.max(0, S.mac.cr - M.cr0), -1.6, .7) + .16 * rndn(M), -5, 2); M.cr0 = S.mac.cr; M.rw = 0;
+  if (M.fl < -3) for (const k in M.bd) { const h = M.bd[k].h; if (h.F13 > .01) { const f = h.F13 * .1; h.F13 -= f; h.ST = (h.ST || 0) + f; } } // the fund that owns what yields has to pay out like the rest
   if (M.fl < -3 && !M.pan) { M.pan = 1; wireM(S, 'm_panic', null, {}, { imp: 2, tone: -1 }); } else if (M.fl > -1) M.pan = 0;
   ISSUERS.forEach((I, n) => {
     const x = M.is[I.id]; if (!x) return; x.x += -K.fade * x.x * dt + K.luck * Math.sqrt(dt) * rndn(M); x.gl += (I.g || 0) * dt; if (I.k === 'T') x.pf = clamp(x.pf + .55 * ret * x.pf - .056 * x.pf * dt + .02 * (1 - x.pf) * dt, .05, 1.3);
-    if (x.st > 3 && x.st < 6) return; const to = rated(x); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
+    if (x.st > 2 && x.st < 6) return; const to = rated(x); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
     if (x.st === 6 && S.day - x.since > 3 * DAYS_YR) { x.st = 0; x.since = S.day; }
     if (x.st === 6) return; const law = lawOf(I), low = !isState(I) && !I.auth && law.watch;
     if (x.st < 2 && low && (x.s >= 15.5 || x.yrs < 1 / 6)) { x.st = 2; x.since = S.day; if (!x.ov) { x.ov = 1; x.room += .02; x.res += .04 * x.rev; const t = { law: law.watch, amt: money(.04 * x.rev) }; wireM(S, 'm_oversight', I, t, { imp: 2, tone: -1 }); wireM(S, 'm_stateloan', I, t); } }
@@ -145,7 +146,7 @@ export const rated = (x) => Math.min(20, Math.round(x.s)); // what the figures s
 export const RATE = ['AAA', 'AA+', 'AA', 'AA-', 'A+', 'A', 'A-', 'BBB+', 'BBB', 'BBB-', 'BB+', 'BB', 'BB-', 'B+', 'B', 'B-', 'CCC+', 'CCC', 'CCC-', 'CC', 'C', 'D'];
 function quarter(S, M) { // a State, and schools whose bonds a State guarantees, muddle through
   for (const id in M.is) {
-    const x = M.is[id], I = ISSUER[id], left = x.room - x.adj; if (x.st > 3 && x.st < 6) continue; let out = false;
+    const x = M.is[id], I = ISSUER[id], left = x.room - x.adj; if (x.st > 2 && x.st < 6) continue; let out = false;
     if (I.k === 'T') {
       x.res = Math.min(x.res + x.bal * x.rev / 4, x.rev * .45); if (x.bal < -.004 && left > 0) x.adj += Math.min(left, -x.bal * .17); else if (x.bal > .02) x.adj -= Math.min(x.bal - .02, .02) * .25; // a quarter of the excess goes back to the voters
       if (isState(I) || I.psf) { x.res = Math.max(x.res, -.04 * x.rev); if (x.res < 0) x.adj = Math.max(x.adj, Math.min(x.room + .03, x.adj + .01)); } else out = x.res < -.03 * x.rev && x.adj >= x.room - .002 && x.bal < -.01;
@@ -154,7 +155,7 @@ function quarter(S, M) { // a State, and schools whose bonds a State guarantees,
   }
 }
 function audited(S, M) { // each issuer's accounts come out once a year, on a day of its own
-  ISSUERS.forEach((I, k) => { const x = M.is[I.id]; if (!x || S.day % DAYS_YR !== 13 * k % DAYS_YR || x.st > 3 && x.st < 6) return; const z = K.audit * rndn(M); x.res += z * x.rev; x.x += z / 2; x.aud = { d: S.day, z: sig(z, 3) }; if (Math.abs(z) > .015) wireM(S, 'm_accounts', I, { amt: money(Math.abs(z) * x.rev), pct: pct(Math.abs(z)) }, { tone: Math.sign(z), facts: { good: z > 0 } }); });
+  ISSUERS.forEach((I, k) => { const x = M.is[I.id]; if (!x || S.day % DAYS_YR !== 13 * k % DAYS_YR || x.st > 2 && x.st < 6) return; const z = K.audit * rndn(M); x.res += z * x.rev; x.x += z / 2; x.aud = { d: S.day, z: sig(z, 3) }; if (Math.abs(z) > .015) wireM(S, 'm_accounts', I, { amt: money(Math.abs(z) * x.rev), pct: pct(Math.abs(z)) }, { tone: Math.sign(z), facts: { good: z > 0 } }); });
 }
 
 // ---------- bonds coming and going ----------
@@ -166,9 +167,9 @@ export function floatNew(S, M, x, pl, f, { T = 20, call = 10, cpn } = {}) { // s
 }
 const note = (S, key, I, b, q) => letter(S, key, { is: I.sh, name: I.name, held: money(q), bond: bondName(S, b, false), w: I.w }, { is: I.id });
 function due(S, M) { // interest by the day, then whatever falls due or is called
-  const P = S.ents.P.port.muni; for (const k in P) { const b = M.bd[k]; if (b && !b.stop) income(S, 'P', P[k].q * b.cpn / DAYS_YR, b.tx ? 'ord' : 'ex'); }
+  const P = S.ents.P.port.muni; for (const k in P) { const b = M.bd[k]; const f = b && c9.paying(S, b, b.stop && c9.caseOf(S, b.is)); if (f > 0) income(S, 'P', P[k].q * b.cpn * f / DAYS_YR, b.tx ? 'ord' : 'ex'); }
   for (const k of Object.keys(M.bd)) {
-    const b = M.bd[k]; if (b.stop) continue; const x = M.is[b.is], end = b.mat <= S.day || b.esc && b.call <= S.day, called = !end && b.call && b.call <= S.day && S.day % 5 === 0 && payAt(S, M, x, b, recOf(x, b, null), YL(S, b.mat))[0] > 1.01; if (!end && !called) continue;
+    const b = M.bd[k]; if (b.stop) continue; const x = M.is[b.is], end = b.mat <= S.day || b.esc && b.call <= S.day, called = !end && (x.st < 3 || x.st > 5) && b.call && b.call <= S.day && S.day % 5 === 0 && payAt(S, M, x, b, recOf(x, b, null), YL(S, b.mat))[0] > 1.01; if (!end && !called) continue;
     const I = ISSUER[b.is], q = P?.[k]?.q || 0, f = b.f; if (called) wireM(S, 'm_call', I, { bond: `${pct(b.cpn, 2)} bonds`, amt: money(f) }, { imp: 0 }); if (q > 0) note(S, b.esc ? 'esc' : called ? 'call' : 'paid', I, b, q); retireMuni(S, b, f, 1); if (x.st < 4 || x.st > 5) floatNew(S, M, x, b.pl, f);
   }
 }
@@ -188,12 +189,12 @@ export function ensure(S) {
   mark(S, M); for (const k in M.bd) { const b = M.bd[k], x = M.is[b.is], T = (b.mat - S.day) / DAYS_YR; b.call = b.esc ? S.day + Math.round(DAYS_YR * (2 + 3 * rnd(M))) : T > 10.5 ? S.day + Math.round(DAYS_YR * (2 + 7 * rnd(M))) : 0; b.cpn = Math.max(.02, Math.round((Math.max(yieldAt(S, M, x, b, T), .03) + .004 * rnd(M) + (T > 9 ? .006 : 0)) * 400) / 400); b.iss = b.call && !b.esc ? b.call - 10 * DAYS_YR : S.day - Math.round(DAYS_YR * (1 + 4 * rnd(M))); }
   mark(S, M); for (const id in M.is) { const x = M.is[id]; x.rat = rated(x); x.st = x.s >= 12 ? 1 : 0; x.h.push(sig(x.s, 3)); } for (const k in M.bd) M.bd[k].w.push(sig(M.bd[k].px, 4));
   const h = S.hist, H0 = M.hist, n = h.d.length; for (let i = Math.max(0, n - 520); i < n; i++) { H0.d.push(h.d[i]); H0.r10.push(sig(Math.max(.0008, K.ratio[3][1] * h.y10[i] + K.cr * (h.cr[i] ** .6 - 1)), 4)); H0.ix.push(null); H0.hy.push(null); H0.rho.push(0); } // what the ratio would have been
-  return M;
+  c9.funds(S); c9.seed(S); return M;
 }
 
 // ---------- the day ----------
 function daily(S) {
-  if (!S.muni) { ensure(S); return; }
+  if (!S.muni) { ensure(S); return; } if (!S.muni.seeded) { c9.funds(S); c9.seed(S); }
   const M = S.muni, wk = S.day % 5 === 0, mine = his(M), was = {}, fin = (k) => { const b = M.bd[k]; return b.stop ? 2 : M.is[b.is].s < RATED ? 0 : 1; }; for (const k in M.bd) was[k] = [M.bd[k].px, fin(k), M.bd[k].f];
   if (wk) { week(S, M); mark(S, M); } if (S.day % DAYS_QTR === 0) quarter(S, M); audited(S, M); due(S, M); c9.cases(S); M.rho += (-K.push * M.fl - M.rho) * .25; const mv = [0, 0], r = [0, 0]; closeOut(S, false, mine);
   for (const k in was) { const b = M.bd[k], [p, g, f] = was[k]; if (!b || g > 1) continue; const w = g ? Math.min(f * p, 500) : f * p; mv[g] += w; r[g] += w * ((b.px + (b.stop ? 0 : b.cpn / DAYS_YR)) / p - 1); }
@@ -251,7 +252,7 @@ export function muniReq(S, b, more = 0) { // what the broker wants held against 
 H.muniReq = muniReq;
 export const reqToBuy = (S, b) => clamp(1.25 * muniReq(S, b), .25, 1);
 // Every number the ticket shows, and the refusal if there is one. Pure. face: signed, $m.
-export function previewMuni(S, { b: id, face, as = 'P' } = {}) {
+export function previewMuni(S, { b: id, face, as = 'P', broker } = {}) {
   const M = S.muni, b = typeof id === 'string' && M && Object.hasOwn(M.bd, id) ? M.bd[id] : null, no = (msg) => ({ ...out, ok: false, msg }); let out = {}; if (!b) return no('No such bond.');
   const x = M.is[b.is], I = ISSUER[b.is], have = held(S, b), avail = onOffer(S, b); out = { b: id, have, avail, bp: 0, face: 0 };
   if (as !== 'P') return no(isCo(S, as) ? 'The board’s policy for idle cash is bills. At a 25% rate an exempt bond pays it less than a Treasury does.' : 'These are held by people who pay tax, and you are the only one here.');
@@ -262,7 +263,7 @@ export function previewMuni(S, { b: id, face, as = 'P' } = {}) {
   out = { ...out, face: side * f, avg, cost, half, slip, bp, y: W.y, to: W.to, call: W.call, net: W.net, tey: W.tey, tsy, tsyNet: tsy * (1 - PTAX.ord), req: muniReq(S, b, side * f), share0: mine / cf, share1: (mine + side * f) / cf, cls: cf, lock: M.lock[b.is] || null, est: b.stop ? expects(M, b) : null };
   if (side > 0) { const e = S.ents.P, prem = Math.max(0, avg - 1); out.tax = prem > 0 ? { premium: prem * f, a: b.tx ? 0 : prem * f / Math.max(YL(S, b.call > S.day ? b.call : b.mat), 1), lost: !b.tx } : { discount: (1 - avg) * f, ord: W.ord ?? 1 - avg >= .0025 * Math.floor(YL(S, b.mat)) }; const loan = Math.max(0, cost - e.cash), ex = exempts(S) + (b.tx ? 0 : f * b.px); out.loan = loan; out.dis = loan > 0 ? Math.min(1, ex / loan) : 0; }
   else { const p = S.ents.P.port.muni[id], t = muniGain(S, b, p, f, avg); out.tax = { gain: t.gain, ord: t.ord, cap: t.cap, long: S.day - p.day >= DAYS_YR, due: Math.max(0, t.ord * PTAX.ord + t.cap * (S.day - p.day >= DAYS_YR ? PTAX.lt : PTAX.st)) }; }
-  if (out.lock && out.lock.till > S.day) return no(out.lock.why); if (side > 0 && f > avail + 1e-9) return no(avail > .01 ? `Dealers can find ${money(avail)} of this today. More comes loose as holders hear that there is a buyer.` : 'Nobody is offering any more of this for the moment.');
+  if (out.lock && out.lock.till > S.day && !broker) return no(out.lock.why); if (b.stub && side > 0) return no('The few of these that are left are held by people waiting to be bought out.'); if (side > 0 && f > avail + 1e-9) return no(avail > .01 ? `Dealers can find ${money(avail)} of this today. More comes loose as holders hear that there is a buyer.` : 'Nobody is offering any more of this for the moment.');
   if (side > 0 && cost > bp + 1e-6) return no(`Not enough buying power: need ${money(cost)}, have ${money(bp)}.`); return { ...out, ok: true, msg: '' };
 }
 export const expects = (M, b) => { const c = M.cases.find((k) => k.is === b.is), e = c?.est[b.pl]?.est; return e == null ? null : c9.worth(c, b.pl, e); }; // what counsel thinks a class that is not being paid will get
@@ -274,6 +275,6 @@ export function tradeMuni(S, a) {
   return { ok: true, q: p.face, avg: p.avg, cost: p.cost, msg: p.face > 0 ? `Bought ${money(f)} of ${bondName(S, b)} at ${cents2(p.avg)}${y}.` : `Sold ${money(f)} of ${bondName(S, b)} at ${cents2(p.avg)}, for ${money(-p.cost)}. ${Math.abs(p.tax.gain) < .0005 ? 'No gain and no loss.' : p.tax.gain > 0 ? `A gain of ${money(p.tax.gain)}${p.tax.ord > .0005 ? `, ${p.tax.ord > p.tax.gain * .995 ? 'all' : money(p.tax.ord)} of it taxed as income` : ''}.` : `A loss of ${money(-p.tax.gain)}.`}` };
 }
 export const cents2 = (p) => (p * 100).toFixed(2);
-H.sellMuni = (S, id, q) => tradeMuni(S, { b: id, face: -Math.min(q, S.ents.P.port.muni?.[id]?.q || 0) });
+H.sellMuni = (S, id, q) => tradeMuni(S, { b: id, face: -Math.min(q, S.ents.P.port.muni?.[id]?.q || 0), broker: 1 });
 
-export default { daily, yearly, actions: { 'muni.trade': { run: (S, a) => tradeMuni(S, a) } } };
+export default { daily, yearly, actions: { 'muni.trade': { run: (S, { broker, ...a }) => tradeMuni(S, a) }, ...c9.actions } };
