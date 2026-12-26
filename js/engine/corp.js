@@ -3,16 +3,18 @@
 import { IND } from '../data/industries.js';
 import { rnd, rndn, rrange, chance, clamp, sig, sum, hash } from './util.js';
 import { H } from './hooks.js';
-import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed, accrued } from './ledger.js';
+import { ent, cash, moveShares, addDebt, removeDebt, moveDebt, debtsOf, totalDebt, publicFloat, refreshControl, isCo, uid, issueShares, cashOutEquity, wipeEquity, owedBy, payOwed, accrued, reduceDebt, pos } from './ledger.js';
+import { inbox } from './news.js';
 import { segEV, coRev, capital, equityValue, hazard, repriceDebt, shadowNotch, trueEbitda, portMV, assetVol } from './valuation.js';
 import { makeCompany, depLife, newSeg } from './state.js';
 import { fatOf, mixFat, relist } from './company.js';
 
+const SPOKEN = new Set(['ST', 'PUB', 'MIP', 'SEC', 'P']); // the books use these for the scattered lenders, the public, a management plan and the regulator
 export function newTicker(S, name) {
   const w = name.toUpperCase().replace(/[^A-Z ]/g, '').split(/\s+/).filter((x) => !['THE', 'OF', 'AND', 'INC', 'CORP'].includes(x)), all = w.join('');
   const c = [w.map((x) => x[0]).join('').slice(0, 4), all.slice(0, 4), all.slice(0, 3), (w[0] || 'X').slice(0, 2) + (w[1] || 'CO').slice(0, 2)];
-  for (const t of c) if (t.length >= 2 && !S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t;
-  for (let i = 0; i < 999; i++) { const t = (all.slice(0, 2) || 'XX') + String.fromCharCode(65 + Math.floor(rnd(S) * 26)) + String.fromCharCode(65 + Math.floor(rnd(S) * 26)); if (!S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t; }
+  for (const t of c) if (t.length >= 2 && !SPOKEN.has(t) && !S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t;
+  for (let i = 0; i < 999; i++) { const t = (all.slice(0, 2) || 'XX') + String.fromCharCode(65 + Math.floor(rnd(S) * 26)) + String.fromCharCode(65 + Math.floor(rnd(S) * 26)); if (!SPOKEN.has(t) && !S.cos[t] && !S.ents[t] && !S.cmd[t] && !IND[t]) return t; }
 }
 // Balance-sheet assets that travel with a segment, pro rata to revenue x capital intensity.
 export function segBook(co, seg) {
@@ -40,6 +42,18 @@ export function killCompany(S, co, info = {}) {
   co.port = { eq: {}, debt: {}, gov: {}, fut: [], opt: [], swp: [] };
   for (const id of S.order) { const c = S.cos[id], x = c.owed?.[co.id]; if (x) { const { [co.id]: _, ...o } = c.owed; c.owed = { ...o, ST: (o.ST || 0) + x }; } } // interest still due to it goes to whoever bought the claim
   co.status = 'dead'; co.diedDay = S.day; co.ctrl = null; co.cash = 0; S.orders = S.orders.filter((o) => o.co !== co.id && o.eid !== co.id);
+}
+// Until this was fixed a company could be listed under ST, the name the books use for every scattered lender in the world, and was then paid all their interest and principal.
+// It gets a ticker of its own, gives back paper that was never its own, and is bought out from off the board at its last price, so that nobody who dealt in it in good faith loses by the repair.
+export function unST(S) {
+  const co = S.cos.ST, id = newTicker(S, co.name), swap = (o) => { if (o && Object.hasOwn(o, 'ST')) { o[id] = o.ST; delete o.ST; } }, is = (o, ...ks) => { for (const k of ks) if (o?.[k] === 'ST') o[k] = id; }, deep = (o) => { if (!o || typeof o !== 'object') return; if (!Array.isArray(o)) swap(o); for (const k in o) if (o[k] === 'ST') o[k] = id; else deep(o[k]); };
+  co.port.debt = {}; swap(S.cos); co.id = id; S.order = S.order.map((i) => (i === 'ST' ? id : i)); for (const i of co.debt) if (S.debts[i]) S.debts[i].co = id;
+  for (const m of [S.ents, S.cos]) for (const k in m) { const e = m[k]; deep(e.port.eq); deep(e.port.opt); deep(e.port.swp); swap(e.holders); is(e, 'ctrl', 'par', 'boardBy'); is(e.was, 'who'); }
+  deep(S.orders); deep(S.flags); for (const n of S.news) deep(n); for (const m of S.inbox) deep(m); for (const c of [...S.cases, ...S.suits]) { is(c, 'co', 'tgt', 'by'); if (Array.isArray(c.cos)) c.cos = c.cos.map((i) => (i === 'ST' ? id : i)); if (c.kind !== 'lmt') is(c, 'dft'); } for (const l of S.lmts) { is(l, 'co', 'by'); is(l.spec, 'co', 'by'); } // a tally of votes, interest owed and a suit by "the lenders" mean the scattered lenders, and stay as they are
+  for (const d of S.deals) if (['tgt', 'by', 'root'].some((k) => d[k] === 'ST')) { const t = S.cos[d.tgt === 'ST' ? id : d.tgt]; if (t) t.deal = null; } S.deals = S.deals.filter((d) => !['tgt', 'by', 'root'].some((k) => d[k] === 'ST')); if (!['public', 'private'].includes(co.status)) return co;
+  S.lmts = S.lmts.filter((l) => l.co !== id || l.done); const px = co.px, held = pos(S, 'P', id), kin = S.order.map((i) => S.cos[i]).filter((c) => c !== co && c.port.eq[id] && c.ctrl === 'P').length; for (const d of debtsOf(S, co)) if (d.face > 0) { cash(S, id, d.face, 'eqiss'); reduceDebt(S, d, d.face, 1); }
+  cashOutEquity(S, co, px); killCompany(S, co, { kind: 'cash', px }); for (const c of Object.values(S.cos)) if (c.status !== 'dead') refreshControl(S, c);
+  inbox(S, { from: 'The clearing house', subj: `${co.name}: a correction`, body: `${co.name} was listed under a ticker that the clearing house also uses for lenders it cannot name, and has been receiving everybody else's coupons. It has been bought out at its last price, $${px.toFixed(2)} a share, and its loans repaid at par.${held || kin ? ' Your position was settled at that price.' : ' You held no shares in it.'} The clearing house regards the matter as closed and would prefer that you did too.`, pause: false, kind: 'note' }); return co;
 }
 // ---------- the quarter's books, for those who try things out on a copy ----------
 // The market allows at once for the tax on whatever a company does in the quarter, and for the interest owed on paper it retires
