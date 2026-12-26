@@ -1,0 +1,15 @@
+// What municipal bonds return, how often issuers stop paying, and what borrowing to buy them brings, over 48 worlds of six years (docs/MUNI_MODEL.md, sections 6 and 7). In a file of its own because it takes a minute.
+import test from 'node:test'; import assert from 'node:assert/strict'; import * as MU from '../js/engine/muni.js'; import { yld } from '../js/engine/valuation.js'; import { lite, quant, avg } from './muni-lite.mjs';
+const near = (a, b, e, m = '') => assert.ok(Math.abs(a - b) <= e, `${m} ${a} against ${b}`);
+
+test('returns, defaults, and borrowing to buy: inside the bands the document gives', (t) => {
+  const LONG = ['CT', 'WA', 'MI', 'GA', 'CA', 'CLT', 'PTK', 'UMI', 'OPD', 'CLA'], WEAK = ['JCS', 'SCN', 'PRW', 'MHD'], Y = 6; for (const [sc, day1, tsy, lo, hi] of [['modern', .0291, .0428, -.045, .125], ['bust', .0320, .0365, -.075, .135], ['binge', .0175, .0276, -.085, .12], ['junk', .0465, .0693, -.07, .195]]) {
+    const good = [], high = [], full = [], weak = []; let stops = 0; for (let k = 0; k < 12; k++) {
+      const E = lite('b' + k, sc), S = E.S, M = S.muni; if (!k) { near(MU.aaa(S, M, 10), day1, .0012, 'day one'); near(yld(S, 10), tsy, .0005); } const W = Object.values(M.bd).filter((b) => WEAK.includes(b.is)).map((b) => ({ b, v: 1, p: b.px })), rq = () => (.12 + .0065 * 11.5) * Math.min(1.7, Math.max(1, S.mac.cr) ** .5); let i0 = M.ix, h0 = M.hy, v = 1 / (1.25 * rq()), d = v - 1 + v * .004, e0 = 1; const seen = new Set();
+      for (let t = 1; t <= Y * 260; t++) { const B = Object.values(M.bd).filter((b) => LONG.includes(b.is) && b.mat - S.day > 14 * 260 && !b.stop).map((b) => [b, b.px]); E.day(); for (const c of M.cases) if (!seen.has(c.id)) { seen.add(c.id); stops++; } const r = avg(B.map(([b, p]) => ((M.bd[b.id] ? b.px : 1) + b.cpn / 260) / p - 1)); v *= 1 + r; d *= 1 + (S.mac.short + .0125) / 260; if (1 - d / v < rq()) { const n = Math.max(0, v - d) / (rq() * 1.3); d -= (v - n) * .992; v = n; }
+        if (t <= 260) for (const w of W) if (w.p) { const x = M.bd[w.b.id]; if (!x) { w.v /= w.p; w.p = 0; continue; } w.v *= (x.px + (x.stop ? 0 : x.cpn / 260)) / w.p; w.p = x.px; } if (t === 260) weak.push(.98 * avg(W.map((w) => w.v)) - 1); if (t % 260 === 0) { good.push(M.ix / i0 - 1); high.push(M.hy / h0 - 1); i0 = M.ix; h0 = M.hy; full.push(Math.max(0, v - d) / e0 - 1); e0 = Math.max(.01, v - d); v = e0 / (1.25 * rq()); d = v - e0; } }
+    }
+    const say = `${sc}: good ${[.05, .5, .95].map((q) => quant(good, q).toFixed(3))}, high ${[.05, .5, .95].map((q) => quant(high, q).toFixed(3))}, stops ${(stops / 12 / Y * 10).toFixed(1)}, all he can borrow ${avg(full).toFixed(3)}, weak ${avg(weak).toFixed(3)}`; t.diagnostic(say); assert.ok(quant(good, .05) > lo - .03 && quant(good, .95) < hi + .06, say); assert.ok(quant(good, .5) > .005 && quant(good, .5) < .085, say); assert.ok(quant(high, .5) > -.03 && quant(high, .5) < .13, say); assert.ok(stops / 12 / Y * 10 > 2 && stops / 12 / Y * 10 < 16, say); assert.ok(avg(weak) < .08, say); if (sc === 'modern') assert.ok(full.filter((x) => x < 0).length > .4 * full.length, say); if (sc !== 'bust') assert.ok(avg(full) < .06, say);
+  }
+});
+

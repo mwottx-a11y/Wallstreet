@@ -1,5 +1,5 @@
 // The two worlds of leak.test.mjs: one with something of everything going on, and its twin, which differs only in what nobody outside could know.
-import { newGame, step, act, audit } from '../js/engine/index.js'; import * as L from '../js/engine/ledger.js'; import * as D from '../js/engine/deals.js'; import * as K from '../js/engine/ch11.js'; import * as LMT from '../js/engine/lmt.js'; import { capital, estEbitda, trueEbitda, coRev } from '../js/engine/valuation.js'; import { buyTip } from '../js/engine/events.js'; import { suitView } from '../js/engine/legal.js'; import { expiries, strikes } from '../js/engine/derivs.js';
+import { newGame, step, act, audit } from '../js/engine/index.js'; import * as L from '../js/engine/ledger.js'; import * as D from '../js/engine/deals.js'; import * as K from '../js/engine/ch11.js'; import * as LMT from '../js/engine/lmt.js'; import { capital, estEbitda, trueEbitda, coRev } from '../js/engine/valuation.js'; import { buyTip } from '../js/engine/events.js'; import { suitView } from '../js/engine/legal.js'; import * as MU from '../js/engine/muni.js'; import { openCase } from '../js/engine/c9.js'; import { expiries, strikes } from '../js/engine/derivs.js';
 const clone = (x) => JSON.parse(JSON.stringify(x));
 
 // The first of a few worlds in which all of it can be staged: other people's changes to the engine move every world a little.
@@ -22,6 +22,8 @@ function stage(seed, days) {
   // a deal among lenders he is party to, two suits, and somebody through five per cent of a company this morning
   const troubled = pick('in trouble', deep); claims(troubled); sink(troubled, .85); const lead = Object.keys(S.debts[troubled.debt.find((i) => S.debts[i].rank === 20 && S.debts[i].kind !== 'RCF')].holders).filter((h) => S.ents[h]?.kind === 'credit').slice(0, 4); ok(LMT.launchLmt(S, { co: troubled.id, kind: 'uptier', lead, newMoney: 20 }), 'an uptier');
   act(S, { type: 'law.sue', co: many.id, kind: 'refused' }); act(S, { type: 'law.sue', co: one.id, kind: 'books' }); const crept = pick('crept up on', (c) => cap(c) > 300 && cap(c) < 3000 && L.publicFloat(c) > c.shares * .5 && !c.holders.R04 && !c.holders.R05); L.moveShares(S, 'R04', crept, crept.shares * .061, crept.px); S.ents.R04.cash -= crept.shares * .061 * crept.px; if (S.flags.ma.stk[crept.id]?.R04?.filed !== null) throw new Error('the stake should be waiting to be filed');
+  // municipal bonds: good ones, bonds of a town that lives on one company, and a claim on a city that has stopped paying
+  for (const [b, f] of [['GA2', 10], ['DET2', 6], ['HBG2', 8]]) ok(act(S, { type: 'muni.trade', b, face: f }), 'a municipal bond'); openCase(S, S.muni.is.HBG); MU.mark(S);
   for (const s of S.suits) if (s.status === 'open' && s.quoted == null && s.kind !== 'lmt') s.quoted = suitView(S, s.id).est; // counsel gives a figure and stands by it
   const bad = audit(S); if (bad.length) throw new Error(bad[0]); const alive = (l) => [...new Set(l.map((c) => c.id ?? c))].filter((i) => S.cos[i].status !== 'dead' && S.cos[i].ctrl !== 'P');
   const sale = (S.flags.sales || []).map((x) => x.co).slice(0, 2), visit = alive([one, many, known, told, pinch, big, prey, wary, crept, ...sale, troubled]), debts = visit.concat(tried).map((i) => S.cos[i].debt.find((d) => S.debts[d].kind !== 'RCF' && S.debts[d].face > 5)).filter(Boolean).slice(0, 6);
@@ -45,6 +47,7 @@ export function twist(S0) {
   }
   // What is about to happen.
   const E = S.flags.evt || {}; for (const id in E.trials) { E.trials[id].win = !E.trials[id].win; E.trials[id].sev = 1.6 - E.trials[id].sev; } E.rot = Object.fromEntries(S.order.filter((i) => S.cos[i].status === 'public' && S.cos[i].ctrl !== 'P' && !E.rot?.[i] && !S.flags.research?.[i]).slice(0, 5).map((i) => [i, { d: S.day - 9, due: S.day + 20, x: .4 }]).concat(Object.entries(E.rot || {}).filter(([i]) => S.flags.research?.[i]))); for (const p of E.pipe || []) { p.due += 9; } for (const k in E.vac || {}) E.vac[k].due += 11; for (const k in E.strikes || {}) E.strikes[k].end += 9;
+  S.muni.rng = (S.muni.rng ^ 0x3c3c3c3c) >>> 0; // the one hidden thing in the municipal market: the next draw
   S.script = { crash: !S.script?.crash, inflShock: .03 }; S.mac.phase = S.mac.phase === 'rec' ? 'exp' : 'rec'; S.rng = typeof S.rng === 'number' ? (S.rng ^ 0x5a5a5a5a) >>> 0 : S.rng;
   // What rivals mean to do, and what anybody would really pay or take.
   // A 13D states its purpose, and so do a bid and a letter: those stay.

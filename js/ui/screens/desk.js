@@ -40,7 +40,7 @@ function marginNote(S, a) {
 }
 // Markets that opened under a game already being played: told once, for twenty days. In a new one they were there from the start.
 function opened(S) {
-  const d0 = S.muni?.d0; if (d0 == null || S.day - d0 >= 20 || d0 <= (S.flags.t0 ?? -1) + 1) return null; const two = !!S.pv;
+  const d0 = S.muni?.d0; if (d0 == null || S.day - d0 >= 20 || d0 <= (S.flags.t0 ?? 0) + 1) return null; const two = !!S.pv;
   return h('div.w12', { key: 'new' }, note(h('div.col', { style: { gap: '9px' } }, h('span', h('b', two ? 'Two new pages. ' : 'A new page. '), 'Municipal bonds are under Markets: real places, invented finances, and interest that your tax does not touch.', two && ' Private companies are under Raiding, for buying whole and for lending to.', ' Nothing you hold has changed.'), h('div.row', btn('Municipal bonds', () => G.go('munis'), { c: 'pri' }), two && btn('Private companies', () => G.go('private'))))));
 }
 export default {

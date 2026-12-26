@@ -10,6 +10,7 @@ export default async function round({ S, W, E, A, G, put, ask, page, sheet, shut
     for (const c of W.visit) for (const t of ['overview', 'financials', 'divisions', 'debt', 'holders']) { local('co', { tab: 'overview', rng: '9m' }).tab = t; await page('company', c); }
     for (const c of other) for (const t of ['overview', 'divisions', 'debt']) { local('co').tab = t; put(`company ${c.id} ${t}`, says(SCREENS.company.render(c.id))); }
     await page('credit'); for (const tab of ['distressed', 'all', 'gov', 'mine']) await page('credit', { tab }); for (const id of W.debts) for (const t of ['overview', 'terms', 'holders', 'recovery']) await page('credit', id, t); for (const c of W.visit) await page('credit', c);
+    for (const v of ['trouble', 'good', 'high', 'yours']) { local('munis').tab = v; await page('munis', undefined, undefined, { as: 'munis' + v, clicks: 12 }); } for (const i of ['HBG', 'DET', 'JCS', 'GA2', 'DET2', 'HBG2']) for (const t of ['line', 'employers', 'law', 'accounts']) { local('munis1', { tab: 'line' }).tab = t; await page('munis', i, undefined, { as: 'muni1' + t, clicks: 8 }); } for (const i in S.muni.is) put('town ' + i, says(SCREENS.munis.render(i)));
     await page('commodities'); for (const c of CMD_IDS) await page('commodities', c); await page('rivals'); await page('rivals', 'lenders'); for (const e of Object.values(S.ents)) if (['raider', 'credit'].includes(e.kind)) await page('rivals', e.id);
   }
   if (part === 'desks') {
@@ -33,6 +34,8 @@ export default async function round({ S, W, E, A, G, put, ask, page, sheet, shut
   }
   // ---------- numbers with no page of their own ----------
   if (part === 'sums') {
+    ask('what the towns are worth', () => { const M = E.muni.view(S); return [Object.values(M.bd).map((b) => b.px), Object.values(M.is).map((x) => [x.s, x.act, x.emp.map((e) => e.a)])]; });
+    for (const b in S.muni.bd) for (const f of [1, -1]) ask(`municipal ${b} ${f}`, () => E.muni.previewMuni(S, { b, face: f }));
     const { manage: M, deals: D, lmt: L, ch11: K, trade: T, derivs: X, events: V, legal: J, ai: R, company: C } = E, F = A.forecast, B = A.dealmath, U = A.screener;
     for (const c of cos.filter((x) => W.visit.includes(x.id) || W.mine.includes(x.id) || cos.indexOf(x) % 12 === 0)) { const id = c.id, seg = c.segs.at(-1), mine = c.ctrl === 'P', d0 = c.debt.map((i) => S.debts[i]).filter((d) => d?.face > 1 && d.kind !== 'RCF')[0], on = (k, f) => ask(`${id} ${k}`, f); if (mine) continue;
       on('facts', () => B.facts(S, c)); on('comps', () => B.comps(S, id)); on('lbo', () => B.lbo(S, id)); on('breakup', () => B.breakup(S, id)); on('merger', () => B.merger(S, W.mine[0], id)); on('table', () => B.capTable(S, id)); on('metric', () => U.metric(S, c)); on('covenant', () => U.covenant(S, c)); on('stance', () => A.reports.stance(S, id));
