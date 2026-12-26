@@ -274,3 +274,14 @@ Found when they were joined again, after step 2:
 | 35 | The page of what he holds said that nothing is carried above cost for a year, beside a company he runs at 29% above | it says which things that is true of |
 | 36 | "Pension-bond bonds" | "pension bonds" |
 | 37 | The Lab's picture of a break-up has had no figure for debt less cash, in the live game too: it asked for a line by a name that had changed | the name; a test |
+
+Found in the municipal half by five who tried to break release 1:
+
+| | Found | Mended |
+|---|---|---|
+| M1 | The first two cases, a filed plan, a confirmed one, an amended one and a weak town's last three weeks before a maturity were all worth more than their price, with the difference printed on the page | the price in court, the dealer's memory during an offer, a town that cannot borrow does not repay (MUNI_MODEL sections 6 to 8) |
+| M2 | Nobody new stopped paying for five years in the Present day and Binge | three towns open short of money, and the rest drift more slowly |
+| M3 | Where no court can bind a holder the player's bonds were exchanged without his being asked | he takes the terms or keeps his bonds; with a third of a class he bargains |
+| M4 | A class paid in full lost its lien and its maturity; a third plan was confirmed the day the second was refused; a committee's settlement cast its members' votes; a Title VI vote needed no court; only a tenth of a class might object | sections 1124, 930(a)(5), 1126(a), 2231(m) and 1109(b) as they stand (MUNI_MODEL sections 8 to 10) |
+| M5 | A headline about a real city could be taken for news | "invented" on each, and "Real places, invented finances" over every list and letter that holds one |
+| M6 | Whoever bought into an open offer was never asked for his answer, and the page's Buy led to a bond that dealers had none of | a letter, and another before it closes; the ticket goes from bond to bond of a class |
