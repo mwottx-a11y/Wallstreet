@@ -89,7 +89,7 @@ Where a cell is "-" the page prints nothing. Pages print the statute only where 
 
 ### The issuers
 Revenue a year; `fx` share of revenue going to debt service and pensions; `res` reserves over revenue; `b` sensitivity to the cycle; `pf` pensions funded; `L` pension liability over revenue; `dsc` net revenue over debt service; `room` how far taxes can rise and services fall, as a share of revenue; `q` what ratios do not say (higher is worse);
-`g` drift a year; `oil` sensitivity to crude. Employers: company and share of the tax base (for an authority, of its usage); every one has its head office there, except those marked in data as works. Bonds: pledge, face, years to run (each times a random .85 to 1.15). All of it is invented.
+`g` drift a year; `oil` sensitivity to crude. Employers: company and share of the tax base (for an authority, of its usage); every one has its head office there, except those marked in data as works. Codes of five letters are private companies (PRIVATE_MODEL.md); one that is not in `S.cos` at `ensure` is left out. Bonds: pledge, face, years to run (each times a random .85 to 1.15). All of it is invented.
 
 | id | Issuer | St. | Rev. | Figures | Employers | Bonds | Opens |
 |---|---|---|---|---|---|---|---|
@@ -104,39 +104,39 @@ Revenue a year; `fx` share of revenue going to debt service and pensions; `res` 
 | CA | State of California | CA | 190000 | fx .13 res .14 b 2.2 pf .76 L 1.4 room .09 q .2 | - | ULT 5200/9, ULT 4600/20 | AA |
 | PR | Commonwealth of Puerto Rico | PR | 12000 | fx .34 res .03 b 1.2 pf .1 L 3.2 room .06 q 3.1 g -.012 | - | ULT 3400/12, ULT 2900/22, STX 4100/24 | BB |
 | PRW | Puerto Rico aqueduct and sewer system | PR | 1320 | dsc 1.12 res .15 b .4 room .05 q 1.6 g -.012 | - | REV 1560/15, REV 1320/24 | BB- |
-| ROC | City of Rochester | NY | 990 | fx .24 res .07 b .9 pf .8 L 1.9 room .06 q 2.6 g -.007 | LTHG .17 | ULT 280/7, ULT 220/15, COP 120/12 | BBB |
+| ROC | City of Rochester | NY | 990 | fx .24 res .07 b .9 pf .8 L 1.9 room .06 q 2.6 g -.007 | LTHG .17, UNLBL .02 | ULT 280/7, ULT 220/15, COP 120/12 | BBB |
 | PTK | Pennsylvania Turnpike | PA | 1500 | dsc 1.6 res .6 b .8 room .18 q .3 | - | REV 900/12, REV 1100/24 | A- |
 | UMI | University of Michigan | MI | 9000 | dsc 2.3 res .35 b .3 room .15 q .3 | - | REV 420/10, REV 520/23 | AA+ |
 | SPO | City of Springfield, Ohio | OH | 270 | fx .27 res .04 b 1.1 pf .55 L 2.6 room .05 q 3.4 g -.01 | GWTE .22, OSTR .02 | LT 105/7, LT 125/14, COP 65/9 | BB+ |
-| JCO | Jefferson County, Alabama | AL | 880 | fx .12 res .09 b 1 pf .85 L .8 room .06 q 1.7 | DRJX .01 | LT 120/9, LT 90/16 | A+ |
+| JCO | Jefferson County, Alabama | AL | 880 | fx .12 res .09 b 1 pf .85 L .8 room .06 q 1.7 | DRJX .01, QTACR .01 | LT 120/9, LT 90/16 | A+ |
 | JCS | Jefferson County sewer system | AL | 430 | dsc 1.1 res .12 b .3 room .04 q 2 g -.01 | - | REV 900/18, REV 690/26 | B+ |
-| CLT | City of Charlotte | NC | 1700 | fx .11 res .26 b .9 pf .9 L .8 room .15 q -.4 g .006 | GCIR .07, GRVP .01 | ULT 260/8, ULT 210/18 | AAA |
+| CLT | City of Charlotte | NC | 1700 | fx .11 res .26 b .9 pf .9 L .8 room .15 q -.4 g .006 | GCIR .07, GRVP .01, TMPRT .01 | ULT 260/8, ULT 210/18 | AAA |
 | CLA | Charlotte airport | NC | 430 | dsc 1.55 res .9 b 1.8 room .12 q 1 | GCIR .45 | REV 340/11, REV 480/23 | A+ |
 | HAR | Harlan County, Kentucky | KY | 130 | fx .1 res .12 b .8 pf .62 L .9 room .07 q 3.6 g -.007 | HCPL .22 | LT 50/8, LT 40/16 | A+ |
 | MHD | Midland County Hospital District | TX | 450 | dsc 1.22 res .16 b .4 room .03 q 3.4 g -.013 oil .05 | LLVE .08 | REV 125/12, REV 175/22 | B+ |
 | LKC | City of Lake Charles | LA | 500 | fx .2 res .09 b 1.2 pf .66 L 1.7 room .07 q 2.4 g -.006 oil .05 | BWPY .16, BYEL .05 | LT 130/7, LT 160/14, STX 140/12 | A- |
-| SAV | City of Savannah | GA | 480 | fx .13 res .17 b 1.1 pf .82 L 1 room .1 q 1.4 | PAPB .14 | ULT 70/8, ULT 85/17 | A+ |
+| SAV | City of Savannah | GA | 480 | fx .13 res .17 b 1.1 pf .82 L 1 room .1 q 1.4 | PAPB .14, MRCHB .05 | ULT 70/8, ULT 85/17 | A+ |
 | SCN | Greenville Southern Connector | SC | 36 | dsc 1.06 res .5 b 1.1 room .05 q 1.6 g -.016 | - | REV 195/16, REV 180/27 | BB |
 | DET | City of Detroit | MI | 1610 | fx .32 res .04 b 1.1 pf .58 L 3.4 room .06 q 3 g -.008 | DLVN .24 | ULT 305/7, LT 385/12, POB 670/11, COP 210/14 | BB |
 | DEW | Detroit regional water and sewer system | MI | 1100 | dsc 1.42 res .55 b .3 room .18 q 1.6 g -.003 | DLVN .08 | REV 620/13, REV 780/25 | BBB |
 | OPD | Omaha public power | NE | 1300 | dsc 1.7 res .5 b .4 room .14 q .3 | - | REV 310/9, REV 420/20 | A+ |
-| CHI | City of Chicago | IL | 5600 | fx .36 res .09 b 1.1 pf .31 L 5.2 room .1 q .8 | INLG .005, GNTR .005 | ULT 820/8, ULT 900/18, ULT 300/24 | BBB- |
+| CHI | City of Chicago | IL | 5600 | fx .36 res .09 b 1.1 pf .31 L 5.2 room .1 q .8 | INLG .005, GNTR .005, UMBRL .005 | ULT 820/8, ULT 900/18, ULT 300/24 | BBB- |
 | CPS | Chicago public schools | IL | 7400 | fx .18 res .05 b .7 pf .5 L 1.9 room .05 q 3 g -.005 | - | LT 700/10, LT 900/20 | BBB |
 | CHS | Chicago stadium authority | IL | 62 | dsc 1.22 res .5 b 2 room .05 q .6 | - | COP 180/13, COP 210/25 | BBB |
 | STJ | City of St. Joseph, Missouri | MO | 340 | fx .17 res .14 b .9 pf .7 L 1.2 room .07 q 2.6 g -.004 | GPRV .24 | ULT 90/8, COP 120/14 | A |
-| FTC | City of Fort Collins | CO | 760 | fx .09 res .27 b 1.1 pf .92 L .5 room .14 q -.3 g .006 | PGSI .15 | ULT 90/9, COP 80/17 | AAA |
+| FTC | City of Fort Collins | CO | 760 | fx .09 res .27 b 1.1 pf .92 L .5 room .14 q -.3 g .006 | PGSI .15, BRLYM .01 | ULT 90/9, COP 80/17 | AAA |
 | DUL | City of Duluth | MN | 210 | fx .13 res .16 b 1 pf .86 L .9 room .08 q 2.4 | VAS .17 | ULT 46/8, ULT 38/15 | A+ |
 | HOU | City of Houston | TX | 3300 | fx .17 res .16 b 1 pf .74 L 1.7 room .09 q .7 oil .1 | APRO .06, CDPL .04 | LT 440/8, LT 420/18, POB 300/12 | AA- |
 | MIS | Midland Independent School District | TX | 340 | fx .12 res .2 b .4 pf .8 L .6 room .06 q .8 oil .1 guaranteed | LLVE .1, SNDG .03 | ULT 240/10, ULT 260/24 | AA+ |
 | DMU | A municipal utility district near Dallas | TX | 14 | dsc 1.22 res .6 b 2.4 room .08 q 1.8 g .015 | HRTG .4 | REV 48/11, REV 55/21 | BBB- |
 | SDG | City of San Diego | CA | 2600 | fx .14 res .2 b 1.3 pf .76 L 1.6 room .11 q .2 g .003 | RBST .02, NOON .01 | ULT 430/9, COP 390/20 | AA+ |
 | SAC | City of Sacramento | CA | 1170 | fx .21 res .1 b 1.6 pf .68 L 2.1 room .06 q 2.2 g -.005 | RDVH .06, BHER .05 | ULT 155/9, POB 270/13, COP 255/18 | BBB+ |
-| HBG | City of Harrisburg | PA | 260 | fx .28 res .04 b 1 pf .62 L 2.2 room .05 q 3.6 g -.006 | LMFR .12, TRPL .02 | LT 135/6, LT 205/13, COP 115/9 | BB |
+| HBG | City of Harrisburg | PA | 260 | fx .28 res .04 b 1 pf .62 L 2.2 room .05 q 3.6 g -.006 | LMFR .12, TRPL .02, APPLG .02 | LT 135/6, LT 205/13, COP 115/9 | BB |
 | LVV | Las Vegas visitors authority | NV | 480 | dsc 1.95 res .6 b 2.6 room .05 q .8 | GMDR .45 | REV 380/10, REV 420/22 | AA |
 | CHF | California Housing Finance Agency | CA | 900 | dsc 1.9 res .8 b .2 room 0 q -.4 | - | REV 350/13, REV 400/25 | AAA |
 | PVD | City of Providence | RI | 810 | fx .29 res .05 b .9 pf .3 L 2.4 room .06 q 2.2 g -.007 | HBST .1 | ULT 225/8, ULT 190/15, POB 255/14 | BBB- |
 | BRP | City of Bridgeport | CT | 830 | fx .27 res .05 b .9 pf .52 L 2.2 room .05 q 3 g -.008 | LOKS .04 | ULT 270/8, ULT 235/16, POB 250/10 | BB+ |
-| TOL | City of Toledo | OH | 780 | fx .23 res .06 b 1.3 pf .66 L 1.9 room .06 q 2.8 g -.008 | BKAX .11, GRTH .02, LDLW .01 | LT 190/8, LT 220/15, COP 120/11 | BBB |
+| TOL | City of Toledo | OH | 780 | fx .23 res .06 b 1.3 pf .66 L 1.9 room .06 q 2.8 g -.008 | BKAX .11, CRKIL .06, GRTH .02, LDLW .01 | LT 190/8, LT 220/15, COP 120/11 | BBB |
 
 One works is not a head office: OSTR in Springfield, Ohio. Pledges: `ULT` unlimited-tax general obligation, `LT` limited-tax, `STX` a sales tax pledged by statute, `REV` revenue, `COP` certificates of participation or other debt subject to annual appropriation, `POB` pension obligation bonds, **taxable** (borrowing to invest is arbitrage, section 148).
 Also in data: `ins` for nine issues (DET ULT, TOL's longer LT, ROC's and BRP's and PVD's longer ULT, CHI's 24-year, SAC COP, both CHS); `esc` for PTK's and UMI's shorter bonds, refunded earlier with taxable bonds and escrowed in Treasuries to the call: priced as triple-A to that date and in nobody's bankruptcy.
@@ -225,6 +225,7 @@ in `mark(S)` too, and `H.after` is chained (`const prev = H.after`) so that ever
 
 **Employers.** `works(S, e)`: (1) a living company holding segment `e.sg`; else (2) `e.co` alive with a division in the same trade at 90% or more of the last revenue; else (3) the buyer named by today's `asset_sale` news or the past-deal record; else (4) `gone:'closed'` if the company was liquidated or converted, `gone:'private'` (activity frozen) if an unlisted
 buyer took it. On (2) and (3) rebase `r0`, `a0` so that nothing jumps. `a = a0·(rev/(r0·pi/pi0))^.8·(1 − (f0 − overheads now))·(ch11 ? .85 : 1)`, clamped 0 to 1.6. A closed works is `a·.25`, recovering a quarter of the loss in three years. Margins and `hid` are never read. Jobs shown: 2.4 per $1m of the division's revenue, to the nearest ten.
+**A private employer** (`co.pv`) that the player does not run: `a = a0 ×` 1, or .85 while `co.status` is `ch11` or `co.pv.hurt.stage` is `court`, or a closed works if it is `dead`; jobs are not shown, and its trend reads "not published". Its sales and overheads are secret until he has paid for them, and a bond price that moved with them would tell him for nothing. When he takes control, gives it up, or the company floats, `r0`, `a0` and `f0` are set afresh so that nothing jumps, and from then on, or no longer, it counts like any other.
 
 **Nowcast.** `act = 1 + 1.25·b·gap + k·Σw(a − 1) + x + gl + .5·oil·clamp(crude x, −1, 1)`, k = .8 for taxes, 1 for an authority; `x' = −.35x dt + .030 dW`; `gl' = g`.
 
@@ -496,7 +497,7 @@ Jefferson County 2011, Central Falls 2011, Harrisburg 2011, Stockton 2012, Detro
 - **Old saves.** `G.start`, through which every game passes, new or loaded, calls `ensure(S)` before the first paint and after `open(S)` of the private register, some of whose companies are employers here; a game run without the interface does it in the first `daily`. **Never while `S.flags.prologue` is set**: the prologue steps every module for a year, and would hand over a market whose two live cases were long finished. `ensure` opens M from the day's macro and companies as they are, marks it, and rebuilds the ten-year ratio from `S.hist`. A card on the desk, once. `S.v` stays 1.
 - **The two live cases.** `ensure` also draws from `M.rng`: one of HBG, BRP, SPO, TOL *in court*, order for relief entered, plan due in 45 to 75 days, committee being formed; and one of JCS, SCN, MHD, SPO, TOL, HBG (not the first) *with an offer open* for 20 more days. Its reserves are put at −2% of revenue, its room at used, `x` down .05 (authority .03). `m_open` says that both are the game's invention. If
   M was made by a build without cases, `seeded` is unset and the next `daily` does it.
-- **Hidden:** nothing but `M.rng`. Every draw happens on the day it is published; odds shown are the odds used. `leak-world.mjs twist` also flips `M.rng`, and the round reads the new pages.
+- **Hidden:** nothing but `M.rng`; and nothing hidden elsewhere is read (private employers, section 5). Every draw happens on the day it is published; odds shown are the odds used. `leak-world.mjs twist` also flips `M.rng`, and the round reads the new pages.
 - **Speed**, measured: 0.4 to 0.5 ms a day beside an engine of 12 ms on the same machine, 4%; worst day 9 ms. Budget .6 ms.
 
 ## 16. Does work pay?
