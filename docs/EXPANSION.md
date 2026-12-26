@@ -217,6 +217,7 @@ Two worlds timed in one process slow each other down alike, and the difference a
 
 0. M merges the live branch (84983d6) into its tree; P has it. Both start an integration branch, `expansion`, from the live head.
 1. P step 1. 2. M step 1. 3. P step 2. 4. M step 2. Each goes into `expansion` when its own tests, the 508 old ones and `join` pass there, and the other team merges `expansion` back into its tree the same day.
+   *Done as far as here:* both step 2s are in `expansion`, and `expansion` is back in both trees. Of 5, the suite, the players (docs/BALANCE.md, fewer seeds than twelve for most), the phone sizes in a browser and the fixture's career; not a real phone, and not the owner's own save.
 5. The whole suite; both sets of scripted players over twelve seeds on the merged tree, since each was measured alone; a phone, 360 and 393 px, light and dark; the owner's real save loaded and played a year.
 6. `dist/` built once; release; the fixture for the next one saved.
 

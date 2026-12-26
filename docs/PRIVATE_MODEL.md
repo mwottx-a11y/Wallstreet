@@ -574,6 +574,7 @@ Twelve worlds put a middle within two or three points a year. `tools/simulate.mj
 | Loans of companies in trouble, held to the end. Present day; After the flood | 11, 3; 23, 3 | | -0.2; +0.5 |
 | Suppliers' claims, the same. Present day; After the flood | 15, 3; 17, 3 | | +2.0; +2.5 |
 
+*Played again on the tree with both halves in it* (docs/BALANCE.md): every run above that was repeated came out the same to the last figure, but for the neglected families after the flood, +0.8 in the middle and +0.6 pooled on sixteen purchases.
 One run in four worlds put a middle at +8.3, with +1.4 pooled; over the twelve worlds it is about +5 and +2.8. Cutting where there is no fat costs money, which is the reason the accounts show overheads beside those of the trade.
 **What diligence is worth cannot be read off whole careers.** Seven runs of two years' auctions came out the wrong way round: -10 to -27 a year with it, -3 to -10 without, on 5 to 28 purchases a run, because the luck of a dozen businesses is ten times the thing measured. So it was taken two other ways. The same 350 auctions decided three times on the day, once for each depth of knowledge: at a bid 18% over what the bidder thinks it is worth, the cheque loses 20% on the book, 15% with the quality of earnings and 13% with everything, fees on lost auctions included. And the same purchase played twice for two years, with the dossier and with it deleted: the two worlds are equal to the bit, sale price included, so nothing in the engine punishes the man who looked. The first of these is a test.
 

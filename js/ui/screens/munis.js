@@ -18,7 +18,7 @@ const CSS = `
 .mu-row .g{height:16px;border-radius:4px;background:var(--sunk);overflow:hidden}.mu-row .g i{display:block;height:100%;background:var(--s1)}.mu-row .g i.o{background:var(--s2)}.mu-row .g i.oth{background:var(--s0)}
 .mu-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.mu-last{font-size:17px;line-height:1.35;margin:0}.mu-steps{display:grid;counter-reset:s}.mu-steps>div{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--line);counter-increment:s;align-items:baseline}
 .mu-steps>div::before{content:counter(s);color:var(--ink3);font-variant-numeric:tabular-nums}.mu-steps>div:last-child{border-bottom:0}.mu-steps small{grid-column:2/-1;color:var(--ink2);font-size:13.5px}.mu-steps b.n{font-variant-numeric:tabular-nums;font-weight:620}
-.mu .wire a{min-height:42px}.mu-side{display:grid;gap:14px;align-content:start}.tk .chips.mu-w{flex-wrap:wrap!important;overflow:visible!important}
+.mu .wire a{min-height:42px}.mu-side{display:grid;gap:14px;align-content:start}.tk .chips.mu-w{flex-wrap:wrap!important;overflow:visible!important}.tk .chips.mu-w .btn{min-height:42px}
 `;
 const css = () => h('style', CSS + CASE_CSS), real = (more) => h('p.mu-real', { style: { margin: 0 } }, REAL, more ? ' ' + more : ''), yearOf = (d) => dateOf(G.S, d).getUTCFullYear(), up = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const STATUS = [null, ['On watch', 'warn'], ['State oversight', 'warn'], ['Offer open', 'down'], ['In court', 'down'], ['Not paying', 'down'], ['Starting again', '']];
