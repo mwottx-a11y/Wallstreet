@@ -333,18 +333,47 @@ more than it did (4.1% against 3.9% for 10% at a fifth). Several orders for the 
 
 ## Municipal bonds
 
-Measured on the module itself in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`): forty worlds of six years for the first two lines, twelve for the rest, which `test/muni-bands.test.mjs` prints and holds to the document's bands.
+Measured on the module in December 2026, on the game's economy with the employers' sales left to wander (`test/muni-lite.mjs`), twelve worlds of six years, which `test/muni-bands.test.mjs` prints and holds to the document's bands.
 
 | | Present day | After the flood | Binge | Junk |
 |---|---|---|---|---|
-| Good bonds, a year: 5 / 50 / 95% | −1.9, 3.2, 8.0 | −6.4, 3.0, 10.0 | −5.1, 1.7, 8.1 | −3.2, 5.2, 15.3 |
-| High yield, a year | −17, 3.7, 14 | −13, 7.5, 45 | −15, 2.9, 23 | −13, 6.3, 33 |
-| Issuers that stop paying, per ten years | 4.0 | 9.6 | 3.6 | 5.0 |
-| Good long bonds with all the broker lends, mean a year | −5.0 | 7.2 | −9.6 | 1.8 |
-| The four weakest authorities bought on day one, mean of the first year | 4.9 | 3.2 | −4.2 | −2.3 |
+| Good bonds, a year: 5 / 50 / 95% | −1.4, 3.3, 7.9 | −10.6, 2.9, 9.7 | −4.6, 1.9, 7.2 | −0.9, 5.0, 14.9 |
+| High yield, a year | −12, 3.4, 14 | −8, 6.8, 40 | −12, 2.7, 26 | −16, 6.6, 34 |
+| Issuers that stop paying, per ten years | 6.1 | 10.3 | 3.5 | 6.1 |
+| Good long bonds with all the broker lends, mean a year | −5.3 | 6.4 | −9.8 | 1.6 |
+| The four weakest authorities bought on day one, mean of the first year | 6.7 | 6.0 | 0.8 | 1.0 |
 
-Other seeds move a figure by a point or two, and the fifth percentiles by five (sixteen worlds of ten years, Present day: −3.8, 3.2, 12.1; high yield −19, 2.4, 20; 6.5 stops). Borrowing to buy them loses in most years of the Present day and Binge, because the loan's interest is not deductible; after the flood, when
-the loan costs nothing, it pays, for a worst year of −40% or so. High yield returns less than the scratch model's 4.0 in the middle, since until chapter 9 is built every failure ends in talks and none in an exchange or a plan. No odds of what the player can win by working a case were measured: there is no case to work yet.
+Other seeds move a figure by a point or two, and the fifth percentiles by five. Borrowing to buy them loses in most years of the Present day and Binge, because the loan's interest is not deductible; after the flood, when the loan costs nothing, it pays, for a worst year of −40% or so.
+
+**In the whole game** companies are steadier than on that stand-in, and fewer towns stop paying: 2.8 in ten years in the Present day, 3.6 in Binge and 4.6 in Junk (ten worlds of eight years each), 8.5 after the flood (ten of six), besides the two of the first day. Before the pension plans were mended (MUNI_MODEL section 5) it was 1.6 in the Present day.
+
+**What working the cases earns,** points a year over the index for a Partner who buys during offers and before plans, asks, votes and holds, at most 15% of his account in a class and 40% in all:
+
+| 5%, middle, 95% | Present day | After the flood | Binge | Junk |
+|---|---|---|---|---|
+| Promised (MUNI_MODEL section 16) | −0.1, 1.4, 3.9 | 0.6, 2.3, 4.8 | −0.3, 1.4, 3.4 | −1.1, 1.2, 2.7 |
+| Quick world, 24 of eight years (six after the flood); a test | −0.3, 1.5, 4.0 | 0.3, 2.4, 4.3 | −0.1, 1.4, 3.3 | −0.3, 1.4, 2.9 |
+| Whole game with both halves, ten worlds: lowest, middle, highest | 0.1, 0.5, 1.6 | 0.7, 3.4, 5.5 | 0.1, 0.8, 2.0 | −1.1, 1.5, 4.5 |
+| The same Partner who asks for nothing, quick world | −0.6, 0.4, 1.5 | −0.1, 1.6, 2.9 | −0.4, 0.2, 1.0 | −0.4, 0.8, 2.3 |
+
+So in the whole game the work pays what was promised in Junk and after the flood, and **about half of it in the Present day and Binge**, because there are fewer cases to work and an account that has grown with a better index finds the classes small. The constants that raise it (what is offered for better terms, MUNI_MODEL section 8, and the .30 in `lim`) would take After the flood over the line of 6, so they were left where they are. What raises it without that is more issuers in trouble.
+
+## Private companies
+
+Measured with `tools/players.mjs` on the tree with both halves in it, by the game's own actions: 13 runs, 144 purchases and 66 pieces of paper. Points a year over the index for as long as the money was out, before tax.
+
+| Player | Bought, worlds | Middle, by run | Pooled, by run | Promised, middle and pooled (PRIVATE_MODEL section 12) |
+|---|---|---|---|---|
+| Neglected families, run well for three years. Present day | 48, 12 | +4.0, +8.3, +6.7 | +3.9, +1.4, +6.3 | +2.4, +5.1 |
+| The same, After the flood | 16, 4 | +0.8 | +0.6 | +3.1, +6.3 |
+| Any family, run the same way | 16, 4 | −5.2 | −6.0 | −3.0, +0.4 |
+| Funds' companies, run the same way | 16, 4 | +2.7 | +3.2 | +2.0, +1.4 |
+| Families and funds' companies, left alone three years | 16, 4 | +0.6 | +3.2 | −2.0, −1.1 (families) |
+| The same, sold after eighteen months | 32, 8 | −9.0, +4.0 | −7.4, −1.3 | −8.6, −3.5 |
+| Loans of companies in trouble, to the end. Present day; After the flood | 11, 3; 23, 3 | | −0.2; +0.5 | |
+| Suppliers' claims, the same | 15, 3; 17, 3 | | +2.0; +2.5 | |
+
+Sixteen purchases put a middle within about five points, so these look for holes and find none: only a player who picks the neglected third and works at it beats the index by much, and one run in three of his is just over the line of +8 at which a strategy would be a hole. The runs of the Present day repeat those made before the halves were joined to the last figure, which is as it should be.
 
 ## Still off
 

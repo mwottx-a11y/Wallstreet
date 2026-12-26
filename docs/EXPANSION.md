@@ -173,6 +173,16 @@ The limit given is 25%, for the day and for the save, both halves together. New 
 P's own work is 0.45 ms of a day and M's 0.7. The other 0.7 is the rest of the engine walking and copying a longer list of companies and loans (`street`, `books`, the coupons in `macro.js`). **The day has used the 20% before anything is in play, and fifteen companies in play were to cost another millisecond:** step 2 of P has to find that, or the limit of 25% is passed.
 *Measured after step 2 of P,* on the same save, 300 days, three runs of each on a quiet machine: live 8.3 to 8.8 ms, both markets 10.05 to 10.2, **+18%**; with thirteen private companies in play 10.3 to 10.9, **about +23%** (the mean day likewise: +18% and +24%). The save grows by another 2% with those thirteen. Three savings paid for it, none of which moves a cent in an untouched world: who holds any Treasury at all is asked once a day and not once for each issue (`macro.js`, which section 2 had down as nobody's: it is the one departure), the holders of contracts are looked for on the list of the living, and a quiet company's quarter is not copied when there is nothing to leave out. **There are two points left under the limit, and M's step 2 comes out of them.** If it needs more, the next place to look is `street` and the copy of the companies it makes.
 *After step 2 of M,* the same measure on a busy machine: a day **+18%**, the opening save +6.0%, two years on +6.6%. Chapter 9 costs nothing to speak of (0.005 ms); the municipal day went from 0.83 ms there to 0.46 because prices are no longer rounded by way of a string.
+***Measured on the joined tree after step 2 of both,*** the same career against the live code itself, 300 days, five runs of each by turns on a quiet machine:
+
+| | Live | Joined | Joined, thirteen private companies in play and a dozen towns held |
+|---|---|---|---|
+| A day, middle one | 7.8 to 8.1 ms | 9.1 to 9.4, **+17%** | 8.9 to 9.1, +15% |
+| A day, on average | 9.4 to 9.6 | 11.0 to 11.2, +17% | 10.9 to 11.1, +16% |
+| The save when first opened; packed | 4.21 MB; 1.25 | 4.46, +6.0%; 1.31 | |
+| The same two years on; packed | 6.18; 1.73 | 6.60, +6.8%; 1.83 | |
+
+After those two years the listed world is the one the live code makes, to the last figure and the last draw, but for the name of one fund that was changed because a real one has it. The limit of 25% holds with something in play as well, which `join.test.mjs` now asks (`join-cost.mjs busy`).
 Two worlds timed in one process slow each other down alike, and the difference all but disappears (4.5%); `test/join-cost.mjs` is a process of its own for that reason.
 
 ## 7. Tests of the two together
