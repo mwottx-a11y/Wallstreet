@@ -63,7 +63,7 @@ function works(S, M, e) { // how busy they are, 1 being the day the market opene
     }
     e.gone = wound(S, e.co) ? 'closed' : 'private'; e.gd = S.day; e.a1 = e.a; e.c = 0;
   }
-  if (e.gone === 'closed') e.a = e.a1 * (.25 + .1875 * Math.min(1, (S.day - e.gd) / (3 * DAYS_YR))); // otmine move in, a quarter of what was lost in three years
+  if (e.gone === 'closed') e.a = e.a1 * (.25 + .1875 * Math.min(1, (S.day - e.gd) / (3 * DAYS_YR))); // others move in, a quarter of what was lost in three years
 }
 // j: the people a division of that size employs, or as many of them as the town has room for: the largest of these companies would fill it several times over.
 export const jobs = (e, a = e.a) => Math.max(10, Math.round(e.j * a / 10) * 10);
@@ -132,7 +132,7 @@ function week(S, M) {
   if (M.fl < -3 && !M.pan) { M.pan = 1; wireM(S, 'm_panic', null, {}, { imp: 2, tone: -1 }); } else if (M.fl > -1) M.pan = 0;
   ISSUERS.forEach((I, n) => {
     const x = M.is[I.id]; if (!x) return; x.x += -K.fade * x.x * dt + K.luck * Math.sqrt(dt) * rndn(M); x.gl += (I.g || 0) * dt; if (I.k === 'T') x.pf = clamp(x.pf + .55 * ret * x.pf - .056 * x.pf * dt + .02 * (1 - x.pf) * dt, .05, 1.3);
-    if (x.st > 3) return; const to = Math.round(x.s); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
+    if (x.st > 3 && x.st < 6) return; const to = Math.round(x.s); if ((S.day / 5 + n) % 4 === 0 && to !== x.rat && chance(M, .35)) { const d = Math.sign(to - x.rat), was = x.rat; x.rat += d; const cross = (was > 9) !== (x.rat > 9); wireM(S, d > 0 ? 'm_downgrade' : 'm_upgrade', I, { rat: RATE[x.rat] }, { imp: cross ? 1 : 0, tone: -d, facts: { cross } }); }
     if (x.st === 6 && S.day - x.since > 3 * DAYS_YR) { x.st = 0; x.since = S.day; }
     if (x.st === 6) return; const law = lawOf(I), low = !isState(I) && !I.auth && law.watch;
     if (x.st < 2 && low && (x.s >= 15.5 || x.yrs < 1 / 6)) { x.st = 2; x.since = S.day; if (!x.ov) { x.ov = 1; x.room += .02; x.res += .04 * x.rev; const t = { law: law.watch, amt: money(.04 * x.rev) }; wireM(S, 'm_oversight', I, t, { imp: 2, tone: -1 }); wireM(S, 'm_stateloan', I, t); } }
