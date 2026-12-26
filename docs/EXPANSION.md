@@ -6,7 +6,7 @@ Where it and a specification differ, this page is right; tell the other team bef
 ## 1. Rules for both
 
 1. **Neither half takes a number from `S.nid` or a draw from `S.rng` until the player has done something.** That includes letters and news. *Measured:* one extra `uid(S)` on day 5, and nothing else, gives another index from day 30 in one world and day 65 in another (1,343 against 1,656 after 900 days), because `legal.js` reads a judge out of a suit's number.
-2. P borrows with `within(S, f)`, M with `own(S, f)`. **Never one inside the other**, and each throws if it finds the other's stream in place. M never calls P. P never calls M.
+2. P borrows with `within(S, f)`, M with `own(S, f)`. **Never one inside the other**, and each throws if it finds the other's stream in place: `H.lent` is `'private'` or `'municipal'` while a stream is lent and null otherwise, set and cleared by whoever lends. M never calls P. P never calls M.
 3. **Neither opens during the prologue.** `prologue()` steps every module for a year with `S.flags.prologue` set. Both open in `G.start`, P first; without the interface, in the first `daily`, where P is registered first.
 4. A price on the screen may use only what is on a screen.
 5. Real places in both halves are under MUNI_MODEL section 3: no act or motive of anybody in a real office, no invented figure passed off as real, "Real places, invented finances" wherever a town's figures are shown.
@@ -39,7 +39,7 @@ None of these is in use today: checked against the 103 actions, 108 headline key
 **Codex.** Two categories, "Private markets" and "Municipal debt", between "Commodities" and "Macro". P's ids are in its section 10. M's: `municipal-bond tax-exemption taxable-equivalent-yield municipal-ratio in-state-exemption general-obligation limited-tax-bond revenue-bond special-revenues flow-of-funds rate-covenant additional-bonds-test debt-service-reserve certificate-of-participation
 pension-obligation-bond conduit-bond pre-refunded-bond bond-insurance market-discount bond-premium interest-to-carry-exempts odd-lot evaluated-price fraud-and-towns tax-abatement warn-notice control-board mandamus chapter-9 chapter-9-authority chapter-9-eligibility municipal-insolvency section-904 state-power-903 plan-of-adjustment chapter-9-cramdown chapter-9-best-interests chapter-9-dismissal
 chapter-9-committee chapter-9-pensions statutory-lien pledge-after-petition promesa title-vi-modification`, and `history-` with `orange-county vallejo jefferson-county central-falls harrisburg stockton detroit puerto-rico chester`.
-P links to `warn-notice` and does not write one. Three of P's names are second names of older entries today ("data room", "direct lending", "strict foreclosure") and come off those.
+P links to `warn-notice` and does not write one. Four of P's names are second names of older entries today ("data room", "direct lending", "strict foreclosure", "earn-out") and come off those. P's link to `warn-notice` waits for the merge, since every link has to lead somewhere: add it to `withdrawal-liability` then.
 
 ## 3. Where a player finds them
 
@@ -86,7 +86,7 @@ The owner decides and resolves conflicts. The other team changes only what is na
 | `engine/career.js` | P | missions, distinctions, advice | its own after P's; the craft line, below |
 | `engine/news.js` | P | `TONE` | nothing; passes `hl`, `body` and `tone` |
 | `data/newsdesk.js` | P | `pv_…`, `FACTS` | nothing |
-| `data/codex.js` | M | its category, the spread, three second names | its category, the spread, `simplifications`, anything that says a plan always meets 1129(a)(7) |
+| `data/codex.js` | M | its category, the spread, four second names, a sentence each in the eight entries PRIVATE_MODEL section 10 extends | its category, the spread, `simplifications`, anything that says a plan always meets 1129(a)(7) |
 | `analytics/forecast.js` | P | `mgnTarget`, `remark`, the refusals | `viewAt`, `shockView`, `portIncome`, `simBook` |
 | `analytics/risk.js` | M | "years, not days" in `liquidity`; skips `PREF` | `marks`, `durOf`, `liquidity`, `exposures` |
 | `analytics/reports.js` | M | Private section of `portfolio`; the refusals | `positions`, `taxReport`, the window of `portfolio`, `munis` |
@@ -110,7 +110,7 @@ Final text where both touch one line:
 // engine/index.js. Imports in this order, after career: priv wraps ch11's onDistress, muni chains derivs' after
 import priv from './priv.js';
 import muni from './muni.js';
-for (const m of [trade, derivs, deals, manage, legal, lmt, ch11, events, ai, career, priv, muni]) register(m); // muni last: its daily marks towns after everything that moves an employer
+for (const m of [trade, derivs, deals, manage, legal, lmt, ch11, events, ai, career, priv, muni]) register(gated(m)); // muni last: its daily marks towns after everything that moves an employer
 // engine/career.js, the craft line of score(), the same in both trees
 v: pts(50 * Math.min(1, n / 15) + 50 * Math.min(1, A / 52), 100)
 // ui/app.js, in G.start, after G.S = S and before missions(true)
@@ -125,6 +125,7 @@ for (const k in P.muni) { const b = S.muni?.bd[k]; if (!b) continue; const v = P
 const equity = e.cash + eqL + eqS + debt + gov + muni + deriv;
 ```
 `worth` returns a price a share, `carry` a price per dollar of face; both take the lower of that and what the holder paid in the first 260 days, which they read from his own book. `muni` starts at 0 with the other sums and is returned as a field.
+`gated` puts one refusal in front of every action: nothing that is done in a market can be done to a quiet company. `town.` actions name companies too; add the prefix to `FREE` in priv.js if an employer may be one.
 Pages that remember a result under `S.nid` (`news.js`, `credit.js`, `deals.js`, `empire.js`) do not notice these two halves, which have counters of their own. Add `S.pv?.nid` or `S.muni?.nid` to the key wherever such a page shows their things.
 
 ## 5. Where the two meet
@@ -133,10 +134,10 @@ Pages that remember a result under `S.nid` (`news.js`, `credit.js`, `deals.js`, 
 
 | Company | Town | Share | | Company | Town | Share |
 |---|---|---|---|---|---|---|
-| Crooked Kiln Glass | Toledo | 6% | | Union Label Printing | Rochester | 2% |
-| Marchbanks Hotels | Savannah | 5% | | Quiet Acres Memorial | Jefferson County, AL | 1% |
+| Crooked Kiln Glass | Toledo | 6% | | Chapel & Quoin Printing (`CHPEL`) | Rochester | 2% |
+| Tattersfield Hotels (`TTRSF`) | Savannah | 5% | | Quiet Acres Memorial | Jefferson County, AL | 1% |
 | Applegarth Department Stores | Harrisburg | 2% | | Temperate Mechanical Services | Charlotte | 1% |
-| Barley & Mash Brewing | Fort Collins | 1% | | Umbrella Brokers Group | Chicago | 0.5% |
+| Designated Driver Brewing (`DDRVR`) | Fort Collins | 1% | | Umbrella Brokers Group | Chicago | 0.5% |
 
 1. **The town sees only what is announced.** Sales, overheads and liquidity of a private company are secret until the player has paid to see them. A bond price that moved with them would give them away, so an employer with `co.pv` that he does not run counts as whole, .85 in court, or closed. On the town's page its trend reads "not published".
 2. **What he learns under a confidentiality agreement is worth nothing in the town's bonds.** The most that a petition of one of the eight can take from its town is .15 x .06 x .8, 0.7% of revenue: about a point on its longer bonds, which two dealers take back. A test holds that.
@@ -218,3 +219,4 @@ The limit given is 25%, for the day and for the save, both halves together. New 
 | 15 | Founders' companies need preferred that comes only with step 4 | a later edition adds it to quiet ones |
 | 16 | `carry(S, D)` could not know what its holder had paid, which it needs for the first 260 days | `carry(S, eid, D)`, like `worth` |
 | 17 | M's tree is one merge behind the live game | step 0 |
+| 18 | Names: seventeen companies and six funds have real namesakes or neighbours | replaced; three of the eight employers changed name and code (section 5), so the employers' column of MUNI_MODEL changes with them |

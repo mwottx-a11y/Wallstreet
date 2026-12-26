@@ -98,3 +98,5 @@ The page exposes `CL` (= `G`). Start with `CL.newGame({seed:'q',difficulty:'heir
 - **Offline** (https only; the single file does not use it): `sw.js` caches the page on install, then the list of files the page reports having used. Network first; a page opened
   from the cache takes all of its files from there, so versions never mix. A navigation that gets no answer in three seconds uses the copy.
 - `test/shell.test.mjs` runs the real `app.js` on `test/fake-dom.mjs`. It has no layout, so sizes, overlap and overflow still need a browser.
+- **Private companies** (`private.js`): the list, and the page of any company with `co.pv` (`company.js` hands it over). `G.go` sends every page asked for with a quiet company to that one page, since there is nothing to trade, insure or project; `section()` lights Raiding for it. What a tab
+  shows depends on `known()`: a new figure on this page is either in `hearsay()`, in `book()` behind stage 1, or behind `closedBook()`. `test/leak.test.mjs` reads five of them at three stages in both worlds.
