@@ -56,6 +56,7 @@ export function paintAll(root) { for (const e of root.querySelectorAll('.chart')
 // ---------- state shared by screens ----------
 const LOC = {}; // per-view scratch state: survives re-render, not saved with the game
 export const local = (key, init = {}) => (LOC[key] ||= typeof init === 'function' ? init() : { ...init });
+export const peek = (key) => LOC[key] || {}; // only looks. local() would leave an empty state behind, and the screen it belongs to would then never get its own
 export const G = { S: null, go: null, act: null, rerender: () => {} }; // filled in by app.js
 // Phones get cards instead of wide tables, sheets instead of dialogs, and a lighter redraw.
 const mqPhone = matchMedia('(max-width:640px)'), mqTouch = matchMedia('(hover:none)');

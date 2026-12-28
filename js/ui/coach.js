@@ -1,6 +1,6 @@
 // "Do it for real": one step at a time, in a card at the head of the page, and at the head of the ticket while the step is about the ticket. It watches where the player is
 // and what he holds, and moves on by itself. It presses nothing, spends nothing, and can be left at any step. The steps are part of each lesson (js/learn).
-import { h, G, local, btn, ic, ticketOpen, closeModal, modalOpen } from './kit.js';
+import { h, G, peek, btn, ic, ticketOpen, closeModal, modalOpen } from './kit.js';
 import { learned, jot, careerId } from './store.js';
 import { LESSON, after } from '../learn/index.js';
 import { css } from '../learn/parts.js';
@@ -19,7 +19,7 @@ function grew(S, kind, b) { // something bought, or sold short, since the coach 
 }
 const oneOf = (a, v) => (Array.isArray(a) ? a.includes(v) : a === v);
 export function met(d, S = G.S, V = G.view, b = C?.base || {}) { // is the sign there? {page, param, tab: [local key, tab], sheet, holds, when(S, {page, param, at})}, all of those given
-  if (!d) return false; const T = ticketOpen(), at = T && (d.sheet || d.when) && (!d.sheet || oneOf(d.sheet, idOf(T))) ? T.at?.() || {} : null; if (d.page && !oneOf(d.page, V.id)) return false; if (d.param && !(typeof d.param === 'function' ? d.param(V.p, S) : d.param === true ? V.p != null : d.param === V.p)) return false; if (d.tab && local(d.tab[0]).tab !== d.tab[1]) return false; if (d.sheet && !(T && oneOf(d.sheet, idOf(T)))) return false; if (d.holds && !grew(S, d.holds, b)) return false; if (d.when && !d.when(S, { page: V.id, param: V.p, at })) return false; return true;
+  if (!d) return false; const T = ticketOpen(), at = T && (d.sheet || d.when) && (!d.sheet || oneOf(d.sheet, idOf(T))) ? T.at?.() || {} : null; if (d.page && !oneOf(d.page, V.id)) return false; if (d.param && !(typeof d.param === 'function' ? d.param(V.p, S) : d.param === true ? V.p != null : d.param === V.p)) return false; if (d.tab && peek(d.tab[0]).tab !== d.tab[1]) return false; if (d.sheet && !(T && oneOf(d.sheet, idOf(T)))) return false; if (d.holds && !grew(S, d.holds, b)) return false; if (d.when && !d.when(S, { page: V.id, param: V.p, at })) return false; return true;
 }
 const steps = () => LESSON[C.id].coach;
 function watch() { // move on past every step whose sign is there
