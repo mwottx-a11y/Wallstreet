@@ -80,7 +80,7 @@ began; an order left working counts), and `when: (S, {page, param, at}) =>`, whe
 `v` is worked out by the same call as the page's own figure and **has to stand on the page, to the letter**: the test opens the page and looks. A page with tabs explains the tab that is open (`local('co').tab`). `figures` runs only when the question mark is pressed.
 `title`, `for` and `first` may be functions of `(S, p, x)`. Nothing hidden: use `facts(S, c)` and what the page uses, never `trueEbitda`. `test/leak.test.mjs` reads the explanations too.
 
-**A ticket** has `lines` instead of figures. The frame reads label and figure off the open sheet (`.kv` rows and `.fx` boxes), so they cannot differ from it; you say what each means:
+**A ticket** has `lines` instead of figures. The frame reads label and figure off the open sheet (`.fx` and `.dr-four` boxes, `.dr-chain` rows, then `.kv` rows), so they cannot differ from it; you say what each means:
 
 ```js
 SHEETS_DEBT.bond = { title, for: (S, x) => …, first: (S, x) => …, lessons,
