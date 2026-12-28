@@ -1,5 +1,5 @@
 // Learn: the lessons, two minutes each. The page is the list; a lesson is one sheet with a few short screens. What they say is in js/learn, by the shape in docs/LEARN.md.
-import { h, G, local, panel, btn, seg, note, field, ic, modal, closeModal, drawModal, chip } from '../kit.js';
+import { h, G, local, panel, btn, seg, note, field, ic, modal, closeModal, drawModal, chip, phone } from '../kit.js';
 import { learned, jot } from '../store.js';
 import { GROUPS, LESSONS, LESSON, after } from '../../learn/index.js';
 import { css, paras } from '../../learn/parts.js';
@@ -23,9 +23,10 @@ const tryBoth = (f, g) => { try { return f(); } catch (e) { console.error(e); re
 function screen(l, s, x, st) {
   const i = st.at, m = s.move, p = s.pick, v = m ? (st.v[i] ??= +call(m.start, x)) : p ? (st.v[i] ??= call(p.start, x) ?? call(p.options, x)[0][0]) : undefined, set = (z) => { st.v[i] = z; drawModal(); }, said = st.said[i], q = s.ask && call(s.ask, x), a = said != null && q[said];
   return [x.made && s.kind !== 'idea' && s.kind !== 'more' ? h('div', chip('An example, in round numbers')) : x.mine && s.kind === 'real' ? h('div', chip('You hold this', 'up')) : null,
-    h('h3', call(s.h, x)), h('div.ln-t', { style: { display: 'grid', gap: '10px' } }, paras(call(s.text, x, v))), s.pic && h('div', { key: 'pic' }, s.pic(x, v)),
+    h('h3', call(s.h, x)), // what is moved comes first and its consequences under it, so that it is in sight on a short screen and stays where the thumb is
     m && h('div.ln-move', slide(call(m.label, x), v, call(m.range, x), set, m.fmt)), p && h('div.ln-move', h('div.sm.mut', { style: { marginBottom: '6px' } }, call(p.label, x)), seg(call(p.options, x), v, set, { label: call(p.label, x) })),
-    q && h('div.ln-q', { role: 'group', 'aria-label': 'Answers' }, q.map((o, k) => h('button', { type: 'button', 'aria-pressed': String(said === k), class: [said === k && 'on', said != null && (o.ok ? 'yes' : 'no')].filter(Boolean).join(' '), onclick: () => { st.said[i] = k; drawModal(); } }, h('i', said != null && o.ok && ic('check', 12)), h('span', o.t)))),
+    h('div.ln-t', { style: { display: 'grid', gap: '10px' } }, paras(call(s.text, x, v))), s.pic && h('div', { key: 'pic' }, s.pic(x, v)),
+    q && h('div.ln-q', { role: 'group', 'aria-label': 'Answers' }, q.map((o, k) => h('button', { type: 'button', 'aria-pressed': String(said === k), class: [said === k && 'on', said != null && (o.ok ? 'yes' : 'no')].filter(Boolean).join(' '), onclick: () => { st.said[i] = k; drawModal(); document.querySelector('#modal .ln-why')?.scrollIntoView?.({ block: 'nearest' }); } }, h('i', said != null && o.ok && ic('check', 12)), h('span', o.t)))),
     a && h('div.ln-why', { class: a.ok && 'up', role: 'status' }, h('b', a.ok ? 'Yes. ' : 'Not this one. '), a.why), s.after && h('p.ln-sm', call(s.after, x, v))];
 }
 const slide = (label, v, [min, max, step], set, fmt = String) => field(label, h('input', { type: 'range', id: 'ln-v', min, max, step, value: v, oninput: (e) => set(+e.target.value) }), fmt(v));
@@ -50,5 +51,5 @@ export default {
   },
 };
 // The one quiet offer, on the desk of somebody who has not been told. It goes for good when it is answered, or when the lessons are found some other way.
-export function offer() { const L = learned(); if (L.told || Object.keys(L.read).length || coach.running()) return null; const done = () => jot((x) => { x.told = 1; }); return h('div.w12', { key: 'learn' }, note(h('div.col', { style: { gap: '9px' } }, h('span', h('b', 'If a word here is new to you. '), 'Learn, under Research, has short lessons made of your own companies, and the question mark beside a page’s name explains the page.'), h('div.row', btn('Show me', () => { done(); G.go('learn'); }, { c: 'pri' }), btn('No, thank you', () => { done(); G.rerender(); }))))); }
+export function offer() { const L = learned(); if (L.told || G.S?.over || Object.keys(L.read).length || coach.running()) return null; const done = () => jot((x) => { x.told = 1; }); return h('div.w12', { key: 'learn' }, note(h('div.col', { style: { gap: '9px' } }, h('span', h('b', 'If a word here is new to you. '), `Learn, under ${phone() ? 'More' : 'Research'}, has short lessons made of your own companies, and the question mark beside a page’s name explains the page.`), h('div.row', btn('Show me', () => { done(); G.go('learn'); }, { c: 'pri' }), btn('No, thank you', () => { done(); G.rerender(); }))))); }
 export const told = () => jot((x) => { x.told = 1; });

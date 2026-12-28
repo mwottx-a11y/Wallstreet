@@ -14,7 +14,7 @@ What they say is data, in `js/learn`. You write data; the frame draws, counts, r
 | `values.js`, `debt.js`, `trading.js`, `deals.js` | lessons, by id | `company-cost`, `price-and-yield` |
 | `pages.js`, `pages-debt.js`, `pages-trading.js`, `pages-deals.js` | explanations of pages and tickets | `desk`, `company`, `SHEETS.stock` |
 | `pick.js` | finds a live example | |
-| `parts.js` | `sums()`, `split()`, the styles (`.ln-`) | |
+| `parts.js` | `sums()`, `split()`, steps that several coached parts share (`openCo()`, `SMALL`), the styles (`.ln-`) | |
 
 A slot that nobody has written is not shown, and nothing links to it. `node --test test/learn.test.mjs` lists the lessons still missing, and takes in whatever you add by itself.
 
@@ -46,6 +46,8 @@ in it. `pic(x, v)` returns a node: a chart from `js/ui/charts.js` (`hm: 190` or 
 | `ask` | one question | `ask: [{t, ok, why}]`, two to four answers, one right. Every `why` says why, also for the right one, and never scolds. "Yes." and "Not this one." are put in front |
 | `more` | anything else worth a screen, once | |
 
+What is moved stands under the heading, and `text` and `pic` under it: so it is in sight on a short screen, and does not run away from the thumb when the text changes its length.
+
 All of the first four are required, in whatever order reads best. The closing screen (`keep`, the codex, the next lesson, "Do it for real", the line that this is a game) is the frame's.
 
 ## A coached step
@@ -58,13 +60,19 @@ All of the first four are required, in whatever order reads best. The closing sc
   done: { sheet: 'stock' } }                  // the sign that it has been done; or tap: 'Seen it', a button, for reading
 ```
 
+Three more, for steps on the edge between a page and a ticket: `out: true` beside `in` says that the step also stands on the page ("Shut this ticket, and tap the ten-year"). `ahead: true` on "Press Buy" says that the ticket counts from wherever it was opened, so that somebody who buys from
+the quick look is not told to open a company. And `do`, `help` and `go` may be functions of `(S, x)`, where `x` is `{page: on the page and not in a ticket, co: the company of an earlier step, p: what the last page was about}`; `x` may be empty.
+
+The frame remembers the page on which the last step was met. Away from it the card names that page and its tab, and takes him back. So give `where` a `tab` if the step is about one, and put the tab's name in `TAB` in `coach.js`. If he shuts the ticket on the last step, that counts as looking, and the card says so.
+
 `done` and `where` take, all of those given having to be true:
 `page` (id or list), `param` (true, a value, or `(p, S) =>`), `tab` (`[local key, tab]`, such as `['co', 'debt']` or `['credit', 'gov']`), `sheet` (id or list), `holds` (`eq short debt gov muni opt fut swp`: more of it than when the coach
 began; an order left working counts), and `when: (S, {page, param, at}) =>`, where `at` is what the open ticket says of itself (below). They run on every repaint: look things up, work nothing out.
 
-- `do` at most 24 words, `help` at most 36, at most eight steps. `do` and `help` may be functions of `S`.
+- `do` at most 24 words, `help` at most 36, at most eight steps.
+- A beginner takes the first thing in a list. Look at what that is (a bankrupt company, a private one, an option the wrong way round), and let `done` refuse it and `help` say why.
 - Name buttons and lines by the words on the screen, and check them on a phone's width.
-- The step that `holds` something is the last. The frame gives it the button "Look, and do not buy". Never word a step as if buying were required.
+- The step that `holds` something is the last. The frame gives it the button "Look, and do not buy" ("sell", for a short). Never word a step as if buying were required.
 - The coach presses nothing. A step that needs a press says what to press.
 
 ## An explanation of a page
@@ -78,7 +86,7 @@ began; an order left working counts), and `when: (S, {page, param, at}) =>`, whe
 ```
 
 `v` is worked out by the same call as the page's own figure and **has to stand on the page, to the letter**: the test opens the page and looks. A page with tabs explains the tab that is open (`local('co').tab`). `figures` runs only when the question mark is pressed.
-`title`, `for` and `first` may be functions of `(S, p, x)`. Nothing hidden: use `facts(S, c)` and what the page uses, never `trueEbitda`. `test/leak.test.mjs` reads the explanations too.
+`title`, `for`, `first` and `lessons` may be functions of `(S, p, x)`. Nothing hidden: use `facts(S, c)` and what the page uses, never `trueEbitda`. `test/leak.test.mjs` reads the explanations too.
 
 **A ticket** has `lines` instead of figures. The frame reads label and figure off the open sheet (`.fx` and `.dr-four` boxes, `.dr-chain` rows, then `.kv` rows), so they cannot differ from it; you say what each means:
 

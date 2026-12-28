@@ -269,7 +269,7 @@ const kinds = (S, id) => PRESETS.filter((p) => screen(S, { filters: p.filters, s
 // peekSheet('ACME', {list: ids, name: 'Takeover bait', onScreen: (presetId) => …}): price, five numbers, and what to do about them
 export function peekSheet(coId, o = {}) {
   const S = G.S, st = local('peek', { rng: '9m' }); let id = coId, tags = null; hush(); const list = (o.list || []).filter((x) => S.cos[x] && S.cos[x].status !== 'dead'), at = () => list.indexOf(id), step = (d) => { id = list[(at() + d + list.length) % list.length]; tags = null; drawModal(); const b = document.querySelector('#modal .body'); if (b) b.scrollTop = 0; };
-  modal({ title: () => S.cos[id].name, body: () => {
+  modal({ title: () => S.cos[id].name, explain: { id: 'look', at: () => ({ c: S.cos[id] }) }, body: () => {
     const c = S.cos[id], m = (f) => metric(S, c, f), med = industryStats(S)[c.ind]?.evx, evx = m('evx'), lev = m('lev'), own = groupStake(S, 'P', c), sh = pos(S, G.as(), id), five = quoteEq(S, c, Math.max(1e-6, .05 - own) * c.shares), rd = ((c.rd - S.day) % 65 + 65) % 65 || 65; tags ||= kinds(S, id);
     return h('div.pk', partsCss(), list.length > 1 && at() >= 0 && h('div.nav', btn(ic('chevron-right', 20), () => step(-1), { c: 'ghost flip', aria: 'Previous company' }), h('span', `${at() + 1} of ${list.length}${o.name ? ` in ${o.name}` : ''}`), btn(ic('chevron-right', 20), () => step(1), { c: 'ghost', aria: 'Next company' })), h('style', '.pk .flip svg{transform:scaleX(-1)}'),
       h('div.top', Seal(id, 40), h('div', { style: { lineHeight: 1.3 } }, h('div.b', IND[c.ind].name), h('div.sm.mut', `${id}, ${c.hq}`)), h('div.p', h('b', px(c.px)), h('div.sm', chg(c.px / c.p0 - 1), h('span.mut', ' today')))),

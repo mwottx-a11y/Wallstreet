@@ -14,7 +14,7 @@ export function explainSheet({ title, what, figures, first, ids }) {
 // ---------- a page ----------
 export function explainPage(id, p = null, x = null) {
   const S = G.S, e = noteOn(S, id, p, x); if (!e) return; const what = safe(() => say(e.for, S, p, x)), figures = (safe(() => say(e.figures, S, p, x)) || []).filter(Boolean);
-  explainSheet({ title: safe(() => say(e.title, S, p, x)) || 'This page', what, figures, first: safe(() => say(e.first, S, p, x)), ids: e.lessons });
+  explainSheet({ title: safe(() => say(e.title, S, p, x)) || 'This page', what, figures, first: safe(() => say(e.first, S, p, x)), ids: say(e.lessons) });
 }
 const SIZE = { flex: 'none', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: '7px', minWidth: '44px', minHeight: '44px', border: 0, background: 'none', color: 'inherit', cursor: 'pointer', borderRadius: '8px', opacity: .82 };
 const mark = () => ic('ask', 23);
