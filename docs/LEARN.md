@@ -60,10 +60,10 @@ All of the first four are required, in whatever order reads best. The closing sc
   done: { sheet: 'stock' } }                  // the sign that it has been done; or tap: 'Seen it', a button, for reading
 ```
 
-Three more, for steps on the edge between a page and a ticket: `out: true` beside `in` says that the step also stands on the page ("Shut this ticket, and tap the ten-year"). `ahead: true` on "Press Buy" says that the ticket counts from wherever it was opened, so that somebody who buys from
+Four more. `over: (S, p) =>` is for a step about something that can end while he is away, such as a bid (`p`: the page's parameter where the last step was met): when it is true, the coach goes back to the step before, which finds another. The rest are for steps on the edge between a page and a ticket: `out: true` beside `in` says that the step also stands on the page ("Shut this ticket, and tap the ten-year"). `ahead: true` on "Press Buy" says that the ticket counts from wherever it was opened, so that somebody who buys from
 the quick look is not told to open a company. And `do`, `help` and `go` may be functions of `(S, x)`, where `x` is `{page: on the page and not in a ticket, co: the company of an earlier step, p: what the last page was about}`; `x` may be empty.
 
-The frame remembers the page on which the last step was met. Away from it the card names that page and its tab, and takes him back. So give `where` a `tab` if the step is about one, and put the tab's name in `TAB` in `coach.js`. If he shuts the ticket on the last step, that counts as looking, and the card says so.
+The frame remembers the page on which the last step was met. Away from it the card names that page and its tab, and takes him back. So give `where` a `tab` if the step is about one, and put the tab's name in `TAB` in `coach.js`. If he shuts the ticket on the last step, that counts as looking, and the card says so; if the card is out of sight by then, a note leads up to it. The closing card goes by itself when he opens another page.
 
 `done` and `where` take, all of those given having to be true:
 `page` (id or list), `param` (true, a value, or `(p, S) =>`), `tab` (`[local key, tab]`, such as `['co', 'debt']` or `['credit', 'gov']`), `sheet` (id or list), `holds` (`eq short debt gov muni opt fut swp`: more of it than when the coach

@@ -17,7 +17,7 @@ export function split(list, label = '') {
 // ---------- steps that several coached parts share ----------
 export const listed = (p, S) => S.cos[p]?.status === 'public';
 export const openCo = (say, help) => ({ do: say, help: (S) => { const c = G.view.id === 'company' && S.cos[G.view.p]; return c && c.status !== 'public' ? `Not ${c.name}: ${c.status === 'ch11' ? 'it is in court' : 'nobody can buy its shares on the market'}. Open another.` : help; }, go: ['stocks'], done: { page: 'company', param: listed } }); // only a listed one will do: the others have no ticket
-export const small = (S) => (S.ents.P.cash > 0 ? `Set the size small: about 1% of your cash, which is ${money(S.ents.P.cash * .01)}.` : 'Set the size as small as it goes.'), little = (S) => Math.max(S.ents.P.cash * .02, .05); // little: the most that still counts as small
+export const small = (S) => (S.ents.P.cash > 0 ? `Set the size to about ${money(S.ents.P.cash * .01)}, a hundredth of your cash.` : 'Set the size as small as it goes.'), little = (S) => Math.max(S.ents.P.cash * .02, .05); // little: the most that still counts as small
 export const SMALL = { do: small, help: 'The slider will do, or type it under $m.', in: 'stock', done: { sheet: 'stock', when: (S, { at }) => at?.q > 0 && at.cost <= little(S) } };
 
 const CSS = `

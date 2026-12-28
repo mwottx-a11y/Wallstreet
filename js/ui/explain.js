@@ -23,7 +23,7 @@ const mark = () => ic('ask', 23);
 export function placeAsk(n, id, p, x) {
   if (!noteOn(G.S, id, p, x)) return; const wide = !phone(), b = h('button.ln-ask', { type: 'button', 'aria-label': 'Explain this page', title: 'Explain this page', onclick: () => explainPage(id, p, x), style: SIZE }, mark(), wide && h('span', { style: { fontWeight: 580 } }, 'Explain this page')), found = NOTNAME.has(id) ? null : n.querySelector('h1'), board = !wide && (found ? found.closest('.board') : n.querySelector('.board'));
   if (board) { board.style.position = 'relative'; Object.assign(b.style, { position: 'absolute', top: '6px', right: '6px' }); board.append(b); return; }
-  if (found) { const at = found.parentNode, box = h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 10px', flex: '1 1 260px' } }), kids = [...at.childNodes]; at.replaceChildren(...kids.map((k) => (k === found ? box : k))); box.append(found, b); found.style.flex = '1 1 0'; found.style.minWidth = 'min-content'; return; }
+  if (found) { const at = found.parentNode, box = h('div', { style: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '0 10px', flex: '1 1 0' } }), kids = [...at.childNodes]; at.replaceChildren(...kids.map((k) => (k === found ? box : k))); box.append(found, b); b.style.margin = '-8px 0'; found.style.flex = '1 1 0'; found.style.minWidth = 'min-content'; return; }
   const over = !!n.querySelector('.tabs'); n.replaceChildren(h('div', { key: 'ask', style: { display: 'flex', justifyContent: 'flex-end', ...(over ? { height: 0, position: 'relative', zIndex: 1 } : { marginTop: '-10px' }) } }, b), ...n.childNodes);
 }
 const NOTNAME = new Set(['news']); // its largest type is a headline

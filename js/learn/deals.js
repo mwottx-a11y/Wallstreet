@@ -2,9 +2,9 @@
 import * as pick from './pick.js';
 import { sums, split, SMALL } from './parts.js';
 import { line } from '../ui/charts.js';
-import { peek } from '../ui/kit.js';
+import { G, peek } from '../ui/kit.js';
 import { lbo } from '../analytics/dealmath.js';
-import { dealSpread, dealsOn, offerVal } from '../engine/deals.js';
+import { dealSpread, dealsOn, offerVal, pastDeals } from '../engine/deals.js';
 import { money, pct, px, num, mult, sum } from '../engine/util.js';
 
 const WORSE = 2 / 3; // the bad ending of lesson 16: the business fetches a third less than it would today
@@ -18,6 +18,8 @@ function ladder(S, c, base) {
 // The made-up one: worth 1,000 and earning 125 a year before interest, bought for 1,300 and 30 of fees. Five years of 8% growth, 100 a year of cash before interest at 7%, which goes to repay debt; sold at the same eight times. Taxes are in the 100
 const toy = () => { const end = 125 * 1.08 ** 5 * 8, T = Array.from({ length: 16 }, (_, i) => { const t = i * .5, put = 1330 - 125 * t; let d = 125 * t; for (let y = 0; y < 5; y++) d = d * 1.07 - 100; const back = (k) => Math.max(0, end * k - d); return { t, put, back: back(1), x: back(1) / put, bad: back(WORSE) / put, lend: t <= 5.5 }; }); return T; };
 
+// Lesson 17 hangs on one bid, and a bid ends. A finished one keeps its page, without a price or a button to buy
+const bidAt = (p, S) => S.deals.some((d) => d.id === p && d.announced && d.kind !== 'proxy'), ended = (S, p) => pastDeals(S).some((d) => d.id === p);
 export const DEALS = {
   // ---------------------------------------------------------------- 16
   'buying-it-all': {
@@ -26,10 +28,10 @@ export const DEALS = {
     made: () => ({ name: 'Example & Sons', p0: 20, bid: 26, eq0: 1000, prem: 300, refi: 0, fees: 30, bill: 1330, debt: 625, cash: 0, put: 705, lev: 5, yrs: 5, T: toy() }),
     screens: [
       { kind: 'idea', h: 'The price of having the last word', text: ['A few shares cost what the screen says. All of them cost more, because people who were not selling have to be talked round. The extra is the premium. It buys control: you decide what the company does next.', 'You need not have the money. In a leveraged buyout most of it is borrowed, and the company you bought pays it back.'] },
-      { kind: 'real', h: (x) => `All of ${x.name}`, text: (x) => `Say you offer ${px(x.bid)} a share, 30% over the ${px(x.p0)} it is worth by itself. Lenders advance ${mult(x.lev)} a year’s EBITDA, against the company and not against you.`,
+      { kind: 'real', h: (x) => `All of ${x.name}`, text: (x) => `Say you offer ${px(x.bid)} a share, 30% over the ${px(x.p0)} it is worth by itself. Its debts would then be ${mult(x.lev)} a year’s EBITDA, with any old loans that stay. They are the company’s, and not yours.`,
         pic: (x) => sums([['', 'The shares, at today’s price', money(x.eq0)], ['+', 'The premium', money(x.prem), 'control-premium'], x.refi > .05 && ['+', 'Old loans that fall due', money(x.refi)], ['+', 'Bankers and lawyers', money(x.fees)], ['−', 'New loans to the company', money(x.debt), 'leveraged-buyout'], x.cash > .05 && ['−', 'Its own spare cash', money(x.cash)], ['=', 'The cheque you write', money(x.put)]]) },
       { kind: 'move', h: 'How much to borrow', move: { label: 'Debt, in years of EBITDA', range: (x) => [x.T[0].t, x.T.at(-1).t, (x.T.at(-1).t - x.T[0].t) / 100], start: (x) => nearest(x.T, x.lev).t, fmt: (v) => mult(v) },
-        text: (x, v) => { const r = nearest(x.T, v); return [`You put in ${money(r.put)}. After ${x.yrs} years, with the business growing as expected and sold at today’s multiple, without a premium, you have ${money(r.back)}. A dollar has become ${buck(r.x)}.`, `If the business fetches a third less, a dollar becomes ${buck(r.bad)}.${r.lend ? '' : ` No lender would go this far today${r.t > top(x).t && r.x < top(x).x - .02 ? ', and the interest would eat the gain' : ''}.`}`]; },
+        text: (x, v) => { const r = nearest(x.T, v); return [`You put in ${money(r.put)}. After ${x.yrs} years, with the business doing as expected and sold at today’s multiple, without a premium, you have ${money(r.back)}. A dollar has become ${buck(r.x)}.`, `If the business fetches a third less, a dollar becomes ${buck(r.bad)}.${r.lend ? '' : ` No lender would go this far today${r.t > top(x).t && r.x < top(x).x - .02 ? ', and the interest would eat into the gain' : ''}.`}`]; },
         pic: (x, v) => line({ series: [{ name: 'As expected', y: x.T.map((r) => r.x) }, { name: 'A third less', y: x.T.map((r) => r.bad) }], x: x.T.map((r) => r.t), numx: true, xf: (t) => mult(t), yf: buck, h: 220, hm: 190, refs: [{ y: 1, label: 'Even,' }], vrefs: [{ x: nearest(x.T, v).t, label: mult(nearest(x.T, v).t) }], label: 'What a dollar of yours becomes at each amount of debt, in a good and a bad ending' }), after: 'The deal room works this out the same way, and lets you change everything.' },
       { kind: 'ask', h: 'The morning after', text: 'You have paid 30% over the market for all of a company, and you mean to run it exactly as before. What was the premium?', ask: [
         { t: 'A loss', ok: true, why: 'If the market was right, the old price already paid for the company as it was. Later profits would have come without the premium. To earn it back you have to change something: cut costs, sell a part, or find somebody who pays more.' },
@@ -66,10 +68,10 @@ export const DEALS = {
     keep: 'The gap pays for waiting, and for the deals that fail. A price above the bid says that a better one is expected.',
     coach: [
       { do: 'Open Deals. The list called In play has the bids.', help: 'If nobody is bidding today, leave this card and come back in a few weeks. It never lasts.', go: ['deals'], done: { page: 'deals', when: () => peek('deals').tab === 'play' } },
-      { do: 'Open one that has an offer and a price.', help: 'Pick one whose price is under the offer: bought above it, you lose if it closes as it stands. A private approach has no price yet, and a fight over the board no offer.', where: { page: 'deals' }, done: { page: 'deals', param: (p, S) => S.deals.some((d) => d.id === p && d.announced && d.kind !== 'proxy') } },
-      { do: 'Find “What the price is saying”.', help: 'The red part is what you lose if it breaks, the green what you gain if it closes. Then compare the market’s odds with the dial above.', where: { page: 'deals', param: true }, tap: 'Compared' },
-      { do: 'Press Buy.', help: 'That opens a ticket. If the bid is your own there is no such button, and there should not be.', where: { page: 'deals', param: true }, done: { sheet: 'stock' } },
-      { ...SMALL, help: 'People who do this for a living hold thirty of them at once, because one always breaks.' },
-      { do: 'Buy it if you believe in the deal. If not, shut the ticket.', help: 'It pays out by itself on the day the deal closes.', in: 'stock', done: { holds: 'eq' } }],
+      { do: 'Open one that has an offer and a price.', go: ['deals'], help: (S) => (G.view.id === 'deals' && ended(S, G.view.p) ? 'This bid is over, and there is no gap left to look at. Go back to Deals, and open another.' : 'Pick one whose price is under the offer: bought above it, you lose if it closes as it stands. A private approach has no price yet, and a fight over the board no offer.'), where: { page: 'deals' }, done: { page: 'deals', param: bidAt } },
+      { do: 'Find “What the price is saying”.', help: 'The red part is what you lose if it breaks, the green what you gain if it closes. Then compare the market’s odds with the dial above.', where: { page: 'deals', param: bidAt }, over: ended, tap: 'Compared' },
+      { do: 'Press Buy.', help: 'That opens a ticket. If the bid is your own there is no such button, and there should not be.', where: { page: 'deals', param: bidAt }, over: ended, ahead: true, done: { sheet: 'stock', when: (S, { at }) => S.deals.some((d) => d.tgt === at?.co && bidAt(d.id, S)) } },
+      { ...SMALL, over: ended, help: 'People who do this for a living hold thirty of them at once, because one always breaks.' },
+      { do: 'Buy it if you believe in the deal. If not, shut the ticket.', help: 'It pays out by itself on the day the deal closes.', in: 'stock', over: ended, done: { holds: 'eq' } }],
   },
 };

@@ -15,7 +15,7 @@ import { money, pct, spct, px, num, bps, sum, DAYS_YR } from '../engine/util.js'
 const back = (a, n) => (a?.length > 1 ? a[Math.max(0, a.length - 1 - n)] : null), low = (c) => CMD[c].name.toLowerCase();
 const read = (S, c) => { const q = S.cmd[c], b = back(q.pd, 65); return { c, px: q.px, q: b ? q.px / b - 1 : 0, y1: D.futMark(S, c, S.day + DAYS_YR) / q.px - 1 }; };
 const slope = (y) => (y > .01 ? 'contango' : y < -.01 ? 'backwardation' : 'futures-curve');
-const waiting = (y) => (y > .01 ? 'Delivery in a year costs more than today. That is contango, and a buyer of futures pays that much to wait.' : y < -.01 ? 'Delivery in a year costs less than today. That is backwardation: people need it now, and a buyer of futures is paid to wait.' : 'Delivery in a year costs about what it costs today, so waiting is free.');
+const waiting = (y) => (y > .01 ? 'Delivery in a year costs more than today. That is contango: if the price stands still, a buyer of futures loses that much while he waits.' : y < -.01 ? 'Delivery in a year costs less than today. That is backwardation: if the price stands still, a buyer of futures gains that much while he waits.' : 'Delivery in a year costs about what it costs today, so waiting is free.');
 const ONE = {
   price: (S, c, r) => [
     { k: 'Three months', v: spct(r.q), say: `How far the price has moved in a quarter. ${Math.abs(r.q) > .12 ? 'That is a good deal, even here.' : 'For a commodity that is an ordinary walk.'}` },
@@ -31,7 +31,7 @@ const ONE = {
   who: (S, c, r) => [{ k: 'Price today', v: deliv(c, r.px), say: `For one ${UNIT[CMD[c].unit][0]}. The lists say what a rise of 10% from here would do to a year of each company’s EBITDA, its profit before interest, tax and wear.` }],
 };
 const FORONE = { price: (c) => `Where ${low(c)} has been, where it stands, and whom that helps or hurts.`, curve: (c) => `What ${low(c)} costs for delivery later. You can fix one of those prices today, with a deposit.`, fan: (c) => `Where the price might go. It is a model drawing a thousand futures, and not a promise about any of them.`, who: (c) => `The companies that sell ${low(c)} or live off it, and how much a move in the price matters to them.` };
-const FIRSTONE = { price: 'The curve line under Where it stands. It tells you what holding on costs, whatever the price does.', curve: '“Roll a year” on the contracts: what a buyer gains or pays over a year if the price stands still. A minus works against a buyer and for a seller.', fan: 'The width of the bands, before the line in the middle. The width is how little anybody knows.', who: 'The percentages at the top of the list. If you hold one of those companies, you hold some of this price as well.' };
+const FIRSTONE = { price: 'The curve line under Where it stands. It tells you what holding on costs, or brings, if the price stands still.', curve: '“Roll a year” on the contracts: what a buyer gains or pays over a year if the price stands still. A minus works against a buyer and for a seller.', fan: 'The width of the bands, before the line in the middle. The width is how little anybody knows.', who: 'The percentages at the top of the list. If you hold one of those companies, you hold some of this price as well.' };
 
 // ---------- options ----------
 const uOf = (S, p) => D.undOf(S, p || 'idx'), quote = (u, x) => (u.t === 'idx' ? num(x, x < 2000 ? 1 : 0) : u.t === 'cmd' ? deliv(u.id, x) : px(x)), called = (S, u) => (u.t === 'idx' ? 'the index' : D.undName(S, u));
