@@ -195,7 +195,7 @@ const SAME = [ // lines that a loan, a bond and a Treasury have in common
 const BOND_LINES = [...SAME,
   [/^Ranking$/, (v, x) => `Its place in the queue if the company fails. ${x.d.rank < 40 ? 'It has a lien, so it is paid out of what was pledged to it before others see any of that.' : x.d.rank < 50 ? 'It has a promise and no lien. Secured lenders come first.' : 'It comes behind the other lenders.'}`, 'seniority'],
   [/^Rating$/, 'What an agency thinks of the company, from AAA down to D. BBB- and better is called investment grade. Agencies are careful, and often late.', 'investment-grade'],
-  [/^Your share of the class$/, (v) => (/disregarded/.test(v) ? 'You run the borrower, so your vote does not count among its lenders. You are still paid.' : 'Your part of the votes. More than a third can make the class say no to a plan in court; more than half can change most of the loan papers. Cutting or delaying what you are owed needs your own consent.'), 'required-lenders'],
+  [/^Your share of the class$/, (v) => (/disregarded/.test(v) ? 'You run the borrower, so your vote does not count among its lenders. You are still paid.' : 'Your part of the votes. In court, more than a third can make the class refuse a plan. Outside it, more than half can change most of the papers, but usually cannot cut or delay your claim without your consent.'), 'required-lenders'],
   [/^Paid at maturity$/, 'What you make if nothing goes wrong: all the interest, and the face amount at the end.'],
   [/^Refinanced in a year$/, 'What you make if the company borrows elsewhere and repays you early. That happens most when it is doing well.', 'refinancing'],
   [/^Nothing changes$/, 'A year of interest, and a price worked out afresh with a year less to run.'],
