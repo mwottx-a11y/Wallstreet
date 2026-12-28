@@ -37,3 +37,9 @@ export async function unpack(t) {
   try { if (t[2] === '0') S = JSON.parse(t.slice(4)); else { const b = Uint8Array.from(atob(t.slice(4).replace(/\s+/g, '')), (c) => c.charCodeAt(0)); S = JSON.parse(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).text()); } } catch { throw new Error('That save is damaged or incomplete. Export it again and bring all of it.'); }
   if (!S?.cos || !S.ents?.P || S.v !== VERSION) throw new Error('This save is from an incompatible edition.'); return S;
 }
+
+// What this device has been taught: which lessons were read and done, whether the offer was made, and where the coach is. It belongs to the reader and not to a career, so it is
+// not in the save. Small enough for localStorage; where that is refused it lasts until the page closes.
+const LEARN = 'cl-learn', blank = () => ({ v: 1, read: {}, did: {}, told: 0, coach: null }); let taught = null;
+export function learned() { if (taught) return taught; taught = blank(); try { const x = JSON.parse(localStorage.getItem(LEARN) || 'null'), o = (y) => (y && typeof y === 'object' && !Array.isArray(y) ? y : null); if (x?.v === 1) taught = { v: 1, read: o(x.read) || {}, did: o(x.did) || {}, told: x.told ? 1 : 0, coach: o(x.coach) }; } catch { /* no storage, or not ours */ } return taught; }
+export function jot(f) { const x = learned(); f(x); try { localStorage.setItem(LEARN, JSON.stringify(x)); return true; } catch { return false; } }

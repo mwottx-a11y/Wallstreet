@@ -1,10 +1,12 @@
 // The round the reading room makes: every page, tab, sheet and report, and every exported preview, for companies the player does not run. W names the ones worth a visit.
-import { CMD_IDS, IND_IDS } from '../js/data/industries.js'; import { act } from '../js/engine/index.js';
-export default async function round({ S, W, E, A, G, put, ask, page, sheet, shut, local, top, says, SCREENS, stockTicket, debtTicket, researchSheet, openRoom, forget }) {
+import { CMD_IDS, IND_IDS } from '../js/data/industries.js'; import { act } from '../js/engine/index.js'; import { LESSONS, NOTES } from '../js/learn/index.js'; import { openLesson } from '../js/ui/screens/learn.js'; import { explainPage } from '../js/ui/explain.js';
+export default async function round({ S, W, E, A, G, put, ask, page, sheet, shut, local, nap, top, says, SCREENS, stockTicket, debtTicket, researchSheet, openRoom, forget }) {
   const cos = S.order.map((i) => S.cos[i]).filter((c) => c.status !== 'dead'), other = cos.filter((c) => c.ctrl !== 'P'), part = W.part;
   // ---------- pages ----------
   if (part === 'pages') {
-    for (const id of ['desk', 'stocks', 'news', 'career', 'over', 'codex', 'title']) await page(id);
+    for (const id of ['desk', 'stocks', 'news', 'career', 'over', 'codex', 'title', 'learn']) await page(id);
+    for (const l of LESSONS) for (let i = 0; i <= l.screens.length; i++) { openLesson(l.id, i); await nap(); await sheet(`lesson ${l.id} ${i}`, 6); shut(); } // the shell is not drawn here, so what it adds to a page is asked for by name
+    for (const n of new Set(NOTES.map((n) => n.page))) for (const p of n === 'company' ? W.visit : [undefined]) for (const t of n === 'company' ? ['overview', 'financials', 'divisions', 'debt', 'holders'] : [null]) { if (t) local('co', { tab: 'overview', rng: '9m' }).tab = t; explainPage(n, p); await nap(); if (top()) put(`explains ${n} ${p || ''} ${t || ''}`, says(top())); shut(); }
     for (const v of ['map', 'screener', 'movers', 'industries', 'watch', ...A.screener.PRESETS.map((p) => p.id)]) await page('stocks', v, undefined, { clicks: A.screener.preset(v) ? 2 : 30, deep: 5 });
     for (const v of ['missions', 'medals', 'certificates', 'record']) await page('career', v); await page('inbox'); for (const m of S.inbox.slice(-25)) await page('inbox', m.id, undefined, { clicks: 6 });
     for (const c of W.visit) for (const t of ['overview', 'financials', 'divisions', 'debt', 'holders']) { local('co', { tab: 'overview', rng: '9m' }).tab = t; await page('company', c); }

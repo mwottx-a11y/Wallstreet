@@ -46,7 +46,8 @@ export function morph(a, b) { // make a look like b; returns the live node
   if (a.nodeName === 'SELECT' && !act && b.__val != null) a.value = b.__val;
   return a;
 }
-let polish = null; export const setPolish = (f) => { polish = f; }; // what is done to a sheet between building it and showing it (links.js)
+let polish = null; export const setPolish = (f) => { polish = f; }; // what is done to a sheet between building it and showing it (links.js, coach.js)
+let asker = null; export const setAsker = (f) => { asker = f; }; // the button that explains a sheet, for one that says what it is: modal({explain: {id, at}}) (explain.js)
 let painter = null; export const setPainter = (f) => { painter = f; };
 const q = new Set(); let raf = 0;
 export function requestPaint(el) { q.add(el); if (!raf) raf = requestAnimationFrame(() => { raf = 0; for (const e of q) if (e.isConnected) painter?.(e); q.clear(); }); }
@@ -118,8 +119,8 @@ function cards(cols, rows, shown, st, o, isN) {
 
 // ---------- dialogs, toasts, tooltips ----------
 const stack = []; const $ = (id) => document.getElementById(id);
-export const modalOpen = () => stack.length > 0;
-// modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim'|'tall', onclose?}) — body re-renders with the game. 'tall' keeps a phone's sheet at full height, for a list that changes as one types
+export const modalOpen = () => stack.length > 0, ticketOpen = () => stack.findLast((m) => m.explain)?.explain || null; // the nearest sheet that says what it is
+// modal({title, body:()=>node, foot?:(close)=>node, size?:'wide'|'slim'|'tall', onclose?, explain?:{id, at:()=>({…})}}) — body re-renders with the game. 'tall' keeps a phone's sheet at full height, for a list that changes as one types
 // Each open sheet owns one history entry, so the phone's back gesture closes it instead of leaving the screen.
 // One traversal at a time: browsers finish history.go() later, and a second call before then would walk out of the game.
 let swallow = 0, late = 0, owed = false; export const backPending = () => swallow > 0 || owed; const settle = () => { owed = true; setTimeout(square, 0); }; const hs = () => history.state?.sheet || 0;
@@ -133,8 +134,8 @@ export function closeModal(all = false, fromBack = false) { const m = stack.pop(
 export function drawModal(fresh = false) {
   const el = $('modal'), m = stack[stack.length - 1]; el.classList.toggle('on', !!m); $('app').inert = !!m; if (!m) { const open = el.firstChild; el.replaceChildren(); fit(); if (open) setTimeout(() => G.mend?.(), 320); return; } // 320: after the keyboard has gone
   const made = (f, or) => { try { return f(); } catch (e) { console.error(e); return or(); } };
-  const d = h('div.dlg', { class: m.size, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', made(() => m.body(() => closeModal()), () => empty('This sheet failed to print', 'Close it and open it again. Whatever you last confirmed stands.'))), m.foot && h('footer', made(() => m.foot(() => closeModal()), () => btn('Close', () => closeModal()))));
-  polish?.(d); if (fresh || !el.firstChild) { el.replaceChildren(d); fit(); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
+  const d = h('div.dlg', { class: m.size, role: 'dialog', tabindex: -1, 'aria-modal': 'true', 'aria-label': typeof m.title === 'string' ? m.title : 'Dialog' }, h('header', h('h2', typeof m.title === 'function' ? m.title() : m.title), m.explain && asker?.(m.explain), h('button.x', { type: 'button', 'aria-label': 'Close', onclick: () => closeModal() }, ic('close', 18))), h('div.body', made(() => m.body(() => closeModal()), () => empty('This sheet failed to print', 'Close it and open it again. Whatever you last confirmed stands.'))), m.foot && h('footer', made(() => m.foot(() => closeModal()), () => btn('Close', () => closeModal()))));
+  polish?.(d, m); if (fresh || !el.firstChild) { el.replaceChildren(d); fit(); paintAll(el); } else { morph(el.firstChild, d); paintAll(el); }
 }
 // A phone's keyboard lies over the page and leaves its size alone; only the visual viewport knows what is left. While a sheet is open the box it stands in is
 // cut to that: --kb is how much of the foot is covered, --pan how far the browser has pushed the head out of sight to show the field. Less than 100 px is no

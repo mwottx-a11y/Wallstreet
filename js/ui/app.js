@@ -7,7 +7,7 @@ import { fmtDate, fmtQtr, money, spct, px, pct, DAYS_QTR } from '../engine/util.
 import { CODEX, codexLookup } from '../data/codex.js';
 import { CMD, IND } from '../data/industries.js';
 import * as career from '../engine/career.js';
-import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, select, empty, touch, confirmBox, setPolish, sheetBack, backPending, seg } from './kit.js';
+import { h, G, morph, local, btn, ic, modal, closeModal, drawModal, modalOpen, toast, paintAll, showTip, hideTip, chg, select, empty, touch, confirmBox, setPolish, setAsker, sheetBack, backPending, seg } from './kit.js';
 import * as store from './store.js';
 import { snd, play } from './sound.js';
 import { sealHtml } from './parts.js';
@@ -17,6 +17,10 @@ import { ISSUERS, ISSUER, LAW } from '../data/munis.js';
 import { linkify, related, selfKey } from './links.js';
 import { open as openPrivate, isQuiet } from '../engine/priv.js';
 import { filled } from './screens/options.js';
+import { openLesson, lessonBtn } from './screens/learn.js';
+import { placeAsk, askSheet } from './explain.js';
+import * as coach from './coach.js';
+import { findLessons, lessonsOn } from '../learn/index.js';
 
 if (navigator.standalone) document.documentElement.classList.add('homeapp'); // opened from an iPhone's home screen, see css/app.css
 const $ = (id) => document.getElementById(id), app = $('app'), live = () => G.S && V.id !== 'title' && V.id !== 'loading'; // live: a game is on screen
@@ -102,7 +106,7 @@ function paint1() {
   if (V.id === 'loading') return; const now = G.S?.pv?.was?.[V.p]; if (now) V.p = now; // a private company that was floated has a ticker now
   if (V.id === 'title') { const n = h('div.titlepage', SCREENS.title.render()); if (app.firstChild?.className === 'titlepage') morph(app.firstChild, n); else { app.style.display = 'block'; app.style.overflow = 'auto'; app.replaceChildren(n); } paintAll(app); return; }
   if (!$('main')) shell(); drawTop(); if (phoneShell()) { drawDock(); drawSub(); } else { drawRail(); $('sub').hidden = true; } drawTape(); document.body.classList.toggle('running', !!(T.speed || T.skip));
-  const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); const more = related(V.id, V.p, V.x); if (more) n.append(more); linkify(n, selfKey(V.id, V.p)); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }
+  const s = SCREENS[V.id], key = V.id + ':' + (V.p || ''), n = h('div.screen', { key }); try { n.append(s.render(V.p, V.x)); const more = related(V.id, V.p, V.x); if (more) n.append(more); linkify(n, selfKey(V.id, V.p)); placeAsk(n, V.id, V.p, V.x); const c = coach.card(); if (c) n.replaceChildren(c, ...n.childNodes); } catch (e) { console.error(e); n.append(h('div.panel', empty('This page failed to print', String(e?.message || e), btn('Back to the desk', () => G.go('desk'))))); }
   const m = $('main'); if (m.firstChild) morph(m.firstChild, n); else m.append(n); paintAll(m);
 }
 function shell() {
@@ -166,11 +170,11 @@ function palette() {
   const st = { q: '' }, S = G.S; const hits = () => { const q = st.q.trim().toLowerCase(); if (!q) return NAV.flatMap(([, ids]) => ids).slice(0, 14).map((i) => ({ k: SCREENS[i].nav, d: 'Section', go: () => G.go(i) })); const o = [];
     for (const i of S.order) { const c = S.cos[i]; if (c.status === 'dead') continue; const a = i.toLowerCase(), b = c.name.toLowerCase(), s = a === q ? 0 : a.startsWith(q) ? 1 : b.startsWith(q) ? 2 : b.includes(q) ? 3 : 9; if (s < 9) o.push({ s, k: `${c.name}`, d: `${i} · ${px(c.px)} · ${money(c.px * c.shares)}`, art: sealHtml(c.id, 26), go: () => G.go('company', i) }); }
     for (const i of S.pv?.order || []) { const c = S.cos[i], b = c.name.toLowerCase(), s = b.startsWith(q) ? 2 : b.includes(q) ? 3 : 9; if (s < 9) o.push({ s, k: c.name, d: `Private · ${IND[c.ind].name}`, art: sealHtml(i, 26), go: () => G.go('company', i) }); }
-    for (const e of Object.values(S.ents)) if (e.kind === 'raider' && e.name.toLowerCase().includes(q)) o.push({ s: 2, k: e.name, d: 'Rival', go: () => G.go('rivals', e.id) }); for (const s of Object.values(SCREENS)) if (s.nav?.toLowerCase().includes(q)) o.push({ s: 1, k: s.nav, d: 'Section', go: () => G.go(s.id) }); for (const I of ISSUERS) if (S.muni && (I.name.toLowerCase().includes(q) || I.id.toLowerCase() === q || LAW[I.st].name.toLowerCase().startsWith(q))) o.push({ s: 3, k: I.name, d: 'Municipal bonds', go: () => G.go('munis', I.id) }); if (S.muni && q.length > 2 && ('municipal bonds'.includes(q) || 'exempt bonds'.startsWith(q))) o.push({ s: 1, k: 'Municipal bonds', d: 'Section', go: () => G.go('munis') }); for (const c of CODEX) { const t = c.term.toLowerCase(); if (t.includes(q) || c.aka?.some((x) => x.toLowerCase() === q)) o.push({ s: t.startsWith(q) ? 2.5 : 4, k: c.term, d: 'Codex: ' + c.s, go: () => G.go('codex', c.id) }); } return o.sort((a, b) => a.s - b.s).slice(0, 14); };
+    for (const e of Object.values(S.ents)) if (e.kind === 'raider' && e.name.toLowerCase().includes(q)) o.push({ s: 2, k: e.name, d: 'Rival', go: () => G.go('rivals', e.id) }); for (const s of Object.values(SCREENS)) if (s.nav?.toLowerCase().includes(q)) o.push({ s: 1, k: s.nav, d: 'Section', go: () => G.go(s.id) }); for (const I of ISSUERS) if (S.muni && (I.name.toLowerCase().includes(q) || I.id.toLowerCase() === q || LAW[I.st].name.toLowerCase().startsWith(q))) o.push({ s: 3, k: I.name, d: 'Municipal bonds', go: () => G.go('munis', I.id) }); if (S.muni && q.length > 2 && ('municipal bonds'.includes(q) || 'exempt bonds'.startsWith(q))) o.push({ s: 1, k: 'Municipal bonds', d: 'Section', go: () => G.go('munis') }); for (const { l, s } of findLessons(q)) o.push({ s: [1.5, 2.4, 3.5][s] ?? 3.6, k: l.title, d: 'Lesson: ' + l.line, go: () => openLesson(l.id) }); for (const c of CODEX) { const t = c.term.toLowerCase(); if (t.includes(q) || c.aka?.some((x) => x.toLowerCase() === q)) o.push({ s: t.startsWith(q) ? 2.5 : 4, k: c.term, d: 'Codex: ' + c.s, go: () => G.go('codex', c.id) }); } return o.sort((a, b) => a.s - b.s).slice(0, 14); };
   const pick = (x) => { closeModal(true); x.go(); };
   modal({ title: 'Find a company, town, rival, section or term', size: 'tall', keyboard: true, body: () => h('div', h('input', { type: 'search', id: 'pal', placeholder: 'Name, ticker, or “cramdown”', autofocus: true, value: st.q, autocomplete: 'off', oninput: (e) => { st.q = e.target.value; drawModal(); }, onkeydown: (e) => { if (e.key === 'Enter') { e.preventDefault(); const x = hits()[0]; if (x) pick(x); } } }), h('table.mt', h('tbody', hits().map((x) => h('tr.l', { onclick: () => pick(x) }, h('td', h('div.nm', x.art && h('span', { html: x.art }), h('b', x.k))), h('td.mut', x.d)))))) });
 }
-G.palette = palette; G.menu = menu;
+G.palette = palette; G.menu = menu; G.learn = openLesson;
 
 // ---------- menu ----------
 // Loading swaps the game on screen for another. The one on screen is saved first; if that gives something up, ask, and say what.
@@ -209,10 +213,10 @@ const tipFor = (t, x, y) => { if (t.dataset.term) { const c = codexLookup(t.data
 document.addEventListener('pointerover', (e) => { const t = e.target.closest?.('[data-term],[data-tip]'); if (t && e.pointerType !== 'touch') tipFor(t, e.clientX, e.clientY); }); document.addEventListener('pointerout', (e) => { if (e.target.closest?.('[data-term],[data-tip]')) hideTip(); });
 document.addEventListener('focusin', (e) => { const t = e.target.closest?.('[data-term]'); if (t && t.matches(':focus-visible')) { const r = t.getBoundingClientRect(); tipFor(t, r.left, r.bottom); } }); document.addEventListener('focusout', hideTip);
 document.addEventListener('click', (e) => { const t = e.target.closest?.('[data-term]'); if (t && G.S) { e.preventDefault(); e.stopPropagation(); hideTip(); G.showTerm(t.dataset.term); } }, true);
-G.showTerm = (id) => { const c = codexLookup(id); if (!c) return; modal({ title: c.term, size: 'slim', body: () => h('div', h('p.serif', { style: { fontSize: '16px' } }, c.l), c.see?.length > 0 && h('div.row.gap6.mt', c.see.map((s) => { const k = codexLookup(s); return k && btn(k.term, () => { closeModal(); G.showTerm(s); }, { c: 'xs' }); }))), foot: (close) => [btn('Close', close), btn('Open in the codex', () => G.go('codex', c.id), { c: 'pri' })] }); };
+G.showTerm = (id) => { const c = codexLookup(id); if (!c) return; modal({ title: c.term, size: 'slim', body: () => h('div', h('p.serif', { style: { fontSize: '16px' } }, c.l), c.see?.length > 0 && h('div.row.gap6.mt', c.see.map((s) => { const k = codexLookup(s); return k && btn(k.term, () => { closeModal(); G.showTerm(s); }, { c: 'xs' }); })), lessonsOn(c.id).length > 0 && h('div.row.gap6.mt', h('span.sm.mut', 'Lesson'), lessonsOn(c.id).slice(0, 2).map((l) => lessonBtn(l, () => { closeModal(); openLesson(l.id); })))), foot: (close) => [btn('Close', close), btn('Open in the codex', () => G.go('codex', c.id), { c: 'pri' })] }); };
 
 // ---------- boot ----------
-setPolish((d) => linkify(d));
+setPolish((d, m) => { linkify(d); coach.inSheet(d, m); }); setAsker(askSheet);
 try { snd.on = localStorage.getItem('cl-snd') !== '0'; } catch { /* no storage */ }
 globalThis.CL = G; // console access for the curious
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !/claude/.test(location.hostname)) navigator.serviceWorker.register('sw.js').catch(() => {}); // offline play when self-hosted. The worker finds out for itself what the page is made of

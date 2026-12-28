@@ -209,7 +209,7 @@ export function openRoom(coId, o = {}) {
   if (o.as) R.as = o.as; if (o.way) { R.way = o.way; R.px ??= startPx(R); R.step = stepsOf(R)[2]; } else if (o.fresh) R.step = 'target'; if (o.px) R.px = o.px; if (!stepsOf(R).includes(R.step)) R.step = 'target';
   const go = (k) => { R.step = k; if (isDeal(R.way)) R.px ??= startPx(R); drawModal(); document.querySelector('#modal .body')?.scrollTo(0, 0); document.getElementById('modal')?.scrollTo(0, 0); };
   R.go = go;
-  modal({ size: 'wide room', title: () => h('span', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, Seal(coId, 30), G.S.cos[coId].name),
+  modal({ size: 'wide room', title: () => h('span', { style: { display: 'flex', alignItems: 'center', gap: '10px' } }, Seal(coId, 30), G.S.cos[coId].name), explain: { id: 'offer', at: () => ({ co: coId, c: G.S.cos[coId], as: R.as, way: R.way, step: R.step, px: R.px ?? null, R }) },
     body: () => { const L = stepsOf(R), at = L.indexOf(R.step); return h('div', Css(), h('nav.dr-top', { 'aria-label': 'Steps' }, L.map((k, i) => h('button', { type: 'button', class: i < at ? 'ok' : '', 'aria-current': i === at ? 'step' : null, disabled: i > 1 && !R.way, onclick: () => go(k) }, NAME[k]))), h('div', { key: 'step-' + R.step }, STEP[R.step](R, go))); },
     foot: (close) => { const L = stepsOf(R), at = L.indexOf(R.step), last = R.step === 'launch', n = L[at + 1]; return [strip(R), at > 0 ? btn('Back', () => go(L[at - 1])) : btn('Close', close), last ? launchBtn(R, close) : btn(NEXT[n], () => go(n), { c: 'pri', off: R.step === 'way' && !R.way })]; } });
 }

@@ -35,6 +35,7 @@ engine/room       the same once somebody named takes an interest: signing, dilig
 engine/muni       municipal bonds: issuers' money, their prices, the dealer, the day. Its own generator and wire
 engine/c9         what happens to an issuer that cannot pay: offers, chapter 9, PROMESA, no court, and what a holder can do
 analytics/*       forecasts, deal maths, risk, reports, screener
+learn/*           lessons and explanations as data (docs/LEARN.md). Reads a state, never writes one
 ```
 
 ## Conventions (non-negotiable)
