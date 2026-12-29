@@ -59,6 +59,8 @@ H.after = (S, was) => {
   for (const id in was.f) { const c = S.cos[id]; if (c?.status === 'public') nudge(S, c, untold(S, c) - was.f[id]); }
   for (const [w, mv] of was.w) { const x = S.cos[w.co]?.status === 'ch11' ? 0 : swpMV(S, w) - mv; if (x > .001) w.own = { x: ownMV(S, w) + x, T: yrs(S, w.exp) }; } // protection on a company he runs is not paid for what he does to its credit
 };
+// What protection has made, less what the holder did to the company himself, which it does not pay: for legal.js, which judges it by that and not by the premium.
+export const cdsGain = (S, w) => { const x = clan(S, 'P').flatMap((e) => e.port.swp).find((y) => y.id === w.id) || w; return swpMV(S, { ...w, acc: 0 }) - ownMV(S, x); };
 const ownMV = (S, w) => (w.own ? w.own.x * Math.min(1, yrs(S, w.exp) / w.own.T) : 0);
 // Rule 14e-5: from the announcement until its offer expires, a bidder may buy the shares only through the offer, and an option on them counts as
 // the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
@@ -66,7 +68,7 @@ const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`
 const lateOption = (S, eid, o) => { const d = o.q > 0 && S.deals.find((x) => x.kind === 'tender' && x.tgt === o.und.id && x.announced && x.stage === 'open' && x.root === root(S, eid)); return d && o.day > d.d0 ? tendering(S, eid, o.und.id, 'these options were bought after you announced it, so they cannot be exercised either') : null; };
 // Shares delivered under a contract are shares acquired: the antitrust filing comes first here too. {hsr, msg} or null.
 const antitrust = (S, eid, co, q) => { const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
-const inside = (S, eid, coId, amt, side) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell'); };
+const inside = (S, eid, coId, amt, side, o) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell', o); }, knew = (S, eid, coId) => (mine(S, eid) ? { pre: legal.insiderView(S, eid, coId) } : null); // knew: before the shares move, because control that comes with a trade tells him nothing in time for it
 // Index and commodity contracts are section 1256 property: 60% long-term, 40% short-term, however
 // briefly held. Companies fold everything into pre-tax income.
 const tax1256 = (S, eid, g) => { if (isCo(S, eid)) realize(S, eid, g); else { realize(S, eid, g * .6, DAYS_YR); realize(S, eid, g * .4, 0); } };
@@ -443,7 +445,7 @@ function deliver(S, eid, o, n) { // assumes previewExercise said yes
 function expireOptions(S, notes) {
   for (const [eid, e] of books(S)) for (const o of [...e.port.opt]) {
     if (S.day < o.exp) continue; const eq = o.und.t === 'eq', co = eq ? S.cos[o.und.id] : null, side = (o.cp === 'C' ? 1 : -1) * Math.sign(o.q), k = o.und.t === 'cmd' ? terms(S, o).k : o.k, spot = spotOf(S, o.und), lab = optLabel(S, o), n = o.q;
-    if (eq && o.phys && intrinsic(o.cp, spot, k) > 0) { const x = previewExercise(S, eid, o); if (x.ok) { deliver(S, eid, o, x.n); notes(eid, `${lab}: ${cnt(n)} settled in ${sig(x.sh, 4)}m shares at ${fpx(o.k)}, against a price of ${fpx(spot)}.`); inside(S, eid, co.id, x.sh * spot, x.dir); continue; } notes(eid, `${lab}: could not settle in shares. ${x.msg} Settled in cash instead.`); }
+    if (eq && o.phys && intrinsic(o.cp, spot, k) > 0) { const x = previewExercise(S, eid, o); if (x.ok) { const was = knew(S, eid, co.id); deliver(S, eid, o, x.n); notes(eid, `${lab}: ${cnt(n)} settled in ${sig(x.sh, 4)}m shares at ${fpx(o.k)}, against a price of ${fpx(spot)}.`); inside(S, eid, co.id, x.sh * spot, x.dir, was); continue; } notes(eid, `${lab}: could not settle in shares. ${x.msg} Settled in cash instead.`); }
     const s = eq ? cashMark(S, eid, co, side, o.a0) : spot, v = intrinsic(o.cp, s, k), Q = eq && inHand(S, co), amt = settleCash(S, eid, o, v); if (eq) gone(S, eid, co, Q);
     notes(eid, v > 0 ? `${lab}: ${cnt(n)} cash-settled for ${amt >= 0 ? '' : 'a payment of '}${money(Math.abs(amt))}.` : `${lab}: ${cnt(n)} expired worthless${n < 0 ? ', as you had hoped' : ''}.`); if (eq && s !== spot && (v > 0 || intrinsic(o.cp, spot, k) > 0)) notes(eid, `${lab}: settled against ${fpx(s)}, ${markWhy(S, eid, co, side, o.a0)}.`);
   }
@@ -648,7 +650,7 @@ function swapOpen(S, a) {
   const Q = quoteSwap(S, a); if (!Q.ok) return Q; const w = { ...Q.spec, id: uid(S, 'sw') }, e = ent(S, a.as); if (w.kind === 'trs' && !S.flags.otc?.[w.co]) track(S, w.co);
   e.port.swp.push(w); if (Q.fee) { flow(S, a.as, -Q.fee); realize(S, a.as, -Q.fee, 0); } let more = ''; w.mv = swpMV(S, w);
   if (w.kind === 'trs') { const co = S.cos[w.co]; hedgeStock(S, a.as, co, w.dir * w.q, w.dir * Q.impact * .75); inside(S, a.as, co.id, w.n, w.dir); const own = groupStake(S, root(S, a.as), co), syn = own + w.dir * w.q / co.shares; if (w.dir > 0) more = ` Economic exposure to ${pct(syn, 1)} of the company; registered ownership, ${pct(own, 1)}. Only the second number is anybody else's business${syn >= .05 && own < .05 ? ', for the time being' : ''}.`; }
-  if (w.kind === 'cds') { const co = S.cos[w.co]; inside(S, a.as, co.id, w.n * w.rate, -w.dir); if (w.dir > 0 && root(S, co.id) === root(S, a.as)) { heat(S, a.as, 4, `bought default protection on ${co.name}, which it controls`); more = ' You control this company. Buying insurance on your own house is legal; what follows usually is not. If it defaults while you run it, the swap is closed at its last mark and not paid in full.'; } }
+  if (w.kind === 'cds') { const co = S.cos[w.co]; inside(S, a.as, co.id, w.n * w.rate, -w.dir, { swap: w }); if (w.dir > 0 && root(S, co.id) === root(S, a.as)) { heat(S, a.as, 4, `bought default protection on ${co.name}, which it controls`); more = ' You control this company. Buying insurance on your own house is legal; what follows usually is not. If it defaults while you run it, the swap is closed at its last mark and not paid in full.'; } }
   return { ok: true, msg: `Done. ${swapLabel(S, w)}. Initial margin ${money(Q.margin)}.${more}`, id: w.id, rate: Q.rate, margin: Q.margin };
 }
 export function previewClose(S, eid, id, force = false) { // what unwinding a swap would pay today. force: a broker is doing it
@@ -660,7 +662,7 @@ export function previewClose(S, eid, id, force = false) { // what unwinding a sw
 function endSwap(S, eid, w, amt) { const e = ent(S, eid); e.port.swp = e.port.swp.filter((x) => x !== w); if (amt) { flow(S, eid, amt); realize(S, eid, amt, 0); } return amt; }
 function swapClose(S, a, force = false) {
   const x = previewClose(S, a.as, a.id, force); if (!x.ok) return x; const e = ent(S, a.as), w = e.port.swp.find((y) => y.id === a.id); if (!force && isCo(S, a.as) && e.cash + x.pays < 0) return no(`Unwinding costs ${money(-x.pays)}, which ${e.name} does not have.`);
-  endSwap(S, a.as, w, x.pays); if (w.kind === 'trs') { const co = S.cos[w.co]; if (co.status === 'public') hedgeStock(S, a.as, co, -w.dir * w.q, -w.dir * x.impact * .75); inside(S, a.as, w.co, w.q * co.px, -w.dir); }
+  if (w.kind === 'cds' && w.own) legal.swapShut(S, w); endSwap(S, a.as, w, x.pays); if (w.kind === 'trs') { const co = S.cos[w.co]; if (co.status === 'public') hedgeStock(S, a.as, co, -w.dir * w.q, -w.dir * x.impact * .75); inside(S, a.as, w.co, w.q * co.px, -w.dir); }
   return { ok: true, msg: `${x.label}: unwound, ${x.pays >= 0 ? 'receiving' : 'paying'} ${money(Math.abs(x.pays))}.`, pays: x.pays };
 }
 export function previewPhysical(S, eid, id) { // settle the swap to market and take (or hand over) the hedge
@@ -674,7 +676,7 @@ export function previewPhysical(S, eid, id) { // settle the swap to market and t
 }
 function trsPhysical(S, a) {
   const x = previewPhysical(S, a.as, a.id); if (!x.ok) return x; const e = ent(S, a.as), w = e.port.swp.find((y) => y.id === a.id), co = S.cos[w.co];
-  if (x.q > 0) noteCost(S, a.as, co, w.px0); endSwap(S, a.as, w, x.mv); moveShares(S, a.as, co, x.q, x.px); flow(S, a.as, -x.q * x.px); refreshControl(S, co); inside(S, a.as, co.id, Math.abs(x.q) * x.px, x.q);
+  const was = knew(S, a.as, co.id); if (x.q > 0) noteCost(S, a.as, co, w.px0); endSwap(S, a.as, w, x.mv); moveShares(S, a.as, co, x.q, x.px); flow(S, a.as, -x.q * x.px); refreshControl(S, co); inside(S, a.as, co.id, Math.abs(x.q) * x.px, x.q, was);
   const up = x.own0 < .05 && x.own1 >= .05; if (up) heat(S, a.as, 2, `surfaced with ${pct(x.own1, 1)} of ${co.name} out of a swap`);
   return { ok: true, msg: x.q > 0 ? `Took delivery of ${sig(x.q, 4)}m ${co.name} shares at ${fpx(x.px)}. The group now owns ${pct(x.own1, 1)}, on the register, under its own name.${up ? ' A Schedule 13D is due, and the company is about to have a memorable morning.' : ''}` : `Handed over ${sig(-x.q, 4)}m ${co.name} shares at ${fpx(x.px)} against the short swap.`, q: x.q, px: x.px, own: x.own1 };
 }
@@ -801,7 +803,7 @@ export default {
       const o = held(S, a), n = a.q == null ? Math.abs(o?.q || 0) : Math.trunc(numOf(a.q)); if (!o) return no('You hold no such option.'); if (o.q < 0) return no('That option is yours to worry about, not to exercise.'); if (!(n > 0) || n > o.q) return no('That is not a number of contracts you have.');
       if (o.und.t === 'idx') return no('Index options are European. They wait for the day.'); const t = terms(S, o), v = intrinsic(o.cp, spotOf(S, o.und, o.exp), t.k); if (!(v > 0)) return no('Exercising that would be a donation.');
       const lab = optLabel(S, o); if (o.und.t === 'cmd') { const part = { ...o, q: n, ...(o.v != null ? { v: o.v * n / o.q } : {}) }; ent(S, a.as).port.opt.push(part); if (o.v != null) o.v *= 1 - n / o.q; o.q -= n; if (!o.q) ent(S, a.as).port.opt = ent(S, a.as).port.opt.filter((x) => x !== o); const amt = settleCash(S, a.as, part, v); return { ok: true, msg: `Exercised ${cnt(n)} of the ${lab} for ${money(amt)}.`, cash: amt }; }
-      const x = previewExercise(S, a.as, o, n); if (!x.ok) return no(x.msg); const co = S.cos[o.und.id], px = co.px; deliver(S, a.as, o, n); inside(S, a.as, co.id, x.sh * px, x.dir);
+      const x = previewExercise(S, a.as, o, n); if (!x.ok) return no(x.msg); const co = S.cos[o.und.id], px = co.px, was = knew(S, a.as, co.id); deliver(S, a.as, o, n); inside(S, a.as, co.id, x.sh * px, x.dir, was);
       return { ok: true, msg: `Exercised ${cnt(n)}: ${x.dir > 0 ? 'bought' : 'delivered'} ${sig(x.sh, 4)}m ${co.name} shares at ${fpx(t.k)}. The group owns ${pct(x.stake, 1)}.${x.timeValue * x.sh > .01 ? ` That abandoned ${money(x.timeValue * x.sh)} of time value.` : ''}`, sh: x.dir * x.sh, stake: x.stake };
     }),
     'fut.trade': run(futTrade),

@@ -15,6 +15,7 @@ import * as Events from './events.js';
 import * as Career from './career.js';
 import * as Ai from './ai.js';
 import * as Inside from './inside.js';
+import { cdsGain } from './derivs.js';
 
 export const MEAN = .68;        // average award as a share of the claim, when there is one
 const MONTH = 20;        // trading days between legal bills
@@ -302,7 +303,7 @@ export function heatView(S, eid = 'P') {
 const verdictDay = (S, co) => { const t = S.flags.tips?.[co.id]?.trial && Events.catalysts?.(S).find((c) => c.co === co.id); return (t ? t.due : nextReport(S, co)) + 1; }; // when the tape tells
 const nextReport = (S, co) => { const k = ((co.rd - S.day) % DAYS_QTR + DAYS_QTR) % DAYS_QTR; return S.day + (k || DAYS_QTR); };
 const onCommittee = (S, eid, coId) => S.cases.some((c) => c.co === coId && !c.outcome && c.ucc && ((eid === 'P' && c.ucc.player) || (c.ucc.members || []).some((m) => m === eid || m?.id === eid || m?.eid === eid)));
-// The player is judged by what he has been told (inside.js known): control and a seat weigh as much as the results would move the shares, and ten per cent of the shares tells him nothing at all. That is a rule about
+// The player is judged by what he has been told (inside.js known): control and a seat weigh something only while the results would move the shares by an amount that matters, and ten per cent of the shares tells him nothing at all. That is a rule about
 // quick round trips (section 16(b), below). For anybody else the chair itself is the reason, as before.
 export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   const co = coOf(S, coId), who = S.ents[eid] ? eid : root(S, eid), out = []; if (!co || co.status === 'dead' || !S.ents[who]) return out;
@@ -324,24 +325,34 @@ const who = (S, eid) => (S.ents[eid] ? eid : root(S, eid));
 export function previewInsider(S, eid, coId) { // for the trade ticket. Pure.
   const co = coOf(S, coId); if (!co) return null; const why = insiderWhy(S, eid, coId), sev = severity(S, co, why), rd = nextReport(S, co), shut = rd - S.day <= 25;
   const said = who(S, eid) === 'P' ? Inside.warning(S, coId) : null, big = !why.length && co.status === 'public' && groupStake(S, who(S, eid), co) > .1;
-  return { insider: why.length > 0, clean: !!said?.clean, ten: big, why: why.map((w) => w.txt), sev, report: rd, window: shut ? 'closed' : 'open', risk: sev > .7 ? 'high' : sev > .35 ? 'material' : sev > 0 ? 'low' : 'none', msg: said && !why.some((w) => w.k === 'tip' || w.k === 'ballot' || w.k === 'committee' || w.k === 'deal') ? said.msg : big ? 'You own more than 10%, which tells you nothing that others do not know. It only means that a profit made by buying and selling within six months belongs to the company.' : !why.length ? 'You know what everybody knows.' : `You have ${why.map((w) => w.txt).join(' and ')}. Results are due in ${rd - S.day} trading days, and the Commission reads tapes backwards from the news.` };
+  return { insider: why.length > 0, clean: !!said?.clean, grave: said?.grave || null, ten: big, why: why.map((w) => w.txt), sev, report: rd, window: shut ? 'closed' : 'open', risk: sev > .7 ? 'high' : sev > .35 ? 'material' : sev > 0 ? 'low' : 'none', msg: said && !why.some((w) => w.k === 'tip' || w.k === 'ballot' || w.k === 'committee' || w.k === 'deal') ? said.msg : big ? 'You own more than 10%, which tells you nothing that others do not know. It only means that a profit made by buying and selling within six months belongs to the company.' : !why.length ? 'You know what everybody knows.' : `You have ${why.map((w) => w.txt).join(' and ')}. Results are due in ${rd - S.day} trading days, and the Commission reads tapes backwards from the news.` };
 }
 // Called after a trade. amt = $m of exposure, side = +1 / -1 (or 'buy' / 'sell'). Nothing happens
 // today: the trade goes on a list and is judged by what the next report does to the price.
-export function insiderCheck(S, eid, coId, amt, side = 1) {
+// pre: insiderView() from before the trade, where the trade itself may bring or end control. He is judged by what he knew when he made it.
+// note, px0: it was a bond, or notes that convert, at that price; swap: it was default protection. For whoever has been told something these go on the list too, and are judged on the bond's own price and on what the protection
+// gained. A loan is not a security, and is not listed.
+export const insiderView = (S, eid, coId) => { const why = insiderWhy(S, eid, coId); return { why, sev: severity(S, S.cos[coId], why) }; };
+export function insiderCheck(S, eid, coId, amt, side = 1, { pre, note, px0, swap } = {}) {
   const co = coOf(S, coId), by = eid, who = S.ents[eid] ? eid : root(S, eid); if (!co || co.status === 'dead' || !num(amt) || !amt || !isPerson(S, who)) return { flagged: false, why: [] };
-  const sd = side === 'buy' ? 1 : side === 'sell' ? -1 : Math.sign(side) * Math.sign(amt) || 1, a = Math.abs(amt), why = insiderWhy(S, eid, coId), sev = severity(S, co, why), L = law(S).tr;
-  const t = L.find((x) => x.co === coId && x.by === by && x.sd === sd && x.d === S.day && !(x.sev > 0 && !sev)); // what he bought once it was published does not join what he bought before
-  if (t) { t.px = (t.px * t.amt + co.px * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: a, px: co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? Math.max(why[0].till ?? verdictDay(S, co), why.some((w) => w.k === 'sale') ? (S.flags.ma?.shop?.[coId]?.due || S.day) + 20 : 0) : S.day + 46 });
-  if (L.length > 120) L.shift();
+  const sd = side === 'buy' ? 1 : side === 'sell' ? -1 : Math.sign(side) * Math.sign(amt) || 1, a = Math.abs(amt), { why, sev } = pre || insiderView(S, eid, coId), L = law(S).tr, told = sev > 0 && why.some((w) => w.till); if (note && !(told && ['NOTE', 'CONV'].includes(note.kind))) return { flagged: false, why: [] };
+  const t = L.find((x) => x.co === coId && x.by === by && x.sd === sd && x.d === S.day && x.db === note?.id && !x.w && !(swap && told) && !(x.sev > 0 && !sev) && !(told && !x.sev)); // what he bought once it was published does not join what he bought before, nor what won him the company what he bought after
+  if (t) { t.px = (t.px * t.amt + (note ? px0 : co.px) * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: swap && told ? swap.n : a, px: note ? px0 : co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? Math.max(why[0].till ?? verdictDay(S, co), why.some((w) => w.k === 'sale') ? (S.flags.ma?.shop?.[coId]?.due || S.day) + 20 : 0) : S.day + 46, ...(note ? { db: note.id, p1: px0 } : swap && told ? { w: { id: swap.id, kind: 'cds', co: coId, dir: swap.dir, n: swap.n, rate: swap.rate, d0: swap.d0, exp: swap.exp, acc: 0 }, p1: cdsGain(S, swap) } : {}) });
+  if (L.length > 120) { const i = L[0].sev > 0 && INNER.some((k) => L[0].why.includes(k)) ? L.findIndex((x) => !(x.sev > 0)) : 0; if (i >= 0) L.splice(i, 1); } // a hundred small trades elsewhere do not push the one that matters off the list
   return { flagged: sev > .35, sev, why: why.map((w) => w.txt) };
 }
-// Market-moving news about a company before its results: judge pending trades by that instead.
-export function newsBreak(S, coId) { for (const t of S.flags.law?.tr || []) if (t.co === coId && t.sev > 0 && !t.fr) t.ev = Math.min(t.ev, S.day + 1); }
+// Market-moving news about a company before its results: judge pending trades by that instead. kind: what the news was, 'earn', 'books' or 'trial'; left out, everything about the company is in the open. A trade made on one thing is not
+// judged, and so not cleared, by news of another. False accounts have no date: whatever was done on them waits until they are out (held).
+const INNER = ['books', 'trial', 'sale', 'control', 'board', 'knew'], madeOn = (t) => ['books', 'trial', 'sale'].find((k) => t.why.includes(k)) || (INNER.some((k) => t.why.includes(k)) ? 'earn' : null);
+const held = (S, t) => t.sev > 0 && t.why.includes('books') && !!S.flags.evt?.rot?.[t.co]?.told;
+export const pendingOn = (S, coId, kind) => (S.flags.law?.tr || []).filter((t) => t.who === 'P' && t.co === coId && t.sev > 0 && !t.fr && madeOn(t) === kind);
+export function newsBreak(S, coId, kind = null) { for (const t of S.flags.law?.tr || []) if (t.co === coId && t.sev > 0 && !t.fr && (!kind || !madeOn(t) || madeOn(t) === kind)) t.ev = Math.min(t.ev, S.day + 1); }
+export function swapShut(S, w) { for (const t of S.flags.law?.tr || []) if (t.w?.id === w.id) t.w.own = w.own; } // closed before the news was judged: what he did to the company himself still does not count as gain
+const worth = (S, t) => (t.w ? cdsGain(S, t.w) : S.debts[t.db]?.px ?? t.p1);
 function reviewTrades(S) {
   const L = law(S).tr; if (!L.length) return;
   for (const t of L) {
-    if (t.fr) continue;
+    if (t.fr || t.db || t.w) continue;
     if (t.sd < 0) { // selling into the jump your own offer made, and then taking the offer away. A bidder may bid; it may not bid to be sold into
       const w = (S.flags.ma?.past || []).find((x) => x.tgt === t.co && x.root === t.who && x.kind !== 'proxy' && x.announced && x.out === 'dead' && t.d >= x.d0 && t.d <= x.d1 && /withdr|too few|financing failed/.test(x.why || '')); if (!w) continue;
       const quit = /withdr/.test(w.why); t.fr = true; t.sev = Math.max(t.sev, quit ? .95 : .5); t.why = [quit ? 'withdrawn bid' : 'lapsed bid', ...t.why]; t.ref = w.px / (1 + (w.premium || 0)); t.ev = Math.min(t.ev, S.day + 2); continue; // judged against the price before the offer, whatever has been announced since
@@ -352,17 +363,18 @@ function reviewTrades(S) {
     // and so does buying after the bank was hired to sell the company, once the buyer it found is in the paper
     if (t.sd > 0 && t.why.includes('sale') && S.deals.some((x) => x.tgt === t.co && x.announced && x.d0 > t.d && (x.root || root(S, x.by)) !== t.who)) { t.fr = true; t.ev = Math.min(t.ev, S.day + 2); }
   }
+  for (const t of L) if ((t.db || t.w) && S.day < t.ev || held(S, t) && (t.db || t.w)) { t.p2 = t.p1; t.p1 = worth(S, t); }
   if (!L.some((t) => S.day >= t.ev)) return;
-  for (const t of L.filter((x) => S.day >= x.ev && x.sev > 0)) {
+  for (const t of L.filter((x) => S.day >= x.ev && x.sev > 0 && !held(S, x))) {
     // what the news was worth: the two-day move around it, net of the market. For an undisclosed bid, everything since the trade
     const co = S.cos[t.co], p = co.pd, x = S.idxd || [], e = S.ents[t.who], from = p[p.length - 3], fi = x[x.length - 2]; // idxd has not yet recorded today
-    const r = t.fr || !from || !fi ? (Math.min(co.px, t.ref ?? Infinity) / t.px) / (S.idx / t.ix) - 1 : (co.px / from) / (S.idx / fi) - 1, profit = t.sd * r * t.amt;
+    const own = t.db || t.w ? worth(S, t) - (t.p2 ?? t.p1) : null, r = t.w ? own / t.w.n : t.db ? own / Math.max(t.p2 ?? t.p1, .01) : t.fr || !from || !fi ? (Math.min(co.px, t.ref ?? Infinity) / t.px) / (S.idx / t.ix) - 1 : (co.px / from) / (S.idx / fi) - 1, profit = t.w ? own : t.sd * r * t.amt;
     if (profit < .02) continue; // the Commission has no rule against being an insider who is wrong
     const pts = t.sev * (2 + 3 * Math.log2(1 + profit)) * clamp(Math.abs(r) / .08, .3, 1.8);
     (e.susp ||= []).push({ d: t.d, co: t.co, name: co.name, sd: t.sd, amt: sig(t.amt, 4), profit: sig(profit, 4), r: sig(r, 3), sev: t.sev, why: t.why, pts: sig(pts, 3) }); if (e.susp.length > 16) e.susp.shift();
     if (pts > .5) addHeat(S, t.who, pts, `well-timed ${t.sd > 0 ? 'purchases' : 'sales'} in ${co.name}`);
   }
-  law(S).tr = L.filter((t) => S.day < t.ev);
+  law(S).tr = L.filter((t) => S.day < t.ev || held(S, t));
 }
 
 // ---------- the Commission ----------

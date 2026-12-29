@@ -18,6 +18,7 @@ import { buyingPower, netWorth } from './market.js';
 import { newTicker, settleNew, absorb, killCompany } from './corp.js';
 import * as Legal from './legal.js';
 import * as Inside from './inside.js';
+import * as Deals from './deals.js';
 
 const evt = (S) => (S.flags.evt ||= { last: {}, strikes: {}, fx: [], rot: {}, vac: {}, prov: {}, tiny: {}, pipe: [], ask: {}, sig: {}, ind: {}, fill: [], offers: {}, trials: {}, letter: 0 });
 const mcap = (co) => co.px * co.shares;
@@ -29,7 +30,7 @@ const nextReport = (S, co) => S.day + (((co.rd - S.day) % DAYS_QTR + DAYS_QTR) %
 
 // ---------- repricing ----------
 // What a share would be marked at with the company as it stands, or as a copy of it would stand. Pure.
-export function quotePx(S, co, k = capital(S, co)) { let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p); return p; }
+export function quotePx(S, co, k = capital(S, co), bare = false) { let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx && !bare) p = H.dealPx(S, co, p); return p; } // bare: without the offer that is open for it
 // Mark companies to their changed fundamentals now, without noise, and carry the move into the index
 // and today's last print. Idempotent: calling it when nothing changed changes nothing.
 export function reprice(S, ids) {
@@ -100,7 +101,7 @@ export function trialed(co, t) {
   const c = { ...co, segs: co.segs.map((s) => ({ ...s })) }, W = EVENTS.trial_win.w, seg = c.segs.filter((s) => W[s.ind]).sort((a, b) => W[b.ind] * b.rev - W[a.ind] * a.rev)[0]; if (!seg) return c; const x = t.sev * sizeF(co), w = seg.rev / coRev(co); hit(seg, t.win ? { g: .040 * x, q: .05 * x } : { g: -.042 * x, q: -.05 * x }); c.sent += (t.win ? .10 : -.11) * x * w; return c;
 }
 // The same in a company that nobody outside owns: the books are put right, and there is neither a headline nor a class to sue.
-export function ownUp(S, id) { const co = coOf(S, id); if (!co || !evt(S).rot[id]) return; EVENTS.fraud.run(S, co); evt(S).last[id] = S.day; reprice(S, [id]); }
+export function ownUp(S, id) { const co = coOf(S, id); if (!co || !evt(S).rot[id]) return; EVENTS.fraud.run(S, co); evt(S).last[id] = S.day; reprice(S, [id]); Legal.newsBreak(S, id, 'books'); }
 const BASE_KEYS = Object.keys(EVENTS).filter((k) => EVENTS[k].base > 0);
 const affinity = (co, key) => { const W = EVENTS[key].w, R = coRev(co) || 1; let a = 0; for (const s of co.segs) a += (W[s.ind] ?? W['*'] ?? 0) * s.rev / R; return a; };
 const sizeF = (co) => clamp(1.3 - .28 * Math.log10(Math.max(coRev(co), 30) / 300), .4, 1.45); // one factory matters less to a company with forty
@@ -114,17 +115,18 @@ function guide(S, co, seg, x, dir) { // guidance is mostly the release of what m
   let r = 0; if (Math.sign(co.hid) === dir && Math.abs(co.hid) > .012) { r = co.hid * rrange(S, .5, .8); co.hid -= r; } else { r = dir * .02 * x; hit(seg, { g: dir * .004 * x, mgn: dir * .02 * x }); }
   co.sent += dir * .008 * x; return { pct: pct(Math.max(.01, Math.abs(Math.exp(r) - 1)), 0) };
 }
+const NEWS = { guidance_up: 'earn', guidance_down: 'earn', fraud: 'books', trial_win: 'trial', trial_fail: 'trial' }; // which of the things an insider may have traded on is out now (legal.js newsBreak)
 // Apply an event to a company. `key` optional (otherwise drawn by industry). Returns
 // {key, co, sev, move} or null if it does not apply. Safe with ids or objects.
 export function companyEvent(S, c, key = null, sev = null) {
   const co = typeof c === 'string' ? coOf(S, c) : c; if (!co || co.status === 'dead' || co.status === 'ch11' || (key && !Object.hasOwn(EVENTS, key))) return null;
   key ||= pickW(S, BASE_KEYS, (k) => (EVENTS[k].ok && !EVENTS[k].ok(S, co) ? 0 : EVENTS[k].base * affinity(co, k))); if (!key) return null;
   const T = EVENTS[key], u = rnd(S), s = finite(sev) ? clamp(sev, .1, 3) : .4 + 1.1 * u * u, x = s * sizeF(co); if (T.ok && !T.ok(S, co)) return null;
-  const segs = co.segs.filter((g) => T.w[g.ind] || T.w['*']), seg = pickW(S, segs.length ? segs : co.segs, (g) => (T.w[g.ind] ?? T.w['*'] ?? 1) * g.rev) || co.segs[0], p0 = co.px, said = key === 'fraud' ? Inside.blame(S, co.id, evt(S).rot[co.id]) : null;
+  const segs = co.segs.filter((g) => T.w[g.ind] || T.w['*']), seg = pickW(S, segs.length ? segs : co.segs, (g) => (T.w[g.ind] ?? T.w['*'] ?? 1) * g.rev) || co.segs[0], p0 = co.px, said = key === 'fraud' ? Inside.blame(S, co.id, evt(S).rot[co.id]) : null; if (key === 'fraud' && evt(S).rot[co.id]?.told) Deals.soured(S, co); // whoever was buying it from a man who knew does not go on
   const tok = T.run(S, co, seg, x); if (!tok) return null;
   evt(S).last[co.id] = S.day; reprice(S, [co.id]); const move = co.px / p0 - 1, cap = mcap(co);
   if (!tok.done) news(S, key, { co: co.name, t: co.id, ceo: co.ceo.name, pct: pct(Math.abs(move), 0), px: fpx(co.px), city: cityOf(co), ...tok }, { cos: [co.id], imp: key === 'fraud' ? (cap > 2000 || mine(co) ? 3 : 2) : ['ceo_in', 'strike_end'].includes(key) && !mine(co) ? (cap > 15000 ? 1 : 0) : cap > 15000 || mine(co) || S.watch.includes(co.id) ? 2 : 1, facts: tok.facts, ...(tok.hl ? { hl: tok.hl, body: tok.body } : {}) });
-  if (['guidance_up', 'guidance_down', 'fraud', 'trial_win', 'trial_fail'].includes(key)) Legal.newsBreak?.(S, co.id);
+  if (NEWS[key]) Legal.newsBreak?.(S, co.id, NEWS[key]);
   if (key === 'fraud') { // the class action writes itself
     const amt = Math.max(2, p0 * co.shares * Math.max(0, -move) * rrange(S, .12, .3)) * said.amt, q = { kind: 'class', plf: 'PUB', amt, merit: Math.min(.95, rrange(S, .6, .85) * said.merit), days: rint(S, 220, 480) };
     Legal.fileSuit?.(S, { ...q, dft: co.id, title: `In re ${co.name} Accounting Litigation` }); // milder if the company said it first, heavier if somebody had been told and kept it (inside.js blame)

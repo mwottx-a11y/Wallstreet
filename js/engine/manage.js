@@ -22,6 +22,7 @@ import { makeCompany, newSeg, genDocs, assignLenders, depLife } from './state.js
 import * as L from './legal.js';
 import * as LMT from './lmt.js';
 import * as EV from './events.js';
+import { unsigned } from './inside.js';
 import { bump } from './career.js';
 import { fresh, dealing, answer, drained, selfDeal, selfDealRisk } from './group.js';
 export { selfDeal, selfDealRisk };
@@ -310,7 +311,7 @@ function finance(S, co, a, b, out, kind) {
   let P = build(0); const fresh = b ? Math.max(0, b.amt - sum(old.filter((d) => d.rank <= b.rank), (d) => d.face)) : 0; if (repaper) skip.add(R.id);
   const docs = documents(S, co, P, { rank: b?.rank, amt: fresh, rp: out, skip }), cs = consentsFor(S, P, docs); if (cs.needed && a.consent) P = build(cs.cost);
   const free = P.after.cash - restrictedCash(S, co), sv = solvency(P.after); let why = null; if (cs.kin && a.consent) warn.push(...cs.kin.warn);
-  if (b && !q.ok) why = q.why; else if (free < (out > 0 ? minCash(co) * .5 : 0) - 1e-6) why = `The money does not stretch: ${money(Math.max(0, co.cash - restrictedCash(S, co)))} available, ${money(-(P.after.cash - co.cash))} going out.`;
+  const lie = b && unsigned(S, co); if (lie) why = lie; else if (b && !q.ok) why = q.why; else if (free < (out > 0 ? minCash(co) * .5 : 0) - 1e-6) why = `The money does not stretch: ${money(Math.max(0, co.cash - restrictedCash(S, co)))} available, ${money(-(P.after.cash - co.cash))} going out.`;
   else if (cs.needed && !cs.ok) why = `${blockMsg(docs)} Its holders would lose too much to waive that.`; else if (cs.needed && !a.consent) why = `${blockMsg(docs)} Consent would cost ${money(cs.cost)}.`;
   else if (out > 0 && sv.grade === 'insolvent') why = FTWARN.insolvent;
   if (out > 0 && FTWARN[sv.grade]) warn.push(FTWARN[sv.grade]);
@@ -347,8 +348,8 @@ export function previewBorrow(S, co, a = {}) {
 }
 function revolver(S, co, a) { // draw the revolver, or arrange one
   if (!good(a.amt)) return no('Draw how much?'); const R = debtsOf(S, co).find((d) => d.kind === 'RCF'), who = root(S, a.as || 'P');
-  const P = pro(S, co, (c, X) => { if (R) { const D = X.debts[R.id]; D.ad = D.face > 1e-9 ? (paidTo(S, D) * D.face + S.day * a.amt) / (D.face + a.amt) : S.day; D.face += a.amt; c.cash += a.amt; } else { c.cash -= a.amt * .005; note(c, 'fee', a.amt * .005); } }), warn = []; let why = null;
-  if (R) { if (a.amt > R.commit - R.face + 1e-6) why = `Only ${money(Math.max(0, R.commit - R.face))} is undrawn.`; else { const v = R.docs.cov, lev = covE(co, R) > 0 ? P.after.debt / covE(co, R) : 99; if (v?.max > 0 && lev > v.max && (!v.spring || R.face + a.amt > R.commit * .35)) why = `Drawing that much trips the leverage covenant at ${mult(v.max)}.`; } if (!why && P.after.debt > P.before.v * .9) why = 'The banks will find that a condition to borrowing has not been met.'; }
+  const P = pro(S, co, (c, X) => { if (R) { const D = X.debts[R.id]; D.ad = D.face > 1e-9 ? (paidTo(S, D) * D.face + S.day * a.amt) / (D.face + a.amt) : S.day; D.face += a.amt; c.cash += a.amt; } else { c.cash -= a.amt * .005; note(c, 'fee', a.amt * .005); } }), warn = []; let why = unsigned(S, co);
+  if (why); else if (R) { if (a.amt > R.commit - R.face + 1e-6) why = `Only ${money(Math.max(0, R.commit - R.face))} is undrawn.`; else { const v = R.docs.cov, lev = covE(co, R) > 0 ? P.after.debt / covE(co, R) : 99; if (v?.max > 0 && lev > v.max && (!v.spring || R.face + a.amt > R.commit * .35)) why = `Drawing that much trips the leverage covenant at ${mult(v.max)}.`; } if (!why && P.after.debt > P.before.v * .9) why = 'The banks will find that a condition to borrowing has not been met.'; }
   else { if (co.h > .08) why = 'No bank will commit to a revolver at this risk.'; else if (a.amt > Math.max(earns(co), 0) * 1.2) why = `Banks will commit about one turn of EBITDA: ${money(Math.max(earns(co), 0) * 1.2)}.`; }
   return { ok: !why, why, msg: why, warn, kind: 'revolver', existing: !!R, amt: a.amt, fees: R ? 0 : a.amt * .005, take: takeOf(S, who, co, P), ...P, _: { R } };
 }
@@ -501,7 +502,7 @@ const standby = (disc) => .03 * clamp(1.25 - disc * 5, 0, 1); // what a bank cha
 function issuePlan(S, co, a) {
   const how = a.how ?? 'seo', who = root(S, a.as || 'P'), px0 = how === 'rights' ? fresh(S, co).px : co.px, mc = px0 * co.shares, warn = []; if (!good(a.amt)) return no('Raise how much?');
   if (!['seo', 'rights'].includes(how)) return no('Equity is sold by follow-on offering or by rights issue.'); if (how === 'seo' && co.status !== 'public') return no(`${co.name} is not listed. Float it, or put the money in yourself.`);
-  if (a.amt > mc * (how === 'seo' ? .6 : 1.5)) return no(`The market will not absorb ${money(a.amt)} from a company worth ${money(mc)}.`); if (co.deal) return no(shut(S, co, { deal: true }));
+  if (a.amt > mc * (how === 'seo' ? .6 : 1.5)) return no(`The market will not absorb ${money(a.amt)} from a company worth ${money(mc)}.`); if (co.deal) return no(shut(S, co, { deal: true })); const lie = unsigned(S, co); if (lie) return no(lie);
   if (how === 'seo') {
     const { d, p, q, dn, v, late } = placing(S, co, a.amt); if (v > OFFER.most + 1e-9) return no(`The market has just bought ${co.name} shares and will not absorb another ${money(a.amt)} so soon. Wait, or raise less.`); const P = pro(S, co, (c, X) => { c.shares += q; c.cash += a.amt; dealt(X, c, dn); }); if (late) warn.push(`The last offering is still being digested. This one is priced as the rest of it, ${pct(d)} under the screen.`);
     return { ok: true, why: null, warn, how, px: p, disc: d, q, amt: a.amt, fees: a.amt / .955 * .045, dilution: q / (co.shares + q), rows: [], take: takeOf(S, who, co, P), ...P };

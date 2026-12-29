@@ -25,7 +25,8 @@ DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 2
 - `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'sale'|'control'|'board'|'holder',sev,txt}]`. `sale`: the bank has been hired to sell a company you run, or an offer for it has arrived that nobody else has heard of; a purchase made then is judged by the bid
 - `previewInsider(S,eid,coId)` -> `{insider,why[],sev,report (day),window:'open'|'closed',risk:'none'|'low'|'material'|'high',msg}`
 - `previewSwing(S,eid,coId,q signed)` -> $m the company would reclaim from that account. The ten percent test counts the whole group; matching is account by account
-- `newsBreak(S,coId)`
+- `insiderView(S,eid,coId)` -> `{why,sev}`, taken before a trade that may bring or end control and handed on: `insiderCheck(…, {pre, note, px0, swap})`
+- `newsBreak(S,coId,kind?)`, kind `'earn'|'books'|'trial'`: only trades made on that. `pendingOn(S,coId,kind)`: the player's trades waiting for it
 
 **Actions (all act as 'P' unless noted)**
 - `law.settle {suit,amt?}` returns `settled:true|false`. ok:true with settled:false means the other side declined; retry after 10 days.

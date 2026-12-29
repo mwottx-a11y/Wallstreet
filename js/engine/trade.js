@@ -17,7 +17,8 @@ import { dealing, answer, drained, fairIn, harm, NOTICE } from './group.js';
 const has = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
 const no = (msg, more) => ({ ...more, ok: false, msg });
 const mine = (S, eid) => eid === 'P' || root(S, eid) === 'P';
-const inside = (S, eid, coId, amt, side) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell'); };
+const inside = (S, eid, coId, amt, side, o) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell', o); };
+const knew = (S, eid, coId) => (mine(S, eid) ? { pre: legal.insiderView(S, eid, coId) } : null); // taken before the shares move: the purchase that brings control was made by somebody nobody had told anything
 const you = (S, eid) => (eid === 'P' ? 'you' : nameOf(S, eid));
 const still = (S, eid, co) => { const u = deals.standstill?.(S, eid, co.id); return u ? no(`You agreed not to buy ${co.name} shares until ${fmtDate(S, u)}. You were paid for the promise.`) : null; };
 // While the group's own offer is open the price is partly its own doing, so nothing may be sold into it.
@@ -56,8 +57,8 @@ export function previewEq(S, a) { // {as?, co, q (signed, mm shares), limit?}. q
 }
 function eqTrade(S, a) {
   const p = previewEq(S, a); if (!p.ok) return no(p.msg); const co = S.cos[a.co], g = root(S, a.as), had = co.ctrl === g, lim = numOf(a.limit); if (p.hsr && !p.q) { const h = deals.hsrHold(S, a.as, co, p.hsr.held, lim > 0 ? lim : null); return { ok: true, q: 0, held: h.held, order: h.order, msg: h.msg.trim() }; }
-  const r = tradeEq(S, a.as, co.id, p.q, { limit: lim > 0 ? lim : null }); if (!r.ok) return no(r.msg);
-  inside(S, a.as, co.id, r.q * r.avg, r.q); const own = groupStake(S, g, co), n = Math.abs(r.q), held = pos(S, a.as, co.id), v = r.q > 0 ? (held - r.q < -1e-9 ? 'Bought back' : 'Bought') : held < -1e-9 ? 'Sold short' : 'Sold';
+  const was = knew(S, a.as, co.id), r = tradeEq(S, a.as, co.id, p.q, { limit: lim > 0 ? lim : null }); if (!r.ok) return no(r.msg);
+  inside(S, a.as, co.id, r.q * r.avg, r.q, was); const own = groupStake(S, g, co), n = Math.abs(r.q), held = pos(S, a.as, co.id), v = r.q > 0 ? (held - r.q < -1e-9 ? 'Bought back' : 'Bought') : held < -1e-9 ? 'Sold short' : 'Sold';
   const hs = p.hsr ? deals.hsrHold(S, a.as, co, p.hsr.held, lim > 0 ? lim : null) : null, gain = Math.abs(r.gain) > 5e-4 ? ` Realised ${r.gain > 0 ? 'gain' : 'loss'} ${money(Math.abs(r.gain))}.` : '', im = r.impact > .003 ? `, moving the price ${pct(Math.abs(r.moved))}` : '';
   return { ok: true, msg: `${v} ${shs(n)} ${co.name} shares at ${fpx(r.avg)} for ${money(n * r.avg)}${im}.${gain} ${own > 0 ? `The group ${r.q > 0 ? 'now' : 'still'} owns ${pct(own, 2)}.` : held < 0 ? `The short stands at ${shs(-held)} shares.` : 'Nothing is left of the position.'}${p.capped ? ' That was all the float would part with.' : ''}${say([...crossings(co, p.own0, own, had, co.ctrl === g), ...insured(S, g, co, had, co.ctrl === g)])}${hs?.msg || ''}`, q: r.q, avg: r.avg, impact: r.impact, moved: r.moved, fee: r.fee, gain: r.gain, own, ...(hs ? { held: hs.held, order: hs.order } : {}) };
 }
@@ -91,7 +92,7 @@ export function previewDebt(S, a) { // {as?, debt, face (signed)}. Mirrors trade
 const plus = (ai) => (ai > 5e-4 ? ` including ${money(ai)} of accrued interest` : '');
 function debtTrade(S, a) {
   const own = has(S.debts, a.debt) ? S.debts[a.debt] : null; if (own && own.co === a.as) return no('A company buying its own paper is a repurchase, with rules. Use a discounted tender or the liability lab.');
-  const p = previewDebt(S, a); if (!p.ok) return no(p.msg); const D = S.debts[a.debt], co = S.cos[D.co], r = tradeDebt(S, a.as, D.id, p.face); if (!r.ok) return no(r.msg); const f = Math.abs(r.q), s = groupHeld(S, a.as, D) / D.face;
+  const p = previewDebt(S, a); if (!p.ok) return no(p.msg); const D = S.debts[a.debt], co = S.cos[D.co], was = knew(S, a.as, co.id), px0 = D.px, r = tradeDebt(S, a.as, D.id, p.face); if (!r.ok) return no(r.msg); inside(S, a.as, co.id, r.q * r.avg, r.q, { ...was, note: D, px0 }); const f = Math.abs(r.q), s = groupHeld(S, a.as, D) / D.face;
   return { ok: true, msg: `${r.q > 0 ? 'Bought' : 'Sold'} ${money(f)} face of ${co.name} ${D.name} at ${cents(r.avg)}, ${r.q > 0 ? `costing ${money(f * r.avg + r.ai)}${plus(r.ai)} and yielding ${pct(debtYield(S, D, r.avg))}` : `raising ${money(f * r.avg + r.ai)}${plus(r.ai)}`}. The group holds ${pct(s)} of the issue.${Math.abs(numOf(a.face)) > f * 1.0001 ? ' That was all there was.' : ''}${say(p.crosses)}`, q: r.q, avg: r.avg, accr: r.ai, share: s };
 }
 function govTrade(S, a) {
@@ -203,7 +204,7 @@ function block(S, a, buy) {
   if (hurt) return no(`${hurt.name} has outside holders, and they would be on the wrong side of ${fpx(px)}. With them in the room the price is the fair one, ${fpx(Q.px)}, however small the difference.`, { px: Q.px }); if (K?.why) return no(K.why, { px: Q.px }); // a small gift that can be repeated is a large one
   const room = stockRoom(S, to, co, Q.q, px); if (room < -1e-9 && (to === a.as || Q.aff)) return no(`${to === 'P' ? 'You are' : `${nameOf(S, to)} is`} ${money(-room)} short of carrying ${money(Q.q * px)} of stock.`);
   const had = co.ctrl === g, own0 = groupStake(S, g, co), off = px / co.px - 1, sold = ent(S, from).port.eq[co.id]; if (Q.aff && sold && S.day - sold.day < 130) noteCost(S, g, co, sold.cost / sold.q);
-  if (G) drained(S, g, G, px / Q.px - 1); transferShares(S, from, to, co, Q.q, px); if (!Q.aff) { inside(S, a.as, co.id, Q.q * px, buy ? 1 : -1); printed(S, co, buy ? Q.q : -Q.q, off, a.as); } else { mark(S, co); markAll(S, [from, to]); } // a print away from the market is information
+  const was = knew(S, a.as, co.id); if (G) drained(S, g, G, px / Q.px - 1); transferShares(S, from, to, co, Q.q, px); if (!Q.aff) { inside(S, a.as, co.id, Q.q * px, buy ? 1 : -1, was); printed(S, co, buy ? Q.q : -Q.q, off, a.as); } else { mark(S, co); markAll(S, [from, to]); } // a print away from the market is information
   const own = groupStake(S, g, co); return { ok: true, msg: `${buy ? 'Bought' : 'Sold'} ${shs(Q.q)} ${co.name} shares ${buy ? 'from' : 'to'} ${Q.name} at ${fpx(px)}, ${Math.abs(off) < .0005 ? 'at the market' : `${pct(Math.abs(off))} ${off > 0 ? 'above' : 'below'} the market`}, for ${money(Q.q * px)}. ${own > 0 ? `The group owns ${pct(own, 1)}.` : 'The group is out.'}${say([...crossings(co, own0, own, had, co.ctrl === g), ...insured(S, g, co, had, co.ctrl === g)])}`, q: Q.q, px, own };
 }
 

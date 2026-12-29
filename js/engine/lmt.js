@@ -14,6 +14,7 @@ import { buyingPower } from './market.js';
 import { sway } from './sway.js';
 import * as Legal from './legal.js';
 import * as Manage from './manage.js';
+import { unsigned } from './inside.js';
 
 export const LMT_KINDS = {
   uptier: 'Uptier exchange', dropdown: 'Drop-down financing', doubledip: 'Double-dip financing', pariplus: 'Pari-plus financing',
@@ -637,7 +638,7 @@ export function voteTable(S, spec) {
 const NOPE = (d, extra = {}) => ({ ok: false, status: 'barred', kind: d.sp.kind, co: d.co?.id || null, spec: d.sp, blocks: [...d.bad, ...d.blocks], reasons: d.reasons, msg: [...d.bad, ...d.blocks][0] || 'Not possible.', capacity: isFinite(d.capacity) ? Math.max(0, d.capacity) : 0, votes: { need: 0, have: 0, odds: 0, classes: [], table: [] }, litigation: { merit: 0, claims: [], exposure: 0, plaintiffs: [], remedies: [], yours: null }, worse: 0, self: null, before: null, after: null, evs: null, proceeds: null, valueTransfer: [], warnings: [], ...extra });
 export function previewLmt(S, spec) {
   const d = design(S, spec || {}), { sp, co, targets: T } = d; if (!co || d.bad.length) return NOPE(d);
-  const act = lmtActive(S, co.id); if (act && act.id !== spec.lmt) d.blocks.push(`${co.name} is already soliciting lenders for something else.`);
+  const act = lmtActive(S, co.id); if (act && act.id !== spec.lmt) d.blocks.push(`${co.name} is already soliciting lenders for something else.`); const lie = unsigned(S, co); if (lie) d.blocks.push(lie);
   if (d.blocks.length) { const q = statusQuo(S, co); return NOPE(d, { before: summary(q.W, q.co, q.m), evs: EVX.map((x) => q.m.EV * x) }); }
   return weigh(S, d);
 }
