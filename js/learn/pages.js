@@ -4,6 +4,7 @@ import { peek } from '../ui/kit.js';
 import { account, accruedTax, PTAX } from '../engine/market.js';
 import { groupStake, controls, nameOf, groupOf } from '../engine/ledger.js';
 import { veiled, segsSeen, segEV, congDisc, waterfall, fulcrum, yld } from '../engine/valuation.js';
+import { role as insider } from '../engine/inside.js';
 import { facts, pd1, quantile } from '../analytics/dealmath.js';
 import { crowd, industryStats } from '../analytics/screener.js';
 import { reportById } from '../analytics/reports.js';
@@ -35,7 +36,7 @@ const FACES = {
     { k: 'Value breaks in', v: w ? `${w.name} (${pct(w.rec, 0)})` : 'the equity', term: 'fulcrum-security', say: w ? `Sold today, it would pay everybody ahead of this debt in full, and this one only in part. Whoever holds it has the strongest say if there is a restructuring.` : 'Sold today, it would pay every lender in full and leave something for the shareholders.' }]; },
   holders: (S, c) => [
     !c.pv && { k: 'Public float', v: `${shs(crowd(S, c))} (${pct(crowd(S, c) / c.shares, 0)})`, term: 'free-float', say: 'Shares nobody in particular holds. These are the ones that can be bought in the market.' },
-    { k: 'Your group', v: pct(groupStake(S, 'P', c), 2), say: 'Your votes, those of companies you control included. Past half, the company is yours to run.' },
+    { k: 'Your group', v: pct(groupStake(S, 'P', c), 2), say: 'Your votes, those of companies you control included. Past half, the company is yours to run, and its management tells you what it knows.' },
     { k: 'Controlled by', v: c.ctrl ? nameOf(S, c.ctrl) : 'Nobody in particular', term: 'control-threshold', say: c.ctrl ? 'Whoever this is picks the directors, and the directors pick everything else.' : 'No holder has more than half, so it can be bought from under its managers.' }].filter(Boolean),
 };
 const FOR = { overview: 'Everything about one company. The chart is what people pay for a share of it; The numbers are what they get.', financials: 'What it took in, what it kept and what it owns, as it reported them.', divisions: 'The trades it is in, and whether it would be worth more in pieces.', debt: 'What it owes, in the order it would be repaid. The stack is paid from the bottom up.', holders: 'Who owns it, and so who decides.' };
@@ -131,7 +132,7 @@ export const PAGES = [
     for: () => FOR[peek('co').tab] || FOR.overview,
     figures: (S, p) => { const c = S.cos[S.pv?.was[p] || p], f = facts(S, c), L = (FACES[peek('co').tab] || FACES.overview)(S, c, f); return c.pv && c.status === 'ch11' ? L.filter((x) => !/^(Market value|Enterprise value|EV)/.test(x.k)) : L; }, // it never had a share price
     first: (S, p) => { const c = S.cos[S.pv?.was[p] || p], f = facts(S, c), m = middle(S, c);
-      if (c.status === 'ch11') return 'It is in chapter 11: a court is deciding who gets what, and shareholders are asked last. Start with Debt.'; if (c.dis) return 'It is in trouble with its lenders, who are paid before shareholders are. Start with Debt.'; const at = FIRST[peek('co').tab]; if (at) return typeof at === 'function' ? at(c, f) : at; if (controls(S, 'P', p)) return 'It is yours. How much it owes, and whether it earns the interest, matter more to you than today’s price.'; if (f.cov && f.cov < 1.5) return 'Interest cover, before anything else. A cheap share in a company that cannot pay its interest is not cheap.';
+      if (c.status === 'ch11') return 'It is in chapter 11: a court is deciding who gets what, and shareholders are asked last. Start with Debt.'; if (c.dis) return 'It is in trouble with its lenders, who are paid before shareholders are. Start with Debt.'; const at = FIRST[peek('co').tab]; if (at) return typeof at === 'function' ? at(c, f) : at; const as = insider(S, c); if (as) return `“${as === 'control' ? 'What management tells you' : 'What the board is told'}”, at the top: what it really earns, before the market hears. ${as === 'control' ? 'It is free because you run it' : 'It comes with your seat on the board'}, and until it is public you may not trade on it. Then how much it owes, and whether it earns the interest.`; if (f.cov && f.cov < 1.5) return 'Interest cover, before anything else. A cheap share in a company that cannot pay its interest is not cheap.';
       return m && f.evx ? `EV / EBITDA, against its trade. Here it is ${mult(f.evx)}; the middle of ${IND[c.ind].name} is ${mult(m)}. ${f.evx < m * .85 ? 'Lower means cheap, or known to be ill. Find out which.' : f.evx > m * 1.15 ? 'Higher means people expect more of it. They may be right.' : 'So nobody thinks it much better or worse than the rest.'}` : 'Interest cover, then the news. Whether it can pay its way comes before whether it is cheap.'; },
     lessons: () => (peek('co').tab === 'debt' ? ['leverage', 'who-is-paid-first'] : peek('co').tab === 'holders' ? ['buying-it-all', 'company-cost'] : ['company-cost', 'cheap-or-dear']) },
 

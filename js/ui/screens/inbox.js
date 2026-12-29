@@ -10,6 +10,8 @@ import * as D from '../../engine/deals.js';
 import * as K from '../../engine/ch11.js';
 import * as law from '../../engine/legal.js';
 import * as ev from '../../engine/events.js';
+import { previewTell, previewBooks } from '../../engine/inside.js';
+import { booksRows } from '../inside.js';
 import * as M from '../../engine/manage.js';
 import * as L from '../../engine/lmt.js';
 import * as PV from '../../engine/room.js';
@@ -86,6 +88,9 @@ const LOOK = {
   'ev.choose'(S, a) { const P = ev.previewChoice(S, a); return { ok: P.ok, why: P.msg, line: P.msg, rows: [P.cost != null && ['Cost now', money(P.cost)], P.raise != null && ['Pay rise', pct(P.raise)], P.odds != null && ['Chance of a claim later', half(P.odds)]] }; },
   'tip.buy'(S, a) { const P = ev.previewTip(S, a); return { ok: P.ok, why: P.msg, line: P.ok ? `Usually within ${pct(P.err * 2, 0)} of the truth, and invented ${half(P.wrong)} of the time.` : P.msg, rows: [['Price', money(P.cost)], P.exp && ['Good until', P.expName], P.err && ['Accuracy, when true', `within ${pct(P.err * 2)}`]], warn: P.ok ? [`Every trade you make in ${S.cos[a.co].name} before the results is insider trading.`] : [] }; }, 'tip.pass': () => ({ now: true, line: 'You never saw it.' }),
 
+  'in.tell'(S, a) { const p = previewTell(S, a); return { ok: p.ok, why: p.msg, line: p.msg, rows: p.ok && [['A share today', px(p.px0)], ['Once it is out, about', `${px(p.px1)} (${spct(p.move)})`], ['Your shares gain or lose', money(p.yours)]], warn: p.ok && p.pend.length ? ['You have traded in it lately, knowing this. The Commission will set that beside today’s price.'] : [] }; },
+  'in.books'(S, a) { const p = previewBooks(S, a); return { ok: p.ok, why: p.msg, line: p.msg, rows: p.ok && booksRows(p), warn: a.how === 'quiet' ? ['The next report repeats figures you know to be false. That is a fraud of your own.'] : [] }; },
+
   'mg.sellseg'(S, a) { const x = M.salesOf(S, a.co).find((s) => s.id === a.sale), b = x?.bids[a.i]; if (!b) return { ok: false, why: 'The bids have lapsed.' }; const P = M.previewSale(S, a.co, { seg: a.seg, how: 'auction', px: b.px, sweep: a.sweep }); if (P.net == null) return { ok: P.ok, why: P.why }; return { ok: P.ok, why: P.why, line: `${money(b.px)}, or ${money(P.net)} after tax and fees${P.sweep?.prepay > .01 ? `. ${money(P.sweep.prepay)} of it goes to the lenders` : ''}.`, rows: [['Buyer', b.name], ['Price', `${money(b.px)}, against ${money(P.mv)} fair value`], ['Tax', money(P.tax)], ['After tax and fees', money(P.net)], P.sweep?.prepay > .01 && ['Goes to first-lien lenders', money(P.sweep.prepay)], P.created != null && [P.created >= 0 ? 'Better than keeping it by' : 'Worse than keeping it by', money(Math.abs(P.created))], P.before?.lev != null && P.after?.lev != null && ['Debt', `${mult(P.before.lev)} to ${mult(P.after.lev)} EBITDA`]], warn: (P.warn || []).slice(0, 2) }; },
   'mg.auction': () => ({ line: 'The bids lapse. Buyers remember for about two quarters.', rows: [['What happens', 'The division stays, and so does its manager']] }),
   'mg.policy': () => ({ now: true, line: 'They stop asking and start refinancing. You can take it back on the company’s page.' }), 'mg.ceo': () => ({ now: true, line: 'Four names, and what each would do to margins.' }),
@@ -119,7 +124,7 @@ export function look(a, m) { // memoised: by the day, or by the week while the c
 const LIVE = { deal: (S, x) => S.deals.some((d) => d.id === x), case: (S, x) => S.cases.some((c) => c.id === x && !c.outcome) || !!S.muni?.cases.some((c) => c.id === x), suit: (S, x) => S.suits.some((s) => s.id === x && s.status === 'open'), sale: (S, x) => (S.flags.sales || []).some((s) => s.id === x), co: (S, x) => S.cos[x] && S.cos[x].status !== 'dead', proc: (S, x) => !!S.pv?.live.some((p) => p.id === x) };
 export function moot(m) {
   const S = G.S, A = (m.acts || []).map((o) => o.act).filter((a) => a && !['rival.decline', 'tip.pass', 'law.silence', 'ch.wait', 'mg.auction'].includes(a.type)); if (m.done || !A.length) return false; if (m.deal && m.acts.every((o) => o.act?.type?.startsWith('deal.')) && !LIVE.deal(S, m.deal)) return true;
-  return A.every((a) => Object.keys(LIVE).some((k) => a[k] != null && !LIVE[k](S, a[k])) || a.lmt && !S.lmts.some((l) => l.id === a.lmt && (a.type === 'lmt.sue' ? l.stage === 'closed' && (!l.lit || l.lit === 'pending') : l.stage === 'soliciting')) || a.type === 'ev.choose' && !S.flags.evt?.ask?.[a.id]);
+  return A.every((a) => Object.keys(LIVE).some((k) => a[k] != null && !LIVE[k](S, a[k])) || a.lmt && !S.lmts.some((l) => l.id === a.lmt && (a.type === 'lmt.sue' ? l.stage === 'closed' && (!l.lit || l.lit === 'pending') : l.stage === 'soliciting')) || a.type === 'ev.choose' && !S.flags.evt?.ask?.[a.id] || a.type === 'in.books' && !S.flags.evt?.rot?.[a.co] || a.type === 'in.tell' && !previewTell(S, a).ok);
 }
 
 // ---------- replying ----------

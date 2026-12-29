@@ -6,7 +6,7 @@ import * as D from '../../engine/derivs.js';
 import { STRATEGIES, strategy, optionPayoff } from '../../analytics/forecast.js';
 import { account, ownWhy, actWhy } from '../../engine/market.js';
 import { groupOf, pos, ent, isCo, nameOf } from '../../engine/ledger.js';
-import { isInsider } from '../../engine/legal.js';
+import { previewInsider } from '../../engine/legal.js';
 import { vixOf } from '../../engine/macro.js';
 import { CMD, CMD_IDS } from '../../data/industries.js';
 import { money, pct, spct, px, num, shs, sum, clamp, sig, fmtDate, fmtMY, DAYS_YR, DAYS_QTR } from '../../engine/util.js';
@@ -118,7 +118,7 @@ function warnings(S, t, R) {
   const w = [], u = t.u; if (!R.ok) w.push(['down', R.msg]);
   if (R.O && R.O.maxLoss == null) w.push(['down', 'The loss has no ceiling. If the price runs, so does the bill.']);
   else if (t.legs.some((l) => l.q < 0) && R.O && !t.shares && -R.O.maxLoss > Math.max(5 * Math.abs(R.cost), .05 * Math.abs(freeCol(S, t.as)))) w.push(['warn', `You are selling insurance: ${money(-R.O.maxLoss)} at stake in the worst case for ${money(Math.max(0, -R.cost))} collected. The margin desk can ask for more along the way.`]);
-  if (u.t === 'eq' && isInsider(S, 'P', u.id)) w.push(['warn', 'You are an insider here. Options ahead of news are the first thing anybody subpoenas.']);
+  const pi = u.t === 'eq' ? previewInsider(S, 'P', u.id) : null; if (pi?.insider) w.push([pi.clean ? '' : 'warn', `You are an insider here. ${pi.msg}${pi.clean ? '' : ' Options bought ahead of news are the first thing anybody subpoenas.'}`]);
   const la = R.good && R.legs.find((l) => l.acts); if (la) w.push(['warn', actWhy(la.acts)]);
   const ln = R.good && R.legs.find((l) => l.own > .0025); if (ln) w.push(['warn', ownWhy(ln.own, -ln.sh)]);
   if (R.good && R.minOi < 8) w.push(['warn', `This is ${pct(1 / R.minOi, 0)} of the open interest in one of the legs. Size is costing you ${money(Math.max(0, R.away))} against the middle price.`]);
