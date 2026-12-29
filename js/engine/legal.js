@@ -283,9 +283,10 @@ function sue(S, a) {
 const RED = 70, ORDER = 3 * DAYS_YR, REPEAT = 1.5; // the order runs three years, and new heat under it counts half as much again
 const penalty = (nw, h) => Math.max(.05, nw * Math.min(.02, .0012 * (h / 20) ** 2)); // .12% of net worth at 20, .6% at 45, 1.5% at 70, never above 2%
 export const underOrder = (S, eid = 'P') => (S.ents[eid]?.order?.until ?? -1) > S.day;
+export const heatOf = (S, id, amt) => (amt > 0 ? amt * (id === 'P' ? lobbyShield(S, 'heat') : 1) * (id === 'P' ? S.diff?.heat ?? 1 : 1) * (underOrder(S, id) ? REPEAT : 1) : amt); // what it comes to for him: difficulty, lobbyists and an order counted
 export function addHeat(S, eid, amt, why = '') { // positive or negative; companies pass it up to whoever runs them
   const id = entOf(S, eid) ? eid : root(S, eid), e = entOf(S, id); if (!e || !num(amt) || !amt || !isPerson(S, id)) return 0;
-  const lob = id === 'P' ? lobbyShield(S, 'heat') : 1, x = amt > 0 ? amt * lob * (id === 'P' ? S.diff?.heat ?? 1 : 1) * (underOrder(S, id) ? REPEAT : 1) : amt, was = e.heat || 0;
+  const x = heatOf(S, id, amt), was = e.heat || 0;
   e.heat = clamp(was + x, 0, 100); const d = e.heat - was;
   if (Math.abs(d) >= .5) { (e.heatLog ||= []).push({ d: S.day, amt: sig(d, 3), why }); if (e.heatLog.length > 24) e.heatLog.shift(); }
   return d;
@@ -348,6 +349,8 @@ const held = (S, t) => t.sev > 0 && t.why.includes('books') && !!S.flags.evt?.ro
 export const pendingOn = (S, coId, kind) => (S.flags.law?.tr || []).filter((t) => t.who === 'P' && t.co === coId && t.sev > 0 && !t.fr && madeOn(t) === kind);
 export function newsBreak(S, coId, kind = null) { for (const t of S.flags.law?.tr || []) if (t.co === coId && t.sev > 0 && !t.fr && (!kind || !madeOn(t) || madeOn(t) === kind)) t.ev = Math.min(t.ev, S.day + 1); }
 export function swapShut(S, w) { for (const t of S.flags.law?.tr || []) if (t.w?.id === w.id) t.w.own = w.own; } // closed before the news was judged: what he did to the company himself still does not count as gain
+// A company leaves the market. What an insider had been told will move no price there any more, so the trades he made on it are closed; what a private company is thought to be worth next month is no measure of them. Everybody else's stay as they were.
+export function offTape(S, co) { const L = S.flags.law; if (L?.tr) L.tr = L.tr.filter((t) => !(t.co === co.id && t.sev > 0 && !t.fr && !t.db && !t.w && INNER.some((k) => t.why.includes(k)))); }
 const worth = (S, t) => (t.w ? cdsGain(S, t.w) : S.debts[t.db]?.px ?? t.p1);
 function reviewTrades(S) {
   const L = law(S).tr; if (!L.length) return;

@@ -652,6 +652,7 @@ function sweepNow(S, co, amt) { const T = sweepTest(S, co, 1e12), F = sum(T.loan
 const saleTax = (co, gain) => Math.max(0, gain - Math.min(co.nol, Math.max(0, gain) * .8)) * TAX;
 const findSeg = (co, id) => co.segs.find((s) => s.id === id);
 function sellable(S, co, seg) {
+  const lie = unsigned(S, co); if (lie) return lie;
   if (!seg) return 'No such division.'; if (co.segs.length < 2) return `${co.name} has only one business. Selling it is called selling the company.`;
   if (seg.silo && debtsOf(S, co).some((d) => d.silo === seg.silo && d.face > 0)) return `${seg.name} sits in an unrestricted subsidiary with its own lenders. Retire them first.`;
   return null;
@@ -729,7 +730,7 @@ function collect(S, x, co, seg) { // sealed bids: private value, an edge for a l
 }
 function runSales(S) {
   for (const x of [...(S.flags.sales || [])]) {
-    const co = S.cos[x.co], seg = co && findSeg(co, x.seg), drop = () => { S.flags.sales = S.flags.sales.filter((y) => y !== x); }; if (!co || shut(S, co) || sellable(S, co, seg) || root(S, co.id) !== x.by) { drop(); continue; } const you = root(S, co.id) === 'P';
+    const co = S.cos[x.co], seg = co && findSeg(co, x.seg), drop = () => { S.flags.sales = S.flags.sales.filter((y) => y !== x); }; const lie = co && unsigned(S, co); if (lie && (x.stage === 'bids' ? S.day <= x.until : S.day < x.exp)) continue; if (!co || shut(S, co) || sellable(S, co, seg) || root(S, co.id) !== x.by) { drop(); if (lie) inbox(S, { from: 'Harcastle Morrow & Co.', subj: `The sale of ${x.name} is off`, body: `The bidders asked for a letter from the auditors of ${co.name}, and there is none to be had. We would begin again once the accounts have been put right.`, cos: [co.id], kind: 'sale', pause: false }); continue; } const you = root(S, co.id) === 'P';
     if (x.stage === 'bids') { if (S.day > x.until) { drop(); (S.flags.tired ||= {})[x.seg] = S.day; S.log.push({ d: S.day, t: `Bids for ${x.name} lapsed unanswered.` }); } continue; }
     if (S.day < x.exp) continue; const bids = collect(S, x, co, seg), ok = bids.filter((b) => b.px >= x.reserve);
     if (!ok.length) { drop(); (S.flags.tired ||= {})[x.seg] = S.day; sway(S, co, 'sale', -.01); EV.reprice(S, [co.id]); if (you) inbox(S, { from: 'Harcastle Morrow & Co.', subj: `No takers for ${x.name}`, body: `${bids.length ? `The best bid was ${money(bids[0].px)}, short of your reserve of ${money(x.reserve)}.` : 'Nobody bid.'} We would let the business rest for two quarters. Buyers remember.`, cos: [co.id], kind: 'sale', pause: false }); continue; }
@@ -806,7 +807,8 @@ function doSpin(S, co, P, boss) {
   if (P._.cs.needed) payConsents(S, co, P._.cs); if (P.solvency.grade !== 'sound') recordFT(S, co, P.child.eqv, 'spinoff', boss, P.solvency.grade);
   const px0 = co.px, N = spinOff(S, co, P._.ids, { name: P.name, cashIn: P.seedCash }); N.boardBy = co.boardBy; N.status = co.status; cash(S, co.id, -P.costs, 'fee'); co.qx.fee += P.costs;
   if (P.debt > 0) { N.liq = 3; N.px = N.p0 = 1; issueDebt(S, N, { ...P._.sp, force: true }, { ...quoteDebt(S, N, P._.sp) }); const up = N.cash - P.seedCash; cash(S, N.id, -up, 'ma'); cash(S, co.id, up, 'ma'); }
-  distributeSpin(S, co, N); mark(S, N); mark(S, co); const f = clamp(co.px / Math.max(px0, .01), .05, 1); co.pd = co.pd.map((x) => sig(x * f, 5)); co.pw = co.pw.map((x) => sig(x * f, 5)); // charts are quoted ex-distribution, as real ones are
+  // R: false accounts nobody has found yet, and the division takes its share of them along
+  distributeSpin(S, co, N); const R = boss === 'P' && S.flags.evt?.rot?.[co.id]; if (R) S.flags.evt.rot[N.id] = { ...R, at: S.day }; mark(S, N); mark(S, co); const f = clamp(co.px / Math.max(px0, .01), .05, 1); co.pd = co.pd.map((x) => sig(x * f, 5)); co.pw = co.pw.map((x) => sig(x * f, 5)); // charts are quoted ex-distribution, as real ones are
   S.flags.sales = (S.flags.sales || []).filter((x) => !(x.co === co.id && P._.ids.includes(x.seg))); if (co.status === 'public') news(S, 'spinoff', { co: co.name, ceo: co.ceo.name, amt: money(N.px * N.shares) }, { cos: [co.id, N.id], imp: Math.max(1, bigness(S, co)), facts: { debt: P.debt > 0 } }); return N;
 }
 function runSpin(S, a) {
@@ -858,7 +860,7 @@ function runStartup(S, a) {
 // ---------- orderly liquidation ----------
 // Sell everything at a hurried price, pay everyone in order, hand back the rest. Only for the solvent.
 export function previewLiquidate(S, co, a = {}) {
-  co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }); if (err) return no(err); const who = root(S, a.as || 'P'), hc = clamp(.08 + .05 * S.mac.cr, .10, .25), P = co.port;
+  co = C(S, co); const err = shut(S, co, { deal: true, lmt: true }) || unsigned(S, co); if (err) return no(err); const who = root(S, a.as || 'P'), hc = clamp(.08 + .05 * S.mac.cr, .10, .25), P = co.port;
   const subs = Object.keys(P.eq).filter((k) => S.cos[k].status === 'private' || pos(S, co.id, k) > S.cos[k].shares * .5); if (subs.length) return no(`${co.name} controls ${subs.map((k) => S.cos[k].name).join(', ')}. Sell, float or fold ${subs.length > 1 ? 'them' : 'it'} first.`); if (P.fut.length + P.opt.length + P.swp.length) return no('Close the derivatives first. The clearing house does not attend liquidations.');
   const bid = Object.keys(P.eq).find((k) => P.eq[k].q > 0 && ownBid(S, co.id, k)); if (bid) return no(`It holds shares in ${S.cos[bid].name}, and your own offer for that company is open. A bidder may not sell into the price it made.`);
   if (S.suits.some((s) => s.dft === co.id && s.status === 'open')) return no('A company cannot dissolve out of a live lawsuit.');

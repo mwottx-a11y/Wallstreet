@@ -20,6 +20,7 @@ import { absorb, killCompany, settleNew, segBook, goPublic, asListed } from './c
 import * as lmt from './lmt.js';
 import * as deals from './deals.js';
 import * as legal from './legal.js';
+import * as Events from './events.js';
 
 const COUNSEL = 'Octavia Brandreth, restructuring counsel';
 const GRACE = 22;          // trading days in thirty calendar days: the usual cure period for a coupon, and about what creditors need to organise over unpaid principal
@@ -636,7 +637,7 @@ export function fileCh11(S, co, o = {}) {
   if (!co || co.status === 'dead') return no('There is nothing left to reorganise.'); if (co.status === 'ch11') return no(`${co.name} is already in chapter 11.`);
   if (co.deal) { deals.dropDeal?.(S, co.deal, `${co.name} filed for chapter 11`); if (co.deal && !S.deals.some((d) => d.id === co.deal)) co.deal = null; }
   for (const d of S.deals.filter((x) => x.by === co.id)) deals.dropDeal?.(S, d.id, 'the bidder filed for chapter 11');
-  if (co.status === 'dead') return no('There is nothing left to reorganise.');
+  if (co.status === 'dead') return no('There is nothing left to reorganise.'); if (S.flags.evt?.rot?.[co.id]?.told) Events.companyEvent(S, co, 'fraud'); // the schedules are sworn, so false accounts that he had been told of come out first (inside.js)
   let type = TYPES[o.type] ? o.type : 'free-fall', note = o.note || null; const vote = type === 'prepack' ? o.sealed || seal(S, co, o.plan) : null; if (vote && !vote.ok) { type = 'prenegotiated'; note = `Creditors were balloted on a prepackaged plan and it did not carry. ${vote.why || ''} The company files without the votes, to negotiate in court.`; } // section 1126(b): no ballots, no prepack
   const j = pickJudge(S, o.city), c = blankCase(S, co, type); delete co.sol; c.id = uid(S, 'K'); c.court = { city: j.city, judge: { ...j } }; c.by = o.by || 'company'; if (vote && !vote.ok) c.balked = true;
   S.cases.push(c); S.orders = S.orders.filter((x) => x.eid !== co.id);

@@ -662,7 +662,7 @@ export function previewClose(S, eid, id, force = false) { // what unwinding a sw
 function endSwap(S, eid, w, amt) { const e = ent(S, eid); e.port.swp = e.port.swp.filter((x) => x !== w); if (amt) { flow(S, eid, amt); realize(S, eid, amt, 0); } return amt; }
 function swapClose(S, a, force = false) {
   const x = previewClose(S, a.as, a.id, force); if (!x.ok) return x; const e = ent(S, a.as), w = e.port.swp.find((y) => y.id === a.id); if (!force && isCo(S, a.as) && e.cash + x.pays < 0) return no(`Unwinding costs ${money(-x.pays)}, which ${e.name} does not have.`);
-  if (w.kind === 'cds' && w.own) legal.swapShut(S, w); endSwap(S, a.as, w, x.pays); if (w.kind === 'trs') { const co = S.cos[w.co]; if (co.status === 'public') hedgeStock(S, a.as, co, -w.dir * w.q, -w.dir * x.impact * .75); inside(S, a.as, w.co, w.q * co.px, -w.dir); }
+  if (w.kind === 'cds' && w.own) legal.swapShut(S, w); endSwap(S, a.as, w, x.pays); if (w.kind === 'cds') { const v = knew(S, a.as, w.co); if (v?.pre.sev > 0 && v.pre.why.some((y) => y.till)) inside(S, a.as, w.co, w.n * w.rate, w.dir, { ...v, swap: { ...w, dir: -w.dir, own: undefined } }); } if (w.kind === 'trs') { const co = S.cos[w.co]; if (co.status === 'public') hedgeStock(S, a.as, co, -w.dir * w.q, -w.dir * x.impact * .75); inside(S, a.as, w.co, w.q * co.px, -w.dir); }
   return { ok: true, msg: `${x.label}: unwound, ${x.pays >= 0 ? 'receiving' : 'paying'} ${money(Math.abs(x.pays))}.`, pays: x.pays };
 }
 export function previewPhysical(S, eid, id) { // settle the swap to market and take (or hand over) the hedge
@@ -725,7 +725,7 @@ export function delist(S, co, info = {}) {
   }
   if (S.flags.otc) delete S.flags.otc[co.id];
 }
-const prevDelist = H.onDelist; H.onDelist = (S, co, info) => { prevDelist?.(S, co, info); if (co && info?.kind !== 'private' && /bankrupt|ch7|ch11|liquidat/.test(info?.kind || '') && debtsOf(S, co).some((d) => d.face > 1e-6)) creditEvent(S, co, 'bankruptcy'); delist(S, co, info || {}); };
+const prevDelist = H.onDelist; H.onDelist = (S, co, info) => { prevDelist?.(S, co, info); if (co && info?.kind === 'private') legal.offTape(S, co); if (co && info?.kind !== 'private' && /bankrupt|ch7|ch11|liquidat/.test(info?.kind || '') && debtsOf(S, co).some((d) => d.face > 1e-6)) creditEvent(S, co, 'bankruptcy'); delist(S, co, info || {}); };
 function sweep(S) { // catches anything that vanished or defaulted without telling the desk
   for (const L of S.lmts) if (L.stage === 'closed' && L.d1 === S.day - 1 && has(S.cos, L.co) && S.cos[L.co].status !== 'dead') H.onCreditEvent(S, S.cos[L.co], 'restructuring'); // somebody always asks the committee
   const refs = new Set(), debtors = new Set(), was = { ...S.flags.otc }; for (const [eid, e] of books(S)) {

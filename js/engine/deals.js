@@ -860,7 +860,7 @@ function walked(S, d, heat = 0) { // on the record
   const M = mem(S), r = d.root; M.walk[r] = [...walkouts(S, r), { d: S.day, co: d.tgt }].slice(-60); M.cred[r] = Math.max(.1, Math.min(M.cred[r] ?? 1, credence(S, r))); if (heat) LEGAL.addHeat?.(S, r, heat, `announced and withdrew offers, most recently for ${S.cos[d.tgt].name}`);
 }
 // The accounts of the company turn out to be false, and the seller knew. No agreement survives that, and nobody owes a fee for leaving.
-export function soured(S, co) { for (const d of dealsOn(S, co.id)) if (d.root !== 'P' && d.kind !== 'proxy') drop(S, d, 'the accounts were false'); }
+export function soured(S, co) { for (const d of dealsOn(S, co.id)) if (d.root !== 'P' && d.kind !== 'proxy') { if (co.ctrl === 'P') mail(S, d, { subj: `${co.name}: the buyer has gone`, body: `${who(S, d)} had offered ${money(offerVal(S, d) * co.shares)} on accounts that were false, and has withdrawn. Nobody owes a fee. What the shares are worth without the offer is on the screen.`, pause: false }); drop(S, d, 'the accounts were false'); } }
 const mac = (S, d) => d.e0 > 0 && trueEbitda(S.cos[d.tgt]) < d.e0 * .62; // a material adverse change: courts want it large and durable
 
 // ---------- the agencies ----------
@@ -1016,7 +1016,7 @@ function countBallots(S, d) {
   news(S, 'proxy_win', tk, { cos: [co.id], imp, facts: { all: half ? false : co.def.stag ? null : true } }); const back = Math.min(d.cost, Math.max(0, co.cash)); if (back > 0) { spent(S, co.id, back); cash(S, d.by, back, S.cos[d.by] ? 'other' : 'deal'); if (S.cos[d.by]) S.cos[d.by].qx.one += back; } // the winners vote themselves their expenses
   if (half) M.seats[co.id] = { root: d.root, n: 1, next: S.day + RULES.meeting, d: S.day }; else { delete M.seats[co.id]; co.boardBy = d.root; }
   finish(S, d, 'done', `won with ${fpct(f, 0)}`); if (!half) refreshControl(S, co); const ran = co.ctrl === d.root;
-  if (mine(d)) mail(S, d, { subj: `${co.name}: you won`, body: half ? `${fpct(f, 0)} of the vote, and one class of directors out of three. They will be given a smaller room. The next annual meeting is a year away, and winning it gives you the majority. The court will not let anyone hurry it.` : ran ? `${fpct(f, 0)} of the vote. The board is yours for as long as your group holds ${fpct(RULES.proxyStake, 0)}, the rights plan is yours to redeem, and your expenses have been reimbursed by a unanimous vote of the people you just appointed.` : `${fpct(f, 0)} of the vote, but with ${fpct(own)} of the shares you cannot hold the chair.` });
+  if (mine(d)) mail(S, d, { subj: `${co.name}: you won`, body: half ? `${fpct(f, 0)} of the vote, and one class of directors out of three. They will be given a smaller room. The seat is yours while your group holds ${fpct(RULES.proxyStake, 0)} of the shares. The next annual meeting is a year away, and winning it gives you the majority. The court will not let anyone hurry it.` : ran ? `${fpct(f, 0)} of the vote. The board is yours for as long as your group holds ${fpct(RULES.proxyStake, 0)}, the rights plan is yours to redeem, and your expenses have been reimbursed by a unanimous vote of the people you just appointed.` : `${fpct(f, 0)} of the vote, but with ${fpct(own)} of the shares you cannot hold the chair.` });
 }
 
 // ---------- greenmail ----------

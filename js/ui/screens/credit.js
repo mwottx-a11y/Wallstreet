@@ -1,7 +1,7 @@
 // Credit: broken paper first, then the whole market, the Treasury desk, what you own, and a page for every tranche.
 import { h, G, local, phone, panel, kpi, kpis, btn, table, tabs, seg, slider, number, select, field, check, chip, note, empty, kv, term, chg, tone, FMT, modal, drawModal } from '../kit.js';
 import { line, fan, bars, scatter, capStack } from '../charts.js';
-import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth, ordersNote } from '../parts.js';
+import { coCell, coLink, who, wire, Seal, statusChip, accrRow, accrNote, poss, failing, tenth, ordersNote, insideDebt } from '../parts.js';
 import { swapSheet } from './swaps.js';
 import { debtsOf, totalDebt, root, groupOf, nameOf, ent, isCo, accrued } from '../../engine/ledger.js';
 import { yld, fwdShort, rankName, RATINGS, estEbitda, eyes, duration, capital, defaultEV, carry } from '../../engine/valuation.js';
@@ -12,7 +12,6 @@ import { previewDebt } from '../../engine/trade.js';
 import { cdsSpread } from '../../engine/derivs.js';
 import * as lmt from '../../engine/lmt.js';
 import * as court from '../../engine/ch11.js';
-import { previewInsider } from '../../engine/legal.js';
 import * as MU from '../../engine/muni.js';
 import { muniBasis } from '../../engine/ledger.js';
 import { muniTicket } from './munis.js';
@@ -88,10 +87,10 @@ export function tradeSheet(id, side = 1, o = {}) {
   const max = () => (st.side > 0 ? maxBuy() : have()), init = () => (st.side < 0 ? have() : Math.min(maxBuy(), o.face ?? tenth(S, st.as, D, .1))); st.face = init();
   const set = (v) => { st.face = Math.max(0, v); drawModal(); };
   modal({ title: () => `${st.side > 0 ? 'Buy' : 'Sell'} ${c.name} ${D.name}`, explain: { id: 'bond', at: () => ({ d: D, c, as: st.as, side: st.side, face: st.face, cost: st.face * D.px }) }, body: () => {
-    const mx = max(), p = st.face > 0 ? look(st.side * st.face) : null, k = cls(), aff = c.ctrl === 'P', tot = k?.votes || D.face, y0 = k ? k.yours : mineIn(S, D), f = p?.face != null ? p.face : 0, out = p?.avg ? outcomes(S, D, p.avg) : [], fin = p?.cost > 0 && financed(S, st.as, p.cost), ins = previewInsider(S, st.as, c.id), need = (x) => x * tot * 1.002 - y0;
+    const mx = max(), p = st.face > 0 ? look(st.side * st.face) : null, k = cls(), aff = c.ctrl === 'P', tot = k?.votes || D.face, y0 = k ? k.yours : mineIn(S, D), f = p?.face != null ? p.face : 0, out = p?.avg ? outcomes(S, D, p.avg) : [], fin = p?.cost > 0 && financed(S, st.as, p.cost), ins = insideDebt(S, st.as, c, D), need = (x) => x * tot * 1.002 - y0;
     const goal = [[1 / 3, 'A third'], [.5, 'Half']].map(([x, l]) => ({ l, f: need(x) })).filter((x) => x.f > 0), far = goal.find((x) => x.f > mx);
     return h('div.grid', h('div.w6.col', h('div.row', seg([[1, 'Buy'], [-1, 'Sell']], st.side, (v) => { st.side = v; st.face = init(); drawModal(); }, { label: 'Side' }), h('div.sp'), h('div', h('span.mut.sm', 'Last price '), h('b', cents(D.px)))),
-      asField(S, st, c.id, (v) => { st.as = v; st.face = init(); drawModal(); }),
+      asField(S, st, c.id, (v) => { st.as = v; st.face = init(); drawModal(); }), ins?.top,
       st.side < 0 && !(have() > 0) ? note(`${st.as === 'P' ? 'You own' : nameOf(S, st.as) + ' owns'} none of this issue, and nobody lends bonds to short. Default protection does the same job.`) : [
         field('Face amount, $ millions', number(sig(st.face, 5), set, { min: 0, id: 'cr-face' })),
         h('input', { type: 'range', 'aria-label': 'Face amount', min: 0, max: 1000, step: 1, value: scale(st.face, mx), oninput: (e) => set(unscale(+e.target.value, mx)) }),
@@ -99,7 +98,7 @@ export function tradeSheet(id, side = 1, o = {}) {
         st.side > 0 && far && h('p.sm.mut', `${far.l} of the class takes ${money(far.f)} more face. ${look(1e9).avail < far.f ? `Only ${money(look(1e9).avail)} is for sale.` : `You can pay for ${money(mx)}.`}`)],
       st.side > 0 && mx < 1e-4 && note(`${st.as === 'P' ? 'You have' : S.cos[st.as].name + ' has'} nothing to buy it with. ${st.as === 'P' ? 'Sell something, or trade as a company you control.' : 'Only cash counts: companies have no margin account.'}`, 'warn'), p && !p.ok && note(p.msg, 'down'), st.side > 0 && p?.ok && [ordersNote(S, st.as, busy(st.as), p.bp, p.cost > busy(st.as).of(p.bp) + 1e-6)].filter(Boolean).map(([t, x]) => note(x, t)), p?.crosses?.map((x) => note(x.t, x.tone === 'good' ? 'up' : 'warn')),
       st.side > 0 && aff && note('You control the borrower. Paper you hold is disregarded in votes, though it is still paid.', 'warn'),
-      c.status === 'ch11' && note('This is a claim in a bankruptcy. It pays no interest while the case runs, and is not marginable for much.', 'warn'), failing(S, c) && note(`${failing(S, c)[1]} Bring a lawyer.`, 'warn'), ins?.insider && note(ins.clean || ['NOTE', 'CONV'].includes(D.kind) ? ins.msg : `${ins.msg} A loan is not usually a security, so this trade is not one the Commission counts. The other side may still ask what you knew.`, ins.clean ? '' : 'warn')),
+      c.status === 'ch11' && note('This is a claim in a bankruptcy. It pays no interest while the case runs, and is not marginable for much.', 'warn'), failing(S, c) && note(`${failing(S, c)[1]} Bring a lawyer.`, 'warn'), ins?.note),
     h('div.w6.col', p?.avg && kv([['Fill price', `${cents(p.avg)}`], [st.side > 0 ? 'Yield at that price' : 'Yield given up', yp(p.ytm), 'yield-to-worst'], [st.side > 0 ? 'Cost' : 'Proceeds', h('b', money(Math.abs(p.cost)))], ...accrRow(p), fin && ['Of which borrowed on margin', `${money(fin.b)} at ${pct(fin.r)}`, 'margin-account'], st.side > 0 && [st.as === 'P' ? 'The most you could pay, on margin' : 'Free cash', money(p.bp)], ['Your share of the class', aff ? 'disregarded' : `${pct(y0 / tot)} to ${pct(clamp((y0 + f) / tot, 0, 1))}`, 'required-lenders']]),
       p?.avg && st.side > 0 && h('div', h('h4', { style: { marginBottom: '4px' } }, 'What you would make'), kv(out.map((x) => [x.label, h('span', { class: tone(x.ret) }, `${money(x.ret * (p.cost - p.accr))} (${spct(x.ret, 0)})`)])), h('p.sm.mut', { style: { marginTop: '6px' } }, c.status === 'ch11' ? 'Payouts at three values for the business, before the length of the case.' : `The price implies a ${pct(lifePd(S, D), 0)} chance of default before maturity${fin ? ', and margin interest comes off the top' : ''}.`)), accrNote(p),
       p?.avg && st.side < 0 && (() => { const pos = ent(S, st.as).port.debt[id], g = pos ? Math.abs(p.face) * (p.avg - pos.cost / pos.q) : 0; return kv([['Average price paid', cents(pos ? pos.cost / pos.q : 0)], ['Gain on the sale', h('span', { class: tone(g) }, money(g))], ['Left afterwards', money(have() + p.face)]]); })())); },
