@@ -174,7 +174,8 @@ const WRITES = {
   'corp.js': 4, // new companies, and the day a company joins or leaves the exchange
   'deals.js': 8, // arbitrageurs in the bidder's shares and out again (both with stir), a premium going home, a merger, a rating after a buyout, greenmail (once in two years), a 13D and its reversal
   'derivs.js': 1, // hedges, on the tally of trades
-  'events.js': 10, // chance
+  'events.js': 11, // chance, and a trial tried out on a copy (inside.js)
+  'inside.js': 1, // guidance: the drift that results would have brought, once a quarter, and always the truth
   'legal.js': 1, // a court takes a pill away, at most once a year
   'manage.js': 1, // the rating after a distressed tender, by size
   'market.js': 5, // the tape

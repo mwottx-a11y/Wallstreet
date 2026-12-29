@@ -79,7 +79,7 @@ test('a custom resolver owns the outcome, and settles on terms rather than cash'
 });
 
 test('who counts as an insider, and what it costs', () => {
-  const S = run(game('ins'), 12), base = audit(S), [a, b] = plain(S, 500); assert.equal(L.isInsider(S, 'P', a.id), false); buy(S, a, .12); assert.equal(L.isInsider(S, 'P', a.id), true); assert.equal(L.insiderWhy(S, 'P', a.id)[0].k, 'holder');
+  const S = run(game('ins'), 12), base = audit(S), [a, b] = plain(S, 500); assert.equal(L.isInsider(S, 'P', a.id), false); buy(S, a, .12); assert.equal(L.isInsider(S, 'P', a.id), false, 'ten per cent tells him nothing'); assert.ok(L.previewInsider(S, 'P', a.id).ten);
   buy(S, a, .55); assert.equal(a.ctrl, 'P'); assert.equal(L.insiderWhy(S, 'P', a.id)[0].k, 'control'); S.ents.P.cash = 400;
   const t = act(S, { type: 'tip.buy', co: b.id }); assert.ok(t.ok, t.msg); assert.equal(L.insiderWhy(S, 'P', b.id)[0].k, 'tip'); const pv = pure(S, () => L.previewInsider(S, 'P', b.id), 'previewInsider'); assert.equal(pv.risk, 'high');
   const h0 = S.ents.P.heat, r = L.insiderCheck(S, 'P', b.id, 80, 'buy'); assert.ok(r.flagged); let guard = 0;

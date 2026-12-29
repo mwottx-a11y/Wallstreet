@@ -20,6 +20,7 @@ DONE: js/engine/legal.js, js/engine/events.js, test/legal-events.test.mjs. The 2
 - `heatView(S,eid='P')` -> `{heat,band,log[],susp[{d,co,name,sd,amt,profit,r,sev,why,pts}],sanc[{d,how,amt,co}],barred,odds (of an inquiry, per quarter),matter (suit id),lobby,pending,order,stakes:{pen,share,trial:[lo,hi],red,hot,bar,text}}`. `stakes` is what an inquiry opened today would start from; print `text`.
 - `underOrder(S,eid)`: a consent order runs (three years after any sanction on a file opened above heat 70). New heat counts 1.5x under it.
 - `isBarred(S,eid)`
+- For the player the reasons come from `known` in inside.js: what he has been told, graded by how far it would move the shares. Ten per cent alone is no reason. `clean`: he is inside and nothing he knows matters; `ten`: only a large holder.
 - `insiderCheck(S,eid,coId,amt,side ±1|'buy'|'sell')` -> `{flagged,sev,why[]}`. The trade is judged one day after the next report, trial result or guidance, on the two-day move net of the index.
 - `isInsider(S,eid,coId)` -> bool; `insiderWhy(S,eid,coId)` -> `[{k:'tip'|'committee'|'deal'|'sale'|'control'|'board'|'holder',sev,txt}]`. `sale`: the bank has been hired to sell a company you run, or an offer for it has arrived that nobody else has heard of; a purchase made then is judged by the bid
 - `previewInsider(S,eid,coId)` -> `{insider,why[],sev,report (day),window:'open'|'closed',risk:'none'|'low'|'material'|'high',msg}`

@@ -18,6 +18,7 @@ export const H = {
   // onBought(S, co, d)          the purchase d of a private company has closed: priv.js starts the cover and the earn-out
   // onSold(S, pay)              a private company he ran has been bought from him, and pay is his part of the price
   // beforeFloat(S, co), onFloat(S, co)   he floats a private company: a sentence if something has to come out first, and then the settling of what it still owes on the purchase
+  // onAbsorb(S, A, B)           A is about to swallow B whole: false accounts go with it into a company of the player's, and he answers to a buyer he said nothing to (inside.js)
   // onWindUp(S, co)             he is about to wind up a private company: a sentence if something that nobody had mentioned has to be dealt with first
   // onClosure(S, co, seg, dRev) the owner has shut a works, and dRev of the company's sales went with it
   // lent                        not a call: whose stream, counter and lists S is running on ('private', 'municipal'), or absent. Neither half runs inside the other

@@ -84,6 +84,7 @@ export function pooled(A, B) { // what A's books say when B has been folded into
 // The later payment promised to a private company's seller falls due in full when the business goes to somebody else, or into another company. What was booked for it was only what it was expected to cost.
 export const owedLater = (co) => (co.pv?.earn ? Math.max(0, co.pv.earn.max - co.pv.earn.book) : 0);
 export function absorb(S, A, B, paid) {
+  H.onAbsorb?.(S, A, B);
   if (B.pv?.earn) { B.otherL += owedLater(B); delete B.pv.earn; }
   const bookB = B.cash + B.nwc + B.ppe + B.intang + portMV(S, B) - totalDebt(S, B) - B.otherL;
   const { owed, ...books } = pooled(A, B); A.fat = mixFat(A, B.segs, fatOf(B)); for (const s of B.segs) A.segs.push({ ...s, silo: null }); mergeSame(A); // copies: the target keeps a frozen record of itself

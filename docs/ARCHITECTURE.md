@@ -27,6 +27,7 @@ engine/group      dealings between a controller and his companies: the fair pric
 engine/lmt        documents and liability-management transactions
 engine/ch11       bankruptcy court
 engine/legal      suits, SEC, inside information
+engine/inside     what management tells the player about a company he runs or sits on the board of: free, daily, and what follows from knowing it
 engine/ai         rivals and credit funds
 engine/events     company events, colour news, IPO pipeline, tips
 engine/career     missions, achievements, reputation, score, endings
@@ -106,13 +107,21 @@ Quarter = { d,rev,ebitda,est,da,int,inc,gain,one,ebt,tax,ni,sh,eps,capex,dnwc,cf
 (`closeQuarter`). That is what inside information *is* in this game. `trueEbitda` vs `estEbitda`. It is centred so that a print is
 worth on average what was expected.
 **Who knows what.** Only the engine's own events may read the truth about a company the player does not run. Everything shown or quoted to him goes
-through valuation.js: `eyes(S, co)` (the accounts if he runs it, his research while it is fresh, otherwise the market's estimate), `segsSeen` and
+through valuation.js: `eyes(S, co)` (the accounts if he runs it, the board papers if he has a seat, his research while it is fresh, otherwise the market's estimate), `segsSeen` and
 `segWorth` for divisions, `asSeen(S, co)` for a copy of the company as an outsider would model it, `asKnown` for one with his research in it, and
 `street(S, ...ids)` for a world a preview can work in: those copies, without the stakes nobody has filed and the approaches nobody has announced.
 The market's belief is one number, spread evenly over the divisions (`belief`), so prices, estimates and forecasts all come from the same place. A
 merger does not reveal it (`pooled` in corp.js adds the two surprises up); results do. What the engine works out and keeps (`co.liq`, `d.odds`, a
-rating) counts as shown. `test/leak.test.mjs` reads two worlds that differ only in what is hidden and wants the same words from both: run it with
+rating) counts as shown. A fraud nobody has found is hidden from its own board as well. `test/leak.test.mjs` reads two worlds that differ only in what is hidden and wants the same words from both: run it with
 `LEAK=20` to see what differs, `PART=pages|desks|deals|lab|sums` for one part and `SEED=leak7` (or 8, 9, 10) for another world.
+**What management tells him** is `inside(S, co)` in inside.js: earnings against the market's belief, what results day will do to a share, loans and covenant, an approach, a trial's result, false accounts. `role(S, co)` stands at its head (`'control'`, `'board'`, or null), and
+nothing about a company he is outside of may come from that file. `lines` and `short` are its words; the page, the ticket and the letters share them. What it holds:
+- It keeps nothing in a world where he is inside nothing: `S.flags.inside` is opened on the first day he is. Its letters are numbered from 9,000,000 and its days are picked by `hash`, so it takes no public number and no public draw. `daily` writes at most one first letter a day however many companies there are, and afterwards only
+  what matters: a surprise of 8% or more in the three weeks before results, a covenant the results would break, a trial's result, false accounts. Only the last stops the clock.
+- `known(S, co)` is what of it he may not trade on, and `insiderWhy` in legal.js uses it for the player alone. Control and a seat weigh as much as the results would move the shares (`MAT`), and not by the calendar; a holding over ten per cent weighs nothing, being a rule about round trips (16(b), `shortSwing`). What he learned he goes on knowing after he sells out, until
+  the results (`'knew'`). `alone(S, co)`: all his, and no bonds in other hands, so nobody to deceive. Rivals are judged by the chair, as before.
+- `in.tell {co, what: 'guide'|'trial'}` publishes the truth and nothing else: `hid` goes to nought, with the drift that results would have brought, once between two reports and not in the last week before one. `Legal.newsBreak` has earlier trades judged by it.
+- `S.flags.evt.rot[co]` (false accounts) does not come out while he is inside and has not been told (`holds`). `told` is set ten to twenty trading days after he comes in; then `in.books {co, how: 'tell'|'quiet'|'press'|'resign'}`, and `blame` says how that changes the suits and the Commission's interest. In a company nobody outside owns part of, `ownUp` puts the books right without a headline. `H.onAbsorb` carries them into a company of his that swallows the liar whole, and has a stranger who bought it from him sue if he had been told.
 Equity is `equityValue(V, D, vol)`; there is no separate "P/E theory". To change a price, change a cause:
 `co.sent` (asset-level sentiment, mean-reverts over a year), `co.flow` (equity-level pressure, half-life ~8 weeks),
 fundamentals (`seg.*`), or the capital structure.
@@ -207,7 +216,7 @@ Import cycles between feature modules are fine as long as nothing is *called* at
 
 ## The two halves together (docs/EXPANSION.md)
 - **Order.** `priv` registers after `ch11`, whose `H.onDistress` it wraps; `muni` last, because its day ends in a mark of every town after everything that moves an employer. `G.start` calls `open(S)`, then `ensure(S)`.
-- **Whose dice.** `within(S, f)` lends the engine to the private register, `own(S, f)` to the towns, and `H.lent` says which is in place. One inside the other throws. Numbers: public under 5,000,000, private from there, municipal from 7,000,000.
+- **Whose dice.** `within(S, f)` lends the engine to the private register, `own(S, f)` to the towns, and `H.lent` says which is in place. One inside the other throws. Numbers: public under 5,000,000, private from there, municipal from 7,000,000, and letters from his own managers from 9,000,000 (inside.js, which lends itself the counter for one letter and needs no dice).
 - **An untouched world is the same world with them or without them** (`test/join.test.mjs`), so neither may take a public number or a public draw before the player has done something.
 - **A private employer** is known to its town by what is announced: whole, in court, sold to a competitor, or closed. What the player learns of it by signing or paying must not be worth anything in the town's bonds.
 

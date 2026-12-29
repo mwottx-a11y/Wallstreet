@@ -1,6 +1,6 @@
 // What management tells whoever runs a company or sits on its board: what is said, to whom, and when; what follows from it in law; and that nobody else notices.
 import test from 'node:test'; import assert from 'node:assert/strict'; import { readFileSync } from 'node:fs'; import { gunzipSync } from 'node:zlib';
-import { newGame, step, act, audit } from '../js/engine/index.js'; import * as I from '../js/engine/inside.js'; import * as L from '../js/engine/ledger.js'; import * as W from '../js/engine/legal.js'; import * as E from '../js/engine/events.js'; import { trueEbitda, estEbitda, eyes, coRev } from '../js/engine/valuation.js'; import { startDeal } from '../js/engine/deals.js';
+import { newGame, step, act, audit } from '../js/engine/index.js'; import * as I from '../js/engine/inside.js'; import * as L from '../js/engine/ledger.js'; import * as W from '../js/engine/legal.js'; import * as E from '../js/engine/events.js'; import { trueEbitda, estEbitda, eyes, coRev } from '../js/engine/valuation.js'; import { startDeal } from '../js/engine/deals.js'; import { absorb } from '../js/engine/corp.js'; import { H } from '../js/engine/hooks.js';
 const game = (seed, days = 12, o = {}) => { const S = newGame({ seed, years: 0, scenario: 'modern', difficulty: 'heir', ...o }); S.ents.P.cash = 20000; run(S, days); return S; };
 const run = (S, n) => { for (let i = 0; i < n; i++) { step(S); if (S.over) S.over = null; } return S; }, clone = (x) => JSON.parse(JSON.stringify(x)), near = (a, b, tol, m = '') => assert.ok(Math.abs(a - b) <= tol, `${m} ${a} and ${b}`), clean = (S) => assert.deepEqual(audit(S), []);
 const pure = (S, f) => { const a = JSON.stringify(S), r = f(); assert.equal(JSON.stringify(S), a, 'looking changed something'); return r; };
@@ -77,6 +77,11 @@ test('a director is told as well, and may press the board or leave it', () => {
 });
 test('false accounts in a private company of his own: the books are put right, he is told, and nobody sues', () => {
   const S = game('own'), c = plain(S)[0]; take(S, c, .7); L.moveShares(S, 'P', c, L.publicFloat(c), c.px); for (const k of Object.keys(c.holders)) if (k !== 'P') L.transferShares(S, k, 'P', c, c.holders[k], c.px); c.status = 'private'; L.refreshControl(S, c); rotten(S, c); const t = trueEbitda(c); until(S, () => !S.flags.evt.rot[c.id], 25); const m = post(S).filter((x) => /false/.test(x.subj)); assert.equal(m.length, 1); assert.ok(m[0].pause); assert.ok(trueEbitda(c) < t * .85); assert.equal(suits(S, c).length, 0); assert.ok(!S.news.some((n) => n.key === 'fraud' && n.cos.includes(c.id))); clean(S);
+});
+
+test('swallowed whole: into a company of his the false accounts go along and are found there; sold to a stranger by a man who knew, they come back as a suit', () => {
+  const S = game('swallow'), [a, b] = plain(S); take(S, a, .6); run(S, 30); rotten(S, b, .4, 3); take(S, b, .6); absorb(S, a, b, b.px * b.shares); assert.ok(!S.flags.evt.rot[b.id]); const R = S.flags.evt.rot[a.id]; assert.ok(R.x > 0 && R.x < .4 && R.from === b.name); L.refreshControl(S, a); S.order = S.order.filter((i) => i !== b.id); b.status = 'dead'; for (const m of [S.ents, S.cos]) for (const k in m) delete m[k].port.eq[b.id]; until(S, () => S.flags.evt.rot[a.id]?.told, 25); assert.match(post(S).at(-1).body, new RegExp(`everything that came with ${b.name}`));
+  for (const told of [true, false]) { const { S: U, c } = cooked('rot3'); if (told) { until(U, () => U.flags.evt.rot[c.id]?.told, 25); act(U, { type: 'in.books', co: c.id, how: 'quiet' }); run(U, 1); } const big = plain(U, 4000, 1e6)[0], n = U.suits.length, heat = U.ents.P.heat; H.onAbsorb(U, big, c); assert.equal(U.suits.length, n + (told ? 1 : 0)); if (told) { const s = U.suits.at(-1); assert.ok(s.dft === 'P' && s.plf === big.id && s.amt > 1); assert.ok(U.ents.P.heat > heat + 10); } else assert.equal(U.ents.P.heat, heat, 'he did not know'); }
 });
 
 // ---------- the post, and everybody else ----------
