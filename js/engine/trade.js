@@ -37,7 +37,7 @@ export function stockRoom(S, eid, co, dq, px) {
 export function crossings(co, a, b, had = false, has2 = false) { // what changes when a group's stake moves from a to b
   const out = []; const up = (x) => a < x && b >= x;
   if (up(.05)) out.push({ at: .05, tone: 'warn', t: 'That is through 5%: a Schedule 13D is due, and the market reads those faster than you can write them.' });
-  if (a <= .1 + 1e-9 && b > .1 + 1e-9) out.push({ at: .1, tone: 'warn', t: 'Above 10% you are a statutory insider, and profits on a round trip inside six months are the company\'s to claim.' });
+  if (a <= .1 + 1e-9 && b > .1 + 1e-9) out.push({ at: .1, tone: 'warn', t: 'Above 10% you are a statutory insider, and a profit on a round trip inside six months is the company\'s to claim. It tells you nothing about the company: that takes control, or a seat on the board.' });
   if (co.def.pill && up(co.def.pill)) out.push({ at: co.def.pill, tone: 'bad', t: `That is through the ${pct(co.def.pill, 0)} trigger on the poison pill, which was put there for exactly this.` });
   if (!had && has2) out.push({ at: .5, tone: 'good', t: `You now control ${co.name}. The furniture is included.` }); if (had && !has2) out.push({ at: .5, tone: 'bad', t: `Control of ${co.name} has gone with it.` });
   if (a >= .05 && b < .05) out.push({ at: .05, tone: '', t: 'The group is back under 5% and may stop filing.' }); return out;

@@ -9,14 +9,15 @@ import { HEADLINES } from '../data/newsdesk.js';
 import { rnd, rndn, rrange, rint, chance, pick, pickW, shuffle, clamp, sig, sum, money, pct, spct, num, px as fpx, fmtDate, DAYS_YR, DAYS_QTR } from './util.js';
 import { H } from './hooks.js';
 import { news, inbox, fillTpl } from './news.js';
-import { ent, cash, moveShares, addDebt, reduceDebt, debtsOf, totalDebt, publicFloat, refreshControl, cashOutEquity, groupStake } from './ledger.js';
+import { ent, cash, moveShares, addDebt, reduceDebt, debtsOf, totalDebt, publicFloat, refreshControl, cashOutEquity, groupStake, seated } from './ledger.js';
 import { capital, equityValue, hazard, repriceDebt, trueEbitda, estEbitda, coRev, segEV } from './valuation.js';
 import { newCeo, newSeg, makeCompany, genDocs, assignLenders, setCoupons } from './state.js';
 import { minCash } from './company.js';
 import { vixOf } from './macro.js';
-import { buyingPower } from './market.js';
+import { buyingPower, netWorth } from './market.js';
 import { newTicker, settleNew, absorb, killCompany } from './corp.js';
 import * as Legal from './legal.js';
+import * as Inside from './inside.js';
 
 const evt = (S) => (S.flags.evt ||= { last: {}, strikes: {}, fx: [], rot: {}, vac: {}, prov: {}, tiny: {}, pipe: [], ask: {}, sig: {}, ind: {}, fill: [], offers: {}, trials: {}, letter: 0 });
 const mcap = (co) => co.px * co.shares;
@@ -27,6 +28,8 @@ const finite = (x) => typeof x === 'number' && isFinite(x);
 const nextReport = (S, co) => S.day + (((co.rd - S.day) % DAYS_QTR + DAYS_QTR) % DAYS_QTR || DAYS_QTR);
 
 // ---------- repricing ----------
+// What a share would be marked at with the company as it stands, or as a copy of it would stand. Pure.
+export function quotePx(S, co, k = capital(S, co)) { let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p); return p; }
 // Mark companies to their changed fundamentals now, without noise, and carry the move into the index
 // and today's last print. Idempotent: calling it when nothing changed changes nothing.
 export function reprice(S, ids) {
@@ -34,8 +37,7 @@ export function reprice(S, ids) {
   for (const id of ids) {
     const co = S.cos[id]; if (!co || co.status === 'dead' || co.status === 'ch11' || !(co.shares > 0)) continue;
     const k = capital(S, co), was = co.px; co.ev = k.EV; co.v = k.V; co.h = hazard(S, k.V, k.D, k.vol, co.liq);
-    let p = Math.max(equityValue(k.V, k.D, k.vol), k.V * .0015) / co.shares * Math.exp(co.flow); if (H.dealPx) p = H.dealPx(S, co, p);
-    if (!isFinite(p)) continue; co.px = Math.max(.01, p); if (co.status === 'public') dV += (co.px - was) * co.shares;
+    const p = quotePx(S, co, k); if (!isFinite(p)) continue; co.px = Math.max(.01, p); if (co.status === 'public') dV += (co.px - was) * co.shares;
     if (co.pd.length) co.pd[co.pd.length - 1] = sig(co.px, 5); if (S.day % 5 === 4 && co.pw.length) co.pw[co.pw.length - 1] = sig(co.px, 4);
     repriceDebt(S, co, k);
   }
@@ -83,15 +85,22 @@ const EVENTS = {
   guidance_up: { base: 0, w: { '*': 1 }, run: (S, co, seg, x) => guide(S, co, seg, x, 1) },
   guidance_down: { base: 0, w: { '*': 1 }, run: (S, co, seg, x) => guide(S, co, seg, x, -1) },
   fraud: { base: 0, w: { '*': 1 }, run(S, co, seg, x) {
-    const E = evt(S), y = E.rot[co.id]?.x ?? clamp(.22 + .16 * x, .2, .6); delete E.rot[co.id];
-    const hole = sig(Math.max(0, co.cash - minCash(co)) * y * .6, 3), overs = coRev(co) * y * .15; if (hole > 0) cash(S, co.id, -hole, 'other'); co.qx.one -= hole;
-    for (const s of co.segs) hit(s, { rev: -y * .22, mgn: -y * .55, q: -.10 * y / .4 }); co.sent -= .08; const old = co.ceo.name; vacate(S, co, 1);
-    return { ceo: old, amt: money(sig(hole + overs, 2)), fraud: y }; } },
+    const E = evt(S), R = E.rot[co.id], y = R?.x ?? clamp(.22 + .16 * x, .2, .6), { hole, overs } = faked(co, y); delete E.rot[co.id]; if (hole > 0) cash(S, co.id, -hole, 'other'); co.qx.one -= hole;
+    for (const s of co.segs) hit(s, unfake(y)); co.sent -= .08; const old = co.ceo.name; if (!(R?.told && (co.ceo.since ?? -999) > R.d && mine(co))) vacate(S, co, 1); // the man he hired since had nothing to do with it
+    const amt = money(sig(hole + overs, 2)); return { ceo: old, amt, fraud: y, ...(R?.own ? { hl: `${co.name} says its own accounts were false`, body: `${R.own === 'board' ? 'The board' : 'The new owner'} found ${amt} that was not there and published it before anybody else could. Prior-year statements should no longer be relied upon. Analysts asked who had known, and were given a date.` } : {}) }; } },
   strike_end: { base: 0, w: {}, run(S, co) {
     const E = evt(S), k = E.strikes[co.id]; if (!k) return null; delete E.strikes[co.id]; const seg = co.segs.find((s) => s.id === k.seg) || co.segs[0];
     heal(S, co, seg, k.lost * .85, 16); hit(seg, { q: -k.raise * .22 }); return { pct: pct(k.raise) }; } },
   ceo_in: { base: 0, w: {}, run(S, co) { const was = co.ceo; delete evt(S).vac[co.id]; co.ceo = newCeo(S); co.ceo.since = S.day; co.sent += co.ceo.skill * .012; return { ceo: co.ceo.name, facts: { interim: !!was.interim, cutter: co.ceo.cost >= .6 } }; } },
 };
+const faked = (co, y) => ({ hole: sig(Math.max(0, co.cash - minCash(co)) * y * .6, 3), overs: coRev(co) * y * .15 }), unfake = (y) => ({ rev: -y * .22, mgn: -y * .55, q: -.10 * y / .4 });
+// The company as it will be when that is out, on a copy, and as a finished trial will leave it: for whoever has been told. trialed takes the division most likely to be the one.
+export function restated(S, co, y) { const { hole, overs } = faked(co, y), c = { ...co, cash: co.cash - hole, qx: { ...co.qx, one: co.qx.one - hole }, sent: co.sent - .08 - .014 * (.6 + co.ceo.skill), segs: co.segs.map((s) => ({ ...s })) }; for (const s of c.segs) hit(s, unfake(y)); return { co: c, hole, overs }; }
+export function trialed(co, t) {
+  const c = { ...co, segs: co.segs.map((s) => ({ ...s })) }, W = EVENTS.trial_win.w, seg = c.segs.filter((s) => W[s.ind]).sort((a, b) => W[b.ind] * b.rev - W[a.ind] * a.rev)[0]; if (!seg) return c; const x = t.sev * sizeF(co), w = seg.rev / coRev(co); hit(seg, t.win ? { g: .040 * x, q: .05 * x } : { g: -.042 * x, q: -.05 * x }); c.sent += (t.win ? .10 : -.11) * x * w; return c;
+}
+// The same in a company that nobody outside owns: the books are put right, and there is neither a headline nor a class to sue.
+export function ownUp(S, id) { const co = coOf(S, id); if (!co || !evt(S).rot[id]) return; EVENTS.fraud.run(S, co); evt(S).last[id] = S.day; reprice(S, [id]); }
 const BASE_KEYS = Object.keys(EVENTS).filter((k) => EVENTS[k].base > 0);
 const affinity = (co, key) => { const W = EVENTS[key].w, R = coRev(co) || 1; let a = 0; for (const s of co.segs) a += (W[s.ind] ?? W['*'] ?? 0) * s.rev / R; return a; };
 const sizeF = (co) => clamp(1.3 - .28 * Math.log10(Math.max(coRev(co), 30) / 300), .4, 1.45); // one factory matters less to a company with forty
@@ -111,13 +120,15 @@ export function companyEvent(S, c, key = null, sev = null) {
   const co = typeof c === 'string' ? coOf(S, c) : c; if (!co || co.status === 'dead' || co.status === 'ch11' || (key && !Object.hasOwn(EVENTS, key))) return null;
   key ||= pickW(S, BASE_KEYS, (k) => (EVENTS[k].ok && !EVENTS[k].ok(S, co) ? 0 : EVENTS[k].base * affinity(co, k))); if (!key) return null;
   const T = EVENTS[key], u = rnd(S), s = finite(sev) ? clamp(sev, .1, 3) : .4 + 1.1 * u * u, x = s * sizeF(co); if (T.ok && !T.ok(S, co)) return null;
-  const segs = co.segs.filter((g) => T.w[g.ind] || T.w['*']), seg = pickW(S, segs.length ? segs : co.segs, (g) => (T.w[g.ind] ?? T.w['*'] ?? 1) * g.rev) || co.segs[0], p0 = co.px;
+  const segs = co.segs.filter((g) => T.w[g.ind] || T.w['*']), seg = pickW(S, segs.length ? segs : co.segs, (g) => (T.w[g.ind] ?? T.w['*'] ?? 1) * g.rev) || co.segs[0], p0 = co.px, said = key === 'fraud' ? Inside.blame(S, co.id, evt(S).rot[co.id]) : null;
   const tok = T.run(S, co, seg, x); if (!tok) return null;
   evt(S).last[co.id] = S.day; reprice(S, [co.id]); const move = co.px / p0 - 1, cap = mcap(co);
-  if (!tok.done) news(S, key, { co: co.name, t: co.id, ceo: co.ceo.name, pct: pct(Math.abs(move), 0), px: fpx(co.px), city: cityOf(co), ...tok }, { cos: [co.id], imp: key === 'fraud' ? (cap > 2000 || mine(co) ? 3 : 2) : ['ceo_in', 'strike_end'].includes(key) && !mine(co) ? (cap > 15000 ? 1 : 0) : cap > 15000 || mine(co) || S.watch.includes(co.id) ? 2 : 1, facts: tok.facts });
+  if (!tok.done) news(S, key, { co: co.name, t: co.id, ceo: co.ceo.name, pct: pct(Math.abs(move), 0), px: fpx(co.px), city: cityOf(co), ...tok }, { cos: [co.id], imp: key === 'fraud' ? (cap > 2000 || mine(co) ? 3 : 2) : ['ceo_in', 'strike_end'].includes(key) && !mine(co) ? (cap > 15000 ? 1 : 0) : cap > 15000 || mine(co) || S.watch.includes(co.id) ? 2 : 1, facts: tok.facts, ...(tok.hl ? { hl: tok.hl, body: tok.body } : {}) });
   if (['guidance_up', 'guidance_down', 'fraud', 'trial_win', 'trial_fail'].includes(key)) Legal.newsBreak?.(S, co.id);
   if (key === 'fraud') { // the class action writes itself
-    Legal.fileSuit?.(S, { kind: 'class', plf: 'PUB', dft: co.id, amt: Math.max(2, p0 * co.shares * Math.max(0, -move) * rrange(S, .12, .3)), merit: rrange(S, .6, .85), days: rint(S, 220, 480), title: `In re ${co.name} Accounting Litigation` });
+    const amt = Math.max(2, p0 * co.shares * Math.max(0, -move) * rrange(S, .12, .3)) * said.amt, q = { kind: 'class', plf: 'PUB', amt, merit: Math.min(.95, rrange(S, .6, .85) * said.merit), days: rint(S, 220, 480) };
+    Legal.fileSuit?.(S, { ...q, dft: co.id, title: `In re ${co.name} Accounting Litigation` }); // milder if the company said it first, heavier if somebody had been told and kept it (inside.js blame)
+    if (said.him) Legal.fileSuit?.(S, { ...q, dft: 'P', co: co.id, amt: Math.min(amt * said.him, Math.max(1, netWorth(S, 'P') * .1)), title: `Shareholders of ${co.name} v. ${S.ents.P.name || 'its owner'}` }); if (said.heat) Legal.addHeat?.(S, 'P', said.heat, said.why);
   }
   return { key, co: co.id, sev: s, move: co.px / p0 - 1 };
 }
@@ -129,7 +140,7 @@ function followUps(S) { // daily: strikes end, chairs are filled, sales return, 
   const E = evt(S);
   for (const id in E.strikes) { const co = S.cos[id]; if (!co || co.status === 'dead' || co.status === 'ch11') delete E.strikes[id]; else if (S.day >= E.strikes[id].end) companyEvent(S, co, 'strike_end', 1); }
   for (const id in E.vac) { const co = S.cos[id], v = E.vac[id]; if (!co || co.status === 'dead' || !co.ceo.interim) delete E.vac[id]; else if (S.day >= v.due + (mine(co) ? 30 : 0) && co.status !== 'ch11') companyEvent(S, co, 'ceo_in', 1); }
-  for (const id in E.rot) { const co = S.cos[id]; if (!co || co.status === 'dead' || co.status === 'ch11') delete E.rot[id]; else if (S.day >= E.rot[id].due) companyEvent(S, co, 'fraud'); }
+  for (const id in E.rot) { const co = S.cos[id]; if (!co || co.status === 'dead' || co.status === 'ch11') delete E.rot[id]; else if (S.day >= E.rot[id].due && !Inside.holds(S, co)) companyEvent(S, co, 'fraud'); }
   for (const id in E.trials) { const co = S.cos[id], t = E.trials[id]; if (!co || co.status === 'dead') delete E.trials[id]; else if (S.day >= t.due) { delete E.trials[id]; companyEvent(S, co, t.win ? 'trial_win' : 'trial_fail', t.sev); } }
   for (const id in E.ask) { const a = E.ask[id]; if (!S.cos[a.co] || S.cos[a.co].status === 'dead') delete E.ask[id]; else if (S.day > a.exp) choose(S, { id, how: a.def }); }
   if (S.day % 5 === 0) {
@@ -344,7 +355,7 @@ const TIP_ERR = .006, RES_ERR = .035, FALSE = .17; // against a typical hidden s
 const QUIET = 15; // trading days before results when nobody at a company will talk to an analyst, nor its suppliers: what research finds has to be held through other people's news
 function infoCheck(S, id, cost, eid = 'P') {
   const co = coOf(S, id); if (!co || co.status === 'dead') return { ok: false, msg: 'No such company, or no longer.' }; if (co.status === 'ch11') return { ok: false, msg: 'Everything worth knowing about it has been filed with the court.' };
-  if (mine(co)) return { ok: false, msg: 'You run it. Walk down the corridor.' }; if (buyingPower(S, eid, null) < cost && ent(S, eid).cash < cost) return { ok: false, msg: `That costs ${money(cost)}, which you do not have about you.` }; return null;
+  if (mine(co)) return { ok: false, msg: 'You run it. Walk down the corridor.' }; if (seated(S, 'P', co)) return { ok: false, msg: 'You sit on its board. It is in the papers they send you.' }; if (buyingPower(S, eid, null) < cost && ent(S, eid).cash < cost) return { ok: false, msg: `That costs ${money(cost)}, which you do not have about you.` }; return null;
 }
 export function previewTip(S, { co: id } = {}) {
   const co = coOf(S, id), o = S.flags.evt?.offers?.[id], cost = co ? (o && o.exp >= S.day ? o.px : tipCost(S, co)) : 0, bad = infoCheck(S, id, cost); if (bad) return { ...bad, cost };
@@ -375,7 +386,7 @@ function buyResearch(S, { co: id }) {
 }
 function umber(S) { // weekly: now and then a letter with no return address
   const E = evt(S); for (const k in E.offers) if (E.offers[k].exp < S.day) delete E.offers[k];
-  if (S.day - E.letter < 45 || !chance(S, .13)) return; const P = S.ents.P.port.eq, pool = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !mine(c) && nextReport(S, c) - S.day > 8 && !(S.flags.tips?.[c.id]?.exp >= S.day));
+  if (S.day - E.letter < 45 || !chance(S, .13)) return; const P = S.ents.P.port.eq, pool = S.order.map((i) => S.cos[i]).filter((c) => c.status === 'public' && !mine(c) && !seated(S, 'P', c) && nextReport(S, c) - S.day > 8 && !(S.flags.tips?.[c.id]?.exp >= S.day));
   const co = pickW(S, pool, (c) => (E.rot[c.id] ? 4 : E.trials[c.id] ? 4 : c.hid ** 2 * 1500) * (P[c.id] || S.watch.includes(c.id) ? 4 : 1) * (mcap(c) > 200 ? 1 : .3) + .01); if (!co) return; E.letter = S.day;
   const px = sig(tipCost(S, co) * rrange(S, .6, .95), 2), exp = S.day + 10, t = pick(S, HEADLINES.insider_tip); if (ent(S, 'P').cash < px && buyingPower(S, 'P') < px) return; E.offers[co.id] = { px, exp };
   inbox(S, { from: 'Mr. Umber', subj: fillTpl(t.h, { co: co.name }), body: `${fillTpl(t.b, { co: co.name })} The enclosed card says ${money(px)}, and gives the name of a bench. The company reports on ${fmtDate(S, nextReport(S, co))}.`, acts: [{ label: `Meet him (${money(px)})`, act: { type: 'tip.buy', co: co.id }, tone: 'bad' }, { label: 'Burn the letter', act: { type: 'tip.pass', co: co.id } }], exp, def: null, pause: true, kind: 'tip', cos: [co.id] });

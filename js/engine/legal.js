@@ -14,6 +14,7 @@ import { personName } from './state.js';
 import * as Events from './events.js';
 import * as Career from './career.js';
 import * as Ai from './ai.js';
+import * as Inside from './inside.js';
 
 export const MEAN = .68;        // average award as a share of the claim, when there is one
 const MONTH = 20;        // trading days between legal bills
@@ -301,6 +302,8 @@ export function heatView(S, eid = 'P') {
 const verdictDay = (S, co) => { const t = S.flags.tips?.[co.id]?.trial && Events.catalysts?.(S).find((c) => c.co === co.id); return (t ? t.due : nextReport(S, co)) + 1; }; // when the tape tells
 const nextReport = (S, co) => { const k = ((co.rd - S.day) % DAYS_QTR + DAYS_QTR) % DAYS_QTR; return S.day + (k || DAYS_QTR); };
 const onCommittee = (S, eid, coId) => S.cases.some((c) => c.co === coId && !c.outcome && c.ucc && ((eid === 'P' && c.ucc.player) || (c.ucc.members || []).some((m) => m === eid || m?.id === eid || m?.eid === eid)));
+// The player is judged by what he has been told (inside.js known): control and a seat weigh as much as the results would move the shares, and ten per cent of the shares tells him nothing at all. That is a rule about
+// quick round trips (section 16(b), below). For anybody else the chair itself is the reason, as before.
 export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   const co = coOf(S, coId), who = S.ents[eid] ? eid : root(S, eid), out = []; if (!co || co.status === 'dead' || !S.ents[who]) return out;
   const add = (k, sev, txt) => out.push({ k, sev, txt }), tip = S.flags.tips?.[coId];
@@ -309,24 +312,27 @@ export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   if (onCommittee(S, who, coId)) add('committee', .85, 'a seat on the creditors\' committee');
   if (S.deals.some((d) => d.tgt === coId && d.by !== eid && (d.root || root(S, d.by)) === who && (d.announced === false || d.secret || ['talks', 'secret', 'plan', 'prep', 'draft'].includes(d.stage)))) add('deal', .9, 'an unannounced bid');
   if (co.ctrl === who && (S.flags.ma?.shop?.[coId]?.due || S.deals.some((d) => d.tgt === coId && !d.announced && d.kind !== 'proxy' && (d.root || root(S, d.by)) !== who))) add('sale', .9, 'a sale of the company that nobody has been told about');
+  if (who === 'P') { if (co.status === 'private' && Inside.alone(S, co)) return []; out.push(...Inside.known(S, coId)); return out.sort((a, b) => b.sev - a.sev); }
   if (co.ctrl === who) add('control', .5, 'control of the company'); else if (co.boardBy === who || S.flags.ma?.seats?.[coId]?.root === who) add('board', .55, 'a seat on the board');
   if (groupStake(S, who, co) > .1) add('holder', .3, 'a holding above 10%');
   return out.sort((a, b) => b.sev - a.sev);
 }
 export function isInsider(S, eid, coId) { return insiderWhy(S, eid, coId).length > 0; }
 const windowed = (w) => ['control', 'board', 'holder'].includes(w); // ordinary insiders may trade when there is nothing to know
-const severity = (S, co, why) => { if (!why.length) return 0; const shut = nextReport(S, co) - S.day <= 25; return Math.max(...why.map((w) => (windowed(w.k) && !shut ? w.sev * .3 : w.sev))); };
+const severity = (S, co, why) => { if (!why.length) return 0; if (why.some((w) => w.till)) return why[0].sev; const shut = nextReport(S, co) - S.day <= 25; return Math.max(...why.map((w) => (windowed(w.k) && !shut ? w.sev * .3 : w.sev))); };
+const who = (S, eid) => (S.ents[eid] ? eid : root(S, eid));
 export function previewInsider(S, eid, coId) { // for the trade ticket. Pure.
   const co = coOf(S, coId); if (!co) return null; const why = insiderWhy(S, eid, coId), sev = severity(S, co, why), rd = nextReport(S, co), shut = rd - S.day <= 25;
-  return { insider: why.length > 0, why: why.map((w) => w.txt), sev, report: rd, window: shut ? 'closed' : 'open', risk: sev > .7 ? 'high' : sev > .35 ? 'material' : sev > 0 ? 'low' : 'none', msg: !why.length ? 'You know what everybody knows.' : `You have ${why.map((w) => w.txt).join(' and ')}. Results are due in ${rd - S.day} trading days, and the Commission reads tapes backwards from the news.` };
+  const said = who(S, eid) === 'P' ? Inside.warning(S, coId) : null, big = !why.length && co.status === 'public' && groupStake(S, who(S, eid), co) > .1;
+  return { insider: why.length > 0, clean: !!said?.clean, ten: big, why: why.map((w) => w.txt), sev, report: rd, window: shut ? 'closed' : 'open', risk: sev > .7 ? 'high' : sev > .35 ? 'material' : sev > 0 ? 'low' : 'none', msg: said && !why.some((w) => w.k === 'tip' || w.k === 'ballot' || w.k === 'committee' || w.k === 'deal') ? said.msg : big ? 'You own more than 10%, which tells you nothing that others do not know. It only means that a profit made by buying and selling within six months belongs to the company.' : !why.length ? 'You know what everybody knows.' : `You have ${why.map((w) => w.txt).join(' and ')}. Results are due in ${rd - S.day} trading days, and the Commission reads tapes backwards from the news.` };
 }
 // Called after a trade. amt = $m of exposure, side = +1 / -1 (or 'buy' / 'sell'). Nothing happens
 // today: the trade goes on a list and is judged by what the next report does to the price.
 export function insiderCheck(S, eid, coId, amt, side = 1) {
   const co = coOf(S, coId), by = eid, who = S.ents[eid] ? eid : root(S, eid); if (!co || co.status === 'dead' || !num(amt) || !amt || !isPerson(S, who)) return { flagged: false, why: [] };
   const sd = side === 'buy' ? 1 : side === 'sell' ? -1 : Math.sign(side) * Math.sign(amt) || 1, a = Math.abs(amt), why = insiderWhy(S, eid, coId), sev = severity(S, co, why), L = law(S).tr;
-  const t = L.find((x) => x.co === coId && x.by === by && x.sd === sd && x.d === S.day);
-  if (t) { t.px = (t.px * t.amt + co.px * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: a, px: co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? Math.max(verdictDay(S, co), why.some((w) => w.k === 'sale') ? (S.flags.ma?.shop?.[coId]?.due || S.day) + 20 : 0) : S.day + 46 });
+  const t = L.find((x) => x.co === coId && x.by === by && x.sd === sd && x.d === S.day && !(x.sev > 0 && !sev)); // what he bought once it was published does not join what he bought before
+  if (t) { t.px = (t.px * t.amt + co.px * a) / (t.amt + a); t.amt += a; if (sev > t.sev) { t.sev = sev; t.why = why.map((w) => w.k); } } else L.push({ who, by, co: coId, d: S.day, sd, amt: a, px: co.px, ix: S.idx, sev, why: why.map((w) => w.k), ev: sev ? Math.max(why[0].till ?? verdictDay(S, co), why.some((w) => w.k === 'sale') ? (S.flags.ma?.shop?.[coId]?.due || S.day) + 20 : 0) : S.day + 46 });
   if (L.length > 120) L.shift();
   return { flagged: sev > .35, sev, why: why.map((w) => w.txt) };
 }

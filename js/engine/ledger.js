@@ -109,6 +109,7 @@ export function root(S, eid) {
 }
 export function votesBy(S, co) { const m = {}; for (const k in co.holders) { const r = root(S, k); m[r] = (m[r] || 0) + co.holders[k]; } return m; }
 export function groupStake(S, eid, co) { let s = 0; for (const k in co.holders) if (k === eid || root(S, k) === eid) s += co.holders[k]; return co.shares > 0 ? s / co.shares : 0; }
+export const seated = (S, eid, co) => co?.status === 'public' && co.ctrl !== eid && S.flags.ma?.seats?.[co.id]?.root === eid; // one class of directors on a staggered board, won at a meeting (deals.js)
 export const controls = (S, eid, coId) => eid === coId || S.cos[coId]?.ctrl === eid;
 export const groupOf = (S, eid) => S.order.filter((id) => S.cos[id].ctrl === eid && S.cos[id].status !== 'dead');
 let depth = 0; // a change of control cascades to everything the company itself controls

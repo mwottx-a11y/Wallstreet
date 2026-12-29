@@ -6,7 +6,7 @@
 import { IND, CMD } from '../data/industries.js';
 import { CEO_TRAITS } from '../data/people.js';
 import { ncdf, clamp, DAYS_YR, DAYS_QTR } from './util.js';
-import { accrued, cpnOf, paidTo, owedBy, controls, root, groupStake } from './ledger.js';
+import { accrued, cpnOf, paidTo, owedBy, controls, seated, root, groupStake } from './ledger.js';
 
 export const BASE10Y = .042;
 
@@ -93,11 +93,11 @@ export function known(S, co) {
 export const veiled = (S, co) => !!co?.pv && (co.status === 'dead' || co.status === 'private' && co.ctrl !== 'P');
 // The one gate for everything that reads the accounts: null, or the sentence that refuses.
 export const closedBook = (S, id) => { const co = S.cos[id]; return co?.pv && co.status !== 'dead' && known(S, co) < 2 ? `${co.name} is private. Its accounts are not published, and you have not been shown them.` : null; };
-// What the player knows of a company's earnings: the accounts if he runs it, his own research while it is fresh, otherwise what the market believes. pts is what that puts on
+// What the player knows of a company's earnings: the accounts if he runs it, the board papers if he sits on its board, his own research while it is fresh, otherwise what the market believes. pts is what that puts on
 // every division's margin, or takes off it (kSeg is the same as a multiple). Anything shown or quoted to him about earnings goes through here.
 export function eyes(S, co) {
   const t = trueEbitda(co), R = coRev(co), raw = t + R * hqCost(co), r = S.flags.research?.[co.id]; let e = estEbitda(co), src = 'Street estimates', err = null;
-  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (co.pv) { const x = S.pv?.seen?.[co.id]; if (known(S, co) === 2 && Number.isFinite(x?.e)) { e = x.e; src = 'your accountants'; err = x.err ?? null; } else src = co.status === 'ch11' ? 'the schedules filed in court' : informed(S, co) ? 'the reports its lenders and directors get' : 'the seller’s book'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
+  if (controls(S, 'P', co.id)) { e = t; src = 'management accounts'; } else if (seated(S, 'P', co)) { e = t; src = 'the board papers'; } else if (co.pv) { const x = S.pv?.seen?.[co.id]; if (known(S, co) === 2 && Number.isFinite(x?.e)) { e = x.e; src = 'your accountants'; err = x.err ?? null; } else src = co.status === 'ch11' ? 'the schedules filed in court' : informed(S, co) ? 'the reports its lenders and directors get' : 'the seller’s book'; } else if (r && Number.isFinite(r.est) && S.day <= (r.exp ?? (r.d || 0) + 65)) { e = r.est; src = 'your own research'; err = r.err ?? null; }
   return { ebitda: e, src, err, pts: R > 0 ? (e - t) / R : 0, kSeg: Math.abs(raw) > 1e-6 ? (e + R * hqCost(co)) / raw : 1 };
 }
 export const segsSeen = (S, co, pts = eyes(S, co).pts) => co.segs.map((s) => ({ ...s, mgn: s.mgn + pts })); // its divisions on the same view
