@@ -13,6 +13,7 @@ function stage(seed, days) {
   const late = pick('newly bankrupt', deep); claims(late); sink(late, .75); ok(K.fileCh11(S, late, { type: 'prenegotiated' }), 'a third case'); tried.push(late.id);
   // his own: one company outright, one with outside holders
   const mine = pick('his', (c) => c.segs.length > 1 && cap(c) > 300 && cap(c) < 2500 && L.publicFloat(c) > c.shares * .85), half = pick('half his', (c) => cap(c) > 200 && cap(c) < 1500 && L.publicFloat(c) > c.shares * .7); own(mine, .8); own(half, .55);
+  const sat = pick('on whose board he sits', (c) => c.segs.length > 1 && cap(c) > 400 && cap(c) < 5000 && !c.def.pill && L.publicFloat(c) > c.shares * .5); own(sat, .09); sat.def.stag = true; S.flags.ma.seats[sat.id] = { root: 'P', n: 1, next: S.day + 250, d: S.day }; step(S); // one class of directors, and the papers that go with it
   // what he holds elsewhere, what he has paid to know, and what he has working
   const far = (c) => ((c.rd - S.day) % 65 + 65) % 65 > 18; // nobody will talk to an analyst in the three weeks before results
   const one = pick('a single business', (c) => c.segs.length === 1 && cap(c) > 800 && Math.abs(c.hid) > .03), many = pick('a conglomerate', (c) => c.segs.length > 2 && cap(c) > 800 && Math.abs(c.hid) > .02), known = pick('researched', (c) => far(c) && c.segs.length > 1 && cap(c) > 500 && Math.abs(c.hid) > .02), told = pick('tipped', (c) => cap(c) > 500 && Math.abs(c.hid) > .02), pinch = pick('a loss-maker', (c) => far(c) && (trueEbitda(c) < 0 || c.h > .05)), big = pick('large', (c) => cap(c) > 20000);
@@ -30,8 +31,8 @@ function stage(seed, days) {
   const Q = S.pv.order.map((i) => S.cos[i]).filter((c) => !c.pv.hurt && c.debt.length > 1), ill = S.pv.live.find((p) => p.kind === 'hurt')?.co, forSale = S.pv.live.find((p) => p.kind === 'sale')?.co, plain = Q.find((c) => !procOf(S, c.id)), [read, dug] = Q.filter((c) => c !== plain && c.id !== forSale); if (!forSale) throw new Error('nothing private is for sale');
   S.pv.seen[read.id] = { ca: S.day - 5, lvl: 1 }; S.pv.seen[dug.id] = { ca: S.day - 30, lvl: 2, d: S.day - 9, exp: S.day + 120, e: +(estEbitda(dug) * 1.013).toPrecision(5), err: .015, flaw: 'tax' }; P.within(S, () => { P.list(S, read, S.day + 40); P.list(S, dug, S.day + 30); }); ok(act(S, { type: 'pv.bid', proc: procOf(S, dug.id).id, ev: marketEV(S, dug) * 1.1, debt: 0 }), 'a sealed offer'); const secret = [plain.id, forSale, ill, read.id, dug.id].filter(Boolean); // the last two are for sale, and he is in for one of them
   const bad = audit(S); if (bad.length) throw new Error(bad[0]); const alive = (l) => [...new Set(l.map((c) => c.id ?? c))].filter((i) => S.cos[i].status !== 'dead' && S.cos[i].ctrl !== 'P');
-  const sale = (S.flags.sales || []).map((x) => x.co).slice(0, 2), visit = alive([one, many, known, told, pinch, big, prey, wary, crept, ...sale, troubled]), debts = visit.concat(tried).map((i) => S.cos[i].debt.find((d) => S.debts[d].kind !== 'RCF' && S.debts[d].face > 5)).filter(Boolean).slice(0, 6);
-  return { S: clone(S), where: { mine: [mine.id, half.id].filter((i) => S.cos[i].ctrl === 'P'), visit, debts, weak: [...tried, troubled.id].filter((i) => S.cos[i].status !== 'dead'), bids: alive([one, many, prey, pinch, crept]), crept: crept.id, secret } };
+  const sale = (S.flags.sales || []).map((x) => x.co).slice(0, 2), visit = alive([sat, one, many, known, told, pinch, big, prey, wary, crept, ...sale, troubled]), debts = visit.concat(tried).map((i) => S.cos[i].debt.find((d) => S.debts[d].kind !== 'RCF' && S.debts[d].face > 5)).filter(Boolean).slice(0, 6);
+  return { S: clone(S), where: { mine: [mine.id, half.id].filter((i) => S.cos[i].ctrl === 'P'), visit, debts, weak: [...tried, troubled.id].filter((i) => S.cos[i].status !== 'dead'), bids: alive([one, many, prey, pinch, crept]), crept: crept.id, sat: sat.id, secret } };
 }
 
 // Another truth under the same estimate, in the run rate and in the quarter so far. The market's belief is t - |t|(exp(hid) - 1), spread evenly over the divisions.
@@ -43,9 +44,10 @@ export function disguise(S, c, h) {
 // expected of it (the market pays for both every day, in segMult, and the wire reports the changes); overheads (they are in the accounts); a judge's record and a lender's
 // temperament (each has a page that says so); how loyal a chief executive is (the type is public); the odds of a suit between lenders (counsel has read the same documents);
 // what the experts in a bankruptcy will say, which is drawn from the seed and not from the business; and the companies the player runs, whose accounts are open to him.
+const told = (S, id) => S.cos[id].ctrl === 'P' || S.flags.ma?.seats?.[id]?.root === 'P'; // he runs it, or sits on its board: management tells him what it knows, and what it has not found out yet nobody can
 export function twist(S0) {
   const S = clone(S0); let flip = 1;
-  for (const id of S.order) { const c = S.cos[id]; if (c.status === 'dead' || c.ctrl === 'P') continue; flip = -flip;
+  for (const id of S.order) { const c = S.cos[id]; if (c.status !== 'dead' && c.ctrl !== 'P' && told(S, id)) c.ceo.skill = -c.ceo.skill; if (c.status === 'dead' || told(S, id)) continue; flip = -flip;
     disguise(S, c, Math.max(-.44, Math.min(.44, (c.hid || 0) + flip * .11)));
     c.ceo.skill = Math.max(-1, Math.min(1, -c.ceo.skill + .3 * flip)); // how good he really is. The trait is public, and so is what he has done
   }
@@ -53,7 +55,7 @@ export function twist(S0) {
   for (const id of S.pv?.order || []) { const c = S.cos[id]; flip = -flip; disguise(S, c, Math.max(-.4, Math.min(.4, (c.hid || 0) + flip * .13))); c.pv.flaw = c.pv.flaw ? null : { k: Object.keys(FLAW)[(id.charCodeAt(0) + id.charCodeAt(4)) % 5], x: .07, out: false }; c.ceo.skill = -c.ceo.skill; if (known(S, c) < 2) { c.lax = .2 - (c.lax || 0); c.fat = .42 - c.fat; } if (known(S, c) < 1 && !c.pv.hurt) { c.cash = c.cash * 1.7 + 1; c.liq = 5.5 - c.liq; c.h *= 3; for (const i of c.debt) S.debts[i].px *= .97; } }
   if (S.pv) { S.pv.rng = (S.pv.rng ^ 0x3c3c3c3c) >>> 0; for (const p of S.pv.live) if (p.n) p.n = 7 - p.n; }
   // What is about to happen.
-  const E = S.flags.evt || {}; for (const id in E.trials) { E.trials[id].win = !E.trials[id].win; E.trials[id].sev = 1.6 - E.trials[id].sev; } E.rot = Object.fromEntries(S.order.filter((i) => S.cos[i].status === 'public' && S.cos[i].ctrl !== 'P' && !E.rot?.[i] && !S.flags.research?.[i]).slice(0, 5).map((i) => [i, { d: S.day - 9, due: S.day + 20, x: .4 }]).concat(Object.entries(E.rot || {}).filter(([i]) => S.flags.research?.[i]))); for (const p of E.pipe || []) { p.due += 9; } for (const k in E.vac || {}) E.vac[k].due += 11; for (const k in E.strikes || {}) E.strikes[k].end += 9;
+  const E = S.flags.evt || {}; for (const id in E.trials) { E.trials[id].win = !E.trials[id].win; E.trials[id].sev = 1.6 - E.trials[id].sev; } E.rot = Object.fromEntries(S.order.filter((i) => S.cos[i].status === 'public' && S.cos[i].ctrl !== 'P' && !E.rot?.[i] && !S.flags.research?.[i]).slice(0, 5).map((i) => [i, { d: S.day - 9, due: S.day + 20, x: .4 }]).concat(Object.entries(E.rot || {}).filter(([i]) => S.flags.research?.[i]))); for (const id of S.order) if (told(S, id) && S.cos[id].status === 'public') E.rot[id] = { d: S.day - 5, due: S.day + 60, x: .4 }; for (const p of E.pipe || []) { p.due += 9; } for (const k in E.vac || {}) E.vac[k].due += 11; for (const k in E.strikes || {}) E.strikes[k].end += 9;
   S.muni.rng = (S.muni.rng ^ 0x3c3c3c3c) >>> 0; // the one hidden thing in the municipal market: the next draw
   S.script = { crash: !S.script?.crash, inflShock: .03 }; S.mac.phase = S.mac.phase === 'rec' ? 'exp' : 'rec'; S.rng = typeof S.rng === 'number' ? (S.rng ^ 0x5a5a5a5a) >>> 0 : S.rng;
   // What rivals mean to do, and what anybody would really pay or take.
