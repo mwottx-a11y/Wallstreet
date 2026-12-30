@@ -26,7 +26,7 @@
 - **Financing:** offers compared, who pays for priming and roll-up, design your own DIP with "Match", enforce or extend.
 - **Committee:** seat, causes of action, file, leave, settle for a pot, or defend.
 - **Plan:** ballots, rights election, section 1129 checklist, ownership, sources and uses. The four-step builder (Value, Classes, New money, Verdict) balances itself.
-- **Sale:** cash or credit bid sheet, stalking horse, protections, recoveries by price.
+- **Sale:** cash or credit bid sheet, stalking horse, protections (and, in Wilmington and Newark, how often the judge refuses the fee), recoveries by price; a limit on the credit bid, asked for or ordered, with the committee's motion (`capSheet`) for whoever sits on it. The lender's sheet says what he may still bid in debt and what he must add in money, before and after a ruling.
 - **Docket:** log, calendar, fees.
 
 **Company not in court:**

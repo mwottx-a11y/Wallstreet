@@ -59,7 +59,8 @@ function signals(S, c) {
 // What a holder ends up with, per 1.00 of face bought at p. Coupons are counted, not reinvested.
 function outcomes(S, D, p = D.px) {
   const c = S.cos[D.co], t = T(S, D), cp = D.pik ? 0 : 1;
-  if (c.status === 'ch11') { const k = court.caseOf(S, c.id), V = capital(S, c).EV, at = (x) => clamp(k ? court.payout(S, k, D.id, V * x) : D.rec, 0, 1.2);
+  if (c.status === 'ch11') { const k = court.caseOf(S, c.id), O = k && court.outlook(S, c, k, true); if (O?.fixed) { const get = clamp(O.rec[D.id] ?? D.rec, 0, 1.2); return [{ label: { hammer: 'The sale closes', plan: 'The plan takes effect', liq: 'The trustee pays out' }[O.on], get, ret: get / p - 1, note: `${{ hammer: `It is sold for ${money(O.price)}`, plan: 'The plan is confirmed', liq: `The pieces bring about ${money(O.price)}` }[O.on]}, and the money is ${O.T * 260 < 1.5 ? 'due tomorrow' : `about ${num(O.T * 260)} trading days away`}` }]; }
+    const V = capital(S, c).EV, at = (x) => clamp(k ? court.payout(S, k, D.id, V * x) : D.rec, 0, 1.2);
     return [['Worth 25% less', .75], ['Worth today’s value', 1], ['Worth 25% more', 1.25]].map(([label, x]) => ({ label, get: at(x), ret: at(x) / p - 1, note: k?.stage === 'sale' ? `A sale of the business at ${money(V * x)}` : `A plan that pays out on ${money(V * x)} of enterprise value, after management’s shares` })); }
   if (D.tc) return []; // a supplier's claim has no coupon and no date. What it brings depends on what becomes of the company
   const b = bondMath(S, D.id, { px: p }), hz = Math.min(1, t), red = 1 + (D.kind === 'RCF' ? 0 : callCost(S, D)), par = b.parity || 0;

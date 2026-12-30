@@ -560,7 +560,8 @@ export function cdxSpread(S, T = 5, names = null) { const x = cdxLegs(S, names |
 function auction(S, co, kind) { // recovery fixed at a dealer auction: the cheapest deliverable bond sets it for everyone
   const ds = debtsOf(S, co).filter((d) => d.face > 1e-6 && d.rank >= 20 && d.rank < 50 && !d.tc); if (!ds.length) return .4; // bonds and loans are deliverable, trade claims are not
   if (kind === 'restructuring') return clamp(Math.min(...ds.map((d) => d.px)), .02, 1);
-  const k = capital(S, co), st = co.status === 'ch11', ev = st ? k.EV * .93 : defaultEV(k.EV, k.D, k.V), wf = waterfall(S, co, { ev, cash: st ? co.cash : Math.min(co.cash, ev * .04), admin: ev * .05 });
+  if (co.status === 'ch11') return clamp(Math.min(...ds.map((d) => d.px)), .01, 1); // in court there is a market in all of it, and the dealers read the same docket
+  const k = capital(S, co), ev = defaultEV(k.EV, k.D, k.V), wf = waterfall(S, co, { ev, cash: Math.min(co.cash, ev * .04), admin: ev * .05 });
   return clamp(Math.min(...ds.map((d) => wf.rec[d.id] ?? .4)) * Math.exp(-.126 * S.mac.cr), .01, 1);
 }
 // Whoever decides whether the company defaults may not collect on the default: its controller when it failed or filed, or

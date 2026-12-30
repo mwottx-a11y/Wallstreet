@@ -4,7 +4,7 @@ import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, shs, DAYS_YR
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupOf, groupStake, controls, accrued, accruedTo } from './ledger.js';
-import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration, worth, carry } from './valuation.js';
+import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration, worth, carry, oldPx } from './valuation.js';
 import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
@@ -17,8 +17,8 @@ export const TAPE = { sent: .21, k: .35, flow: .002, thin: 1.3, days: 55 };
 export function priceCompany(S, co) {
   const k = capital(S, co); co.ev = k.EV; co.v = k.V;
   if (co.status === 'ch11') { // equity is an out-of-the-money option on a plan
-    const wf = waterfall(S, co, { ev: k.EV * .95, cash: co.cash, admin: k.EV * .05 }); co.h = 1; repriceDebt(S, co, k);
-    const opt = Math.max(wf.eq * .8, equityValue(k.V, k.D * 1.08, k.vol) * .16); co.p0 = co.px; co.px = Math.max(.01, opt / co.shares * Math.exp(co.flow)); co.flow = co.flow * .97 + rndn(S) * .03; return;
+    const wf = waterfall(S, co, { ev: k.EV * .95, cash: co.cash, admin: k.EV * .05 }); co.h = 1; const o = repriceDebt(S, co, k);
+    const opt = Math.max(wf.eq * .8, equityValue(k.V, k.D * 1.08, k.vol) * .16); co.p0 = co.px; co.px = Math.max(.01, opt / co.shares * Math.exp(co.flow)); co.flow = co.flow * .97 + rndn(S) * .03; if (o?.fixed && !co.pv) co.px = oldPx(co, o); return;
   }
   const wk = S.day % 5 === co.rd % 5; if (wk) refreshLiquidity(S, co);
   co.h = hazard(S, k.V, k.D, k.vol, co.liq);

@@ -63,7 +63,7 @@ test('the safe harbour goes by what a payment was for and not by who was paid', 
 });
 
 test('a controller bought out while the company was failing cannot shelter behind the safe harbour, and what two years do not reach is a claim of its own', () => {
-  const R = 'R04', { items } = suedOver([{ amt: 40, to: R, kind: 'buyback', grade: 'unsafe' }, { amt: 30, to: R, kind: 'buyback', grade: 'unsafe', ago: 700 }]); assert.equal(items.length, 2); const [a, b] = items; assert.match(a.law, /548\(a\)\(1\)\(A\)/); assert.match(a.law, /not against the first/); assert.match(b.law, /544\(b\)/); assert.match(b.law, /Expect a section 546\(e\)/); assert.match(b.title, /before the petition/);
+  const R = 'R04', { items } = suedOver([{ amt: 40, to: R, kind: 'buyback', grade: 'unsafe' }, { amt: 30, to: R, kind: 'buyback', grade: 'unsafe', ago: 700 }]); assert.equal(items.length, 2); const [a, b] = items; assert.match(a.law, /548\(a\)\(1\)\(A\)/); assert.match(a.law, /covers a buyback, but not against/); assert.match(b.law, /544\(b\)/); assert.match(b.law, /Expect a section 546\(e\)/); assert.match(b.title, /before the petition/);
 });
 
 test('an ordinary dividend is no target, and one paid out of a company that was failing is', () => {
@@ -86,7 +86,7 @@ test('in Wilmington and Newark the judge rules on the break-up fee, as often as 
 
 test('a fee is likelier refused where somebody else has bid, a refused bidder sometimes leaves, and an older case is not asked', () => {
   const { S, c } = world({ type: '363', city: 'Newark' }), one = K.feeRule(S, c, 'P').refuse; c.bids.push({ by: 'R04', name: 'x', amt: 1, kind: 'cash', d: S.day }); const two = K.feeRule(S, c, 'P'); near(two.refuse - one, .25, 1e-9); assert.ok(two.rival); c.bids = []; const J = naming(S, c), l = dice(J, c.id, 90), no = l.filter(([, z]) => z.sale.exp || z.sale.walked), gone = l.filter(([, z]) => z.sale.walked); assert.ok(no.length > 10); assert.ok(gone.length > 0 && gone.length < no.length * .35, `${gone.length} of ${no.length} left`);
-  for (const [Z, z] of gone) { assert.equal(z.sale.stalk, null); assert.equal(z.sale.fee, 0); assert.ok(!z.sale.res.some((r) => r.name === z.sale.walked.name && r.by !== 'LENDERS')); assert.match(z.log.at(-1).t, /has withdrawn/); clean(Z); } for (const [, z] of dice(J, c.id, 20, (Z, z) => { z.law = undefined; })) assert.ok(!z.sale.exp && !z.sale.walked);
+  for (const [Z, z] of gone) { assert.equal(z.sale.stalk, null); assert.equal(z.sale.fee, 0); assert.ok(!z.sale.res.some((r) => r.name === z.sale.walked.name && r.by !== 'LENDERS')); assert.ok(z.log.some((x) => /has withdrawn/.test(x.t))); clean(Z); } for (const [, z] of dice(J, c.id, 20, (Z, z) => { z.law = undefined; })) assert.ok(!z.sale.exp && !z.sale.walked);
 });
 
 // ---------- a limit on the credit bid, for cause ----------
@@ -120,4 +120,22 @@ test('a lender over the limit adds money, gets his part of it back, and is told 
 test('a bid made before the ruling stands if he has the money, or may be withdrawn, and a committee without the player moves by itself', () => {
   const { S, co, c } = capped({ mine: .8, seat: false }), b = marketEV(S, co); assert.ok(act(S, { type: 'ch.bid', case: c.id, kind: 'credit', amt: .9 * b }).ok); assert.equal(act(S, { type: 'ch.bid', case: c.id, withdraw: true }).ok, false, 'a bid is a bid'); let n = 0; while (!c.sale.limit && n++ < 8) { step(S); c.challenge.items[0].st = 'filed'; } assert.equal(c.sale.limit?.st, 'heard', 'the committee has moved by itself'); assert.ok(S.inbox.some((m) => m.case === c.id && /wants your credit bid limited/.test(m.subj)));
   while (S.day < c.sale.limit.day - 1) { step(S); c.challenge.items[0].st = 'filed'; } const l = dice(JSON.stringify(S), c.id, 20), [Z, z] = l.find(([, z]) => z.sale.limit.st === 'on'), m = Z.inbox.find((x) => x.case === z.id && x.tag === 'capped'); assert.ok(m && m.acts.length === 2, m?.body); assert.match(m.body, /has to be money at the closing/); assert.ok(z.sale.limit.hit); const r = act(Z, { type: 'inbox.answer', id: m.id, i: 1 }); assert.ok(r.ok, r.msg); assert.equal(z.sale.cur, null); clean(Z);
+});
+
+// ---------- what paper of a listed company in court is sold at ----------
+const paper = (S, co) => debtsOf(S, co).filter((D) => D.kind !== 'DIP' && !D.tc && D.face > 1).map((D) => ({ id: D.id, px: D.px, rank: D.rank })), got = (c, p) => c.result.rec.find((x) => x.key === `R${p.rank}`);
+test('once the hammer has fallen, whoever sells a loan, a note or a supplier’s claim asks what the winning bid will pay, in older cases as well', () => {
+  let n = 0; for (const [seed, law] of [['six', 2], ['six2', undefined], ['six3', 2]]) { const { S, co, c } = world({ type: '363', seed, cover: .75 }); if (!law) c.law = undefined; run(S, () => c.sale?.win || c.outcome, 120); if (c.outcome || c.sale.win.kind !== 'cash') continue; const o = pure(S, () => K.outlook(S, co, c)); assert.equal(o.on, 'hammer'); assert.ok(o.fixed && Math.abs(o.price - c.sale.win.amt) < 1e-6);
+    const P = paper(S, co), g = K.previewClaims(S, c.id).px, old = co.px * co.shares, v = K.caseView(S, c.id); assert.ok(v.classes.find((k) => k.key === 'R20').rec.sale, 'and the page says so'); run(S, () => c.outcome, 12); if (c.outcome !== 'sold') continue; n++; for (const p of P) { const r = got(c, p); if (r) near(p.px, r.rec, .03, `${seed} rank ${p.rank}`); } near(g, c.result.rec.find((x) => x.key === 'GUC').rec, .04, 'suppliers'); near(old, c.result.rec.find((x) => x.key === 'EQ').value, .05 * c.D0 / 10 + 1, 'and the old shares'); }
+  assert.ok(n >= 2, `${n} sales`);
+});
+
+test('a confirmed plan is in the price until it takes effect, and an auction with a date is not nine tenths of a year away', () => {
+  let n = 0; for (const seed of ['six', 'six2', 'six4']) { const { S, co, c } = world({ type: 'prenegotiated', seed, cover: .8 }); run(S, () => c.stage === 'confirm' || c.outcome || c.stage === 'sale', 400); if (c.stage !== 'confirm') continue; n++; const P = paper(S, co), o = K.outlook(S, co, c); assert.equal(o.on, 'plan'); assert.ok(o.fixed && o.T < .06); run(S, () => c.outcome, 20); if (c.outcome !== 'emerged') continue; for (const p of P) { const r = got(c, p); if (r) near(p.px, r.rec, .14, `${seed} rank ${p.rank}`); } }
+  assert.ok(n >= 1); { const { S, co, c } = world({ type: '363', cover: .75 }); step(S); const L = debtsOf(S, co).find((D) => D.rank === 20 && D.kind !== 'RCF'), far = L.px / L.rec; run(S, () => (c.deadlines.find((x) => x.ev === 'auction')?.day ?? 0) - S.day <= 2 || c.sale?.win, 100); const D = S.debts[L.id]; assert.ok(D.px / D.rec > .96 && D.px / D.rec > far, `${far} then ${D.px / D.rec}`); }
+});
+
+test('his own bid does not move his own paper, and default swaps settle at what the cheapest of it is worth that day', () => {
+  { const { S, co, c } = sale({ cover: .75 }); run(S, () => c.sale.stalk, 60); c.sale.res = []; const L = debtsOf(S, co).find((D) => D.rank === 40), before = K.outlook(S, co, c).cls.R40, b = marketEV(S, co), bid = act(S, { type: 'ch.bid', case: c.id, amt: Math.max(1.3 * b, K.previewBid(S, c.id, {}).min) }); assert.ok(bid.ok, bid.msg); assert.ok(L.face > 0); near(K.outlook(S, co, c).cls.R40, before, .03); assert.ok(K.outlook(S, co, c, true).cls.R40 >= before - .001, 'the page takes him at his word'); }
+  const S = start('six'), co = S.order.map((i) => S.cos[i]).find((c) => c.status === 'public' && !c.deal && !c.ctrl && !c.dis && c.debt.filter((i) => S.debts[i].rank === 40 && S.debts[i].face > 60).length), r = act(S, { type: 'swp.open', kind: 'cds', side: 'buy', co: co.id, n: 10, T: 3 }); assert.ok(r.ok, r.msg); const k = capital(S, co); co.sent += Math.log(.6 * k.D / k.EV); co.dis = { d: S.day, why: 'maturity', def: S.day }; assert.ok(K.fileCh11(S, co, { type: 'free-fall' }).ok); const px = Math.min(...debtsOf(S, co).filter((D) => D.rank >= 20 && D.rank < 50 && !D.tc && D.kind !== 'DIP').map((D) => D.px)); near(S.flags.credit[co.id].rec, px, .06, 'a bond and the insurance on it add up'); clean(S);
 });
