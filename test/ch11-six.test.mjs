@@ -36,3 +36,15 @@ test('plans, credit bids and a closing sale pay out by the same reckoning, and t
     run(S, () => c.outcome, 700); const r = Object.fromEntries(c.result.rec.map((x) => [x.key, x])); if (r.R20 && r.R20.rec < .97 && c.outcome === 'sold' && r.R20.used == null) assert.ok(r.EQ.value < 1e-6, 'and got nothing at the end');
   }
 });
+
+// ---------- the first bidder's fee ----------
+const sale = (o = {}) => { const w = world({ type: '363', cover: .7, city: 'Houston', ...o }); run(w.S, () => w.c.challenge, 60); for (const i of w.c.challenge.items) i.st = 'released'; w.c.challenge.items = []; return w; };
+const horse = (S, c, by, amt, fee) => { const s = c.sale; s.res = []; s.stalk = { by, name: by === 'P' ? S.ents.P.name : by, amt, kind: 'cash', debt: 0, d: S.day, stalk: true }; s.fee = fee; s.cur = null; c.deadlines = c.deadlines.filter((x) => !['stalk', 'auction', 'close'].includes(x.ev)); };
+const closeWith = (S, c, w) => { c.sale.win = c.sale.cur = { debt: 0, kind: 'cash', d: S.day, ...w }; c.deadlines = c.deadlines.filter((x) => !['auction', 'close'].includes(x.ev)); c.deadlines.push({ day: S.day + 1, label: 'Closing', ev: 'close', arg: null }); c.deadlines.sort((a, b) => a.day - b.day); c.next = c.deadlines[0].day; step(S); clean(S); };
+test('a first bidder is paid out of whichever sale closes, though the first winner defaulted; his own default loses it', () => {
+  const go = () => { const { S, co, c } = sale(); S.ents.P.cash = 100; horse(S, c, 'P', 100, 3); const poor = Object.values(S.ents).find((e) => e.kind === 'raider'); poor.cash = 1; for (const k in poor.port) poor.port[k] = Array.isArray(poor.port[k]) ? [] : {}; for (const x of Object.values(S.cos)) delete x.holders[poor.id]; return { S, co, c, poor }; };
+  const due = (S, c, w) => { c.sale.win = c.sale.cur = { kind: 'cash', debt: 0, d: S.day, ...w }; c.deadlines = [{ day: S.day + 1, label: 'Closing', ev: 'close', arg: null }]; c.next = S.day + 1; step(S); };
+  { const { S, co, c, poor } = go(), V = marketEV(S, co); due(S, c, { by: poor.id, name: poor.name, amt: V }); assert.equal(c.outcome, null); assert.equal(c.sale.win, null, 'he could not pay'); assert.equal(c.sale.fee, 3, 'and the first bidder is still owed'); const P0 = S.ents.P.cash; closeWith(S, c, { by: 'SPN', name: 'A sponsor', amt: V }); assert.equal(c.outcome, 'sold'); near(S.ents.P.cash - P0, 3, .1, 'the fee comes out of the sale that closes'); }
+  { const { S, co, c } = go(); due(S, c, { by: 'P', name: S.ents.P.name, amt: marketEV(S, co) * 40 }); assert.equal(c.outcome, null); assert.equal(c.sale.fee, 0, 'his own default loses it'); }
+  { const { S, co, c, poor } = go(); c.law = undefined; due(S, c, { by: poor.id, name: poor.name, amt: marketEV(S, co) }); assert.equal(c.sale.fee, 0, 'an older case ends as it began'); }
+});

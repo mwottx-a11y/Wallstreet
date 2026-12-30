@@ -1435,7 +1435,7 @@ function forfeit(S, c, w) { // the deposit goes to the estate. What a company of
 }
 function closeSale(S, c) {
   const s = c.sale, w = s?.win, co = S.cos[c.co]; if (!w) return runAuction(S, c); hearDeals(S, c); closeClaims(S, c, 'at the sale hearing');
-  const again = (why) => { log(S, c, why); s.res = (s.res || []).filter((r) => r.by !== w.by); s.win = s.cur = null; delete s.rival; if (!co.pv || root(S, s.stalk?.by) === root(S, w.by)) s.fee = 0; s.round = 9; at(S, c, 6, 'auction', 'Reopened auction'); };
+  const again = (why) => { log(S, c, why); s.res = (s.res || []).filter((r) => r.by !== w.by); s.win = s.cur = null; delete s.rival; if (!whole(co, c) || root(S, s.stalk?.by) === root(S, w.by)) s.fee = 0; /* what he was promised for being first is owed out of whichever sale closes, and lost by nobody's default but his own */ s.round = 9; at(S, c, 6, 'auction', 'Reopened auction'); };
   if (w.kind === 'credit') {
     const q = creditPlan(S, c, w); if (!q.plan) return again(q.why); return emerge(S, c, q.plan);
   }
