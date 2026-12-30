@@ -119,6 +119,9 @@ chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts
 Settlement offers, 950 to a committee's defendants and 970 by them, were signed within seven points of the odds shown, and the judge
 approved 97% against 98%.
 
+Counted again under the rules of January 2027, on 945 plans in 60 worlds of two economies, the day each was filed: 44% shown and 45% confirmed, the bands from under 10% up at 3, 18, 37, 60, 79 and 92 shown against 5, 22, 44, 58, 70 and 89; the same count just before the change had 43 against 44. What
+a confirmed plan and a winning bid were shown to pay each class came within a cent and a half on average, as before. A first bidder's fee was refused in 35% of 96 rulings, with 39% shown.
+
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
 AI debtor sells or tries a third plan at the court's number, evenly; three failures always mean an auction.
 
@@ -258,7 +261,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   It limits the debt and not the bidder: what is over it has to be money, which goes down the waterfall like any price, so most of it comes back to whoever holds the first lien (`topup`, `back`), and buys the bidder shares of his
   own. Lenders who are not the player add money up to 8% of the value. Half the time a limit draws a cash bidder who would have stayed away; the docket does not say so. While the motion is on file, and after it is granted, the lenders pay a quarter more to settle a
   claim against their lien (`PRESS`), which is most of what a committee gets from one: a better price goes mainly to the first lien. *Measured* by playing 20 sales twelve times each from the
-  eve of the hearing (After the flood): with a limit the unsecured had 20.9 cents and without one 19.6, the price was the same, and the first lien won with its debt in 25% of auctions against 51%. It was granted in 40% of 30 natural motions, with 48% said. Whoever had bid debt before the ruling may
+  eve of the hearing (After the flood): with a limit the unsecured had 20.9 cents and without one 19.6, the price was the same, and the first lien won with its debt in 25% of auctions against 51%. It was granted in 48% of 56 natural motions, with 47% said. Whoever had bid debt before the ruling may
   withdraw. *The game's own:* the figures, the level of the limit, and that a motion is made once in a sale. *Free Lance-Star* and the other cases that limit a bid to the collateral the lien
   really covers are left out.
 - **The first bidder's fee.** He pays 2% of his bid for the work (`HORSE`) and is owed 3% if he is topped (`PROTECT`), out of whichever sale does close; only his own default loses it.
