@@ -223,6 +223,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
   is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
   paid in cash by the defendant, who may be the player.
+- **A sum the judge has refused** is not approved later. If the claim is still open at the sale or confirmation hearing it settles there for at least a tenth more, as far as the defendant has it. (Cases under law 2.)
 - **Section 546(e), by kind of payment.** The odds of a claim over a payment are those of its date (.3 to .6 inside the two years of section 548, .12 to .3 beyond) times the
   solvency grade of the day it was made, times what the safe harbour leaves: .3 for a buyback, .95 for a recapitalisation, 1 for a dividend, a spin-off or a sale at an
   undervalue, whoever was paid. *Boston Generating*, 617 B.R. 442 (Bankr. S.D.N.Y. 2020), let in a dividend paid as part of a tender and told a plain one apart. It is .3 and not

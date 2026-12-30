@@ -188,3 +188,19 @@ test('a bid made with the limit in view cannot be withdrawn, lenders in a second
   { const { S, co, c } = capped({ mine: .8, seat: false }), b = marketEV(S, co); c.sale.limit = { st: 'on', d: S.day, day: S.day, amt: .6 * b, hit: true }; assert.ok(act(S, { type: 'ch.bid', case: c.id, kind: 'credit', amt: .7 * b }).ok); assert.equal(act(S, { type: 'ch.bid', case: c.id, withdraw: true }).ok, false); }
   for (const law of [2, undefined]) { const { S, c } = capped({ days: 60 }), i = c.challenge.items[0]; c.law = law; Object.assign(i, { kind: 'pref', id: 'p1', amt: 5, val: 5, defName: 'Assorted vendors' }); c.ucc.player = false; c.deadlines.unshift({ day: S.day + 1, label: 'x', ev: 'setl', arg: 'p1' }); c.next = S.day + 1; const l = dice(JSON.stringify(S), c.id, 12).filter(([, z]) => z.challenge.items[0].st === 'settled'); assert.ok(l.length > 3); for (const [, z] of l) assert.match(z.log.map((x) => x.t).join(' '), law ? /settled: \S+ paid to the estate/ : /settled: \S+ for unsecured creditors/); }
 });
+
+test('the sale letter tells whoever controls the first lien what a limit leaves him to bid, as his ticket does', () => {
+  const { S, co, c } = capped({ mine: .8, seat: false }), b = marketEV(S, co); c.sale.cur = { by: 'SPN', name: 'A sponsor', kind: 'cash', amt: .8 * b, debt: 0, d: S.day }; c.bids = [{ ...c.sale.cur }]; S.inbox.push({ id: 'zz', case: c.id, tag: 'bid', kind: 'ch11', from: 'x', subj: 'old', body: 'old', acts: [], d: S.day, cos: [] }); c.sale.limit = { st: 'heard', d: S.day, day: S.day + 2, amt: .6 * b }; c.deadlines.unshift({ day: S.day + 2, label: 'x', ev: 'limit', arg: null }); c.next = S.day + 2; step(S); c.challenge.items[0].st = 'filed';
+  const r = dice(JSON.stringify(S), c.id, 20).find(([, z]) => z.sale.limit.st === 'on'); assert.ok(r); const [Z, z] = r, m = Z.inbox.find((x) => x.case === z.id && x.tag === 'bid' && !x.done), a = m.acts.find((x) => x.act.kind === 'credit').act, q = pure(Z, () => K.previewBid(Z, z.id, a)); assert.ok(q.topup > 0);
+  near(+m.body.match(/limited the debt that may be bid to \$([\d.]+)m/)[1], z.sale.limit.amt, .6); assert.doesNotMatch(m.body, /may bid the debt itself, up to/); assert.match(m.body, /needs about \$\S+ in money from you, and about \$\S+ of that comes back/); clean(Z);
+});
+
+test('what of a claim reaches the unsecured is reckoned at the price a sale is likely to bring, and at the hammer at the price it brought', () => {
+  const { S, co, c } = sale(), b = marketEV(S, co), i = { id: 'p1', kind: 'pref', st: 'filed', title: 'x', law: 'x', amt: 5, val: 5, cost: .1, p: .5, merit: .5, defName: 'Assorted vendors', def: null, res: null }, cs = K.classesOf(S, c), at = (V) => { const u = (o) => { const d = K.dist(S, c, V, { cs, ...o }); return sum(cs.filter((k) => /^(R4|R5|GUC)/.test(k.key)), (k) => d[k.key]); }; return Math.max(0, u({ more: 5 }) - u({})); };
+  near(pure(S, () => K.reach(S, c, i, 5)).amt, at(K.outlook(S, co, c).price), 1e-6); c.sale.win = { by: 'SPN', name: 'x', kind: 'cash', amt: .5 * b, debt: 0, d: S.day }; near(K.reach(S, c, i, 5).amt, at(.5 * b), 1e-6);
+});
+
+test('a sum the judge has refused is not approved at the sale hearing, and the hammer has a day of its own', () => {
+  for (const law of [2, undefined]) { const { S, co, c } = sale(), i = { id: 'p1', kind: 'pref', st: 'filed', title: 'x', law: 'x', amt: 10, val: 10, cost: .1, p: .5, merit: .5, defName: 'Assorted vendors', def: null, res: null }; c.law = law; c.challenge ||= { deadline: S.day + 50, items: [], filed: 1 }; c.challenge.items = [i]; i.floor = 4.5; closeWith(S, c, { by: 'SPN', name: 'A sponsor', amt: marketEV(S, co) }); assert.equal(i.st, 'settled'); if (law) assert.ok(i.res > 4.5 * 1.05, `${i.res}`); }
+  const { S, c } = world({ type: '363', cover: .75 }); run(S, () => c.sale?.win || c.outcome, 120); if (c.sale?.win) assert.ok(c.sale.win.on === S.day && c.sale.win.d <= S.day);
+});

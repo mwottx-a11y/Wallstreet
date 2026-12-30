@@ -18,7 +18,7 @@ import { ownerOf } from '../../engine/priv.js';
 import { money, pct, cents, mult, num, fmtDate, clamp, sig, sum } from '../../engine/util.js';
 
 // ---------- small tools ----------
-const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1), low1 = (s) => s.charAt(0).toLowerCase() + s.slice(1);
+const cap1 = (s) => s.charAt(0).toUpperCase() + s.slice(1), low1 = (s) => (/^DIP| lender( claims)?$/.test(s) ? s : s.charAt(0).toLowerCase() + s.slice(1)); // a subsidiary's lenders go by its name
 const odds1 = (h1) => 1 - Math.exp(-h1);                                                            // annual intensity to a one-year probability
 const nb = (t) => t.replace(/DIP /g, 'DIP\u00a0'); // the typeface tucks a space under the P
 const andList = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0] || '');
@@ -77,7 +77,7 @@ function stepsOf(S, c) {
   put('Petition', true, c.d0); put('Financing', !!c.dip || (c.stage !== 'first' && evOf(c, 'dip') == null), c.dip?.d ?? evOf(c, 'dip'), !c.dip && evOf(c, 'dip') == null);
   put('Committee', !!c.ucc, c.ucc?.d ?? evOf(c, 'ucc'), !c.ucc && evOf(c, 'ucc') == null);
   if (seven) { put('Chapter 7', true, null); put('Distribution', closed, closed ? c.d1 : evOf(c, 'liq')); }
-  else if (sale) { put('Floor bid', !!c.sale?.stalk || closed || !!c.sale?.win, c.sale?.stalk?.d ?? evOf(c, 'stalk')); put('Auction', !!c.sale?.win || closed, c.sale?.win?.d ?? evOf(c, 'auction')); put('Closing', closed, closed ? c.d1 : evOf(c, 'close')); }
+  else if (sale) { put('Floor bid', !!c.sale?.stalk || closed || !!c.sale?.win, c.sale?.stalk?.d ?? evOf(c, 'stalk')); put('Auction', !!c.sale?.win || closed, c.sale?.win?.on ?? c.sale?.win?.d ?? evOf(c, 'auction')); put('Closing', closed, closed ? c.d1 : evOf(c, 'close')); }
   else { const conf = c.stage === 'confirm' || closed, voted = c.stage === 'hearing'; put('Plan', P || conf, c.plans[0]?.d ?? evOf(c, 'plan') ?? evOf(c, 'path')); put('Vote', conf || voted, conf || voted ? null : evOf(c, 'count') ?? evOf(c, 'vote')); put(voted ? 'Hearing' : 'Confirmed', closed, closed ? c.d1 : voted ? evOf(c, 'count') : evOf(c, 'eff')); }
   const at = S0.findIndex((x) => !x.done && !x.skip); return S0.map((x, i) => ({ ...x, now: i === at }));
 }
