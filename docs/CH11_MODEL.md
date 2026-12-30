@@ -9,7 +9,8 @@ applies comes from. Written for readers who have sat through a confirmation hear
   super-priority tiers, silos with structural seniority, double-dip claims, unencumbered value, deficiency claims
   sharing with the notes, and contractual turnover. Two court-made adjustments sit on top: `c.pot` is a carve-out
   the secured lenders conceded in a settlement, paid for by the lenders who made it (`c.pots`); `c.av` is
-  avoidance recoveries, which are nobody's collateral (for a private company they go down with the unencumbered value, so that a lender who is short shares in them: docs/PRIVATE_MODEL.md, section 8). The fulcrum is read before any carve-out. When the result is to be set beside a
+  avoidance recoveries, which are nobody's collateral. They go down with the unencumbered value, so a secured lender whose collateral falls short
+  shares in them with his unsecured claim for the difference (section 506(a)), and nothing reaches the old shares until every creditor is whole. The fulcrum is read before any carve-out. When the result is to be set beside a
   plan, the shares that plan gives management are passed in as one more cost of the exit (`grant`).
 - **`evalPlan(S, c, plan, V)`** asks what a plan *gives* each class at V. Share counts are fixed at plan value, so
   a higher court value enriches whoever took equity. That is why valuation is worth fighting about. Management's part of the new shares
@@ -19,6 +20,17 @@ applies comes from. Written for readers who have sat through a confirmation hear
 At plan value the recoveries add up exactly: value to classes + backstop fee + management's shares + DIP + exit costs + assumed trade =
 enterprise value + cash + investments. The tests hold it to one part in a million, and a standing check follows two dozen built cases from the
 petition letter to the player's account and wants every figure on the way to be the one that lands there.
+
+## Cases filed before and after
+`c.law` is the mark of the rules a case is played by. `blankCase` puts 2 on every case filed since January 2027; a case without it is older and ends under
+the rules it began with. What changed: recoveries are shared by lenders who are short (506(a)); the 546(e) shelter goes by the kind of payment; a first bidder
+keeps his fee when somebody else defaults; the courts in Wilmington and Newark rule on that fee; a credit bid may be limited for cause. A payment made before the
+change and sued on in a case filed after it follows the new rules. What paper trades at is not a rule of the case and changed for every case at once.
+
+*Clawed-back money, in figures.* A loan of 100 on collateral worth 60, suppliers owed 50, 60 had back from the old owner: the loan is 40 short, so 90 of claims share
+60, 26.7 to the lender and 33.3 to the suppliers. Before, the suppliers had 50 and the old owner had 10 of his dividend back while the lender stood at 60 cents.
+*Left out:* the DIP order commonly settles whether the DIP lender's liens and superpriority claim reach avoidance recoveries, and committees often get it agreed that
+lenders' deficiency claims do not share in them. Here neither is negotiated, and the statute's order holds. `reach` says how much of a claim gets to the unsecured classes.
 
 ## Management's shares
 A plan gives management 8% of the new shares unless it says otherwise (at most 15%), and the closing of a credit bid 6%. Disclosure statements
@@ -107,6 +119,9 @@ chance that a prepack's ballots carry: 73% shown, 75% carried, over 6,300 counts
 Settlement offers, 950 to a committee's defendants and 970 by them, were signed within seven points of the odds shown, and the judge
 approved 97% against 98%.
 
+Counted again under the rules of January 2027, on 945 plans in 60 worlds of two economies, the day each was filed: 44% shown and 45% confirmed, the bands from under 10% up at 3, 18, 37, 60, 79 and 92 shown against 5, 22, 44, 58, 70 and 89; the same count just before the change had 43 against 44. What
+a confirmed plan and a winning bid were shown to pay each class came within a cent and a half on average, as before. A first bidder's fee was refused in 35% of 96 rulings, with 39% shown.
+
 If only the arithmetic is wrong, the debtor may amend once on the record at the court's number. After a second failure an
 AI debtor sells or tries a third plan at the court's number, evenly; three failures always mean an auction.
 
@@ -137,6 +152,33 @@ before any plan. Among large American cases, as generally reported and not looke
 sell all or nearly all of the business, and conversion to chapter 7 is the exception. So the game still sells more readily than life, by perhaps ten points.
 Two thirds of these worlds begin in a credit crunch, which is part of it; a fifth of debtors choose a sale at the outset, and half of those twice refused a plan.
 
+## What paper in court is sold at
+Whoever sells a loan, a note, a supplier's claim or an old share of a company in court reads the docket. `outlook` is the one estimate, for the price and for the page: what the winning bid pays once the
+hammer has fallen; what the confirmed plan pays; what the trustee will have; before that an auction at five prices equally likely, read off the first bid once there is one, or the plan on file (counsel's standard one until
+there is), with the chance that the case is sold after all; the lawsuits turned into money in each. A lender who holds the high bid is paid in shares and is priced so. Then the wait: 17% a year, up to a quarter more when credit
+is dear, for the days the calendar shows. A plan the player drew and a bid he made are left out, as in private cases (docs/PRIVATE_MODEL.md, section 8), and suppliers' claims carry the same few per cent for the trouble. The figures for listed companies are `LISTED`.
+
+Until January 2027 all listed paper was priced for the whole of a case at .93 of value and nine tenths of a year from the money, whatever the docket said, and that with the full price of credit, which after the flood is over twice the usual. *Measured* on the same 26 seeds before and after, four years each, After the flood, nobody interfering (some 500 cases each; the Present day was the same
+with smaller gaps), what was asked and what came, cents on the dollar:
+
+| Bought | Loans, before | Loans, now | Notes, before | Notes, now | Days to the money |
+|---|---|---|---|---|---|
+| the day after the petition | 71.4 → 91.1 | 77.2 → 89.2 | 34.7 → 48.9 | 35.3 → 42.6 | 180 |
+| when a sale begins | 76.2 → 93.9 | 85.7 → 90.7 | 38.3 → 49.0 | 40.7 → 40.1 | 55 |
+| when the first bidder is named | 76.3 → 94.1 | 88.4 → 91.5 | 38.0 → 49.4 | 39.3 → 40.4 | 43 |
+| on the eve of the auction | 76.7 → 94.1 | 90.6 → 91.5 | 38.7 → 49.4 | 41.4 → 40.4 | 8 |
+| after the hammer | 76.5 → 94.0 | 89.7 → 90.9 | 38.5 → 49.1 | 40.4 → 40.2 | 5 |
+| when a plan is filed | 71.4 → 91.1 | 85.2 → 89.5 | 30.7 → 51.2 | 42.8 → 47.8 | 108 |
+| when ballots go out | 71.5 → 90.5 | 86.4 → 89.0 | 29.4 → 48.8 | 43.0 → 45.9 | 87 |
+| with the votes already in | 73.8 → 96.8 | 96.8 → 98.1 | 58.0 → 83.2 | 75.2 → 86.5 | 45 |
+| after a plan is confirmed | 69.3 → 88.4 | 86.2 → 87.3 | 30.2 → 48.9 | 43.4 → 45.5 | 8 |
+
+Whoever bought loans after the hammer was ahead of the index in every world of 26; now in 10. The same door stood open after a plan was confirmed (notes had back more than half as much again in eight days), from the day a plan was on file, from the first day of a sale and on its eve, and
+at a combined hearing with the votes in. All of it is shut in the one place. A signed settlement was already in what each class is entitled to (`claimsDue`) and is now in the price as well. Old shares, once it is known what they will get, are worth that and no option. Default swaps settle on
+the evening of the petition at what the cheapest deliverable loan or bond is then worth, so that a bond and the insurance on it still add up; nobody writes new ones on a company in court, and options there may only be closed.
+*Still paid for:* a little for the wait, on juniors above all, and the trouble of suppliers' claims, up to about a tenth in six weeks on small amounts. And whoever offers .955 of the value has the company sold, which pays loans sooner than their price allows for; he has to find the price, against which the
+paper is small. The page gives that figure beside the other.
+
 ## Prepackaged cases
 Section 1126(b) lets a debtor solicit before it files. `ch.file {kind:'prepack'}` therefore sends ballots, not a
 petition: `co.sol` holds the plan for five trading days, funds and dispersed holders vote at the count, and the player's
@@ -166,7 +208,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   constructive fraudulent transfer (548, 544(b)), whose lenders keep a lien for the value they gave (548(c)) and so come back as
   first lien; liens given to old notes in an exchange inside ninety days, as a preference (547); dividends and recaps within two
   years (548) or four (544(b)), claimed from whoever held the shares when they were paid (550), with the 546(e) safe harbour discounting
-  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547).
+  buybacks; recharacterisation of owner loans; preferences to vendors (547).
   Debt repaid early to whoever controls the company (`cap.repay`, `mg.repay`, `mg.tenderdebt`) is kept in `co.insPref` for the year that
   547(b)(4)(B) reaches back for insiders. Control is tested on the day of the payment. The claim is the payment less what the claim it
   revives would collect (502(h)) and less money lent again since without a lien: new value counts only if it is "not secured by an otherwise
@@ -181,18 +223,28 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
   is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
   paid in cash by the defendant, who may be the player.
+- **A sum the judge has refused** is not approved later. If the claim is still open at the sale or confirmation hearing it settles there for at least a tenth more, as far as the defendant has it. (Cases under law 2.)
+- **Section 546(e), by kind of payment.** The odds of a claim over a payment are those of its date (.3 to .6 inside the two years of section 548, .12 to .3 beyond) times the
+  solvency grade of the day it was made, times what the safe harbour leaves: .3 for a buyback, .95 for a recapitalisation, 1 for a dividend, a spin-off or a sale at an
+  undervalue, whoever was paid. *Boston Generating*, 617 B.R. 442 (Bankr. S.D.N.Y. 2020), let in a dividend paid as part of a tender and told a plain one apart. It is .3 and not
+  nothing because the debtor must itself be a financial institution, as the customer of the bank that acts for it. Buybacks and other payments, and what two years
+  reach and what they do not, are separate items on the list. *The game's own rule:* whoever ran the company and was bought out within two years while it failed most tests of solvency keeps .7
+  and not .3, because 546(e) never bars the federal claim for actual intent, 548(a)(1)(A). Such a claim then comes to about .39 against .56 for a dividend; at .3 it was .17, and emptying a company by
+  buyback was three times as safe. Where he failed only one test the company is not plainly insolvent, and .3 stands: an examiner put what a controller expects to give back at 9% of a buyback against 31% of a dividend. Beyond two years only state law is left, and there the shelter covers intent as well. Where nobody kept a ledger the published accounts are read: debt over .8 of
+  value, or earnings under 1.5 times interest, makes a payment thin, both together unsafe, and neither leaves a quarter of the odds, so an ordinary dividend is no target. Nothing is taken off for the
+  cost of suing thousands of holders, which in life is often the real shelter.
 - **Claims the case overtakes.** A cause of action survives a sale unless it is sold or settled, and a plan may settle or keep it
   (1123(b)(3)). Neither a closing nor a confirmation hearing waits for a trial, so what is still in litigation that day is settled there at
-  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money, or the
-  slice of the defendants' collateral, goes to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
+  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money goes to the estate and the
+  slice of the defendants' collateral to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
   (`passDown`), and so does anything a lawsuit brought in after the plan was struck. Best interests, entitlements, previews and odds count
   it beforehand (`expecting`). A claim for cash against the player is not settled without him: it passes to a litigation trust, whose funder
-  advances unsecured creditors the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
+  advances the estate the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
   is later than the closing. Claims never filed are released. A prepackaged case has no committee, so nobody sues in one; the creditors who
   vote weigh the plan, and the court tests best interests, against a case in which an insider's repayment would be pursued.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
-- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
+- **363.** Stalking horse, bid protection (3%, or in Wilmington and Newark what the judge allows, below), an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
   against the price and no more (363(k)). The price goes down the same waterfall as a cash one: what it brings to the first lien cancels debt
   instead of being paid, and everyone behind is paid in money, the estate's own cash included. Every class with an equal first lien (a
   double-dip loan is one) counts towards the majority that directs the agents, towards the face that can be bid, and shares the new equity by
@@ -200,13 +252,36 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   in 363(k) makes an oversecured lender bid more than the auction does. The bidder writes no cheque: an exit loan at the company pays the
   DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
   shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
-  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled. In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien not yet determined, a hurried process and a bid that would have frozen the auction. The price the lender had paid was not the test. The codex says so, and that no judge in the game sets such a limit.
+  break-up fee, which is the game's rule and no holding.
+- **A limit on the credit bid, for cause.** Section 363(k) allows the bid "unless the court for cause orders otherwise". In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien whose validity had not been determined, a
+  hurried process and a bid that would have frozen the auction, all three together, on facts the debtor and the committee had agreed; one bankruptcy judge, and no higher court passed on it. The
+  price the lender had paid was not the test, and is not cause here. The committee moves (`previewCap`, `ch.cap`), and by itself where the player does not sit on it and the odds are .35 or better; the motion takes ten trading days and has
+  to be heard before the auction. Cause (`capCause`): a challenge to the first lien *filed* and neither decided nor signed for (.42); fewer than forty trading days from the start of the sale to the auction (.16); debt of more
+  than nine tenths of the value and no cash bid on file once the day for the first bid has passed (.22); .02 besides, and one and a half times the judge's sympathy for committees either way; at least one ground or there is no motion. A challenge counts in full whatever part
+  of the collateral it touches: the game does not ask how much of the lien is disputed. Because the motion is made once, the committee waits for counsel's report on the liens if it comes in time (`wait`, `considerCap`). The odds
+  are taken again at the hearing, so a ground that has gone by then does not count; what is shown beforehand allows for a lien claim that may be settled first. The limit is about two thirds of what the business is worth, .58 to .78 by judge.
+  It limits the debt and not the bidder, and only the debt set off against the price: what the first lien cancels against cash the estate already has is its collateral coming back and not a bid. What is over it has to be money, never more than the bid less the limit (`topmax`), which goes down the waterfall like any price, so most of it comes back to whoever holds the first lien (`topup`, `back`), and buys the bidder shares of his
+  own. Lenders who are not the player add what has to be paid in money anyway and up to 8% of the value, and a higher bid of theirs already made comes down to that, which the sheet and the letters say beforehand (`cut`). Half the time a limit draws a cash bidder who would have stayed away; the docket does not say so. While the motion is on file, and after it is granted, the lenders pay a quarter more to settle a
+  claim against their lien (`PRESS`), which is most of what a committee gets from one: a better price goes mainly to the first lien. *Measured* by playing 20 sales twelve times each from the
+  eve of the hearing (After the flood): with a limit the unsecured had 20.9 cents and without one 19.6, the price was the same, and the first lien won with its debt in 25% of auctions against 51%. It was granted in 48% of 56 natural motions, with 47% said. Played again on 18 sales after the limit was held against the bid alone: .8 of a cent better on average (error .5), the first lien won with its debt in 40% against 56%, and 47% of 228 replayed hearings granted it. Whoever had bid debt before the ruling may
+  withdraw. *The game's own:* the figures, the level of the limit, and that a motion is made once in a sale. *Free Lance-Star* and the other cases that limit a bid to the collateral the lien
+  really covers are left out.
+- **The first bidder's fee.** He pays 2% of his bid for the work (`HORSE`) and is owed 3% if he is topped (`PROTECT`), out of whichever sale does close; only his own default loses it.
+  In the Third Circuit the fee is an expense of administration like another and must be shown necessary to preserve the value of the estate (*O'Brien*, 181 F.3d 527 (3d Cir. 1999); section
+  503(b)); in *Reliant*, 594 F.3d 200 (3d Cir. 2010), a bidder who had bid without it was refused $15 million on $468 million and allowed expenses up to $2 million and the minimum overbid. So in Wilmington and Newark
+  the judge rules on the day the first bidder is named (`feeRule`): refused with the judge's own frequency (.25, .55, .40), .25 more if somebody else has bid in this sale, .10 more if his unasked offer began it.
+  Refused, he is owed his documented expenses up to .4% of the bid, for good, and one in eight of the others leaves (`WALK`). The player's bid stands. The ticket gives the odds beforehand. *The game's own:* the
+  figures. The cases set no percentage and do not say that 3% is allowed; *Reliant* says that a rival's presence is not a rule of itself. Elsewhere the fee rests on the debtor's business judgment and nobody asks.
 - **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
   break in the price history. Warrants settle net in shares and carry no Black-Scholes protection.
 
 ## Deliberate simplifications
+What paper of a company in court is marked at leaves out the player's own bid. Whoever sells him a loan, a note or a claim while that bid leads, or has won, asks for what it would pay (`askOf`, `previewClaims`). When lenders win with their debt their loan is priced on the shares they get, above par if that is what they are worth.
+
+Of the fights a committee has, these are left out: whether the DIP lien and the lenders' deficiency claims reach avoidance recoveries, which the final DIP order commonly settles; a budget for the investigation; standing, which is always granted here and in life
+has to be asked for; section 502(d), under which a defendant's own claims are disallowed until he has paid; good-faith and later transferees under sections 548(c) and 550(b), except for lenders into a drop-down; and valuing a revived claim under 502(h) for anything but an insider's preference.
 Claims do not accrue post-petition interest, even for oversecured lenders, and are measured at face: interest accrued but unpaid
 at the petition date is left out. Prepetition paper, and paper whose issuer has missed a coupon, trades flat (no accrued interest). All classes vote on the same day. A plan binds a
 class uniformly; there are no convenience classes, though a small trade class is paid in cash. The management plan is treated as

@@ -768,6 +768,7 @@ export const HEADLINES = {
 
   ch11_bid: [
     { if: { stalk: true, fee: true }, h: "{who} named stalking horse for {co}", b: "The {amt} bid sets the floor for a court-supervised auction. It comes with a break-up fee, in case somebody else has the misfortune to win." },
+    { if: { stalk: true, exp: true }, h: "{who} bids first for {co}, without a break-up fee", b: "The {amt} bid sets the floor for a court-supervised auction. The judge was not persuaded that a fee was needed to obtain it, and allowed expenses with receipts." },
     { if: { credit: false }, h: "{who} offers {amt} for {co} out of bankruptcy", b: "The buyer would take the assets free and clear of liens and leave the liabilities behind, where they will be well looked after." },
     { if: { credit: true }, h: "Credit bid for {co} from {who}", b: "The price of {amt} is to be paid in secured debt rather than money, as the code allows. Cash bidders have been invited to match it with actual cash." },
     { h: "Bidder emerges for {co}", b: "An offer of {amt} from {who} is on the table, with a request for exclusivity. The debtor offered a deadline instead." },
@@ -1329,7 +1330,7 @@ export const FACTS = {
   // Chapter 11. ch11.js passes {type, rsa, balked, invol, dip, prime, roll, ucc} with every key, and the extras below. {prepack: true} is accepted for {type: 'prepack'}.
   ch11_file:      { type: "'prepack' (votes in before the petition) | 'prenegotiated' (terms agreed, vote to come) | 'free-fall' (neither) | '363' (a sale)", rsa: "creditors holding most of the secured debt have agreed terms", balked: "a prepackaged plan was voted on first and did not carry", offers: "somebody has offered a DIP loan" },
   ch11_dip:       { prime: "primes existing liens (false: ranks behind them)", roll: "rolls up old loans", rivals: "another lender offered and was not chosen" },
-  ch11_bid:       { stalk: "stalking horse", fee: "with a break-up fee", credit: "a credit bid" },
+  ch11_bid:       { stalk: "stalking horse", fee: "with a break-up fee", exp: "the judge refused the fee and allowed expenses", credit: "a credit bid" },
   ch11_sale363:   { credit: "a credit bid won", contested: "more than one bidder", merged: "the buyer is a company, which absorbs the business" },
   ch11_plan:      { eq: "converts debt into equity", warrants: "a junior class gets warrants", notes: "secured creditors get new notes", nv: "a stake is sold for new money", majority: "{who} would own more than half" },
   ch11_cramdown:  { secured: "a dissenting class is secured", notes: "and is given new notes", nothing: "no class behind the dissenters receives anything" },

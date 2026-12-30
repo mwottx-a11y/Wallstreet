@@ -332,7 +332,7 @@ Found when the money of the private half was counted again (the figures are in P
 | 61 | Whoever bought all of them in court, at any price, and left them alone came out ahead: a sick business that has been through court grows faster than its price said | rivals bid 6% more (`COURT`) |
 | 62 | **Suppliers' claims in a private company's case were still priced the old way,** at 19 to 52 cents for what was paid at 74 to 100 ten weeks later: +37 points a year on $50m, in eight worlds of eight | one estimate, `outlook`, for the loans, the claims, the pieces sold before a petition and every page that says what a class will get |
 | 63 | **The old owner of an insolvent company was paid in 27 sales of 38,** and suppliers whole in 33 of 44. The unsecured pool was what the last accounts said, 2% to 7% of value | a filing brings the claims that filings bring, for private companies |
-| 64 | A first bidder lost his fee when somebody else defaulted | he keeps it, unless the default is his. Private cases only: a listed one still cancels it |
+| 64 | A first bidder lost his fee when somebody else defaulted | he keeps it, unless the default is his. Private cases first; listed ones filed since January 2027 too |
 | 65 | The ticket charged for a first bid, and counted it against his purse, after the day for naming one had passed | asked of the calendar |
 | 66 | The figures for the careful rule did not repeat | taken again on 72 fresh worlds |
 | 67 | **A private case bound for a plan was sold far too cheaply:** its loan at 64 cents and its suppliers at 14, for what paid 83 and 51. Nobody had to do anything but wait; +9 to +17 points a year on $250m, 24 worlds of 24 | priced on the better of the plan and of the sale that anybody can force |
