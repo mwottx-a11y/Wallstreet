@@ -48,6 +48,8 @@ The doors, on $250m with idle money at the index, five worlds of four years Afte
 | A seat on every committee: a tenth of the money in unsecured paper, counsel's advice throughout | -1.7 | +0.1 |
 | Bought paper, then had the company sold by an offer of .956 of its value | +9.5 | +7.1, of which 5.6 comes with the offer alone |
 
+Buying paper on one's own bid was the last of these doors, seven other worlds After the flood: +4.7 a year when the seller took the mark, +1.9 now that he asks for what the bid would pay, +1.0 for the offer alone. And lenders who win with their debt are paid in shares: in eight sales of 24 their loan was worth more than par, and was sold at 105 cents at most. It is now sold at 122 on average, and came to 128 at the price the new shares opened at, before the cost of selling them.
+
 Selling protection on doubtful names, and owning a bond with the protection on it, were tried on two seeds each and are no better than before. *Left standing:* the old shares of a company being sold are an option until the hammer falls, and pay about 20 cents of what they cost; the middle company's are worth $1m in all.
 
 ## The table
