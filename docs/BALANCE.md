@@ -429,11 +429,15 @@ dearer than the player could sell the same shares for. A bargainer who picks the
 | Buying, and working the shares out in the market | −0.5 | −0.2 |
 | Buying, and selling the block to another holder | −5.6 | −3.1 |
 
-Asking through another of his companies, or again tomorrow, gets the same answer: the figure is drawn once a quarter for each holder and company.
+Asking through another of his companies, or again tomorrow, gets the same answer: the figure is drawn once a quarter for each holder and company. One bargain a quarter is all there is: while a hundredth of the block could be haggled over first and the rest bought knowing the answer, that saved 1.7% on a sponsor's
+10% against 0.5% for bargaining over all of it at once, and 3.8 points against 1.4 on a block that brings control. Now it saves 0.1% and 0.8.
+
+**No cheap way over half.** From 45%, a family with 40% asked 44% over the market for all of it, and 0.1% for the remaining 35% a moment after the first 5% had been bought, which made 5.6% for the whole. Now whoever sold the shares that took him over asks the same for the others for half a year (130 trading days). A raider's 40% costs 19.7% over
+in two pieces against 19.9% in one, a sponsor's 7.1% against 7.3%. Whoever gets past half in the market, or on somebody else's shares, still pays the others about the market.
 
 **Buying them out and then selling the whole.** This one was a machine. A family with a third of the company that sells at about the market gives up its part of the 26 to 46% a buyer of the whole pays, and by the bank's own estimate that was worth 8.7 points a year to the controller on ten companies (6 to 11), against 4.1 for buying the public's
 shares in the market for the same purpose. A premium for it now would be the owner's complaint over again, so the sellers get a promise instead: the difference, if the whole company is sold, bought out or wound up for more within three years. Within that time there is nothing left in it. Somebody who waits the three years out earns at most the same premium over
-twice the time: about 4.4 points a year on average, and under six at the best.
+twice the time: about 4.4 points a year on average, and under six at the best. The promise runs on the shares he still has: whoever has sold a third of his holding, in the market or otherwise, owes a third less, and nothing once he is out.
 
 ## Still off
 

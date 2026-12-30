@@ -1058,6 +1058,7 @@ function heirs(S, B, A) { // whatever B owned, ran, sued or was sued by now belo
   for (const s of S.suits) if (s.status === 'open') { if (s.dft === B.id) s.dft = A.id; if (s.plf === B.id) s.plf = A.id; if (s.co === B.id) s.co = A.id; } A.legal = (A.legal || 0) + (B.legal || 0);
 }
 function closeFull(S, d, P) {
+  HG.keepTop(S, S.cos[d.tgt]);
   const B = S.cos[d.tgt], A = isCo(S, d.by) ? S.cos[d.by] : null, by = d.by, v = P.v, own0 = pos(S, by, B.id), suit = d.agreed ? { p: 0, amt: 0 } : fairness(S, d), ours = { deal: d, marks: H.bidMarks?.(S, d) }, sellers = Object.keys(B.holders), M = d.moe ? equalBefore(S, d, A, B) : null; let left = B; const brings = A && d.root === 'P' && B.ctrl === 'P' ? (groupStake(S, 'P', B) * B.shares - own0) * (standalone(S, B) - P.eqCash / Math.max(P.Q, 1e-9)) : 0; // what the bidder's own swaps and options settle at, worked out before the shares change hands
   for (const x of S.deals.filter((y) => y.by === B.id)) drop(S, x, 'the bidder was itself acquired', { mute: true });
   S.orders = S.orders.filter((o) => o.co !== B.id); B.flow = 0; B.px = v;
@@ -1085,6 +1086,7 @@ function closeFull(S, d, P) {
   if (chance(S, suit.p) && suit.amt > .25) LEGAL.fileSuit?.(S, { kind: d.freeze || d.board === 'own' ? 'fairness' : 'appraisal', plf: 'PUB', dft: by, co: left.id, amt: sig(suit.amt, 4), merit: suit.merit, days: rint(S, 180, 420), title: `In re ${B.name} Stockholders Litigation` });
 }
 function closePartial(S, d, P, z) { // a majority, scaled back pro rata. The company stays listed under new management
+  HG.keepTop(S, S.cos[d.tgt]);
   const B = S.cos[d.tgt], by = d.by, v = P.v, L = blocs(S, d, 'tender').filter((b) => !b.own), f = Math.min(1, P.Q / Math.max(tally(L, z), 1e-9)); let need = P.Q;
   const had = B.top ? groupStake(S, 'P', B) : 0; for (const t of P.tranches) raise(S, t); if (P.bridge > 1e-6) affiliateLoan(S, by, B, P.bridge); settleCalled(S, P); spent(S, B.id, P.chute); spent(S, by, P.adv);
   for (const b of L) { const s = says(b, z) * f; if (s > 0) for (const k of Object.keys(B.holders)) if (root(S, k) === b.id) { const q = Math.min(B.holders[k] * s, need); if (q > 1e-9) { transferShares(S, k, by, B, q, v, 'deal'); need -= q; } } }
@@ -1246,9 +1248,10 @@ const trigger = (co, x) => Math.max(co.def.pill, x?.gf || 0);
 const late = (co, r, x) => x?.trip != null && co.ctrl === r && co.ctrlDay >= x.trip - 3; // the purchase that tripped the rights is also what brought control. The old board's pill was already swallowed
 const welcome = (S, co, r, x) => (co.ctrl === r && !late(co, r, x)) || S.deals.some((d) => d.tgt === co.id && d.root === r && ['for', 'own'].includes(d.board));
 function seen(S, co, r) { const T = (mem(S).stk[co.id] ||= {}), s = groupStake(S, r, co), x = (T[r] ||= {}); if (s < RULES.own5) { delete T[r]; return; } Object.assign(x, { s, last: s, filed: x.filed ?? S.day, due: null }); delete x.trip; if (x.gf) x.gf = Math.max(x.gf, s); }
+export function soldTo(S, co, id) { const x = mem(S).stk[co.id]?.[root(S, id)]; if (x) x.sold = S.day; } // to the player or to his company, by agreement: the paper does not then report that the shares were dumped in the market
 // After a reorganisation the old shares are gone, and with them every record that counted them: filings, clearances, standstills, seats.
 // Holders who come out with more than 5% start as disclosed, so that a rounding trade is not mistaken for a stake built in secret.
-export function newRegister(S, co) { delete co.top; delete co.did; delete co.mem; delete co.own; const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight', 'shop', 'pitch']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
+export function newRegister(S, co) { delete co.top; delete co.took; delete co.did; delete co.mem; delete co.own; const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight', 'shop', 'pitch']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
 H.onStake = (S, co, eid) => {
   if (hush || co.status !== 'public' || !S.flags) return;
   const r = root(S, eid), e = ent(S, r); if (!e || r === co.id || e.kind === 'credit' || e.kind === 'block') return;
@@ -1343,7 +1346,7 @@ function filings(S) {
         news(S, 'stake_13d', { co: co.name, who: nm, pct: fpct(s) }, { cos: [id], imp: r === 'P' || co.ctrl === 'P' ? 2 : rep > .2 ? big : 0, facts: { first: true } }); if (x.bump > .03 && !co.deal) news(S, 'takeover_rumor', { co: co.name, t: id, px: fpx(co.px), pct: fpct(x.bump) }, { cos: [id], imp: 0 });
         if (co.ctrl === 'P' && r !== 'P' && !S.flags.prologue) inbox(S, { from: 'Counsel', subj: `${nm} owns ${fpct(s)} of ${co.name}`, kind: 'deal', pause: false, cos: [id], body: `The filing says the shares were bought for investment and reserves the right to change its mind about everything after that. ${co.def.pill ? `Your rights plan bites at ${fpct(co.def.pill, 0)}.` : `${co.name} has no rights plan. That can be arranged over the telephone.`}` });
         else if (co.ctrl !== r && !co.ctrl && !co.def.pill && s > .07 && rep > .5 && chance(S, .10 + .22 * co.ceo.loyal)) defend(S, co, 'pill', null);
-      } else if (x.filed != null && s < RULES.own5) { if (x.filed > 0 || s < .01) news(S, 'stake_exit', { co: co.name, who: nm, pct: fpct(x.s) }, { cos: [id], imp: r === 'P' ? 1 : 0, facts: { all: s < 1e-6 } }); if (x.bump) co.flow -= x.bump * Math.exp(-(S.day - x.filed) / 55); delete T[r]; }
+      } else if (x.filed != null && s < RULES.own5) { if ((x.filed > 0 || s < .01) && S.day - (x.sold ?? -99) > 3) news(S, 'stake_exit', { co: co.name, who: nm, pct: fpct(x.s) }, { cos: [id], imp: r === 'P' ? 1 : 0, facts: { all: s < 1e-6 } }); if (x.bump) co.flow -= x.bump * Math.exp(-(S.day - x.filed) / 55); delete T[r]; }
       else if (x.filed != null && s > x.s + .05) { x.s = s; news(S, 'stake_13d', { co: co.name, who: nm, pct: fpct(s) }, { cos: [id], imp: r === 'P' ? 1 : 0, facts: { first: false } }); }
     }
     if (!Object.keys(T).length) delete M.stk[id];
