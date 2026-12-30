@@ -66,8 +66,8 @@ const ownMV = (S, w) => (w.own ? w.own.x * Math.min(1, yrs(S, w.exp) / w.own.T) 
 // the shares. Paragraph (b)(1) lets it exercise options it already owned. A swap is an arrangement with a bank that buys the stock.
 const tendering = (S, eid, coId, why) => (tenderLock(S, eid, S.cos[coId]) ? no(`Your tender offer for ${S.cos[coId].name} is open. Until it expires you may buy the shares only through it, and ${why} (Rule 14e-5).`) : null);
 const lateOption = (S, eid, o) => { const d = o.q > 0 && S.deals.find((x) => x.kind === 'tender' && x.tgt === o.und.id && x.announced && x.stage === 'open' && x.root === root(S, eid)); return d && o.day > d.d0 ? tendering(S, eid, o.und.id, 'these options were bought after you announced it, so they cannot be exercised either') : null; };
-// Shares delivered under a contract are shares acquired: the antitrust filing comes first here too. {hsr, msg} or null.
-const antitrust = (S, eid, co, q) => { const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
+// Shares delivered under a contract are shares acquired: the antitrust filing comes first here too, and a standstill he has signed holds. {hsr, msg} or null.
+const antitrust = (S, eid, co, q) => { const pact = deals.pactBar(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); if (pact) return pact; const h = deals.previewHsr(S, eid, co, q + Math.min(0, pos(S, eid, co.id))); return h.held ? { hsr: h, ...no(h.now > h.held * 1e-6 ? `${h.text} Take delivery in two parts, or file first.` : h.text) } : null; };
 const inside = (S, eid, coId, amt, side, o) => { if (mine(S, eid)) legal.insiderCheck?.(S, eid, coId, Math.abs(amt), side > 0 ? 'buy' : 'sell', o); }, knew = (S, eid, coId) => (mine(S, eid) ? { pre: legal.insiderView(S, eid, coId) } : null); // knew: before the shares move, because control that comes with a trade tells him nothing in time for it
 // Index and commodity contracts are section 1256 property: 60% long-term, 40% short-term, however
 // briefly held. Companies fold everything into pre-tax income.
