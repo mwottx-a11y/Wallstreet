@@ -768,7 +768,7 @@ export const HEADLINES = {
 
   ch11_bid: [
     { if: { stalk: true, fee: true }, h: "{who} named stalking horse for {co}", b: "The {amt} bid sets the floor for a court-supervised auction. It comes with a break-up fee, in case somebody else has the misfortune to win." },
-    { if: { stalk: true, exp: true }, h: "{who} bids first for {co}, without a break-up fee", b: "The {amt} bid sets the floor for a court-supervised auction. The judge in {city} was not persuaded that a fee was needed to obtain it, and allowed expenses with receipts." },
+    { if: { stalk: true, exp: true }, h: "{who} bids first for {co}, without a break-up fee", b: "The {amt} bid sets the floor for a court-supervised auction. The judge was not persuaded that a fee was needed to obtain it, and allowed expenses with receipts." },
     { if: { credit: false }, h: "{who} offers {amt} for {co} out of bankruptcy", b: "The buyer would take the assets free and clear of liens and leave the liabilities behind, where they will be well looked after." },
     { if: { credit: true }, h: "Credit bid for {co} from {who}", b: "The price of {amt} is to be paid in secured debt rather than money, as the code allows. Cash bidders have been invited to match it with actual cash." },
     { h: "Bidder emerges for {co}", b: "An offer of {amt} from {who} is on the table, with a request for exclusivity. The debtor offered a deadline instead." },
