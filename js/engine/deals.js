@@ -1177,7 +1177,8 @@ function countBallots(S, d) {
 
 // ---------- greenmail ----------
 // The board buys out one shareholder to be rid of him. Half the profit on stock held under two years
-// goes to the Treasury as an excise tax (IRC 5881), before the ordinary tax on the same gain.
+// goes to the Treasury as an excise tax (IRC 5881), before the ordinary tax on the same gain. The section wants a tender offer made or threatened as well, and one that not everybody was made: whoever
+// asks a board to pay him to leave has threatened one, and says so in the letter.
 export function previewGreenmail(S, coId, as = 'P', px = null) {
   const co = S.cos[coId], e = ent(S, as), no = (why) => ({ ok: false, why, msg: why }); if (!co || !e) return no('One of the parties does not exist.'); if (co.status !== 'public') return no(`${co.name} is not listed, and cannot be embarrassed in the usual way.`);
   const q = pos(S, as, co.id), r = root(S, as), s = groupStake(S, r, co), p = e.port.eq[co.id]; if (!(q > 0)) return no(`You own no ${co.name} to sell back.`);
@@ -1187,7 +1188,7 @@ export function previewGreenmail(S, coId, as = 'P', px = null) {
   const war = S.deals.some((d) => d.tgt === co.id && d.root === r), rep = r === 'P' ? (S.ents.P.rep ?? 50) : 50, x = 9 * (s - .07) + (war ? 1.3 : -.2) + 1.6 * (co.ceo.loyal - .5) - .5 * usual(co) + (co.def.pill && !war ? -.4 : 0) - 13 * Math.max(0, prem - .05) - (rep - 50) / 100; // boards that know they could defend themselves pay less
   const gain = q * ask - p.cost, held = S.day - p.day, excise = held < RULES.greenmailHold ? RULES.greenmailTax * Math.max(0, gain) : 0, odds = !afford ? 0 : std ? 1 : clamp(lgt(x), .01, .92);
   return { ok: afford, why: afford ? null : `${co.name} cannot raise ${money(amt)} to pay you.`, msg: afford ? `${fpct(odds, 0)} chance the board pays ${money(amt)}.` : `${co.name} cannot raise ${money(amt)} to pay you.`, q, px: ask, premium: prem, amount: amt, odds, standing: !!std, gain, held, excise, net: amt - excise, netVsMarket: amt - excise - q * co.px, fromCash: Math.min(amt, spare), borrow, loan, standstill: S.day + RULES.standstill,
-    warnings: [`You and everything you control may not buy ${co.name} for two years.`, ...(excise > 0 ? [`Excise tax of ${money(excise)}: half the gain, because the shares were held under two years. Ordinary tax applies as well.`] : []), 'The other shareholders are not offered this price and will say so.'] };
+    warnings: [`You and everything you control may not buy ${co.name} for two years.`, ...(excise > 0 ? [`Excise tax of ${money(excise)}: half the gain, because the shares were held under two years, a bid is what you threaten, and nobody else is offered the price. Ordinary tax applies as well.`] : []), 'The other shareholders are not offered this price and will say so.'] };
 }
 function paidOff(S, coId, why) { for (const m of S.inbox) if (!m.done && m.acts?.some((x) => x.act?.type === 'deal.greenmail' && x.act.co === coId)) Object.assign(m, { done: true, lapsed: true, result: why }); } // the offer in the letter has been dealt with, or is gone
 function payGreenmail(S, co, as, px, G) {

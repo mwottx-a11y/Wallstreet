@@ -15,6 +15,7 @@ import { quoteDebt, issueDebt, payDividend, buyback, minCash, fatOf } from './co
 import { sellSegment, goPublic, asListed } from './corp.js';
 import { newCeo } from './state.js';
 import * as deals from './deals.js';
+import * as HG from './haggle.js';
 
 const CAST = Object.fromEntries(RAIDERS.map((r) => [r.id, r]));
 const mem = (S) => (S.flags.ai ||= { quip: -99, taunt: 0, deals: {} });
@@ -44,7 +45,7 @@ const styleOf = (e) => STYLE[e.style] || STYLE.value;
 
 // How each of them talks when a price is being discussed. yes: agrees. no: will not discuss it.
 // ask: names a price. truce: offers one. Everything else they say is in data/people.js.
-const VOICE = {
+export const VOICE = {
   R01: { yes: 'Sold. The paddle number, please.', no: 'Withdrawn from the sale. Do not ask the auctioneer why.', ask: 'The reserve is printed on the card. It has not been met.', truce: 'We keep buying each other\'s lots at the wrong price. I propose we sit in different rooms for a while.' },
   R02: { yes: 'Accepted, for the reasons set out in my forthcoming letter.', no: 'I decline. An appendix follows.', ask: 'Your number contains an error. The error is the number.', truce: 'I propose a standstill. It has nine clauses, of which the ninth is that we both stop writing to the newspaper.' },
   R03: { yes: 'Well now, that is a perfectly friendly price. Take it home.', no: 'Oh, honey, no. That one is family.', ask: 'You are close, sugar. Close is for horseshoes.', truce: 'All this bidding is bad for the digestion. Come and sit on the porch and let us leave each other\'s things alone.' },
@@ -374,21 +375,29 @@ function divest(S, co, seg, k = 1) { // a trade buyer takes a division for about
 // Greenmail: arrive, be tiresome, and be paid to leave.
 function greenmail(S, e, co, r, t, quit) {
   const q = pos(S, e.id, co.id), mine = root(S, co.id) === 'P', p = e.port.eq[co.id]; if (!r || q <= 0) return quit(20);
-  const px = sig(Math.max(co.px * rrange(S, 1.09, 1.18), p.cost / p.q * 1.06), 4), amt = q * px, first = t.mode !== 'camp'; if (first) { t.mode = 'camp'; t.d1 = S.day; t.asked = 0; }
+  const k = rrange(S, 1.09, 1.18), px = sig(mine ? co.px * k : Math.max(co.px * k, p.cost / p.q * 1.06), 4), amt = q * px, first = t.mode !== 'camp'; if (first) { t.mode = 'camp'; t.d1 = S.day; t.asked = 0; }
   if (t.open) return; // the letter is on the player's desk
   if (t.asked >= (mine ? 1 : 3)) { sell(S, e, co, 1e9, 6); if (pos(S, e.id, co.id) < co.shares * .005) quit(25); return; } t.asked++;
+  if (mine && groupStake(S, 'P', co) > .5) return void plainOffer(S, e, co, q);
   if (mine) {
-    t.open = true; say(S, e.id, 'greenmail', { cos: [co.id], imp: 2 });
-    return void letter(S, e, { subj: `${pct(q / co.shares)} of ${co.name}, available to a good home`, body: `${e.name} offers to sell ${co.name} its own shares back at ${fpx(px)}, against a market price of ${fpx(co.px)}. The bill is ${money(amt)}, paid by the company, and the other shareholders will notice they were not asked.\n\n“${raiderQuip(S, e.id, 'greenmail')}”`, cos: [co.id], pause: true, exp: S.day + 15,
+    t.open = true; t.px = px; say(S, e.id, 'greenmail', { cos: [co.id], imp: 2 });
+    return void letter(S, e, { subj: `${pct(q / co.shares)} of ${co.name}, available to a good home`, body: `${e.name} offers to sell ${co.name} its own shares back at ${fpx(px)}, against a market price of ${fpx(co.px)}. The alternative is an offer to everybody else for theirs, over your head: you run the company on ${pct(groupStake(S, 'P', co), 0)} of the votes. The bill is ${money(amt)}, paid by the company, and the other shareholders will notice they were not asked.\n\n“${raiderQuip(S, e.id, 'greenmail')}”`, cos: [co.id], pause: true, exp: S.day + 15,
       acts: [{ label: `Pay ${money(amt)}`, act: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: true } }, { label: 'Decline', tone: 'good', act: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: false } }], def: { type: 'rival.greenmail', rid: e.id, co: co.id, px, yes: false } });
   }
   const G = deals.previewGreenmail?.(S, co.id, e.id); if (!G?.ok || G.net < q * co.px * .94) return; // the excise tax can leave less than selling in the market would
   if (first) say(S, e.id, 'greenmail', { cos: [co.id] }); if (act(S, { type: 'deal.greenmail', as: e.id, co: co.id, ai: true }).ok && !pos(S, e.id, co.id)) quit(40);
 }
-function payOff(S, e, co, px) { // the player's company pays. Same terms as any other: half the gain in excise, and two years' absence
+function payOff(S, e, co, px) { // the player's company pays. Same terms as any other: half the gain in excise (section 5881: held under two years, an offer to the public threatened, and nobody else asked), and two years' absence
   const q = pos(S, e.id, co.id), amt = q * px, p = e.port.eq[co.id], R = deals.RULES || {}, tax = S.day - p.day < (R.greenmailHold ?? 520) ? (R.greenmailTax ?? .5) * Math.max(0, amt - p.cost) : 0;
   retireShares(S, co, q, px, e.id); co.flow -= .03; if (tax > 0) cash(S, e.id, -tax, 'tax'); if (S.flags.ma?.still) (S.flags.ma.still[co.id] ||= {})[e.id] = { until: S.day + (R.standstill ?? 520), s: groupStake(S, e.id, co) };
   news(S, 'greenmail', { co: co.name, who: e.name, amt: money(amt), px: fpx(px) }, { cos: [co.id], imp: 2 }); return amt;
+}
+
+// Whoever has more than half of the votes cannot be frightened with a vote. What is left is a man with shares to sell, who writes to the one buyer who might want all of them at once.
+function plainOffer(S, e, co, has) {
+  if (e.offer && e.offer.exp >= S.day && e.offer.co !== co.id || deals.standstill?.(S, 'P', co.id)) return; const can = Math.min(deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > co.shares * .002 ? consider(S, e.id, { kind: 'sell', co: co.id, q, by: 'P' }) : null; if (!(c?.px > 0)) return;
+  e.offer = { kind: 'sell', co: co.id, q, px: c.px, exp: S.day + 10 }; letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(has / co.shares)} of ${co.name}. You have more than half of the votes, so there is nothing I can do to you with it, and I have better uses for the money. ${fpx(c.px)} a share for ${q < has ? `${sig(q, 3)}m shares, which is as many as your counsel would let you take` : 'all of it'}, against ${fpx(co.px)} on the screen. If not, I shall sell it to the public a little at a time, and you may watch.`, cos: [co.id], exp: S.day + 9, pause: true,
+    acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: co.id, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } });
 }
 
 // ---------- running what they own ----------
@@ -490,13 +499,13 @@ function overtures(S, T) { // letters that offer the player something. One a mon
     // a block that would tidy up the player's register
     const k = big.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);
     if (k && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
-      const co = S.cos[k], has = pos(S, e.id, k), can = Math.min(deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > co.shares * .002 && !deals.standstill?.(S, 'P', k) ? consider(S, e.id, { kind: 'sell', co: k, q }) : null; // no more than the player could lawfully take
+      const co = S.cos[k], has = pos(S, e.id, k), can = Math.min(deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > co.shares * .002 && !deals.standstill?.(S, 'P', k) ? consider(S, e.id, { kind: 'sell', co: k, q, by: 'P' }) : null; // no more than the player could lawfully take
       if (c?.px > 0) { M.mail = S.day; (e.asked ||= {})[k] = S.day; e.offer = { kind: 'sell', co: k, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `A block of ${co.name}`, body: `I hold ${pct(has / co.shares)} of ${co.name} and you appear to be collecting the set. ${fpx(c.px)} a share for ${q < has ? `${sig(q, 3)}m shares, which is as many as your counsel would let you take` : 'all of it'}, against ${fpx(co.px)} on the screen. The offer lasts until I think of something else.`, cos: [k], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: k, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     // or one in a company the player has only been looking at. Brokers talk
     const w = !k && eyed.find((x) => pos(S, e.id, x) > S.cos[x].shares * .012 && B.tgt?.co !== x && S.cos[x].ctrl !== e.id && S.day - (e.asked?.[x] ?? -999) > 300);
     if (w && acts.includes('block.buy') && chance(S, .25 + .2 * (e.mood || 0))) {
-      const co = S.cos[w], has = pos(S, e.id, w), can = Math.min(buyingPower(S, 'P', co) * .6 / co.px, deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > 0 && !deals.standstill?.(S, 'P', w) ? consider(S, e.id, { kind: 'sell', co: w, q }) : null;
+      const co = S.cos[w], has = pos(S, e.id, w), can = Math.min(buyingPower(S, 'P', co) * .6 / co.px, deals.pillRoom?.(S, 'P', co) ?? Infinity, deals.hsrRoom?.(S, 'P', co) ?? Infinity), q = has <= can ? has : sig(can * .98, 3), c = q > 0 && !deals.standstill?.(S, 'P', w) ? consider(S, e.id, { kind: 'sell', co: w, q, by: 'P' }) : null;
       if (c?.px > 0 && q * c.px > Math.max(.05, account(S, 'P').nw * .005)) { M.mail = S.day; (e.asked ||= {})[w] = S.day; e.offer = { kind: 'sell', co: w, q, px: c.px, exp: S.day + 10 }; return void letter(S, e, { subj: `I hear you have been looking at ${co.name}`, body: `Your interest in ${co.name} has reached me by way of two brokers and a waiter. I hold ${pct(has / co.shares)} of it and can spare ${q < has ? `${sig(q, 3)}m shares` : 'the lot'}, at ${fpx(c.px)} a share against ${fpx(co.px)} on the screen. One trade, no fuss, and nobody chases the price.`, cos: [w], exp: S.day + 9, pause: true, acts: [{ label: `Buy for ${money(q * c.px)}`, act: { type: 'block.buy', co: w, from: e.id, q, px: c.px } }, { label: 'No, thank you', act: { type: 'rival.decline', rid: e.id } }], def: { type: 'rival.decline', rid: e.id } }); }
     }
     const fights = (e.rel || []).filter((x) => x.dm < 0 && S.day - x.d < 400).length;
@@ -514,8 +523,8 @@ function banter(S) {
 }
 
 // Would this raider trade a block, or tender into an offer? Pure: safe to call from any preview.
-//   {kind:'sell', co, q, px?}   raider sells q to you       -> px is the least they would take
-//   {kind:'buy',  co, q, px?}   raider buys q from you      -> px is the most they would pay
+//   {kind:'sell', co, q, px?, by?}   raider sells q to you       -> px is what they ask. by: whoever buys ('P' for the player's group), because a majority holder is not asked for a premium
+//   {kind:'buy',  co, q, px?, of?}   raider buys q from you      -> px is the most they would pay. of: the seller, because nobody pays for control where the seller keeps it
 //   {kind:'tender', co, px | deal}  would they tender their holding at px -> px is their reservation price
 // Omit px to ask for a price; ok is then false and px carries the answer.
 export function consider(S, rid, o = {}) {
@@ -523,20 +532,21 @@ export function consider(S, rid, o = {}) {
   if (!e || e.kind !== 'raider' || !V) return no('There is nobody by that name in the market.');
   if (e.bust) return no(`${e.firm} is in administration. The administrator is not buying, and has nothing left to sell.`);
   if (!co || co.status === 'dead') return no('That company no longer exists, which limits the discussion.');
-  const given = o.px != null, px = +o.px, q = +o.q, have = pos(S, rid, co.id), mood = e.mood || 0, tgt = after(S, e, co), D = totalDebt(S, co), hard = S.day - (e.squeeze ?? -999) < 60 ? .09 : 0; // a margin call within the quarter: he sells for less, and will not pay more than that for the same shares
+  const given = o.px != null, px = +o.px, q = +o.q, have = pos(S, rid, co.id), mood = e.mood || 0, tgt = after(S, e, co), D = totalDebt(S, co), hard = HG.haste(S, e);
   if (given && !(px > 0)) return no('That is not a price.');
   if (o.kind !== 'tender' && !(q > 0 && isFinite(q))) return no('That is not a number of shares.');
   const mc = co.px * co.shares, gear = clamp((co.v || mc + D) / Math.max(mc, 1e-6), 1, 3.5), cheap = clamp(-(co.sent + .35 * assetBeta(co) * S.mac.mkt) * gear - co.flow, -.4, .5), ctrl = co.ctrl === rid, d = S.deals.find((x) => x.id === (o.deal || co.deal) && inPlay(x));
-  const std = e.offer && e.offer.kind === o.kind && e.offer.co === co.id && e.offer.exp >= S.day && q <= e.offer.q * 1.0001 ? e.offer.px : null;
+  const std = !o.fresh && e.offer && e.offer.kind === o.kind && e.offer.co === co.id && e.offer.exp >= S.day && q <= e.offer.q * 1.0001 ? e.offer.px : null;
   if (o.kind === 'sell') {
     if (q > have + 1e-9) return no(have > 0 ? `${e.short} holds ${sig(have, 3)}m shares of ${co.name}, and you have asked for ${sig(q, 3)}m.` : `${e.short} does not own any ${co.name}.`);
     const loses = ctrl && have - q < co.shares * .5; if (loses && e.style === 'empire' || d && d.root === rid) return no(V.no);
-    const prem = Math.max(-.03, .03 + .3 * Math.max(0, cheap) + (loses ? .30 : have > co.shares * .05 ? .06 : 0) + .05 * e.ruth - .07 * mood + (tgt ? .12 : 0) - hard);
-    const ask = std ?? sig(Math.max(co.px * (1 + prem), d && d.kind !== 'proxy' ? bidPx(S, d) * .99 : 0), 4), ok = given && px >= ask * .9995; return { ok, px: ask, line: ok ? V.yes : V.ask };
+    const wins = o.by === 'P' && !loses && groupStake(S, 'P', co) <= .5 && groupStake(S, 'P', co) + q / co.shares > .5, prem = Math.max(-.03, .03 + .3 * Math.max(0, cheap) + (loses ? .30 : have > co.shares * .05 ? .06 : 0) + (wins ? .06 : 0) + .05 * e.ruth - .07 * mood + (tgt ? .12 : 0) - hard);
+    const m = o.by === 'P' && HG.settled(S, co) && have > 0 ? HG.minor(S, co, rid, q, rnd(mkRng(`${S.seed}|${co.id + rid}|${Math.floor(S.day / 65)}`)), hard) : null; // to somebody who has control already: no cheapness, no stake to break up, nobody to stalk
+    const own = m ? sig(m.ask, 4) : sig(Math.max(co.px * (1 + prem), d && d.kind !== 'proxy' ? bidPx(S, d) * .99 : 0), 4), ask = std == null ? own : m ? Math.min(std, own) : std, ok = given && px >= ask * .9995; return { ok, px: ask, line: ok ? V.yes : V.ask, ...(m ? { why: m.why } : {}) };
   }
   if (o.kind === 'buy') {
     const s = (SCORE[e.style]({ co, mc, D, h: co.h, e: estEbitda(co), adv: co.adv * co.px, cheap, mom: 0, rich: co.cash / mc, brk: congDisc(co), lev: D / Math.max(estEbitda(co), 1e-6), ev: mc + D - co.cash }) || 0) + (e.likes.includes(co.ind) ? .1 : 0);
-    const disc = .03 + .4 * clamp(q / Math.max(co.adv * 80, 1e-9), 0, .4) - clamp(s, -.3, .3) * .2 - (tgt || ctrl ? .10 : 0) - mood * .03 + hard, bid = std ?? sig(co.px * (1 - clamp(disc, -.14, .3)), 4), cost = q * bid;
+    const gets = ctrl || tgt && !(o.of === 'P' && groupStake(S, 'P', co) - q / co.shares > .5), disc = .03 + .4 * clamp(q / Math.max(co.adv * 80, 1e-9), 0, .4) - clamp(s, -.3, .3) * .2 - (gets ? .10 : 0) - mood * .03 + hard, bid = std ?? sig(co.px * (1 - clamp(disc, -.14, .3)), 4), cost = q * bid;
     if (co.def.pill && !ctrl && have + q >= co.shares * co.def.pill) return no(`${V.no} There is also a pill, and I would be the one swallowing it.`);
     if (co.status === 'private' || cost > buyingPower(S, rid, co) * .85 || cost > account(S, rid).nw * (tgt || ctrl ? .4 : .2)) return no(V.no);
     if (s < -.25 && !tgt && std == null) return no(V.no);
@@ -584,6 +594,12 @@ export function dossier(S, rid) {
 // ---------- decisions the player makes about them ----------
 const who = (S, a) => { const e = S.ents[a.rid]; return e && e.kind === 'raider' && !e.bust ? e : null; };
 const NOBODY = { ok: false, msg: 'There is no such raider, or there no longer is.' };
+export function buyOut(S, a, agreed = false) { // the player's company buys a raider out, or declines to
+  const e = who(S, a), co = S.cos[a.co]; if (!e) return NOBODY; if (!co || !controls(S, 'P', co.id) || co.status === 'dead') return { ok: false, msg: 'You do not run that company.' };
+  const t = e.ai?.tgt?.co === co.id ? e.ai.tgt : null, q = pos(S, e.id, co.id); if (!a.yes) { if (t) { t.open = false; t.d1 = S.day; } nudgeMood(S, e.id, chance(S, .35) ? .05 : -.08, `Declined to be greenmailed at ${co.name}`); return { ok: true, msg: `${co.name} declines to buy ${e.short} out. The other shareholders will never know how close it was.` }; }
+  const px = +a.px; if (!(px > 0) || px > co.px * 1.6) return { ok: false, msg: 'That is not a price anyone could defend in a deposition.' }; if (q <= 0) return { ok: false, msg: `${e.short} no longer owns any ${co.name}.` }; if (t?.open && t.px && !agreed && px < t.px * .9995) return { ok: false, msg: `${e.short} wants ${fpx(t.px)}. Another price has to be agreed first.` }; if (co.cash < q * px + minCash(co)) return { ok: false, msg: `${co.name} has ${money(co.cash)} in cash and would need ${money(q * px)}. Borrow, or decline.` };
+  const amt = payOff(S, e, co, px); nudgeMood(S, e.id, .15, `Was paid to leave ${co.name}`); S.ents.P.rep = clamp(S.ents.P.rep - 1.5, 0, 100); if (t) { e.ai.tgt = null; e.ai.cool = S.day + 120; } return { ok: true, amt, msg: `${co.name} pays ${e.short} ${money(amt)} to go away. The shares fall slightly, in sympathy.` };
+}
 const actions = {
   'rival.truce': { run(S, a) { // propose a one-year standstill
     const e = who(S, a); if (!e) return NOBODY; const v = previewTruce(S, e.id); if (!v.ok) return { ok: false, msg: v.why };
@@ -597,12 +613,7 @@ const actions = {
     e.lunch = S.day; cash(S, 'P', -.05, 'other'); nudgeMood(S, e.id, .08, 'Lunch, and you paid'); const t = e.ai?.tgt?.co, loose = t && root(S, t) !== 'P' && chance(S, .35 + .3 * (e.mood || 0)), L = Object.keys(e.port.eq).filter((k) => e.port.eq[k].q > 0).sort((x, y) => e.port.eq[y].q * S.cos[y].px - e.port.eq[x].q * S.cos[x].px)[0];
     const hint = loose ? `${S.cos[t].name} came up twice before the soup and not once after it.` : L ? `The conversation was mostly about ${S.cos[L].name}, which ${e.short} already owns.` : 'The conversation was mostly about the wine.'; return { ok: true, hint: loose ? t : null, msg: `Lunch with ${e.short}, $50k with the wine. ${hint}` };
   } },
-  'rival.greenmail': { run(S, a) { // the player's company buys a raider out, or declines to
-    const e = who(S, a), co = S.cos[a.co]; if (!e) return NOBODY; if (!co || !controls(S, 'P', co.id) || co.status === 'dead') return { ok: false, msg: 'You do not run that company.' };
-    const t = e.ai?.tgt?.co === co.id ? e.ai.tgt : null, q = pos(S, e.id, co.id); if (!a.yes) { if (t) { t.open = false; t.d1 = S.day; } nudgeMood(S, e.id, chance(S, .35) ? .05 : -.08, `Declined to be greenmailed at ${co.name}`); return { ok: true, msg: `${co.name} declines to buy ${e.short} out. The other shareholders will never know how close it was.` }; }
-    const px = +a.px; if (!(px > 0) || px > co.px * 1.6) return { ok: false, msg: 'That is not a price anyone could defend in a deposition.' }; if (q <= 0) return { ok: false, msg: `${e.short} no longer owns any ${co.name}.` }; if (co.cash < q * px + minCash(co)) return { ok: false, msg: `${co.name} has ${money(co.cash)} in cash and would need ${money(q * px)}. Borrow, or decline.` };
-    const amt = payOff(S, e, co, px); nudgeMood(S, e.id, .15, `Was paid to leave ${co.name}`); S.ents.P.rep = clamp(S.ents.P.rep - 1.5, 0, 100); if (t) { e.ai.tgt = null; e.ai.cool = S.day + 120; } return { ok: true, amt, msg: `${co.name} pays ${e.short} ${money(amt)} to go away. The shares fall slightly, in sympathy.` };
-  } },
+  'rival.greenmail': { run: (S, a) => buyOut(S, a) },
   'rival.demand': { run(S, a) { // the player's company answers an activist
     const e = who(S, a), co = S.cos[a.co]; if (!e) return NOBODY; if (!co || !controls(S, 'P', co.id) || co.status === 'dead') return { ok: false, msg: 'You do not run that company.' }; const t = e.ai?.tgt?.co === co.id ? e.ai.tgt : null; if (!t || t.mode !== 'camp') return { ok: false, msg: `${e.short} is not currently asking ${co.name} for anything.` };
     if (!a.yes) { t.no = true; nudgeMood(S, e.id, -.1, `Refused at ${co.name}`); return { ok: true, msg: `${co.name} has replied to ${e.short} that the board has full confidence in the board.` }; }
