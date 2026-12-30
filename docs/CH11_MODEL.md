@@ -9,7 +9,8 @@ applies comes from. Written for readers who have sat through a confirmation hear
   super-priority tiers, silos with structural seniority, double-dip claims, unencumbered value, deficiency claims
   sharing with the notes, and contractual turnover. Two court-made adjustments sit on top: `c.pot` is a carve-out
   the secured lenders conceded in a settlement, paid for by the lenders who made it (`c.pots`); `c.av` is
-  avoidance recoveries, which are nobody's collateral (for a private company they go down with the unencumbered value, so that a lender who is short shares in them: docs/PRIVATE_MODEL.md, section 8). The fulcrum is read before any carve-out. When the result is to be set beside a
+  avoidance recoveries, which are nobody's collateral. They go down with the unencumbered value, so a secured lender whose collateral falls short
+  shares in them with his unsecured claim for the difference (section 506(a)), and nothing reaches the old shares until every creditor is whole. The fulcrum is read before any carve-out. When the result is to be set beside a
   plan, the shares that plan gives management are passed in as one more cost of the exit (`grant`).
 - **`evalPlan(S, c, plan, V)`** asks what a plan *gives* each class at V. Share counts are fixed at plan value, so
   a higher court value enriches whoever took equity. That is why valuation is worth fighting about. Management's part of the new shares
@@ -19,6 +20,17 @@ applies comes from. Written for readers who have sat through a confirmation hear
 At plan value the recoveries add up exactly: value to classes + backstop fee + management's shares + DIP + exit costs + assumed trade =
 enterprise value + cash + investments. The tests hold it to one part in a million, and a standing check follows two dozen built cases from the
 petition letter to the player's account and wants every figure on the way to be the one that lands there.
+
+## Cases filed before and after
+`c.law` is the mark of the rules a case is played by. `blankCase` puts 2 on every case filed since January 2027; a case without it is older and ends under
+the rules it began with. What changed: recoveries are shared by lenders who are short (506(a)); the 546(e) shelter goes by the kind of payment; a first bidder
+keeps his fee when somebody else defaults; the courts in Wilmington and Newark rule on that fee; a credit bid may be limited for cause. A payment made before the
+change and sued on in a case filed after it follows the new rules. What paper trades at is not a rule of the case and changed for every case at once.
+
+*Clawed-back money, in figures.* A loan of 100 on collateral worth 60, suppliers owed 50, 60 had back from the old owner: the loan is 40 short, so 90 of claims share
+60, 26.7 to the lender and 33.3 to the suppliers. Before, the suppliers had 50 and the old owner had 10 of his dividend back while the lender stood at 60 cents.
+*Left out:* the DIP order commonly settles whether the DIP lender's liens and superpriority claim reach avoidance recoveries, and committees often get it agreed that
+lenders' deficiency claims do not share in them. Here neither is negotiated, and the statute's order holds. `reach` says how much of a claim gets to the unsecured classes.
 
 ## Management's shares
 A plan gives management 8% of the new shares unless it says otherwise (at most 15%), and the closing of a credit bid 6%. Disclosure statements
@@ -183,11 +195,11 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   paid in cash by the defendant, who may be the player.
 - **Claims the case overtakes.** A cause of action survives a sale unless it is sold or settled, and a plan may settle or keep it
   (1123(b)(3)). Neither a closing nor a confirmation hearing waits for a trial, so what is still in litigation that day is settled there at
-  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money, or the
-  slice of the defendants' collateral, goes to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
+  85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money goes to the estate and the
+  slice of the defendants' collateral to unsecured creditors: in a sale through the waterfall, under a plan on top of its own terms
   (`passDown`), and so does anything a lawsuit brought in after the plan was struck. Best interests, entitlements, previews and odds count
   it beforehand (`expecting`). A claim for cash against the player is not settled without him: it passes to a litigation trust, whose funder
-  advances unsecured creditors the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
+  advances the estate the same figure, and it is tried on the listed day as an ordinary suit. Letters and sheets say when the trial
   is later than the closing. Claims never filed are released. A prepackaged case has no committee, so nobody sues in one; the creditors who
   vote weigh the plan, and the court tests best interests, against a case in which an insider's repayment would be pursued.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
