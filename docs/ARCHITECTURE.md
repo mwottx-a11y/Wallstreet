@@ -22,6 +22,7 @@ engine/index      imports every feature module and registers it
 engine/trade      player-facing trading actions + capital movements
 engine/derivs     options, futures, swaps
 engine/deals      tenders, mergers, LBOs, proxy fights, greenmail, defences, antitrust, 13D
+engine/haggle     what a holder’s block is worth to him, and naming another price
 engine/merge      a merger of equals proposed by a company of the player's: partners, what the other board says, who runs the result (docs/api/merge.md)
 engine/manage     running a company you control; divestitures, spin-offs, IPOs, start-ups
 engine/group      dealings between a controller and his companies: the fair price, who pays for the difference, the suit
@@ -170,7 +171,7 @@ inside your own file; do not edit files you do not own (tell the integrator in y
 `debt.trade {debt,face}` · `gov.trade {gov,face}` · `cap.contribute {co,amt}` (owner buys new shares at market, or adds
 capital if 100% owned) · `cap.loan {from,to,amt}` (intercompany/affiliate loan as a Debt tranche held by the lender) ·
 `cap.repay {debt,face}` · `block.buy {co,from,q,px}` / `block.sell {co,to,q,px}` (negotiated blocks with raiders, FAM, SPN, companies:
-counterparty accepts or not; exports `quoteBlock(S,{co,from|to,q,eid})`).
+counterparty accepts or not; exports `quoteBlock(S,{co,from|to,q,eid})`), `block.talk` (name another price: haggle.js).
 
 **derivs.js** exports `ivol(S,und,K,T)`, `optPx(S,o)`, `greeks(S,o)`, `expiries(S)`, `chain(S,und,exp)`, `futList(S,cmdId)`,
 `swpMV(S,w)`, `cdsSpread(S,coId,T)`, `cdxSpread(S)`, `quoteSwap(S,spec)`, and sets `H.derivMV`, `H.derivMargin`, `H.onCreditEvent`,

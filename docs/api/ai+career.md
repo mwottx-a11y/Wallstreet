@@ -35,7 +35,7 @@ The worldgen anchor-stake overlap is already fixed in state.js: 0 of 60 seeds fa
 - `rival.accept {rid}`
 - `rival.decline {rid, what?:'truce'}`
 - `rival.lunch {rid}` -> `hint`: ticker|null. Costs $50k, once a quarter.
-- `rival.greenmail {rid,co,px,yes}` -> `amt`. The player's company pays; excise tax and standstill match deals.js.
+- `rival.greenmail {rid,co,px,yes}` -> `amt`. The player's company pays; excise tax and standstill match deals.js. Sent only where the group runs the company on half of the votes or less, at 9 to 18% over the market whatever the raider paid, and refused below the price in the letter unless `block.talk` has agreed another (`buyOut(S,a,agreed)`). Above half the same raider writes an ordinary offer (`block.buy`), without the tax.
 - `rival.demand {rid,co,yes}`
 
 **State:**
@@ -89,7 +89,7 @@ The worldgen anchor-stake overlap is already fixed in state.js: 0 of 60 seeds fa
 ## NEWS AND INBOX KINDS
 - News keys with their own copy (no newsdesk template): `raider_quip` (also `n.who`, `n.line`, `n.mood`), `activist`, `raider_bust`, `raider_squeeze`, `raider_swap`, `raider_back`, `control`.
 - Template keys I also emit: asset_sale, debt_issue, greenmail, ipo, stake_exit, ceo_in.
-- Inbox kinds: `rival` (has `m.rid`; block offers, truces, demands, greenmail) and `insolvent`. Block offers use `block.buy` / `block.sell`.
+- Inbox kinds: `rival` (has `m.rid`; block offers, truces, demands, greenmail) and `insolvent`. Block offers use `block.buy` / `block.sell`. `consider` takes `by` (who buys), `of` (who sells) and `fresh` (ignore a standing letter).
 
 ## LIMITATIONS
 - Outright raider bankruptcy is rare by design; none occurred in the unstressed ten-year runs. It comes from margin loans in a severe crash, or a hidden swap loss (seen once in the final three runs).

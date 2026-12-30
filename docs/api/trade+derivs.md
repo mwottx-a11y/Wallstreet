@@ -96,6 +96,20 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `previewLoan(S,{as?,from,to,amt,rate?,T?,sec?,sub?})` -> {ok,msg,arm,rate,gap,cold,why,rank,victims,wronged:[{id,dev,dmg,p,amt,heat}],heat,forcedSub,interest,free,lev,h}. `wronged`: a victim whose outside holders lose more than $250k over the life of the loan. They sue with chance `p` for `amt` (manage.js `selfDeal`). `kin` is the group.js dealing with its `warn`. What a parent lends its own subsidiary harms nobody. A loan that gives away more than the lender's own lenders allow is refused.
 - `quoteBlock(S,{co,from|to,q,eid?})` -> {ok,msg,px (their price),prem,total,line,haggle (what they say to a worse price),name,avail,own0,own1,aff,crosses,room}
 - `blockHolders(S,coId)` -> [{id,name,q,pct,kind,mine}]
+- `quoteBlock` also returns `why` ([{k,x,t}], the public reasons for something extra, from haggle.js) and `capped` (a buyer who will not pay more than the seller did). `{fresh: true}` ignores letters and earlier talks
+- `dealAt(S,{as,co,from|to,q,px},buy)`: `block.buy` or `block.sell` at a price already agreed. Only haggle.js calls it
+
+## haggle.js: what a block is worth, and talking about it
+- **The price.** `settled(S,co)`: the player's group has over half of the votes. Then every named holder asks about the market (`minor(S,co,id,q,u,hard)` -> {ask,r0,r1,why,cut}): 3% under to 6% over, less for a larger
+  block, and what he would really take lies between `r0` and `r1`, from `haircut(S,co,q)` -> {slow,now}, what selling the block in the market would cost him. Below half the old prices stand, plus 6% from whoever holds the shares that
+  take the group over it. `reasons(S,co,id,q)`: 'last', 'ninety' (section 253), 'deal', 'suit', 'cheap'. `claimGoes`: a part in a suit against him that he has paid for leaves the claim
+- `previewTalk(S,{co,from|to,q,px?,as?,last?,mail?})` -> {ok,why,name,buy,ask (their price),px,total,room,q,avail,own0,own1,gets (a sentence),reasons,odds:{yes,back,no},left (rounds),last,final,silly,rude,said,tried,over,market:{avg,total,days,q,short}}.
+  Pure. `mail`: a raider's greenmail letter is open and `co` is the company that would pay. Everything that stops `quoteBlock` stops it
+- `block.talk {co,from|to,q,px,as?,last?,mail?}` -> {ok,taken,walked,rude,px,say,msg}. A round. Four at most, then a holder rests 90 to 130 trading days
+- **What is hidden.** `u`, a hash of the seed, the two names and the quarter of the first round, says where between `r0` and `r1` he would settle. It is not in `S`, not in the preview, and not redrawn. `S.flags.talk[holder>company]` (or
+  `company>buyer`) keeps {k,d0,n,lo,hi,r,q,exp,say,x,end,until,sour}; `lo` and `hi` are what his answers have given away, and the odds are the share of that stretch that would say yes, so they are exact
+- Early on he holds out for `FIRM` of the way back to his own price, and in the last round, or against a last word, for nothing. A figure he names is one he would take. A price over the telephone moves with the market and is no option; one in a letter
+  is fixed, as it was, and the letter is rewritten with what he stands at
 - `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
 
 ## market.js and ledger.js, for screens
@@ -129,6 +143,7 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
 - `cap.contribute {co,amt}`
 - `cap.loan {from,to,amt,rate?(all-in fixed),T=5,sec?,sub?}`: a `dd` document forces it subordinated.
 - `cap.repay {debt,face?}`
+- `block.talk {co,from|to,q,px,as?,last?,mail?}`: see haggle.js above
 - `block.buy {co,from,q,px?}`, `block.sell {co,to,q,px?}`: omit px to take their price; a refusal returns their px. Inside a group the price is the market's, less what the group's own recent trading put into it (`lean`), exactly, when the side that would lose has outside holders (looked through subsidiaries), and within five per cent of it otherwise. Raiders use ai.consider. FAM, SPN, funds and companies have their own logic, fixed per quarter.
 
 Buys, blocks and long TRS respect deals.standstill.
