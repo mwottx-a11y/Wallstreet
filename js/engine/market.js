@@ -4,7 +4,7 @@ import { rnd, rndn, chance, clamp, sig, sum, money, pct, px as fpx, shs, DAYS_YR
 import { H } from './hooks.js';
 import { news, inbox } from './news.js';
 import { ent, isCo, cash, moveShares, moveDebt, publicFloat, pos, refreshControl, realize, debtsOf, root, uid, groupOf, groupStake, controls, accrued, accruedTo } from './ledger.js';
-import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration, worth, carry, oldPx } from './valuation.js';
+import { capital, equityValue, hazard, repriceDebt, debtPx, debtYield, waterfall, assetVol, portMV, yld, isIG, duration, worth, carry, oldPx, askOf } from './valuation.js';
 import { refreshLiquidity, outlookDaily } from './company.js';
 
 export const WORKED = .16; // lasting share of impact when an order is spread through the day by a patient broker
@@ -143,7 +143,7 @@ export function tradeDebt(S, eid, debtId, face, opts = {}) { // face>0 buy. avg 
   if (D.pv && co.status !== 'ch11') return { ok: false, msg: 'There is no market in it. The agent will look for somebody, if you ask on its page.' }; // in court it is a claim, and people buy claims
   if (face > 0) {
     const forSale = sum(Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')), (k) => D.holders[k] * (k === 'ST' ? .85 : .55)); face = Math.min(face, forSale); if (face < 1e-6) return { ok: false, msg: 'No one is offering.' };
-    const frac = face / D.face, avg = D.px * (1 + ds + .10 * frac * (2 - Math.min(D.px, 1))), ai = accrued(S, D), cost = face * avg; if (!opts.force && cost + face * ai > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost + face * ai)}.` };
+    const frac = face / D.face, ask = askOf(S, eid, D), avg = ask * (1 + ds + .10 * frac * (2 - Math.min(ask, 1))), ai = accrued(S, D), cost = face * avg; if (!opts.force && cost + face * ai > buyingPower(S, eid, D) + 1e-6) return { ok: false, msg: `Not enough buying power: need ${money(cost + face * ai)}.` };
     let left = face; const src = Object.keys(D.holders).filter((k) => k !== eid && (k === 'ST' || S.ents[k]?.kind === 'credit')).sort((a, b) => (a === 'ST' ? -1 : b === 'ST' ? 1 : D.holders[b] - D.holders[a]));
     for (const k of src) { const f = Math.min(left, D.holders[k] * (k === 'ST' ? .85 : .55)); if (f <= 0) continue; moveDebt(S, k, eid, D, f, avg); if (ent(S, k)) cash(S, k, f * avg, 'trade'); left -= f; if (left < 1e-9) break; }
     cash(S, eid, -cost, isCo(S, eid) ? 'inv' : 'trade'); D.px *= 1 + .06 * frac; return { ok: true, q: face, avg, ai: face * ai };

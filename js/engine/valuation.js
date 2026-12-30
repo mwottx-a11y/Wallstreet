@@ -306,6 +306,12 @@ export function defaultEV(EV, D, V) { return Math.min(EV * .88, Math.max(.70 * D
 // A company in court, and a private one on its way there with somebody named in it, is priced by the estimate the case page shows (outlook, ch11.js), which is also what a supplier's claim is priced on. {rec: by loan, loan: what is paid for it today}
 let OUTLOOK = () => null; export const setOutlook = (f) => { OUTLOOK = f; };
 export const oldPx = (co, o) => Math.max(.01, o.eq / co.shares * Math.exp(-TOLL.court * o.T)); // the old shares, once what they will be paid is known: a price that won at auction, a plan confirmed, a trustee. It is nearly always nothing
+// What the holder of a loan or a note asks of a buyer. In court, when the high bid or the winning one is the buyer's own, it is what that bid would pay, if that is more: the docket is public. Nobody else would give so much for it on the strength of what he says he will pay, so it is not the
+// mark. Suppliers ask the same way (previewClaims, ch11.js).
+export function askOf(S, eid, D) {
+  const co = S.cos[D.co]; if (co?.status !== 'ch11' || D.rank < 10 || root(S, eid) !== 'P') return D.px; const s = S.cases.find((x) => x.co === co.id && !x.outcome)?.sale, b = s?.win || s?.cur;
+  return b && root(S, b.by) === 'P' ? Math.max(D.px, OUTLOOK(S, co, null, true)?.loan[D.id] ?? 0) : D.px;
+}
 export function repriceDebt(S, co, k = null) {
   k ||= capital(S, co);
   if (k.D <= 0) return null;
@@ -314,7 +320,7 @@ export function repriceDebt(S, co, k = null) {
   for (const i of co.debt) {
     const D = S.debts[i]; if (!D) continue;
     const R = o?.rec[i] ?? wf.rec[i] ?? .9; D.rec = R;
-    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(o ? o.loan[i] ?? R : R * Math.exp(-TOLL.court * S.mac.cr * TOLL.years), .005, 1.05); D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
+    if (st) { D.h = 1; D.px = D.rank < 10 ? Math.min(1, R * 1.005) : clamp(o ? o.loan[i] ?? R : R * Math.exp(-TOLL.court * S.mac.cr * TOLL.years), .005, o ? 9 : 1.05); /* lenders who won with their debt are paid in shares, and may have more than par in them */ D.ytm = D.px < 1 ? clamp(1 / D.px - 1, 0, 9) : .05; continue; }
     // near-dated paper that liquidity plainly covers is safer than the company
     const T = (D.mat - S.day) / DAYS_YR, h = T < 1 && co.liq > 1.3 ? co.h * .5 : co.h;
     // a maturity the company cannot fund is a coin toss between par and the recovery
