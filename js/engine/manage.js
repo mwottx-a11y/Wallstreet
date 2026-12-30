@@ -24,6 +24,7 @@ import * as LMT from './lmt.js';
 import * as EV from './events.js';
 import { unsigned } from './inside.js';
 import { pactRights } from './deals.js';
+import * as HG from './haggle.js';
 import { bump } from './career.js';
 import { fresh, dealing, answer, drained, selfDeal, selfDealRisk } from './group.js';
 export { selfDeal, selfDealRisk };
@@ -570,7 +571,7 @@ function runBuyback(S, a) {
 // moves with it. The derivatives desk infers splits of 1.5 and up, in half steps, from shares and price, and adjusts its own contracts.
 export function splitShares(S, co, n) {
   H.adjust?.(S); co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); if (co.pv?.paid?.sh) co.pv.paid.sh /= n; co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
-  for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
+  for (const x of co.top || []) { x.q *= n; x.px /= n; } for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
   for (const m of [S.ents, S.cos]) for (const k in m) { const s = m[k].port.eq[co.id]; if (s) s.q *= n; }
   for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) {
     if (d.stock?.co === co.id) { d.stock.ratio *= n; if (d.vs) d.vs.a0 /= n; }
@@ -875,14 +876,14 @@ export function previewLiquidate(S, co, a = {}) {
   const segs = segsSeen(S, co).map((s) => ({ name: s.name, mv: segMV(S, s), px: segMV(S, s) * (1 - hc) })), gross = sum(segs, (s) => s.px), port = sum(Object.keys(P.eq), (k) => P.eq[k].q * S.cos[k].px * .95) + sum(Object.keys(P.debt), (k) => P.debt[k].q * (S.debts[k].co === co.id ? 0 : S.debts[k].px * .98 + accrued(S, S.debts[k]))) + sum(Object.keys(P.gov), (k) => P.gov[k].q * S.govs[k].px * .99985);
   const cost = gross * .02 + coRev(co) * .012, tax = saleTax(co, gross - cost - (co.ppe + co.nwc + co.intang)), debts = debtsOf(S, co).sort((x, y) => x.rank - y.rank).map((d) => ({ id: d.id, name: d.name, rank: d.rank, pay: d.face * (1 + (d.kind === 'RCF' ? 0 : callCost(S, d)) + accrued(S, d)), accr: d.face * accrued(S, d) })), stubs = owedBy(co), owed = sum(debts, (d) => d.pay) + stubs, // interest to the day, and what is still due on paper already retired
     otherL = co.otherL + owedLater(co), net = co.cash + gross + port - cost - tax - owed - otherL, ps = net / co.shares, mine = interest(S, who, co), s0 = snapshot(S, co), warn = [];
-  if (owedLater(co) > .05) warn.push(`The later payment promised to its old owner, ${money(co.pv.earn.max)}, falls due in full.`); if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };
+  if (owedLater(co) > .05) warn.push(`The later payment promised to its old owner, ${money(co.pv.earn.max)}, falls due in full.`); if (ps < co.px) warn.push(`Holders would get ${fpx(ps)} against a price of ${fpx(co.px)}. The company is worth more alive, which is not always so.`); const top = HG.topSaid(S, co, ps); if (top) warn.push(top); return { ok: net > 0, why: net > 0 ? null : `The assets would not cover the creditors by ${money(-net)}. That is not a liquidation, it is a bankruptcy.`, warn, haircut: hc, segs, gross, port, cost, tax, debts, accr: sum(debts, (d) => d.accr) + stubs, otherL, owed, net, perShare: ps, premium: ps / co.px - 1, before: s0, after: null, take: { who, pct0: mine, pct1: 0, stake0: mine * s0.eqv, stake1: 0, cash: mine * net, up: 0, spent: 0, total: mine * (net - s0.eqv) } };
 }
 function runLiquidate(S, a) {
   const { co, err } = seat(S, a, { deal: true, lmt: true }); if (err) return no(err); const P = previewLiquidate(S, co, a); if (!P.ok) return no(P.why); const id = co.id, wait = co.pv && H.onWindUp?.(S, co); if (wait) return { ok: true, held: true, msg: wait }; // a pension plan has written first, and the figures are no longer the ones he agreed to
   cash(S, id, P.gross, 'ma'); cash(S, id, -P.cost, 'fee'); cash(S, id, -P.tax, 'tax'); for (const k of Object.keys(co.port.eq)) transferShares(S, id, 'PUB', S.cos[k], co.port.eq[k].q, S.cos[k].px * .95);
   for (const k of Object.keys(co.port.debt)) { const D = S.debts[k], f = co.port.debt[k].q; if (D.co === id) continue; moveDebt(S, id, 'ST', D, f, D.px * .98); cash(S, id, f * D.px * .98, 'inv'); } for (const k of Object.keys(co.port.gov)) tradeGov(S, id, k, -co.port.gov[k].q);
   for (const D of debtsOf(S, co)) { if (D.face > 0) reduceDebt(S, D, D.face, 1 + (D.kind === 'RCF' ? 0 : callCost(S, D))); if (S.debts[D.id]) removeDebt(S, D); } payOwed(S, co); co.otherL += owedLater(co); cash(S, id, -co.otherL, 'other'); co.otherL = 0; if (co.pv) delete co.pv.earn;
-  const net = Math.max(0, co.cash), ps = net / co.shares; news(S, 'liquidation', { co: co.name, amt: money(net), px: fpx(ps) }, { cos: [id], imp: Math.max(1, bigness(S, co)) }); const was = Object.keys(co.holders); cashOutEquity(S, co, ps); cash(S, id, -net, 'div'); killCompany(S, co, { kind: 'liquidation', px: ps }); markAll(S, was); return { ok: true, msg: `${co.name} is wound up. Creditors are paid in full, and holders receive ${fpx(ps)} a share, ${money(net)} in all.`, perShare: ps, net };
+  const net = Math.max(0, co.cash), ps = net / co.shares; news(S, 'liquidation', { co: co.name, amt: money(net), px: fpx(ps) }, { cos: [id], imp: Math.max(1, bigness(S, co)) }); const was = Object.keys(co.holders); if (co.top) HG.payTop(S, co, ps); cashOutEquity(S, co, ps); cash(S, id, -net, 'div'); killCompany(S, co, { kind: 'liquidation', px: ps }); markAll(S, was); return { ok: true, msg: `${co.name} is wound up. Creditors are paid in full, and holders receive ${fpx(ps)} a share, ${money(net)} in all.`, perShare: ps, net };
 }
 
 // ---------- folding a subsidiary into its parent ----------

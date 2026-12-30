@@ -403,6 +403,38 @@ The scripts accept whatever the other side asks for, and never leave when prices
 
 What keeps it so: the other board marks his shares on the true accounts and without his own buying; half of its judgement is the market and a third the accounts, and shares that stand far above theirs count against him; how hard it is to please is drawn once a year; sentiment and order flow of the two are mixed by value and not handed to the partner; a partner under a quarter of the result is a purchase, with a premium; each merger dilutes him, and the third or fourth takes him under the 8% that a board seat needs.
 
+## A minority block, and bargaining for it
+
+Three worlds of the present day, 14 listed companies each, every raider, a family, a sponsor and another company holding 5 to 8% of one of them. What they ask over the market (tenth, middle and ninetieth in a hundred), by what the player's group has already.
+
+| Asked by | Before: whatever he has | Now: 0 to 30% | Now: takes him over half | Now: he has 51% | 70% | Takes him past 90% |
+|---|---|---|---|---|---|---|
+| A raider | 10 / 12 / 15 | the same | 16 / 18 / 21 | 0 / 1 / 3 | 0 / 0 / 3 | 2 / 3 / 5 |
+| The family | 21 / 32 / 89 | the same | 27 / 38 / 89 | 0 / 2 / 3 | 0 / 2 / 3 | 2 / 4 / 6 |
+| A sponsor | 0 / 2 / 3 | the same | 6 / 8 / 9 | 0 / 1 / 2 | 0 / 1 / 2 | 2 / 3 / 5 |
+| A company | 3 / 7 / 9 | the same | plus 6 | 0 / 1 / 3 | 0 / 1 / 3 | 2 / 4 / 5 |
+
+One family in six will not sell at all, as before. Greenmail, by what the raider paid against today's price: at the same price 15 to 17% over, at 1.2 times 17 to 25%, at 1.5 times 37 to 57%. Now a company held by more than half gets an ordinary offer (0 to 2% over in the same letters), and one run on less is asked 9 to 18% whatever was paid.
+
+What a holder would really take from a controller is between a third of what working the block out at half the volume would cost him, and somewhat more than all of it. Over 150 listed companies the middle of that is 1% under for a block of 1%, 3% for 6%, 4 to 6% for 10%, and on average 0.3 to 3 points
+dearer than the player could sell the same shares for. A bargainer who picks the best price by the odds shown each round ends 0.6% under the market for a block of 3%, 1.6 to 2% for 10%, 3.4% for 25%, and has a deal nine times in ten. Below half, 5% that is asked at 5.4% over goes at 3.9%, and the 8% that brings control, asked at 15%, at 12.4%.
+
+**As a machine.** Four worlds, two years, 52% of up to three companies at the start, everybody rung each month and every price picked by the odds. What the dealing earned by itself, each price against the screen at that moment, in points a year of what he is worth:
+
+| | Points a year | The best world |
+|---|---|---|
+| Buying every named holder out | +1.0 | +1.3 |
+| The same in slices of 3% | +0.4 | +0.6 |
+| Pushing the price down in the market first | +0.7 | +0.9 |
+| Buying, and working the shares out in the market | −0.5 | −0.2 |
+| Buying, and selling the block to another holder | −5.6 | −3.1 |
+
+Asking through another of his companies, or again tomorrow, gets the same answer: the figure is drawn once a quarter for each holder and company.
+
+**Buying them out and then selling the whole.** This one was a machine. A family with a third of the company that sells at about the market gives up its part of the 26 to 46% a buyer of the whole pays, and by the bank's own estimate that was worth 8.7 points a year to the controller on ten companies (6 to 11), against 4.1 for buying the public's
+shares in the market for the same purpose. A premium for it now would be the owner's complaint over again, so the sellers get a promise instead: the difference, if the whole company is sold, bought out or wound up for more within three years. Within that time there is nothing left in it. Somebody who waits the three years out earns at most the same premium over
+twice the time: about 4.4 points a year on average, and under six at the best.
+
 ## Still off
 
 - **The figures are noisy.** Six seeds put a median within about three points of the truth, and four within about four. Differences of two points between two versions mean nothing.

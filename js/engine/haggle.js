@@ -9,8 +9,8 @@
 //       say, x (what they said last, and to what), end (they will not go on), until (when it is forgotten, or they can be rung again) }
 //   What they would settle for is a line between two public ends, and where on it is a figure between 0 and 1 drawn from the seed, the two names and the quarter. It is nowhere in what previewTalk returns. The odds
 //   it gives are the share of the line that is still open, so they are exact.
-import { clamp, sig, sum, hash, mkRng, rnd, money, pct, px as fpx, shs, fmtDate, DAYS_QTR } from './util.js';
-import { root, isCo, ent, pos, nameOf, publicFloat, groupStake, controls } from './ledger.js';
+import { clamp, sig, sum, hash, mkRng, rnd, money, pct, px as fpx, shs, fmtDate, DAYS_QTR, DAYS_YR } from './util.js';
+import { root, isCo, ent, pos, nameOf, publicFloat, groupStake, controls, cash, realize } from './ledger.js';
 import { quoteEq, workPath, lean, buyingPower } from './market.js';
 import { minCash } from './company.js';
 import { suitView } from './legal.js';
@@ -74,7 +74,7 @@ function work(S, a) { // everything about the next round, the two ends of the li
     const m = mailOf(S, id, co.id); if (!m || !controls(S, 'P', co.id)) return no('No such letter is waiting for an answer.', out); q = pos(S, id, co.id); if (!(q > 0) || e.bust) return no(`${e.short} no longer owns any ${co.name}.`, out); S0 = yesOf(m).px; const p = Math.min(.18, S0 / co.px - 1); top = p > .03 ? co.px * (1 + p) : S0; r0 = p > .03 ? co.px * (1 + .3 * p) : S0 * .97; r1 = p > .03 ? co.px * (1 + .85 * p) : S0 * .995;
     const own0 = groupStake(S, 'P', co); Object.assign(out, { q, avail: q, own0, own1: own0 / (1 - q / co.shares), crosses: [], exp: m.exp }); why = [{ k: 'threat', x: p, t: `You run ${co.name} on ${pct(own0, 0)} of the votes. ${e.short} can go to the rest of them with an offer or a ballot, and is asking to be paid not to.` }];
   } else {
-    Q = quoteBlock(S, { co: co.id, from: buy ? id : undefined, to: buy ? undefined : id, q, eid }); Object.assign(out, { q, avail: Q.avail ?? Math.max(0, pos(S, buy ? id : eid, co.id)), own0: Q.own0, own1: Q.own1, crosses: Q.crosses || [], hsr: Q.hsr || null, line: e.kind === 'raider' ? null : Q.line || Q.haggle }); // what a raider says to a price is no way to begin
+    Q = quoteBlock(S, { co: co.id, from: buy ? id : undefined, to: buy ? undefined : id, q, eid }); Object.assign(out, { q, avail: Q.avail ?? Math.max(0, pos(S, buy ? id : eid, co.id)), own0: Q.own0, own1: Q.own1, crosses: Q.crosses || [], hsr: Q.hsr || null, note: Q.note || null, line: e.kind === 'raider' ? null : Q.line || Q.haggle }); // what a raider says to a price is no way to begin
     if (!Q.ok) return no(Q.line && !Q.hsr ? Q.line : Q.msg, out); if (Q.aff) return no('Both sides of this are yours. Inside a group the price is the market’s, and there is nobody to bargain with.', out); S0 = Q.px;
     const F = quoteBlock(S, { co: co.id, from: buy ? id : undefined, to: buy ? undefined : id, q, eid, fresh: true }), B = base(S, co, buy), k = B / co.px, ord = F.px || S0; why = F.why || [];
     if (buy) {
@@ -96,6 +96,7 @@ export function brings(S, co, own0, own1, buy = true) { // what it does to his v
 // {ok, why, name, buy, ask (their price), px (his), q, avail, room, own0, own1, gets, reasons: [{k, t}], odds: {yes, back, no}, left (rounds), last, silly, rude, market: {avg, total, days, short}}. Pure, and says nothing of what they would settle for
 export function previewTalk(S, a) {
   const { in: _, ...V } = work(S, a); const co = S.cos[V.co]; if (!co) return V; V.reasons ||= Array.isArray(V.why) ? V.why : []; if (Array.isArray(V.why)) V.why = null; V.gets = V.mail ? `${co.name} pays, and the shares are cancelled, so everybody who stays owns a little more of it.` : V.own1 != null ? brings(S, co, V.own0, V.own1, V.buy) : null;
+  if (V.note && !V.buy && V.px) V.note = topSaid(S, co, V.px, 1 - V.own1 / V.own0);
   if (co.status === 'public' && V.q > 0 && !V.mail) { const fl = publicFloat(co), q = V.buy ? Math.min(V.q, fl * .98) : V.q, W = q > 1e-7 ? workPath(S, co, V.buy ? 1 : -1, q, .2) : null; V.market = W && { avg: W.avg, total: W.cost, days: W.days, q, short: q < V.q * .999 }; } return V;
 }
 
@@ -133,3 +134,17 @@ export function talk(S, a) { // {co, from | to, q, px, as?, last?, mail?}: name 
   return { ok: true, taken: false, walked: false, px, moved, say, left: ROUNDS - t.n, msg: `“${say}” ${moved ? `${who} ${I.buy ? 'comes down' : 'goes up'} to ${fpx(px)}.` : `${who} stays at ${fpx(px)}.`}` };
 }
 const lettered = (S, I) => { const f = I.e.offer; return f?.kind === (I.buy ? 'sell' : 'buy') && f.co === I.co.id && f.exp >= S.day && I.q >= f.q * .999; };
+
+// ---------- the promise that goes with it ----------
+// Whoever sells to a controller at about the market gives up his part of the premium for the whole company, which only the controller can bring about. So the agreement says that if the whole of it is sold, bought out or
+// wound up for more within three years, he gets the difference. It is why he can sell without asking for a premium now, and why there is nothing in collecting blocks for a sale. That there is such a clause, and three years
+// of it, is a rule of the game; clauses like it are common, and shorter.
+//   co.top: [{by (who bought), to (who sold), q, px, until, d}], per share as shares are now (manage.js splitShares)
+export const LOOKBACK = 3 * DAYS_YR, CLAUSE = 'Whoever sells to you gets a promise in writing: if the whole company is sold, bought out or wound up within three years for more than this, you pay them the difference.';
+export function promise(S, co, by, to, q, px) { co.top = [...(co.top || []).filter((x) => S.day <= x.until), { by, to, q, px: sig(px, 6), until: S.day + LOOKBACK, d: S.day }]; }
+const dueTo = (S, co, v, f = 1) => (co.top || []).filter((x) => S.day <= x.until && v > x.px && ent(S, x.to)).map((x) => ({ ...x, amt: x.q * f * (v - x.px) }));
+export function topSaid(S, co, v, f = 1) { const L = dueTo(S, co, v, f), t = sum(L, (x) => x.amt); return t > .0005 ? `${[...new Set(L.map((x) => nameOf(S, x.to)))].join(' and ')} sold you shares of ${co.name} for less than this within three years, and ${L.length > 1 ? 'were' : 'was'} promised the difference: ${money(t)}.` : null; }
+export function payTop(S, co, v, f = 1) { // the company, or this part of what the group holds in it, has gone at v a share
+  const L = dueTo(S, co, v, f); for (const x of L) { const by = ent(S, x.by) && S.cos[x.by]?.status !== 'dead' && (!isCo(S, x.by) || root(S, x.by) === 'P' && S.cos[x.by].cash >= x.amt) ? x.by : 'P'; cash(S, by, -x.amt, isCo(S, by) ? 'inv' : 'deal'); realize(S, by, -x.amt, S.day - x.d); cash(S, x.to, x.amt, isCo(S, x.to) ? 'inv' : 'trade'); realize(S, x.to, x.amt, S.day - x.d); }
+  if (f >= 1) delete co.top; else for (const x of co.top || []) x.q *= 1 - f; const t = sum(L, (x) => x.amt); if (t > .0005) S.log.push({ d: S.day, t: `${money(t)} paid to ${[...new Set(L.map((x) => nameOf(S, x.to)))].join(' and ')}, who had been promised the difference on their ${co.name} shares.` }); return t;
+}

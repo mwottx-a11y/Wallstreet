@@ -110,6 +110,8 @@ UNITS: $mm; shares in mm; option/futures q = signed whole contracts; days are in
   `company>buyer`) keeps {k,d0,n,lo,hi,r,q,exp,say,x,end,until,sour}; `lo` and `hi` are what his answers have given away, and the odds are the share of that stretch that would say yes, so they are exact
 - Early on he holds out for `FIRM` of the way back to his own price, and in the last round, or against a last word, for nothing. A figure he names is one he would take. A price over the telephone moves with the market and is no option; one in a letter
   is fixed, as it was, and the letter is rewritten with what he stands at
+- **The promise.** A block bought while the group has over half leaves `co.top` [{by,to,q,px,until,d}]: if all of the company is sold, bought out or wound up within `LOOKBACK` (three years) at more than `px`, or he sells the control block, `payTop(S,co,v,f)` pays
+  the seller the difference. `topSaid(S,co,v,f)` is the sentence for a sheet, or null; `quoteBlock().note` and the previews of a sale, a buy-out and a winding up carry it. `splitShares` scales it, `newRegister` forgets it
 - `crossings(co,a,b,had,has)`, `stockRoom(S,eid,co,dq,px)`, `bidLock(S,eid,co)` -> null or the refusal
 
 ## market.js and ledger.js, for screens

@@ -26,6 +26,7 @@ import * as LEGAL from './legal.js';
 import * as LMT from './lmt.js';
 import * as Inside from './inside.js';
 import * as EQ from './merge.js';
+import * as HG from './haggle.js';
 import { interest as through, mark, markAll, payRoom, selfDeal } from './manage.js';
 import { dealing, answer, drained, fairIn, risk } from './group.js';
 
@@ -691,6 +692,7 @@ export function previewDeal(S, spec) {
   if (P.pf.lev1 > 6.5) W.push(`${mult(P.pf.lev1)} of leverage. The lenders have agreed to call it ${mult(P.pf.lev1 * .85)}.`); if (S.mac.cr > 2.2 && P.debt > 0) W.push('Credit is tight. If the window shuts before closing you owe the reverse fee.');
   if (co.legal > .05 * eqAll) W.push(`${co.name} is carrying ${money(co.legal)} of litigation reserves. You will be buying those too.`);
   if (!live && pressed(S, co, d.root) > .0025) W.push(`Your own selling has taken about ${fpct(1 - Math.exp(-pressed(S, co, d.root)), 1)} off the price. The offer is measured from ${fpx(d.p0)}, where the shares stood without it.`);
+  const top = d.root === 'P' && co.top && d.pct === 1 ? HG.topSaid(S, co, v) : null; if (top) W.push(top);
   const R = rival(S, d); if (R) W.push(`${nameOf(S, R.d.by)} is already offering ${fpx(R.v)}.`);
   if (d.kind === 'tender' && !live && S.orders.some((o) => o.co === co.id && o.side > 0 && root(S, o.eid) === d.root)) W.push(`Your order for ${co.name} shares in the market stops while the offer is open. A bidder may buy only through the offer (Rule 14e-5).`);
   if (!live && credence(S, d.root) < .98) { const n = walkouts(S, d.root).length; W.push(`${d.root === 'P' ? 'You have' : `${nameOf(S, d.root)} has`} walked away from ${n === 1 ? 'an announced offer' : `${n} announced offers`} in the last two years. The price will move about ${fpct(credence(S, d.root), 0)} as far on this one, and the board wants more to be convinced.`); }
@@ -1077,16 +1079,17 @@ function closeFull(S, d, P) {
     }
     refreshControl(S, A); if (brings > 0) putIn(S, A, brings); // his own business, for less than it is worth in money: the rest of it is a contribution
   }
-  if (left.ctrl !== 'P') mark(S, left); markAll(S, [left.id, B.id, by, ...sellers].filter((k) => S.cos[k]?.status !== 'dead')); // the price on the screen is what it is worth now, not what it was worth to somebody bidding for it
+  if (B.top) HG.payTop(S, B, v); if (left.ctrl !== 'P') mark(S, left); markAll(S, [left.id, B.id, by, ...sellers].filter((k) => S.cos[k]?.status !== 'dead')); // the price on the screen is what it is worth now, not what it was worth to somebody bidding for it
   if (suit.kin) { drained(S, d.root, suit.kin.g, suit.kin.dev); answer(S, d.root, suit.kin, suit.kin.under ? `sold ${B.name} inside the group at ${fpx(v)} a share` : `bought ${B.name} from its own controller at ${fpx(v)} a share`, { [B.id]: left.id }); }
   if (B.pv) H.onBought?.(S, B, d, P); if (d.agreed) return; // whoever owned all of it has signed, so nobody is left to be appraised
   if (chance(S, suit.p) && suit.amt > .25) LEGAL.fileSuit?.(S, { kind: d.freeze || d.board === 'own' ? 'fairness' : 'appraisal', plf: 'PUB', dft: by, co: left.id, amt: sig(suit.amt, 4), merit: suit.merit, days: rint(S, 180, 420), title: `In re ${B.name} Stockholders Litigation` });
 }
 function closePartial(S, d, P, z) { // a majority, scaled back pro rata. The company stays listed under new management
   const B = S.cos[d.tgt], by = d.by, v = P.v, L = blocs(S, d, 'tender').filter((b) => !b.own), f = Math.min(1, P.Q / Math.max(tally(L, z), 1e-9)); let need = P.Q;
-  for (const t of P.tranches) raise(S, t); if (P.bridge > 1e-6) affiliateLoan(S, by, B, P.bridge); settleCalled(S, P); spent(S, B.id, P.chute); spent(S, by, P.adv);
+  const had = B.top ? groupStake(S, 'P', B) : 0; for (const t of P.tranches) raise(S, t); if (P.bridge > 1e-6) affiliateLoan(S, by, B, P.bridge); settleCalled(S, P); spent(S, B.id, P.chute); spent(S, by, P.adv);
   for (const b of L) { const s = says(b, z) * f; if (s > 0) for (const k of Object.keys(B.holders)) if (root(S, k) === b.id) { const q = Math.min(B.holders[k] * s, need); if (q > 1e-9) { transferShares(S, k, by, B, q, v, 'deal'); need -= q; } } }
   need = Math.min(need, publicFloat(B)); if (need > 1e-9) transferShares(S, 'PUB', by, B, need, v, 'deal');
+  if (had > .5 && groupStake(S, 'P', B) <= .5) HG.payTop(S, B, v, 1 - groupStake(S, 'P', B) / had);
   B.boardBy = d.root; B.def.pill = 0; refreshControl(S, B);
 }
 // A private company is sold at a price for the business. What it owes, less what it has, comes off that on the day of the closing and not on the day of the signing, so nobody gains by paying a bill early.
@@ -1245,7 +1248,7 @@ const welcome = (S, co, r, x) => (co.ctrl === r && !late(co, r, x)) || S.deals.s
 function seen(S, co, r) { const T = (mem(S).stk[co.id] ||= {}), s = groupStake(S, r, co), x = (T[r] ||= {}); if (s < RULES.own5) { delete T[r]; return; } Object.assign(x, { s, last: s, filed: x.filed ?? S.day, due: null }); delete x.trip; if (x.gf) x.gf = Math.max(x.gf, s); }
 // After a reorganisation the old shares are gone, and with them every record that counted them: filings, clearances, standstills, seats.
 // Holders who come out with more than 5% start as disclosed, so that a rounding trade is not mistaken for a stake built in secret.
-export function newRegister(S, co) { delete co.did; delete co.mem; delete co.own; const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight', 'shop', 'pitch']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
+export function newRegister(S, co) { delete co.top; delete co.did; delete co.mem; delete co.own; const M = mem(S); for (const k of ['stk', 'hsr', 'still', 'seats', 'gm', 'knight', 'shop', 'pitch']) if (M[k]) delete M[k][co.id]; for (const r of new Set(Object.keys(co.holders).map((k) => root(S, k)))) if (S.ents[r] && !['credit', 'block'].includes(S.ents[r].kind)) seen(S, co, r); }
 H.onStake = (S, co, eid) => {
   if (hush || co.status !== 'public' || !S.flags) return;
   const r = root(S, eid), e = ent(S, r); if (!e || r === co.id || e.kind === 'credit' || e.kind === 'block') return;
@@ -1432,6 +1435,7 @@ export function previewShop(S, coId, as = 'P') { // {ok, why, fee, buyers, trade
   const L = shoppers(S, co), k = ripeness(S, co), t = shopTerms(S, co, L, k), held = (S.day - (co.ctrlDay || 0)) / DAYS_YR, age = (S.day - from(co)) / DAYS_YR, W = [], lie = Inside.selling(S, co); if (lie) W.push(lie); if (k < .99) W.push(`${age < held ? 'It has been listed for' : 'You have run it for'} ${age < 1 / 12 ? 'less than a month' : age < 1 ? `${Math.round(age * 12)} month${Math.round(age * 12) === 1 ? '' : 's'}` : `${age.toFixed(1)} years`}. Buyers ${age < held ? 'remember what it was sold for before that' : 'know what you paid'}, and offer the full premium only after ${co.pv ? 'two and three quarter years' : 'about a year and a half'}.`); const own = raw(S, co) * co.shares; if (own > .05) W.push(`${money(own)} of your own money went in too lately to be sold for more than it is. Buyers pay a dollar for each dollar of it.`); if (owedLater(co) > .05) W.push(`${co.name} still owes its old owner up to ${money(co.pv.earn.max)}. That falls due in full if it is sold, and buyers take it off the price.`); if (disclosed(S, co) > .05) W.push(`Your accountants told you of something wrong with it when you bought it. You have to tell the buyers, who will take about ${money(disclosed(S, co))} off for it.`); if (co.status === 'public') W.push(`Buying more ${co.name} from now on, or having done so this quarter, is dealing on what only you know, whether in shares, by swap or with options. The sellers will find out when the bid arrives.`); if (!L.length) W.push('We cannot think of anyone who would want it and could pay. The fee would buy a list of names.'); else if (t.dry) W.push(`We make it worth about ${fpx(t.fair)} a share, and it ${co.status === 'private' ? 'is carried at' : 'trades at'} ${fpx(ref)}. Nobody pays a premium over a price he does not believe, so expect an apology.`);
   if (puffed(S, co) > .0025) W.push(`About ${fpct(1 - Math.exp(-puffed(S, co)), 1)} of the price is what you, and the company on your orders, have lately put on it. Buyers start from ${fpx(t.ref)}.`);
   const late = lately(S, co), miss = Math.max(0, (t.lo + t.hi) / 2 - ref), R = late > .003 && miss > 0 ? risk(S, co, late * co.shares * miss, .5) : null; if (R?.sum >= .25) W.push(`The group has added ${fpct(late)} of ${co.name} in the last quarter. At the middle of that range the people it came from miss ${money(late * co.shares * miss)}, and it is ${fpct(R.p, 0)} likely that they sue you for ${money(R.amt)}.`);
+  const top = HG.topSaid(S, co, (t.lo + t.hi) / 2); if (top) W.push(`At the middle of that range: ${top}`);
   return { ok: true, why: null, msg: L.length ? `${L.length} possible buyer${L.length > 1 ? 's' : ''}.` : W.at(-1), fee, buyers: L.length, trade: L.filter((x) => x.trade).length, px: ref, lo: t.lo, hi: t.hi, dry: t.dry, fair: t.fair, held, ripe: k, days: [25, 60], warnings: W };
 }
 // What the group added in the quarter before it hired the bank, off the tape, by swap or with options. And what it is exposed to today, counted the same way.
