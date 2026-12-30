@@ -279,10 +279,10 @@ export function evalPlan(S, c, p, V = p.ev, cs = classesOf(S, c)) {
 // ---------- the estate's lawsuits, when the case ends before the trial ----------
 // A cause of action is property of the estate until it is tried, sold, settled or released, and neither a closing nor a confirmation hearing waits
 // for a trial. What is still in litigation that day is settled there, at the fair figure less the cost and the delay of trying it (section
-// 1123(b)(3)(A), Rule 9019), and the money goes to unsecured creditors. The one defendant who is not settled with is the player, because nobody has
+// 1123(b)(3)(A), Rule 9019), and the money goes to the estate, for everybody with an unsecured claim. The one defendant who is not settled with is the player, because nobody has
 // asked him: that claim passes to a litigation trust, whose funder advances the same figure against it, and it goes to trial after the case.
 const STEPS = .85, TALKS = .72; // TALKS: how often defendants and a committee without the player come to terms when they first meet
-const closeAt = (S, c, i) => { const cut = carved(S, i), x = i.st === 'agreed' ? i.deal.amt : valOf(S, c, i) * fairDeal(i) * STEPS; return sig(Math.max(0, Math.min(x, !cut && i.def && entity(S, i.def) && !mine(S, i.def) ? avail(S, i.def) : 1e9)), 3); };
+const closeAt = (S, c, i) => { const cut = carved(S, i), x = i.st === 'agreed' ? i.deal.amt : valOf(S, c, i) * fairDeal(S, c, i) * STEPS; return sig(Math.max(0, Math.min(x, !cut && i.def && entity(S, i.def) && !mine(S, i.def) ? avail(S, i.def) : 1e9)), 3); };
 const prefOdds = (f) => (f.recent ? .72 * (f.cov > 1.3 ? .7 : 1) : .47 * clamp(1.9 - f.cov, .25, 1)), prefWorth = (S, c) => (S.cos[c.co].insPref?.length || S.cos[c.co].lmt?.length ? STEPS * sum(insiderPrefs(S, S.cos[c.co], c), (f) => f.net * prefOdds(f)) : 0); // before anybody has sued
 function claimsDue(S, c) { // [{amt, ids, cut}] in litigation or signed for, and, until the committee has decided, what it will decide to file. cut: carved out of collateral
   if (!c.challenge) { const x = c.type === 'prepack' ? 0 : prefWorth(S, c); return x > .005 ? [{ amt: x, ids: null, cut: false }] : []; } const deciding = pending(c, 'inv') || pending(c, 'fileall');
@@ -987,11 +987,12 @@ const secHolder = (S, c) => { const l = secGroup(S, c).flatMap((k) => k.debts), 
 const defends = (S, c, it) => (it.def ? mine(S, it.def) : it.ids ? sum(it.ids, (i) => (S.debts[i] ? heldBy(S, S.debts[i], 'P') : 0)) > .25 * sum(it.ids, (i) => S.debts[i]?.face || 0) + 1e-6 : it.kind === 'lien' && secHolder(S, c) > .25);
 const lastDay = (S, c, i) => (i.kind === 'lien' || i.kind === 'lmt' ? pending(c, 'chal')?.day ?? null : i.kind === 'insider' ? c.d0 + 760 : c.d0 + LOOKBACK); // the challenge period protects prepetition lenders; avoidance claims have section 546(a)'s two years
 const cantSue = (S, c, i) => (i.st !== 'open' ? 'That one is already filed, settled or lost.' : !(lastDay(S, c, i) >= S.day) ? (i.kind === 'lien' || i.kind === 'lmt' ? 'The challenge period for the lenders’ liens has closed.' : 'Section 546 gives the estate two years, and they are up.') : null);
-const fairDeal = (it) => it.merit;                                                      // where rational parties meet: nobody at the table knows more about it than counsel does
+// While a motion to limit their credit bid is on file, and after it is granted, the lenders pay about a quarter more to be rid of a claim against their lien: it is what the motion rests on, and most of what a committee wants from one.
+const PRESS = 1.25, press = (S, c, i) => (['heard', 'on'].includes(c.sale?.limit?.st) && ['filed', 'agreed'].includes(i.st) && onFirst(S, c, i) ? PRESS : 1), fairDeal = (S, c, it) => Math.min(it.merit * press(S, c, it), Math.max(it.merit, .95));                                                      // where rational parties meet: nobody at the table knows more about it than counsel does
 // What the other side would really sign at is theirs to know: anywhere from 12% under the fair figure to 12% over it, fixed for the life of
 // the claim except that every refusal hardens them by a tenth. An offer narrows the range and so does a refusal: i.span is what the letters
 // so far have given away, in units of the fair figure.
-const SPAN = [.88, 1.12], HARD = .9, fairOf = (S, c, i) => Math.max(1e-9, valOf(S, c, i) * fairDeal(i)), spanOf = (i) => i.span || SPAN, harder = (side) => (side === 'defendant' ? 1 / HARD : HARD), limitOf = (c, i, side) => lerp(SPAN[0], SPAN[1], hash(`${c.id}|${i.id}|limit`) % 1000 / 999) * harder(side) ** (i.no || 0);
+const SPAN = [.88, 1.12], HARD = .9, fairOf = (S, c, i) => Math.max(1e-9, valOf(S, c, i) * fairDeal(S, c, i)), spanOf = (i) => i.span || SPAN, harder = (side) => (side === 'defendant' ? 1 / HARD : HARD), limitOf = (c, i, side) => lerp(SPAN[0], SPAN[1], hash(`${c.id}|${i.id}|limit`) % 1000 / 999) * harder(side) ** (i.no || 0);
 const talkOdds = (i, x, side) => { const [lo, hi] = spanOf(i), w = Math.max(hi - lo, 1e-6); return clamp(side === 'defendant' ? (x - lo) / w : (hi - x) / w, 0, 1); }, at80 = (i, side) => { const [lo, hi] = spanOf(i); return side === 'defendant' ? lo + .8 * (hi - lo) : hi - .8 * (hi - lo); };
 // Whoever signs, it binds the estate only when the judge approves it, on twenty-one days' notice (Rules 9019(a) and 2002(a)(3)). The test is
 // whether it falls below the lowest point in the range of reasonableness, so nearly every bargain passes. A giveaway does not.
@@ -1043,8 +1044,8 @@ function hearDeal(S, c, it) { // the motion to approve. A bargain the judge will
 const hearDeals = (S, c) => { for (const i of c.challenge?.items || []) if (i.st === 'agreed') hearDeal(S, c, i); }; // a motion still pending is heard with whatever ends the case
 function settleItem(S, c, it, amt) {
   it.st = 'settled'; it.res = amt; collect(S, c, it, amt); shut(S, c, 'def' + it.id); shut(S, c, 'off' + it.id); c.deadlines = c.deadlines.filter((x) => x.arg !== it.id);
-  wire(S, c, 'ch11_settle', {}, { hl: `${c.name} committee settles for ${money(amt)}`, body: `The ${KIND[it.kind]} ${it.kind === 'pref' ? 'are' : 'is'} resolved with ${money(amt)} set aside for unsecured creditors. The court found it fair, equitable and the end of the matter.`, imp: Math.max(1, impOf(c) - 1) });
-  log(S, c, `${cap1(KIND[it.kind])} settled: ${money(amt)} for unsecured creditors.`);
+  wire(S, c, 'ch11_settle', {}, { hl: `${c.name} committee settles for ${money(amt)}`, body: `The ${KIND[it.kind]} ${it.kind === 'pref' ? 'are' : 'is'} resolved with ${money(amt)} ${carved(S, it) ? 'set aside for unsecured creditors' : 'paid to the estate'}. The court found it fair, equitable and the end of the matter.`, imp: Math.max(1, impOf(c) - 1) });
+  log(S, c, `${cap1(KIND[it.kind])} settled: ${money(amt)} ${carved(S, it) ? 'for unsecured creditors' : 'paid to the estate'}.`);
 }
 function collect(S, c, it, amt) {
   if (carved(S, it)) { c.pot = (c.pot || 0) + amt; const ids = it.ids || (it.debt ? [it.debt] : null); if (ids) (c.pots ||= []).push({ amt, ids }); return; } // a carve-out from collateral, not a cheque
@@ -1096,7 +1097,7 @@ const EV = {
   sol(S, c) { let n = 0; for (const i of c.challenge?.items || []) if (i.st === 'open' && ['ft', 'pref', 'ipref'].includes(i.kind)) { i.st = 'lapsed'; n++; } if (n) log(S, c, 'Two years have passed since the petition. Avoidance claims not yet filed are lost.'); },
   setl(S, c, id) { // the parties meet. Who answers for the committee decides who is written to
     const i = c.challenge?.items.find((x) => x.id === id); if (i?.st !== 'filed' || defends(S, c, i)) return;
-    if (c.ucc?.player) { if (!i.offer) offerItem(S, c, i); } else if (chance(S, TALKS)) settleItem(S, c, i, sig(i.val * clamp(fairDeal(i) * rrange(S, .8, 1.15), .05, .9), 3));
+    if (c.ucc?.player) { if (!i.offer) offerItem(S, c, i); } else if (chance(S, TALKS)) settleItem(S, c, i, sig(i.val * clamp(fairDeal(S, c, i) * rrange(S, .8, 1.15), .05, .9), 3));
   },
   r9019(S, c, id) { const i = c.challenge?.items.find((x) => x.id === id); if (i?.st === 'agreed') hearDeal(S, c, i); },
   lit(S, c, id) { const i = c.challenge?.items.find((x) => x.id === id); if (i?.st === 'filed') tryItem(S, c, i); },
@@ -1514,7 +1515,7 @@ function closeSale(S, c) {
 // decided or signed for; a hurried process; and a bid that would freeze the auction. Having bought the debt cheaply is not one. The committee moves, on notice, and the hearing has to come before the auction. What is the game's own: the odds, how they add up, and the level of the
 // limit, which leaves room for cash at about two thirds of what the business is worth. The limit binds the debt and not the bidder, who may add money. HASTE: trading days from the start of a sale to its auction, about eight weeks. BRING: how often it draws a cash bidder who
 // would have stayed away. CASH: how much money lenders who are no players will add, as a share of the business.
-const HASTE = 40, MOTION = 10, BRING = .4, ADD = .08, chalK = (j) => j.chal || 0;
+const HASTE = 40, MOTION = 10, BRING = .5, ADD = .08, chalK = (j) => j.chal || 0;
 const onFirst = (S, c, i) => i.kind === 'lien' || (i.ids || (i.debt ? [i.debt] : [])).some((d) => secGroup(S, c).some((k) => k.debts.includes(d)));
 export function capCause(S, c, day = null) { // the grounds there are today, all of them on the docket, and what the judge makes of them: now, and, as `odds` for a hearing on some day, allowing for a lien claim that may be settled before it
   const s = c.sale, d0 = s?.d0 ?? S.day, a = pending(c, 'auction')?.day ?? null, face = topClaim(S, c), b = base(S, c), rival = c.bids.some((x) => x.d >= d0 && x.kind === 'cash');
@@ -1535,7 +1536,7 @@ export function previewCap(S, caseId, ai = false) { // the committee's motion: {
   else if (!(g.odds > 0)) why = 'Section 363(k) wants cause: a lien in dispute, a hurried sale, or a bid that would freeze the auction. There is none here. That the lenders bought cheaply is not cause.'; else if (g.amt >= g.face) why = `The lenders are owed ${money(g.face)}, which is less than any limit this judge would set.`;
   else if (a == null || a - S.day <= MOTION) why = 'It is too late: the motion takes two weeks to be heard, and the auction comes first.';
   const U = cs.filter(unsecured), W = sum(U, (k) => k.claim), at1 = (V) => { const d = dist(S, c, V, { cs, admin: succFee(c) + .01 * V }); return { price: V, cents: W > 0 ? sum(U, (k) => d[k.key]) / W : 0 }; };
-  return { ok: !why, why, odds: g.odds, limit: g.amt, face: g.face, cause: { lien: g.lien, haste: g.haste, frozen: g.frozen }, grounds: grounds(g, S), cost, hearing: S.day + MOTION, bring: BRING, at: [at1(g.amt), at1(b)], advised: !why && g.odds >= .35 && !(s.cur?.kind === 'cash' && s.cur.amt > .9 * b) };
+  return { ok: !why, why, odds: g.odds, limit: g.amt, face: g.face, cause: { lien: g.lien, haste: g.haste, frozen: g.frozen }, grounds: grounds(g, S), cost, hearing: S.day + MOTION, bring: BRING, press: g.lien && g.odds > 0 ? (PRESS - 1) * sum((c.challenge?.items || []).filter((i) => i.st === 'filed' && onFirst(S, c, i)), (i) => i.merit * i.val) : 0, at: [at1(g.amt), at1(b)], advised: !why && g.odds >= .35 && !(s.cur?.kind === 'cash' && s.cur.amt > .9 * b) };
 }
 function moveCap(S, c) { // on file, and set down for hearing
   const f = previewCap(S, c.id, true), co = S.cos[c.co]; cash(S, co.id, -f.cost, 'fee'); co.qx.fee += f.cost; c.sale.limit = { st: 'heard', d: S.day, day: f.hearing, amt: f.limit }; at(S, c, MOTION, 'limit', 'Hearing: motion to limit the credit bid'); shut(S, c, 'cap');
@@ -1546,7 +1547,7 @@ function considerCap(S, c) { // the committee's counsel looks at it once a week 
   if (!c.ucc.player || secHolder(S, c) > .25) return moveCap(S, c);
   const l = secTop(S, c), h = l && topHolder(S, l); letter(S, c, 'cap', {
     tag: 'cap', subj: `${c.name}: should the lenders’ credit bid be limited?`,
-    body: `The first lien is owed ${money(f.face)} and may bid it all instead of cash${h ? `, led by ${nameOf(S, h)}` : ''}. Section 363(k) lets a court limit that for cause, and there is some: ${f.grounds}.\n\nWe put the motion at ${pct(f.odds, 0)}. The limit would be about ${money(f.limit)}; above it the lenders would have to find money. About ${pct(f.bring, 0)} of the time a limit brings a cash bidder who would have stayed away. It costs the estate ${money(f.cost)} and is heard on ${fmtDate(S, f.hearing)}, before the auction. If you say nothing the committee does nothing.`,
+    body: `The first lien is owed ${money(f.face)} and may bid it all instead of cash${h ? `, led by ${nameOf(S, h)}` : ''}. Section 363(k) lets a court limit that for cause, and there is some: ${f.grounds}.\n\nWe put the motion at ${pct(f.odds, 0)}. The limit would be about ${money(f.limit)}; above it the lenders would have to find money. About ${pct(f.bring, 0)} of the time a limit brings a cash bidder who would have stayed away. ${f.press > .05 ? `And while it hangs over them they would pay about ${money(f.press)} more to settle the claim against their lien. ` : ''}It costs the estate ${money(f.cost)} and is heard on ${fmtDate(S, f.hearing)}, before the auction. If you say nothing the committee does nothing.`,
     acts: [{ label: 'Move to limit the credit bid', act: { type: 'ch.cap', case: c.id }, tone: 'good' }, { label: 'Leave it alone', act: { type: 'ch.cap', case: c.id, no: true } }], exp: Math.max(S.day + 1, (pending(c, 'auction')?.day ?? S.day) - MOTION - 1)
   });
 }
@@ -1563,7 +1564,7 @@ function ruleCap(S, c) {
     acts: L.hit ? [{ label: 'Let the bid stand', act: { type: 'ch.bid', case: c.id, stand: true }, tone: 'good' }, { label: 'Withdraw it', act: { type: 'ch.bid', case: c.id, withdraw: true }, tone: 'bad' }] : [], exp: L.hit ? pending(c, 'auction')?.day ?? null : null });
 }
 function comeIn(S, c) { // a buyer with cash who had not thought it worth his while. What he would pay is not for display, and neither is that he has come
-  const s = c.sale, co = S.cos[c.co], v = co.pv && marketEV(S, { ...co, hid: 0 }), b = base(S, c), max = v ? v * (1 + rrange(S, deals.PVP.lo, deals.PVP.hi)) * rrange(S, ...COURT) : b * clamp(1.03 - .07 * (S.mac.cr - 1), .78, 1.06) * rrange(S, .80, 1.02), had = s.res.find((r) => r.by === 'SPN'), name = pick(S, SPONSORS);
+  const s = c.sale, co = S.cos[c.co], v = co.pv && marketEV(S, { ...co, hid: 0 }), b = base(S, c), max = v ? v * (1 + rrange(S, deals.PVP.lo, deals.PVP.hi)) * rrange(S, ...COURT) : b * clamp(1.03 - .07 * (S.mac.cr - 1), .78, 1.06) * rrange(S, .86, 1.06), had = s.res.find((r) => r.by === 'SPN'), name = pick(S, SPONSORS);
   if (had) had.max = Math.max(had.max, max); else s.res.push({ by: 'SPN', name, kind: 'cash', max, debt: .45 });
 }
 

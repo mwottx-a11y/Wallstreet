@@ -6,6 +6,50 @@ scripted players. A person who reads the previews should do better than a script
 
 > After these games the charge for being in several businesses was changed (docs/review/STATUS.md, "Changed by the fourth attack"). Raiders and buyouts were replayed there; the other rows are from before.
 
+## Six rules of the bankruptcy court, January 2027
+
+What the changes in docs/CH11_MODEL.md, "Cases filed before and after", and the new prices of paper in court did, on the same seeds before and after. Nobody interfering, 26 worlds of four years to each start:
+
+| | After the flood, before | now | Present day, before | now |
+|---|---|---|---|---|
+| Cases closed, a world and year | 5.0 | 4.5 | 2.1 | 1.7 |
+| Reorganised | 56% | 50% | 44% | 45% |
+| Sold | 44% | 50% | 55% | 55% |
+| First lien, cents | 90.4 | 88.6 | 91.2 | 90.9 |
+| Second lien | 56.7 | 49.7 | 49.5 | 51.3 |
+| Notes | 45.9 | 39.8 | 41.7 | 39.1 |
+| Suppliers | 47.2 | 40.9 | 41.4 | 38.1 |
+| Cases where the old shares were paid | 74 of 520 | 51 of 467 | 12 of 166 | 13 of 141 |
+| Sales that paid the old shares over a lender still short, with clawed-back money in the estate | 3 | none | 1 | none |
+
+A world parts from its former self on the day of the first petition, so these are other cases and not the same ones. By world the difference in cases is 2.1 (error 1.3) and 1.7 (0.7) in four years: nothing in the engine makes a company file or not because of what paper in court fetches, so it is taken for chance,
+and has not been shown to be. The unsecured have 4 to 6 cents less, because lenders who are short share in what lawsuits bring; one case paid the old owners $835m while its first lien stood at 71 cents, and no such case is left. Public dividends are no better a target than they were: claims over payments brought in $3.8bn before and $1.4bn now
+After the flood, on lists of the same length, because their odds now follow whether the company could afford them.
+
+The players, over the index, median, range and mean of eight seeds (m1 to m8), Partner:
+
+| Player | Before | Now |
+|---|---|---|
+| Raider, Present day, 8 years | +7.8 (0 to 13), mean 6.9 | +6.7 (2 to 13), mean 7.3 |
+| Raider, After the flood, 5 | +3.1 (-3 to 12), 4.1 | +3.1 (-4 to 15), 3.6 |
+| Buyouts, Present day | +6.9 (1 to 10), 6.3 | +4.0 (0 to 11), 4.6 |
+| Buyouts, After the flood | +6.3 (0 to 11), 6.2 | +6.8 (-1 to 14), 6.5 |
+| Distressed debt, Present day | +4.7 (-4 to 11), 3.6 | +4.3 (2 to 11), 5.1 |
+| Distressed debt, After the flood | +5.8 (-1 to 16), 6.7 | +5.9 (2 to 9), 5.6 |
+
+The doors, on $250m with idle money at the index, five worlds of four years After the flood (mean, points a year over the index):
+
+| What was done | Before | Now |
+|---|---|---|
+| Bought whatever the page said was cheap after the hammer | +12.0, ahead in 5 of 5 | -0.1, for want of anything to buy |
+| The same after a plan was confirmed | +3.4, 5 of 5 | 0.0 |
+| The same from the day the first bidder was named | +3.9, 5 of 5 | -0.9 |
+| The same when a plan was filed | +0.5 | -8.6 |
+| A seat on every committee: a tenth of the money in unsecured paper, counsel's advice throughout | -1.7 | +0.1 |
+| Bought paper, then had the company sold by an offer of .956 of its value | +9.5 | +7.1, of which 5.6 comes with the offer alone |
+
+Selling protection on doubtful names, and owning a bond with the protection on it, were tried on two seeds each and are no better than before. *Left standing:* the old shares of a company being sold are an option until the hammer falls, and pay about 20 cents of what they cost; the middle company's are worth $1m in all.
+
 ## The table
 
 The engine as it is, on seeds nothing was tuned on. Partner. Yearly return, then the same less the index in the same run: the median over seeds, with the lowest and highest in brackets.
