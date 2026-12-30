@@ -378,6 +378,27 @@ Measured with `tools/players.mjs` on the tree with both halves in it, by the gam
 
 Sixteen purchases put a middle within about five points, so these look for holes and find none: only a player who picks the neglected third and works at it beats the index by much, and one run in three of his is just over the line of +8 at which a strategy would be a hole. The runs of the Present day repeat those made before the halves were joined to the last figure, which is as it should be.
 
+## Mergers of equals
+
+Whether merging again and again is a machine, measured two ways with scripts that take every answer they can get.
+
+**One merger at a time.** What a share of his company is worth on the day of the closing against the day before, on the screen (undisturbed) and on the true accounts. He holds 55%; eight worlds, four beginnings, about 80 letters an arm.
+
+| How the partner was picked | Letters, closed | On the screen, % | On the accounts, % |
+|---|---|---|---|
+| First on the game's own list, their terms accepted | 80, 48 | −6.7 | −8.6 |
+| The cheapest against what bankers call it worth | 80, 39 | −6.2 | −3.2 |
+| The same, with the true accounts of everybody in hand | 80, 39 | −6.0 | −3.3 |
+| His own earnings 14% worse than the market believes | 77, 34 | +1.1 | −2.4 |
+| His own shares marked up by a third for no reason | 56, 24 | −11.9 | +2.3 |
+| After buying his own shares, for himself and for the company | 78, 37 | −7.3 | −3.0 |
+
+The scripts accept whatever the other side asks for, and never leave when prices move against them, so the averages are worse than a careful player's. The worst single one took half of his money: a partner that collapsed between the signing and the closing, at a fixed ratio.
+
+**Four years of it.** 55% of a small or middling company, 42 worlds (28 in the present day, ten in the binge, four after a bust), points a year against holding the same company and cutting its overheads: the game's list +2.4 (standard error 2.2, median +0.9), the cheapest partner each time +3.2 (2.5, median +2.9). Against an owner who sells the whole company after a year and a half, 24 worlds: +0.9 and −0.2. Below half of the votes he can be bid for himself, and where that happened the bidder's premium is in these figures. A single world is 16 points either way, so the difference is not distinguishable from nothing, and stays under the five points that were allowed.
+
+What keeps it so: the other board marks his shares on the true accounts and without his own buying; half of its judgement is the market and a third the accounts, and shares that stand far above theirs count against him; how hard it is to please is drawn once a year; sentiment and order flow of the two are mixed by value and not handed to the partner; a partner under a quarter of the result is a purchase, with a premium; each merger dilutes him, and the third or fourth takes him under the 8% that a board seat needs.
+
 ## Still off
 
 - **The figures are noisy.** Six seeds put a median within about three points of the truth, and four within about four. Differences of two points between two versions mean nothing.
