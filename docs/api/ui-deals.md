@@ -32,9 +32,10 @@ DONE. I wrote one file, /home/user/Wallstreet/js/ui/screens/deals.js (495 lines)
 - `G.go('deals', null, {tab: 'play'|'hunt'|'mine'|'done'})` opens a tab.
 
 ## Mergers proposed by his own company
+- The Deals page has a button for it whenever he runs a listed company.
 - `js/ui/merge.js` is the merger room: `openMerge(hisCompany, {tgt, deal, step})`, steps Partner, Kind, Terms, After, Send. It is reached from his company's page and cockpit, from Empire under Grow it, and in one tap from the deal room or the file of any other company (`mergeRow`). Buying the partner hands over to `openRoom(tgt, {as, way: 'merger'})`. With `deal` it reopens a letter that has not been signed.
 - The bidder's picker is a row of cards at the head of Target and Route, up to four of them; with more it is a list.
-- A deal page with `d.moe` shows ratio, ownership, votes and seats; both meetings are under Votes and board; `acceptSheet` takes the other side's terms.
+- A deal page with `d.moe` shows ratio, ownership, votes and seats; both meetings are under Votes and board; `acceptSheet` takes the other side's terms. `jilted(d)`: signed once, and their board has gone to a rival; the page then offers Raise the ratio and Other terms.
 - For a takeover paid in shares the Money and Launch steps say who would run the result, and Launch folds out his own holders' vote.
 
 ## Testing

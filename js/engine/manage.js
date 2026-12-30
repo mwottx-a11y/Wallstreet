@@ -43,6 +43,9 @@ const wire = (S, key, hl, body, cos, imp) => news(S, key, {}, { hl, body, cos, i
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const bigness = (S, co) => (co.px * co.shares > 15000 ? 2 : co.px * co.shares > 1500 ? 1 : 0);
 
+// A company of his that has signed to pay for another in its own shares has promised the other side's holders to be, at the closing, what it was at the signing.
+const promised = (S, co, what) => { const d = S.deals.find((x) => x.gv && x.stock && x.by === co.id && (x.signed || !x.announced && what === 'buy')); return !d ? null : d.signed ? `${co.name} has signed to pay the holders of ${nameOf(S, d.tgt)} in its shares. Until that closes it may not ${what === 'buy' ? 'buy its own shares' : 'hand a division to its holders'}.` : `${co.name} has written to ${nameOf(S, d.tgt)} about a merger, and nobody has been told. Until that is announced or dropped it may not buy its own shares.`; };
+
 // Why a company cannot be operated on at all, if it cannot.
 function shut(S, co, { deal = false, lmt = false } = {}) {
   if (!co) return 'No such company.';
@@ -533,7 +536,7 @@ function runIssue(S, a) {
   for (const r of P.rows) if (r.got > 1e-9 && r.id !== 'PUB' && !(a.backstop && r.id === boss)) { const h = ent(S, r.id), x = h.port.eq[co.id], b = Math.min(r.got, x?.cost || 0); cash(S, r.id, r.got, S.cos[r.id] ? 'inv' : 'trade'); if (x) x.cost -= b; realize(S, r.id, r.got - b, x ? S.day - x.day : 0); } // sold rights come off the cost of the shares they came with
   if (P.bill > 0) { cash(S, boss, -P.bill, S.cos[boss] ? 'inv' : 'trade'); const x = ent(S, boss).port.eq[co.id]; if (x) x.cost += P.bill; } if (P.buyIn > 0) cash(S, co.id, -P.buyIn, 'eqiss');
   if (P.bfee) { cash(S, co.id, -P.bfee, 'fee'); co.qx.fee += P.bfee; cash(S, boss, P.bfee, 'inc'); if (S.ents[boss]?.tax) S.ents[boss].tax.ord += P.bfee; }
-  co.px = P.terp; H.onRights?.(S, co, P.px0 / P.terp); mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
+  co.px = P.terp; H.onRights?.(S, co, P.px0 / P.terp); H.onCheap?.(S, co, P.px0 / P.terp); mark(S, co); news(S, 'offering', { co: co.name, amt: money(P.amt), px: fpx(P.px) }, { cos: [co.id], imp: P.amt > 150 ? 2 : 1, facts: { how: 'rights' } });
   if (P.kin) answer(S, boss, P.kin, 'fees for standing behind a rights issue'); if (P.loans) answer(S, boss, P.loans, 'a rights issue that made his own loans good');
   return { ok: true, msg: `${co.name} raises ${money(P.amt)} by rights at ${fpx(P.px)}. Your group ends with ${pct(interest(S, boss, co))}.`, q: P.q, px: P.px };
 }
@@ -542,7 +545,7 @@ function runIssue(S, a) {
 const tendered = (prem) => clamp(.03 + 2.1 * prem - .9 * prem * prem, 0, .85); // share of the float that sells into a self-tender at this premium
 function buybackPlan(S, co, a) {
   const how = a.how ?? 'market', who = root(S, a.as || 'P'), warn = []; if (!good(a.amt)) return no('Buy back how much?'); if (co.status !== 'public') return no(`${co.name} is not listed. Buy the shares from whoever has them.`); if (!['market', 'dutch'].includes(how)) return no('Buy in the open market or run a Dutch auction.');
-  if (co.deal) return no(shut(S, co, { deal: true })); const fl = publicFloat(co), mine = Object.keys(co.holders).filter((k) => root(S, k) === who), pool = fl + (a.tender ? sum(mine, (k) => co.holders[k]) : 0), p0 = unknocked(S, co); let p = p0 * 1.006, q; if (p0 > co.px * 1.0025) warn.push(`What the company did lately took ${pct(1 - co.px / p0, 1)} off the shares, and holders will not sell to it at the difference.`);
+  if (co.deal) return no(shut(S, co, { deal: true })); const bound = promised(S, co, 'buy'); if (bound) return no(bound); const fl = publicFloat(co), mine = Object.keys(co.holders).filter((k) => root(S, k) === who), pool = fl + (a.tender ? sum(mine, (k) => co.holders[k]) : 0), p0 = unknocked(S, co); let p = p0 * 1.006, q; if (p0 > co.px * 1.0025) warn.push(`What the company did lately took ${pct(1 - co.px / p0, 1)} off the shares, and holders will not sell to it at the difference.`);
   const ago = S.day - (co.did?.auction?.d ?? -999); if (ago < BACK.rest) return no(`${co.name} closed an auction for its own shares ${ago ? `${plural(ago, 'trading day')} ago` : 'today'}. Rule 13e-4 keeps it out of the market for ten business days afterwards.`); const got = soldBack(S, co), sells = (prem) => Math.max(0, tendered(prem) - got) / (1 - got); if (how === 'market') q = Math.min(a.amt / p, fl * onOffer(S, co)); else { const top = a.px ?? p0 * 1.2; if (!good(top) || top < p0 || top > p0 * 2) return no(`Set a maximum price between ${fpx(p0)} and ${fpx(p0 * 2)}.`); const st = (top - p0) / 40; for (let i = 0; i <= 40; i++) { p = p0 + st * i; if (sells(p / p0 - 1) * pool * p >= a.amt) break; } q = Math.min(a.amt / p, sells(p / p0 - 1) * pool); }
   if (!(q > 1e-9)) return no(how === 'market' ? `${co.name} has bought what the open market will supply for now. More comes loose with time, or at a premium by auction.` : 'At that maximum nobody would sell. Those who would have done have already sold.');
   const amt = q * p, share = how === 'dutch' ? q / pool : 0, build = (x) => pro(S, co, (c, X) => { c.shares -= q; c.cash -= amt + x; note(c, 'fee', x); if (how === 'market') dealt(X, c, Math.log(c.shares / co.shares)); if (a.tender) for (const k of mine) c.holders[k] -= co.holders[k] * share; }); let P = build(0);
@@ -567,7 +570,10 @@ export function splitShares(S, co, n) {
   H.adjust?.(S); co.shares *= n; co.short *= n; co.adv *= n; co.vol = (co.vol || 0) * n; for (const [m, f] of [[co.tf, 'bs'], [co.mem, 'bsuk']]) if (m) for (const x of f) m[x] *= n; co.px /= n; co.p0 /= n; co.div /= n; perShare(co, 1 / n); if (co.pv?.paid?.sh) co.pv.paid.sh /= n; co.pd = co.pd.map((x) => sig(x / n, 5)); co.pw = co.pw.map((x) => sig(x / n, 5));
   for (const k in co.holders) co.holders[k] *= n; for (const q of co.q) { q.sh *= n; q.eps /= n; q.px /= n; }
   for (const m of [S.ents, S.cos]) for (const k in m) { const s = m[k].port.eq[co.id]; if (s) s.q *= n; }
-  for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) if (d.stock?.co === co.id) d.stock.ratio *= n; H.adjust?.(S);
+  for (const o of S.orders) if (o.co === co.id) { o.q *= n; o.done *= n; if (o.limit) o.limit /= n; } for (const D of debtsOf(S, co)) if (D.conv) D.conv.px /= n; for (const d of S.deals) {
+    if (d.stock?.co === co.id) { d.stock.ratio *= n; if (d.vs) d.vs.a0 /= n; }
+    if (d.gv && d.tgt === co.id) { d.px /= n; d.cash /= n; d.p0 /= n; if (d.stock) d.stock.ratio /= n; if (d.vs) d.vs.b0 /= n; for (const f of ['ask', 'fv', 'sa0']) if (d[f] != null) d[f] /= n; if (d.own0) d.own0.q *= n; } // a letter that nobody has announced yet, and terms quoted for shares that are now another size
+  } H.adjust?.(S);
 }
 // Consolidations are read as bad news, once: what counts is whether the shares are fewer and dearer than they were a year ago, and not how often they were cut up and glued together.
 const reads = (S, co, n) => { const r = co.did?.split, k = (r && S.day - r.at < DAYS_YR ? r.k : 0) + Math.log(n); return sway(S, co, 'split', co.status === 'public' && k < -1e-6 ? -.01 : 0, { k, at: r && S.day - r.at < DAYS_YR ? r.at : S.day }); };
@@ -789,7 +795,7 @@ function runBuySeg(S, a) {
 // ---------- spin-offs ----------
 // a: {segs:[ids], debt (raised at the new company and paid up to the parent), name?, consent?, as?}
 function spinPlan(S, co, a) {
-  const ids = Array.isArray(a.segs) ? [...new Set(a.segs)] : typeof a.segs === 'string' ? [a.segs] : [], segs = co.segs.filter((s) => ids.includes(s.id)); if (!segs.length || segs.length !== ids.length) return no('Spin off which divisions?'); if (segs.length === co.segs.length) return no('Something has to stay behind.');
+  const ids = Array.isArray(a.segs) ? [...new Set(a.segs)] : typeof a.segs === 'string' ? [a.segs] : [], segs = co.segs.filter((s) => ids.includes(s.id)); if (!segs.length || segs.length !== ids.length) return no('Spin off which divisions?'); if (segs.length === co.segs.length) return no('Something has to stay behind.'); const bound = promised(S, co, 'spin'); if (bound) return no(bound);
   for (const s of segs) { const e = sellable(S, co, s); if (e) return no(e); } const debt = a.debt ?? 0; if (!(typeof debt === 'number' && debt >= 0 && isFinite(debt))) return no('Give the new company how much debt?');
   const who = root(S, a.as || 'P'), top = [...segs].sort((x, y) => y.rev - x.rev)[0], rev = coRev({ segs }), seedCash = Math.min(rev * .025 + .3, Math.max(0, co.cash) * .5), warn = [], name = clean(a.name, childName(S, co, top));
   // The child as it would exist the morning after: same holders, its share of liabilities, its own debt.

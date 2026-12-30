@@ -312,8 +312,9 @@ export function insiderWhy(S, eid, coId) { // [{k, sev 0-1, txt}], worst first
   if (who === 'P' && tip && S.day <= tip.exp) add('tip', .95, 'a tip that was paid for');
   if (who === 'P' && co.sol && co.status !== 'ch11' && co.ctrl !== who && debtsOf(S, co).some((D) => Object.keys(D.holders).some((k) => k !== 'ST' && root(S, k) === 'P'))) add('ballot', .85, 'a ballot on a bankruptcy plan nobody else has seen');
   if (onCommittee(S, who, coId)) add('committee', .85, 'a seat on the creditors\' committee');
-  if (S.deals.some((d) => d.tgt === coId && d.by !== eid && (d.root || root(S, d.by)) === who && (d.announced === false || d.secret || ['talks', 'secret', 'plan', 'prep', 'draft'].includes(d.stage)))) add('deal', .9, 'an unannounced bid');
-  const talks = S.deals.find((d) => d.moe && !d.announced && d.root === who && (d.by === coId || d.tgt === coId && d.talked)); if (talks) add('deal', .9, 'a merger that nobody has announced'); // his own letter is no secret from him: it is one about the company that signs it, and once the other side has opened its books, about both
+  const talks = S.deals.find((d) => d.moe && !d.announced && d.root === who && (d.by === coId || d.tgt === coId && d.talked));
+  if (!talks && S.deals.some((d) => d.tgt === coId && !(d.moe && d.announced) && d.by !== eid && (d.root || root(S, d.by)) === who && (d.announced === false || d.secret || ['talks', 'secret', 'plan', 'prep', 'draft'].includes(d.stage)))) add('deal', .9, 'an unannounced bid');
+  if (talks) add('deal', .9, 'a merger that nobody has announced'); // his own letter is no secret from him: it is one about the company that signs it, and once the other side has opened its books, about both
   if (co.ctrl === who && (S.flags.ma?.shop?.[coId]?.due || S.deals.some((d) => d.tgt === coId && !d.announced && d.kind !== 'proxy' && (d.root || root(S, d.by)) !== who))) add('sale', .9, 'a sale of the company that nobody has been told about');
   if (who === 'P') { if (co.status === 'private' && Inside.alone(S, co)) return []; out.push(...Inside.known(S, coId)); return out.sort((a, b) => b.sev - a.sev); }
   if (co.ctrl === who) add('control', .5, 'control of the company'); else if (co.boardBy === who || S.flags.ma?.seats?.[coId]?.root === who) add('board', .55, 'a seat on the board');
