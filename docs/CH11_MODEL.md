@@ -221,7 +221,17 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   in 363(k) makes an oversecured lender bid more than the auction does. The bidder writes no cheque: an exit loan at the company pays the
   DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
   shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
-  break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled. In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien not yet determined, a hurried process and a bid that would have frozen the auction. The price the lender had paid was not the test. The codex says so, and that no judge in the game sets such a limit.
+  break-up fee, which is the game's rule and no holding.
+- **A limit on the credit bid, for cause.** Section 363(k) allows the bid "unless the court for cause orders otherwise". In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien whose validity had not been determined, a
+  hurried process and a bid that would have frozen the auction, all three together, on facts the debtor and the committee had agreed; one bankruptcy judge, and no higher court passed on it. The
+  price the lender had paid was not the test, and is not cause here. The committee moves (`previewCap`, `ch.cap`), and by itself where the player does not sit on it and the odds are .35 or better; the motion takes ten trading days and has
+  to be heard before the auction. Cause (`capCause`): a challenge to the first lien *filed* and neither decided nor signed for (.42); fewer than forty trading days from the start of the sale to the auction (.16); debt of more
+  than nine tenths of the value and no cash bid on file (.22); .02 besides, and one and a half times the judge's sympathy for committees either way; at least one ground or there is no motion. The odds
+  are taken again at the hearing, so a ground that has gone by then does not count. The limit is about two thirds of what the business is worth, .58 to .78 by judge.
+  It limits the debt and not the bidder: what is over it has to be money, which goes down the waterfall like any price, so most of it comes back to whoever holds the first lien (`topup`, `back`), and buys the bidder shares of his
+  own. Lenders who are not the player add money up to 8% of the value. Four times in ten a limit draws a cash bidder who would have stayed away; the docket does not say so. Whoever had bid debt before the ruling may
+  withdraw. *The game's own:* the figures, the level of the limit, and that a motion is made once in a sale. *Free Lance-Star* and the other cases that limit a bid to the collateral the lien
+  really covers are left out.
 - **The first bidder's fee.** He pays 2% of his bid for the work (`HORSE`) and is owed 3% if he is topped (`PROTECT`), out of whichever sale does close; only his own default loses it.
   In the Third Circuit the fee is an expense of administration like another and must be shown necessary to preserve the value of the estate (*O'Brien*, 181 F.3d 527 (3d Cir. 1999); section
   503(b)); in *Reliant*, 594 F.3d 200 (3d Cir. 2010), a bidder who had bid without it was refused $15 million on $468 million and allowed expenses up to $2 million and the minimum overbid. So in Wilmington and Newark
