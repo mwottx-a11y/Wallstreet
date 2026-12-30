@@ -4,7 +4,7 @@ import { line, bars, capStack, stackArea, fan } from '../charts.js';
 import { coCell, coLink, who, wire, stockTicket, debtTicket, Seal, statusChip, rating, stakeSays, fileBtn, orderList } from '../parts.js';
 import { holdings } from './desk.js';
 import { company as privately, bought } from './private.js';
-import { shopSheet } from './empire.js';
+import { shopSheet, sharesBtn } from './empire.js';
 import { insidePanel, insider } from '../inside.js';
 import { mergeBtn } from '../merge.js';
 import { root, groupStake, controls, debtsOf, publicFloat, nameOf, pos } from '../../engine/ledger.js';
@@ -94,7 +94,7 @@ export default {
     const st = local('co', { tab: 'overview', rng: '9m' }), mine = controls(S, 'P', id), have = pos(S, G.as(), id), live = c.status === 'public' || c.status === 'ch11' && !c.pv, w = S.watch.includes(id);
     if (c.status === 'dead') return gone(S, c);
     return h('div', h('div.head', Seal(id, 76), h('div', { style: { flex: '1 1 260px' } }, h('div.row.gap6', h('span.mut', `${id} · ${IND[c.ind].name}`), rating(c), statusChip(c), mine && chip('Yours', 'up'), insider(S, c) === 'board' && chip('You are on the board', 'up')), h('h1', c.name)),
-      h('div.row.acts', live && btn('Buy', () => stockTicket(id, 1), { c: 'buy' }), live && btn(have > 0 ? 'Sell' : 'Short', () => stockTicket(id, -1), { c: have > 0 ? 'sell' : '' }), live && btn('Options', () => G.go('options', id)), mine ? [btn('Run it', () => G.go('empire', id), { c: 'pri', ic: 'crown' }), c.status !== 'ch11' && mergeBtn(S, id)] : c.status === 'ch11' ? btn('Go to court', () => G.go('court', id), { c: 'pri', ic: 'gavel' }) : btn('Bid for it', () => G.go('deals', id), { c: 'pri', ic: 'castle' }), !(c.pv && c.status === 'ch11') && btn('Project', () => G.go('lab', id), { ic: 'flask' }), debtsOf(S, c).some((d) => d.face > .01) && btn('Loans', () => G.go('credit', id), { ic: 'bond' }), btn('Report', () => G.go('reports', c.pv && c.status === 'ch11' ? 'capital' : 'research', { co: id }), { ic: 'book' }), btn(w ? 'Watching' : 'Watch', () => G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }), { ic: w ? 'starfill' : 'star' }))),
+      h('div.row.acts', live && btn('Buy', () => stockTicket(id, 1), { c: 'buy' }), live && btn(have > 0 ? 'Sell' : 'Short', () => stockTicket(id, -1), { c: have > 0 ? 'sell' : '' }), live && btn('Options', () => G.go('options', id)), mine ? [btn('Run it', () => G.go('empire', id), { c: 'pri', ic: 'crown' }), c.status === 'public' && mergeBtn(S, id), c.status !== 'ch11' && sharesBtn(S, id)] : c.status === 'ch11' ? btn('Go to court', () => G.go('court', id), { c: 'pri', ic: 'gavel' }) : btn('Bid for it', () => G.go('deals', id), { c: 'pri', ic: 'castle' }), !(c.pv && c.status === 'ch11') && btn('Project', () => G.go('lab', id), { ic: 'flask' }), debtsOf(S, c).some((d) => d.face > .01) && btn('Loans', () => G.go('credit', id), { ic: 'bond' }), btn('Report', () => G.go('reports', c.pv && c.status === 'ch11' ? 'capital' : 'research', { co: id }), { ic: 'book' }), btn(w ? 'Watching' : 'Watch', () => G.act({ type: 'watch.toggle', co: id }, { quiet: true, sound: 'tick' }), { ic: w ? 'starfill' : 'star' }))),
       tabs([['overview', 'Overview'], ['financials', 'Financials'], ['divisions', 'Divisions'], ['debt', phone() ? 'Debt' : 'Debt and documents'], ['holders', 'Holders']], st.tab, (v) => { st.tab = v; G.rerender(); }), T[st.tab](c, st));
   },
 };

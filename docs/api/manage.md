@@ -96,7 +96,7 @@ All take `co` and optional `as` unless noted.
 
 ## Core issues, for the integrator
 1. **state.js `newGame` oversells shares.** The raider "anchor" purchase (50.5-62%) ignores FAM/SPN blocks. 3 of 40 seeds fail `audit` on day 0, for example `SUDZ: holders own 35.3 of 32.48`. Cap the anchor by `publicFloat`, or skip companies with a FAM/SPN block above 38%.
-2. **IPO lock-ups are not enforced.** I set `co.lock = {until, who:[ids]}`. trade.js should refuse sales by those ids until then.
+2. **IPO lock-ups.** `mg.ipo` sets `co.lock = {until, who:[ids]}`, and trade.js (`locked`) refuses sales and shorts by those ids until then.
 3. **corp.js `sellSegment` does not merge same-industry divisions in the buyer**, so the buyer pays HQ cost on duplicates. I merge them in `closeSale`; direct callers such as ai.js do not. Exporting `mergeSame` would fix it.
 4. **Core never matures or renews a revolver when `mg.manual` is set.** I handle it in the manual treasury.
 5. **`co.cash` can go slightly negative after a close.** APRO reached -12.5 with no penalty.

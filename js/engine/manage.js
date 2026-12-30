@@ -23,6 +23,7 @@ import * as L from './legal.js';
 import * as LMT from './lmt.js';
 import * as EV from './events.js';
 import { unsigned } from './inside.js';
+import { pactRights } from './deals.js';
 import { bump } from './career.js';
 import { fresh, dealing, answer, drained, selfDeal, selfDealRisk } from './group.js';
 export { selfDeal, selfDealRisk };
@@ -520,6 +521,7 @@ function issuePlan(S, co, a) {
   // controller has lately knocked off the shares does not come off the right as well.
   const full = pro(S, co, (c) => { c.shares += q; c.cash += a.amt; }), terp = px0 * full.after.pps / full.before.pps, val = Math.max(0, terp * Math.exp(Math.max(0, -pressed(S, co))) - p), open = rows.find((r) => r.id === 'PUB'), left = () => q - sum(rows, (r) => r.sub); if (!a.backstop && open) open.sub += left() * .35;
   for (const r of rows) r.got = (r.ent - r.sub) * val; const rump = left(), bs = a.backstop ? rump : 0, bill = a.backstop ? sum(rows, (r) => (r.id === who ? 0 : r.got)) : 0, buyIn = a.backstop ? 0 : rump * val; if (bs * p + bill > can(who) + 1e-6) return no(`Standing behind the rump takes ${money(bs * p + bill)}. You have ${money(can(who))}.`);
+  const pact = pactRights(S, co, sum(rows, (r) => (r.mine ? r.sub : 0)) + bs, sum(rows, (r) => r.sub) + bs, px0 / terp); if (pact) return no(pact);
   const sold = sum(rows, (r) => r.sub) + bs, bfee = a.backstop ? sum(rows, (r) => (r.mine ? 0 : r.ent)) * p * standby(disc) : 0, net = sold * p * .98 - bfee - buyIn, spent = sum(rows.filter((r) => r.mine), (r) => reach(S, who, r.id) * (r.sub * p - (a.backstop && r.id === who ? 0 : r.got))) + bs * p + bill; if (sold > 0 && net <= 0) return no('The company would pay more for the rights nobody uses than the new shares bring in. Take up your own, or stand behind the issue.');
   const K = bfee > 0 ? dealing(S, who, { [co.id]: -bfee, [who]: bfee }, 0) : null, P = pro(S, co, (c) => { c.shares += sold; c.cash += net; note(c, 'fee', bfee); for (const r of rows) if (r.id !== 'PUB') c.holders[r.id] = (c.holders[r.id] || 0) + r.sub; if (bs) c.holders[who] = (c.holders[who] || 0) + bs; });
   if (sold < q * .98) warn.push(`Only ${pct(sold / q, 0)} of the rights would be taken up, raising ${money(net)}. A backstop would close the gap.`);
