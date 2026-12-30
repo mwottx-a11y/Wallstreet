@@ -213,7 +213,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   vote weigh the plan, and the court tests best interests, against a case in which an insider's repayment would be pursued.
 - **Valuation.** Debtor 0.90-1.00x and committee 1.12-1.38x of market value. The judge lands between them according to
   temperament, shifted by any experts the parties pay for, and the finding is then fixed as a multiple of a moving market.
-- **363.** Stalking horse, 3% bid protection, an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
+- **363.** Stalking horse, bid protection (3%, or in Wilmington and Newark what the judge allows, below), an ascending auction against hidden reservation prices. A credit bid is an offset of the debt
   against the price and no more (363(k)). The price goes down the same waterfall as a cash one: what it brings to the first lien cancels debt
   instead of being paid, and everyone behind is paid in money, the estate's own cash included. Every class with an equal first lien (a
   double-dip loan is one) counts towards the majority that directs the agents, towards the face that can be bid, and shares the new equity by
@@ -222,6 +222,12 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   DIP, the fees, a losing stalking horse and the creditors behind, so far as the estate's cash does not. Management takes 6%. `previewBid`
   shows the plan `closeSale` runs. A bid stops at the debt plus what has to be paid in money. A credit bidder named stalking horse gets no
   break-up fee. How far a disputed lien limits a credit bid "for cause" (*Fisker*, *Free Lance-Star*) is contested, and is not modelled. In *Fisker*, 510 B.R. 55 (Bankr. D. Del. 2014), the grounds were a lien not yet determined, a hurried process and a bid that would have frozen the auction. The price the lender had paid was not the test. The codex says so, and that no judge in the game sets such a limit.
+- **The first bidder's fee.** He pays 2% of his bid for the work (`HORSE`) and is owed 3% if he is topped (`PROTECT`), out of whichever sale does close; only his own default loses it.
+  In the Third Circuit the fee is an expense of administration like another and must be shown necessary to preserve the value of the estate (*O'Brien*, 181 F.3d 527 (3d Cir. 1999); section
+  503(b)); in *Reliant*, 594 F.3d 200 (3d Cir. 2010), a bidder who had bid without it was refused $15 million on $468 million and allowed expenses up to $2 million and the minimum overbid. So in Wilmington and Newark
+  the judge rules on the day the first bidder is named (`feeRule`): refused with the judge's own frequency (.25, .55, .40), .25 more if somebody else has bid in this sale, .10 more if his unasked offer began it.
+  Refused, he is owed his documented expenses up to .4% of the bid, for good, and one in eight of the others leaves (`WALK`). The player's bid stands. The ticket gives the odds beforehand. *The game's own:* the
+  figures. The cases set no percentage and do not say that 3% is allowed; *Reliant* says that a rival's presence is not a rule of itself. Elsewhere the fee rests on the debtor's business judgment and nobody asks.
 - **Emergence.** A reinstated subsidiary loan keeps its silo and the assets in it (1124). Old shares are cancelled (derivatives settle through `H.onDelist`), the discharge applies, exit debt is about
   0.85x the industry norm and at most half of value unless a fully covered class insists on paper. Exit documents have
   the blockers the last ones lacked. NOLs take a 108(b) reduction and a 382 haircut. `co.relist` marks the
