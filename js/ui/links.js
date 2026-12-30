@@ -18,7 +18,7 @@ const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), longest = (a, b) =>
 const WORDY = new Set(['Whereas', 'Painless']); // companies called after a word that starts sentences
 let book = null; // the names in this game: rebuilt once a week, since chief executives come and go
 function names(S) {
-  const t = Math.floor(S.day / 5), n = S.order.length + (S.pv?.order.length || 0) * 1e4; if (book?.S === S && book.t === t && book.n === n) return book; const M = new Map(), put = (name, key, go) => { if (name?.length > 2 && !M.has(name)) M.set(name, go && { key, go }); };
+  const t = Math.floor(S.day / 5), n = S.order.length + (S.pv?.order.length || 0) * 1e4 + (S.flags.ma?.named || 0) / 1e3; /* named: mergers that took another name */ if (book?.S === S && book.t === t && book.n === n) return book; const M = new Map(), put = (name, key, go) => { if (name?.length > 2 && !M.has(name)) M.set(name, go && { key, go }); };
   for (const id of S.order) { const c = S.cos[id]; put(c.name, 'co:' + id, () => goCo(id)); } // the dead too: their page says what became of them
   for (const id in S.cos) if (S.cos[id].pv && !WORDY.has(S.cos[id].name)) put(S.cos[id].name, 'co:' + id, () => goCo(id));
   for (const e of Object.values(S.ents)) if (e.kind === 'raider' || e.kind === 'credit') { const go = () => G.go('rivals', e.id); put(e.name, 'who:' + e.id, go); if (e.firm) put(e.firm, 'who:' + e.id, go); }

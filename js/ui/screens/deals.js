@@ -43,7 +43,7 @@ const dueWord = (S, d) => { const n = Math.max(0, due(d) - S.day), w = { board: 
 const verb = (S, d) => (d.moe ? (d.stage === 'board' || d.stage === 'talks' ? 'has written to' : 'is to merge with') : d.kind === 'proxy' ? 'wants the board of' : d.stage === 'board' || d.stage === 'talks' ? 'has approached' : d.signed ? 'has agreed to buy' : 'is bidding for');
 
 // The chance to show. A private proposal to a company the player runs has no odds until he answers it.
-const chanceOf = (S, d) => (S.cos[d.tgt].ctrl === 'P' && d.root !== 'P' && d.kind !== 'proxy' && d.kind !== 'tender' && d.board === 'pending' ? { p: D.dealOdds(S, { ...d, board: 'for', hold: { ...d.hold, P: 1 } }), t: 'if you agree', l: 'If you agree' } : { p: d.announced ? d.odds : D.dealOdds(S, d), t: d.kind === 'proxy' ? 'to win' : 'to complete', l: 'Odds' });
+const chanceOf = (S, d) => (d.moe && d.want ? { p: memo('take' + d.id, d.id, () => D.dealOdds(S, { ...d, stage: 'vote', board: 'for', signed: S.day, moe: { ...d.moe, seats: d.want.seats, boss: d.want.boss }, stock: { ...d.stock, ratio: d.stock.ratio * d.want.k }, vs: null })), t: 'if you accept', l: 'If you accept' } : S.cos[d.tgt].ctrl === 'P' && d.root !== 'P' && d.kind !== 'proxy' && d.kind !== 'tender' && d.board === 'pending' ? { p: D.dealOdds(S, { ...d, board: 'for', hold: { ...d.hold, P: 1 } }), t: 'if you agree', l: 'If you agree' } : { p: d.announced ? d.odds : D.dealOdds(S, d), t: d.kind === 'proxy' ? 'to win' : 'to complete', l: 'Odds' });
 
 export function ask(S, d) { // does this deal want something from the player today? {t, by} or null
   const co = S.cos[d.tgt]; if (!co) return null;

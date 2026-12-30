@@ -31,6 +31,12 @@ DONE. I wrote one file, /home/user/Wallstreet/js/ui/screens/deals.js (495 lines)
 - The raise button follows `previewDeal().ok`: the preview already lets the lenders resize the loan.
 - `G.go('deals', null, {tab: 'play'|'hunt'|'mine'|'done'})` opens a tab.
 
+## Mergers proposed by his own company
+- `js/ui/merge.js` is the merger room: `openMerge(hisCompany, {tgt, deal, step})`, steps Partner, Kind, Terms, After, Send. It is reached from his company's page and cockpit, from Empire under Grow it, and in one tap from the deal room or the file of any other company (`mergeRow`). Buying the partner hands over to `openRoom(tgt, {as, way: 'merger'})`. With `deal` it reopens a letter that has not been signed.
+- The bidder's picker is a row of cards at the head of Target and Route, up to four of them; with more it is a list.
+- A deal page with `d.moe` shows ratio, ownership, votes and seats; both meetings are under Votes and board; `acceptSheet` takes the other side's terms.
+- For a takeover paid in shares the Money and Launch steps say who would run the result, and Launch folds out his own holders' vote.
+
 ## Testing
 - **Actions:** 23 action flows, covering every action the screen exposes, were driven with real clicks and passed. Focus also held while the clock ran.
 - **Soak:** 420 trading days and 1,976 renders gave no errors, no NaN or undefined text, and no console errors.

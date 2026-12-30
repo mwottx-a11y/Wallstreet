@@ -22,6 +22,7 @@ engine/index      imports every feature module and registers it
 engine/trade      player-facing trading actions + capital movements
 engine/derivs     options, futures, swaps
 engine/deals      tenders, mergers, LBOs, proxy fights, greenmail, defences, antitrust, 13D
+engine/merge      a merger of equals proposed by a company of the player's: partners, what the other board says, who runs the result (docs/api/merge.md)
 engine/manage     running a company you control; divestitures, spin-offs, IPOs, start-ups
 engine/group      dealings between a controller and his companies: the fair price, who pays for the difference, the suit
 engine/lmt        documents and liability-management transactions
@@ -186,6 +187,7 @@ in `S.deals`; `co.deal = id` while pending. Exports `startDeal(S,spec)`, `previe
 `biddable(S,coId,eid)`, `cheapestMajority(S,eid)`. Antitrust on market purchases: `hsrView(S,eid,co)`, `hsrRoom`, `previewHsr(S,eid,co,q)` (pure: what trades today, what waits, the fee, the
 sentence) and `hsrHold(S,eid,co,q,limit?)` (files if need be and rests the remainder as an order). Everything that acquires shares asks first: tickets, worked orders, blocks, option exercise and
 swap delivery. `newRegister(S,co)` clears stake records when a reorganisation replaces the shares.
+A merger of equals is `kind:'merger'` with `d.moe` (merge.js); actions `deal.equals {co, as, ratio, seats, boss, name}`, `deal.terms {deal, ...}`, `deal.accept {deal}`. `d.gv` marks a deal of the player's group in which his company pays in shares: its own holders vote from a fifth upwards (`ownVote`). Deals without it, from older saves and between strangers, never ask.
 Actions: `deal.tender`, `deal.merge`, `deal.lbo`, `deal.raise`, `deal.drop`, `deal.proxy`, `deal.greenmail {co}` (ask target to buy you out), `deal.answer {deal,yes}`
 (player's response when a company they control receives a bid or their shares are sought), `deal.defend {co,how:'pill'|'knight'|'pacman'|'crown'|'buyback'|'chute'}`, `deal.file {co}` (antitrust filing ahead of a purchase).
 

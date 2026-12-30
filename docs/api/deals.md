@@ -72,6 +72,13 @@ All previews and odds functions are pure. "x" is a live deal or a spec.
 - `marketShares(S,ind)` -> `{ind,total,fringe,rows:[{id,name,rev,share}]}`
 - `antitrustRisk(S,acqId,tgtId)` -> as `anti` above, without hsr
 
+**A company of the player's that pays in shares** (`d.gv`; nothing here applies to anybody else's deals, to cash, or to a deal from an older save)
+- `ownVote(S,x)` -> `{needed, settled, odds, need, own, exp, groups, issued, gain}`: its own holders are asked when it issues a fifth or more of what it has outstanding (NYSE 312.03(c), Nasdaq 5635(a)). A majority of the votes cast, his group's own among them; more than half of the votes settles it. `dealOdds` multiplies by it, `previewDeal` returns it as `own2` and says it in `warnings`. A "no" costs the reverse fee if the agreement is signed. An exchange offer asks at its first full count, and a private target waits 35 days for the meeting.
+- `previewDeal` also returns `after` (merge.js `afterwards`: who runs it then), `gain` (`d.vs`), `p1` (a share of the issuer after closing), `ratio`, `moe`, `answers`, `flip`.
+- The other board prices his shares on the true accounts (merge.js `diligence`, `marked`), never above the screen in a takeover.
+- A special dividend of the issuer before the closing raises the ratio, and group.js `promised` lets nothing leave it for less than it is worth.
+- A merger of equals: `docs/api/merge.md`. `equalFee(S,d)`: what either side owes for leaving. Helpers it uses: `draftOf`, `rivalOf`, `calledBy`, `runNI`, `sameTrade`, `scale`.
+
 **Mutating helper**
 - `hsrHold(S,eid,co,q)` -> `{now,held,until,fee,order,msg}`: files if nobody has, and leaves the part of the order that would cross the line resting as a worked order. The caller buys `now` shares and appends `msg`.
 

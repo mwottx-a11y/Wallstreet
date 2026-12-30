@@ -206,7 +206,7 @@ function observe(S) {
   if (!S.flags.tl?.length) (S.flags.tl = []).push({ d: t0(S), k: 'open', t: `Opened for business with ${money(f.start)} and a telephone.`, tone: 0 });
   if (f.long.length) mile(S, 'first', `First position: ${S.cos[f.long[0]].name}.`);
   // bids
-  const D = (c.deals ||= {}), fresh = new Set(); for (const d of ai.finishedDeals(S)) if (d.root === 'P' && !D[d.id]) { const won = ai.wonDeal(d), n = S.cos[d.tgt]?.name || d.tgt; D[d.id] = 1; if (won) fresh.add(d.tgt); if (!won && !d.announced) continue; bump(S, won ? 'dealwon' : 'deallost'); mile(S, `deal:${d.id}`, won ? `Won ${n}${d.kind === 'proxy' ? ' at the ballot' : ''}.` : `Did not get ${n}.`, won ? 1 : -1); } // a private approach that nobody heard about costs nothing
+  const D = (c.deals ||= {}), fresh = new Set(); for (const d of ai.finishedDeals(S)) if (d.root === 'P' && !D[d.id]) { const won = ai.wonDeal(d), n = S.cos[d.tgt]?.name || d.tgt; D[d.id] = 1; if (won) fresh.add(d.tgt); if (!won && !d.announced) continue; if (d.moe && won) { mile(S, `deal:${d.id}`, `${d.byName} and ${d.tgtName} became one company, ${d.moe.name}.`, 1); continue; } bump(S, won ? 'dealwon' : 'deallost'); mile(S, `deal:${d.id}`, won ? `Won ${n}${d.kind === 'proxy' ? ' at the ballot' : ''}.` : `Did not get ${n}.`, won ? 1 : -1); } // a private approach that nobody heard about costs nothing
   // stakes and control
   const big = Object.keys(f.st).find((k) => f.st[k] >= .05); if (big && !c.five) { c.five = true; mile(S, 'five', `Crossed 5% of ${S.cos[big].name}. Everybody read the filing.`); }
   for (const id of f.own) {
@@ -214,7 +214,7 @@ function observe(S) {
     const m = (c.mg[id] ||= { d: S.day, rat: co.rat }); if (co.rat > m.rat && S.day - m.d < 10) m.rat = co.rat; // orders are counted where they are given, in manage.js
     if (co.status === 'ch11' && !m.bust) { m.bust = true; bump(S, 'ownbust'); mile(S, `bust:${id}`, `${co.name} filed for chapter 11 with you in the chair.`, -1); } if (co.status !== 'ch11') m.bust = false;
   }
-  for (const id of c.ctrl) if (!now.has(id)) { const co = S.cos[id], still = co && co.status !== 'dead' && groupStake(S, 'P', co) > .1; if (still) { bump(S, 'lostctrl'); mile(S, `lost:${id}:${S.day}`, `Lost control of ${co.name}.`, -1); } else if (co) mile(S, `left:${id}:${S.day}`, co.status === 'dead' ? `${co.name} ceased to exist as a separate company.` : `Sold ${co.name}.`); delete c.mg[id]; }
+  for (const id of c.ctrl) if (!now.has(id)) { const co = S.cos[id], still = co && co.status !== 'dead' && groupStake(S, 'P', co) > .1, away = ai.finishedDeals(S).find((d) => d.moe && d.out === 'done' && d.by === id && S.day - d.d1 < 10); if (away) mile(S, `lost:${id}:${S.day}`, `Gave up control of ${away.byName} in a merger of equals.`); else if (still) { bump(S, 'lostctrl'); mile(S, `lost:${id}:${S.day}`, `Lost control of ${co.name}.`, -1); } else if (co) mile(S, `left:${id}:${S.day}`, co.status === 'dead' ? `${co.name} ceased to exist as a separate company.` : `Sold ${co.name}.`); delete c.mg[id]; }
   c.ctrl = [...f.own];
   // debt held through a court case, and what became of it
   const W = (c.wreck ||= {}); for (const x of f.debts) if (S.cos[x.D.co].status === 'ch11') W[x.D.co] = S.day;
