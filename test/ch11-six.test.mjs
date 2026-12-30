@@ -48,3 +48,25 @@ test('a first bidder is paid out of whichever sale closes, though the first winn
   { const { S, co, c } = go(); due(S, c, { by: 'P', name: S.ents.P.name, amt: marketEV(S, co) * 40 }); assert.equal(c.outcome, null); assert.equal(c.sale.fee, 0, 'his own default loses it'); }
   { const { S, co, c, poor } = go(); c.law = undefined; due(S, c, { by: poor.id, name: poor.name, amt: marketEV(S, co) }); assert.equal(c.sale.fee, 0, 'an older case ends as it began'); }
 });
+
+// ---------- section 546(e) ----------
+const suedOver = (pays, o = {}) => { const w = world({ seed: 'six', prep: (S, co) => { co.q = []; co.legalFT = pays.map((x) => ({ grade: 'thin', ...x, d: S.day - (x.ago ?? 10) })); }, ...o }); run(w.S, () => w.c.challenge, 40); return { ...w, items: w.c.challenge.items.filter((i) => i.kind === 'ft') }; };
+test('the safe harbour goes by what a payment was for and not by who was paid', () => {
+  const R = 'R04', { items } = suedOver([{ amt: 40, to: 'PUB', kind: 'dividend' }, { amt: 30, to: 'PUB', kind: 'buyback' }, { amt: 50, to: R, kind: 'recap' }, { amt: 20, to: R, kind: 'buyback' }]);
+  assert.equal(items.length, 4, items.map((i) => i.title).join(' | ')); const by = (def, bb) => items.find((i) => (i.def === def) && /buying back/.test(i.title) === bb), dv = by(null, false), bb = by(null, true), rc = by(R, false), rb = by(R, true);
+  assert.deepEqual([dv.amt, bb.amt, rc.amt, rb.amt], [40, 30, 50, 20]); for (const i of [bb, rb]) assert.match(i.law, /Expect a section 546\(e\) safe-harbour defence/); for (const i of [dv, rc]) { assert.match(i.law, /plain dividend has been held outside the section 546\(e\) safe harbour/); assert.doesNotMatch(i.law, /Expect/); }
+  // odds: base .3 to .6 inside two years, .8 for a thin grade, then .3 for a buyback, .95 for a recapitalisation and 1 for a dividend, and the judge's leaning either way
+  const adj = K.JUDGES.find((j) => j.name === suedOver.j)?.chal || 0; assert.ok(dv.p > .24 - .11 - adj && dv.p < .48 + .11 && bb.p < .6 * .8 * .3 + .11 && rb.p < .6 * .8 * .3 + .11, items.map((i) => i.p.toFixed(2)).join());
+  const mean = (pay, o) => { let p = 0; const n = 24; const { S, c } = world({ prep: (S, co) => { co.q = []; co.legalFT = [{ grade: 'thin', amt: 40, d: S.day - 10, ...pay }]; } }); for (let k = 0; k < 40 && !c.deadlines.some((x) => x.ev === 'ucc' && x.day === S.day + 1); k++) step(S); const J = JSON.stringify(S); for (let k = 0; k < n; k++) { const Z = JSON.parse(J), z = K.caseById(Z, c.id); Z.rng = (Z.rng + 7919 * k) >>> 0; z.court.judge.chal = 0; if (o) z.law = undefined; step(Z); p += z.challenge.items.find((i) => i.kind === 'ft').p / n; } return p; };
+  const pd = mean({ to: 'PUB', kind: 'dividend' }), pb = mean({ to: 'PUB', kind: 'buyback' }), rbb = mean({ to: R, kind: 'buyback' }), rd = mean({ to: R, kind: 'dividend' }), sp = mean({ to: R, kind: 'spinoff' }), uv = mean({ to: R, kind: 'undervalue' }), bad = mean({ to: R, kind: 'buyback', grade: 'unsafe' }), bd = mean({ to: R, kind: 'dividend', grade: 'unsafe' }), old = mean({ to: 'PUB', kind: 'dividend' }, 1);
+  near(pd, .45 * .8, .04, 'a dividend'); near(rd, pd, .04, 'whoever had it'); near(pb, pd * .3, .02, 'a buyback'); near(rbb, pb, .02, 'whoever had it'); near(sp, pd, .04); near(uv, pd, .04); near(bad / bd, .7, .06, 'intent is not sheltered'); near(old, pd * .3, .03, 'an older case keeps the older odds');
+});
+
+test('a controller bought out while the company was failing cannot shelter behind the safe harbour, and what two years do not reach is a claim of its own', () => {
+  const R = 'R04', { items } = suedOver([{ amt: 40, to: R, kind: 'buyback', grade: 'unsafe' }, { amt: 30, to: R, kind: 'buyback', grade: 'unsafe', ago: 700 }]); assert.equal(items.length, 2); const [a, b] = items; assert.match(a.law, /548\(a\)\(1\)\(A\)/); assert.match(a.law, /not against the first/); assert.match(b.law, /544\(b\)/); assert.match(b.law, /Expect a section 546\(e\)/); assert.match(b.title, /before the petition/);
+});
+
+test('an ordinary dividend is no target, and one paid out of a company that was failing is', () => {
+  const at = (px, ebitda) => { const w = world({ prep: (S, co) => { co.legalFT = []; co.holders = Object.fromEntries(Object.entries(co.holders).map(([k, v]) => [k, v])); co.q = [1, 2, 3].map((i) => ({ d: S.day - 65 * i, rev: 100, ebitda, int: 5, debt: 200, otherL: 30, sh: 100, px, div: -20, bb: -10 })); } }); run(w.S, () => w.c.challenge, 40); return w.c.challenge.items.filter((i) => i.kind === 'ft'); };
+  const fine = at(2.5, 20), sick = at(.4, 6), p = (l, bb) => { const m = l.filter((i) => /buying back/.test(i.title) === bb); return sum(m, (i) => i.p) / m.length; }; assert.ok(fine.length >= 2 && sick.length >= 2); assert.ok(p(fine, false) < .28, `${p(fine, false)}`); assert.ok(p(sick, false) > p(fine, false) * 1.8); assert.ok(p(sick, true) < p(sick, false) * .6, 'dividends and buybacks are kept apart on this path too');
+});

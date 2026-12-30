@@ -847,7 +847,24 @@ function parToDistressed(S, c) { // par lenders do not enjoy court; the fulcrum 
   }
 }
 const uncsOf = (cs, d) => sum(cs.filter(unsecured), (k) => d[k.key]);
-function priorPay(S, co, c) { // [{d, amt, to, k}] (k scales the odds) dividends and recaps, insiders and public apart: from manage.js's ledger if it kept one, else off the cash-flow statements
+// Section 546(e) shelters settlement payments and transfers in connection with a securities contract, whoever is paid. A buyback is one. A plain dividend is not: Boston Generating, 617 B.R. 442, let one in that was paid as part of a tender, and told the plain
+// ones apart. SHELTER: what is left of the odds, by kind; .3 and not nothing, because the debtor has itself to be a financial institution, as the customer of the bank that acts for it in the purchase. The section never bars the federal claim for
+// actual intent, 548(a)(1)(A), with its two years: so whoever ran the company and was bought out while it failed most tests of solvency keeps the odds up to INTENT. Without that, emptying it by buyback was three times as safe as by dividend.
+const SHELTER = { buyback: .3, recap: .95 }, INTENT = .7, GRADE = { sound: .25, thin: .8, unsafe: 1.25, insolvent: 1.5 };
+const gradeOf = (r) => { const low = r.debt >= .8 * (r.debt + r.sh * r.px), thin = !(r.ebitda >= 1.5 * r.int); return low && thin ? 'unsafe' : low || thin ? 'thin' : 'sound'; }; // off the published accounts, where nobody kept a ledger: debt against value, earnings against interest. An ordinary dividend of a company that could pay it is not a fraudulent transfer
+function paidOut(S, co, c) { // [{d, amt, to, n, k, bb, bad, div}]: by who was paid, by buyback or not, and by whether two years reach it
+  const m = {}, add = (r, amt, to, grade, kind, n) => {
+    const near = c.d0 - r <= LOOKBACK, bb = kind === 'buyback', who = to && to !== 'PUB' && entity(S, to) ? to : null, bad = bb && near && !!who && ['unsafe', 'insolvent'].includes(grade), x = m[[n || who || 'PUB', near, bb, bad].join('|')] ||= { d: r, amt: 0, to: who, w: 0, bb, bad, div: false };
+    x.d = Math.max(x.d, r); x.amt += amt; x.w += amt * (GRADE[grade] ?? 1) * (bad ? INTENT : SHELTER[kind] ?? 1); if (n) x.n = n; if (['dividend', 'recap'].includes(kind)) x.div = true;
+  }, ledger = [].concat(co.legalFT || []).filter((x) => fin(x?.d) && x.amt > 0 && S.day - x.d <= 1040);
+  if (ledger.length) for (const x of ledger) add(x.d, x.amt, x.to ?? c.owner, x.grade, x.kind, x.n);
+  else {
+    let who = null, s = .1; for (const k in co.holders) if (co.holders[k] / co.shares > s) { s = co.holders[k] / co.shares; who = k; } const since = who ? entity(S, who)?.port.eq[co.id]?.day ?? 0 : 0; // section 550 reaches whoever was paid, so a new owner does not answer for the last one's dividends
+    for (const r of co.q) { if (S.day - r.d > LOOKBACK || !(r.debt + r.otherL > .6 * r.sh * r.px)) continue; const z = who && r.d >= since ? s : 0, g = gradeOf(r); for (const [a, kind] of [[-Math.min(0, r.div || 0), 'dividend'], [-Math.min(0, r.bb || 0), 'buyback']]) if (a > 0) { if (z) add(r.d, a * z, who, g === 'unsafe' && kind === 'buyback' ? 'thin' : g, kind); add(r.d, a * (1 - z), 'PUB', g, kind); } } // a holder of a tenth is not whoever ran it
+  }
+  return Object.values(m).filter((x) => x.amt > Math.max(.3, .008 * c.D0)).sort((a, b) => (b.to != null) - (a.to != null) || b.amt - a.amt).slice(0, 4).map((x) => ({ ...x, k: x.w / x.amt }));
+}
+function priorPay(S, co, c) { if (fresh(c)) return paidOut(S, co, c); // [{d, amt, to, k}] (k scales the odds) dividends and recaps, insiders and public apart: from manage.js's ledger if it kept one, else off the cash-flow statements
   const m = {}, add = (d, amt, to, k, n) => { const x = m[n ? `${n}|${c.d0 - d <= LOOKBACK}` : to || 'PUB'] ||= { d, amt: 0, to: to && to !== 'PUB' && entity(S, to) ? to : null, w: 0 }; x.d = Math.max(x.d, d); x.amt += amt; x.w += amt * k; if (n) x.n = n; }, ledger = [].concat(co.legalFT || []).filter((x) => fin(x?.d) && x.amt > 0 && S.day - x.d <= 1040);
   if (ledger.length) for (const x of ledger) add(x.d, x.amt, x.to ?? c.owner, ({ sound: .25, thin: .8, unsafe: 1.25, insolvent: 1.5 }[x.grade] ?? 1) * (x.n && x.kind === 'recap' ? .95 : 1), x.n); // n: a private company knows its owner by name (priv.js), and what he took in the last two years, which section 548 reaches, is kept apart from what went before
   else {
@@ -915,6 +932,8 @@ export function reach(S, c, i, amt = valOf(S, c, i)) {
 const wonSoFar = (S, c) => { const co = S.cos[c.co], cs = classesOf(S, c), W = sum(cs.filter(unsecured), (k) => k.claim), U = (S, c) => uncsOf(cs, dist(S, c, base(S, c), { cs })); return W > 0 ? (U(S, c) - U(withCo(S, { ...co, cash: co.cash - Math.min(c.av || 0, Math.max(0, co.cash)) }), { ...c, av: 0, pot: 0, pots: [] })) / W : 0; }; // cents
 const worthTo = (S, c, i, x = reach(S, c, i, i.val)) => `${money(i.val)} to ${carved(S, i) || !x.shared ? 'unsecured creditors' : 'the estate'} if it succeeds${x.shared && !carved(S, i) ? `, of which about ${money(x.amt)} reaches the unsecured classes. The secured lenders are short and share in it` : ''}`;
 const revalue = (S, c) => { for (const i of c.challenge?.items || []) i.val = valOf(S, c, i); };
+const PLAIN = '. A plain dividend has been held outside the section 546(e) safe harbour, and one paid as part of a buyback inside it', lawOf = (f, two) => (f.bad ? 'Section 548, two-year look-back: intent to hinder creditors, 548(a)(1)(A), or too little received by a company that could not afford it. The section 546(e) safe harbour covers a buyback, but not against the first, and whoever was paid ran the company while it failed most tests of solvency'
+  : (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.bb ? '. Expect a section 546(e) safe-harbour defence' : f.div ? PLAIN : ''));
 function buildChallenge(S, c) {
   const co = S.cos[c.co], floor = .002 * c.D0, items = [], j = c.court.judge, top = secTop(S, c), cost = (v) => sig(clamp(v * .05, .1, .004 * c.D0 + .3), 2);
   const add = (kind, x) => { const p = clamp(x.p + j.chal, .02, .9); items.push({ id: 'c' + (items.length + 1), kind, st: 'open', amt: 0, def: null, res: null, ...x, p, merit: sig(clamp(p + rndn(S) * .10, .03, .92), 2), val: sig(x.val, 4), cost: cost(x.val) }); };
@@ -926,11 +945,11 @@ function buildChallenge(S, c) {
     });
   }
   for (const { p, ...x } of lmtClaims(S, co, c)) { const val = claimValue(S, c, { kind: 'lmt', ...x }); if (val > floor) add('lmt', { ...x, p: rrange(S, ...p), val }); }
-  for (const f of priorPay(S, co, c)) { // 546(e) protects payments made through a broker, which is how the public is always paid
-    const two = c.d0 - f.d <= LOOKBACK, p = (two ? rrange(S, .3, .6) : rrange(S, .12, .3)) * f.k * (f.to || f.n ? 1 : .3);
+  for (const f of priorPay(S, co, c)) { // before LAW 2 whatever went to the public was taken to be sheltered by 546(e), and nothing that went to a holder with a name
+    const two = c.d0 - f.d <= LOOKBACK, p = (two ? rrange(S, .3, .6) : rrange(S, .12, .3)) * f.k * (fresh(c) || f.to || f.n ? 1 : .3);
     add('ft', {
-      title: `${money(f.amt)} paid to ${f.n || (f.to ? nameOf(S, f.to) : 'the shareholders of the day')} ${two ? 'within two years of' : 'before'} the petition`,
-      law: (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.n ? '. A plain dividend has been held outside section 546(e), and one paid as part of a buyback inside it' : f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
+      title: `${money(f.amt)} ${f.bb ? 'spent buying back shares from' : 'paid to'} ${f.n || (f.to ? nameOf(S, f.to) : 'the shareholders of the day')} ${two ? 'within two years of' : 'before'} the petition`,
+      law: fresh(c) ? lawOf(f, two) : (two ? 'Section 548: constructive fraudulent transfer, two-year look-back' : 'Section 544(b) and state voidable-transactions law, four-year look-back') + (f.n ? '. A plain dividend has been held outside section 546(e), and one paid as part of a buyback inside it' : f.to ? '' : '. Expect a section 546(e) safe-harbour defence'), p, val: f.amt,
       amt: f.amt, def: f.to, defName: f.n || (f.to ? nameOf(S, f.to) : 'Former shareholders')
     });
   }

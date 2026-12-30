@@ -178,7 +178,7 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   constructive fraudulent transfer (548, 544(b)), whose lenders keep a lien for the value they gave (548(c)) and so come back as
   first lien; liens given to old notes in an exchange inside ninety days, as a preference (547); dividends and recaps within two
   years (548) or four (544(b)), claimed from whoever held the shares when they were paid (550), with the 546(e) safe harbour discounting
-  anything paid to the public; recharacterisation of owner loans; preferences to vendors (547).
+  buybacks; recharacterisation of owner loans; preferences to vendors (547).
   Debt repaid early to whoever controls the company (`cap.repay`, `mg.repay`, `mg.tenderdebt`) is kept in `co.insPref` for the year that
   547(b)(4)(B) reaches back for insiders. Control is tested on the day of the payment. The claim is the payment less what the claim it
   revives would collect (502(h)) and less money lent again since without a lien: new value counts only if it is "not secured by an otherwise
@@ -193,6 +193,15 @@ Venue follows 28 U.S.C. 1408, so nobody chooses the court. The ten-percent rule 
   would gain if it won, from the waterfall at today's value; it moves with that value until it is filed, and is left out when it
   is about nothing. Counsel's odds are a noisy view of the true ones. Lien settlements shift value inside the waterfall; the rest are
   paid in cash by the defendant, who may be the player.
+- **Section 546(e), by kind of payment.** The odds of a claim over a payment are those of its date (.3 to .6 inside the two years of section 548, .12 to .3 beyond) times the
+  solvency grade of the day it was made, times what the safe harbour leaves: .3 for a buyback, .95 for a recapitalisation, 1 for a dividend, a spin-off or a sale at an
+  undervalue, whoever was paid. *Boston Generating*, 617 B.R. 442 (Bankr. S.D.N.Y. 2020), let in a dividend paid as part of a tender and told a plain one apart. It is .3 and not
+  nothing because the debtor must itself be a financial institution, as the customer of the bank that acts for it. Buybacks and other payments, and what two years
+  reach and what they do not, are separate items on the list. *The game's own rule:* whoever ran the company and was bought out within two years while it failed most tests of solvency keeps .7
+  and not .3, because 546(e) never bars the federal claim for actual intent, 548(a)(1)(A). Such a claim then comes to about .39 against .56 for a dividend; at .3 it was .17, and emptying a company by
+  buyback was three times as safe. Beyond two years only state law is left, and there the shelter covers intent as well. Where nobody kept a ledger the published accounts are read: debt over .8 of
+  value, or earnings under 1.5 times interest, makes a payment thin, both together unsafe, and neither leaves a quarter of the odds, so an ordinary dividend is no target. Nothing is taken off for the
+  cost of suing thousands of holders, which in life is often the real shelter.
 - **Claims the case overtakes.** A cause of action survives a sale unless it is sold or settled, and a plan may settle or keep it
   (1123(b)(3)). Neither a closing nor a confirmation hearing waits for a trial, so what is still in litigation that day is settled there at
   85% of the fair figure (the odds times the claim, less the cost and delay of trying it), within what the defendant has. The money goes to the estate and the
